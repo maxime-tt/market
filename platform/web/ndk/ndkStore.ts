@@ -12,6 +12,8 @@ import type { NDKFilter, NDKSubscriptionOptions } from '@nostr-dev-kit/ndk'
 import NDK, { NDKEvent, NDKKind, NDKRelaySet } from '@nostr-dev-kit/ndk'
 import { Store } from '@tanstack/store'
 import { configStore } from '@platform/web/config/appConfigStore'
+import { isNaughtyRelay, normalizeRelayUrl } from '@sdk/config/relayHealth'
+import { isRelayDead, onRelayDead } from '@platform/web/relays/socketGuard'
 
 /**
  * Connection health, derived from pool events + the watchdog.
@@ -64,6 +66,7 @@ export const ndkStore = new Store<NDKState>(initialState)
 // callers that only need to read state; the module refs are how the
 // in-flight promise itself is shared.
 let connectPromise: Promise<void> | null = null
+let offRelayDead: (() => void) | null = null
 let connectZapPromise: Promise<void> | null = null
 
 // Watchdog singletons. Kept at module level so `startConnectionWatchdog`
@@ -151,6 +154,18 @@ function getCurrentStage(): Stage | undefined {
 /** Re-exports for backwards compatibility — actual logic lives in `lib/relay-policy.ts`. */
 export function getMainRelay(): string | undefined {
 	return resolveMainRelay(getCurrentStage(), configStore.state.config.appRelay)
+}
+
+/**
+ * May the page open a socket to this relay? (ADR-0032) The app relay always may;
+ * naughty relays and relays the socket guard marked dead may not. NDK asks this
+ * for every relay it is about to add, including ones from a user's relay list
+ * or outbox discovery, and applesauce reads go through the same check.
+ */
+export function isRelayAllowed(url: string): boolean {
+	const main = getMainRelay()
+	if (main && normalizeRelayUrl(main) === normalizeRelayUrl(url)) return true
+	return !isNaughtyRelay(url) && !isRelayDead(url)
 }
 
 /**
@@ -392,7 +407,7 @@ export const ndkActions = {
 				resolve(new Set(events.values()))
 			}
 
-			const subscriptionOpts = {
+			const subscriptionOpts: NDKSubscriptionOptions = {
 				...subOpts,
 				closeOnEose: true,
 				onEvent: (event) => {
@@ -412,7 +427,7 @@ export const ndkActions = {
 				onClose: () => finalize(subscription),
 			}
 
-			const subscription = relaySet ? ndk.subscribe(filters, subscriptionOpts, relaySet) : ndk.subscribe(filters, subscriptionOpts)
+			const subscription = ndk.subscribe(filters, relaySet ? { ...subscriptionOpts, relaySet } : subscriptionOpts)
 
 			timer = setTimeout(() => finalize(subscription), timeoutMs)
 			// Settle early (ADR-0026): once the app relay, or at least half the relays, have sent EOSE,
@@ -476,6 +491,7 @@ export const ndkActions = {
 		const ndk = new NDK({
 			explicitRelayUrls,
 			enableOutboxModel: enableOutbox,
+			relayConnectionFilter: isRelayAllowed,
 			aiGuardrails: enableGuardrails ? { skip: new Set(['ndk-no-cache', 'fetch-events-usage']) } : false,
 		})
 
@@ -489,7 +505,19 @@ export const ndkActions = {
 		// and sends it to the browser — one decision point, no client/server
 		// drift. When disabled (staging, CI/E2E), don't create a zap NDK at all.
 		const externalZapRelaysEnabled = configStore.state.config.externalZapRelaysEnabled !== false
-		const zapNdk = externalZapRelaysEnabled ? new NDK({ explicitRelayUrls: zapRelayUrls }) : null
+		const zapNdk = externalZapRelaysEnabled ? new NDK({ explicitRelayUrls: zapRelayUrls, relayConnectionFilter: isRelayAllowed }) : null
+
+		// A relay the socket guard gives up on leaves both pools, so NDK stops reconnecting to it.
+		offRelayDead?.()
+		offRelayDead = onRelayDead((url) => {
+			for (const instance of [ndk, zapNdk]) {
+				const pool = instance?.pool
+				if (!pool) continue
+				for (const relayUrl of Array.from(pool.relays.keys())) {
+					if (normalizeRelayUrl(relayUrl) === normalizeRelayUrl(url)) pool.removeRelay(relayUrl)
+				}
+			}
+		})
 
 		ndkStore.setState((s) => ({ ...s, ndk, zapNdk, explicitRelayUrls, writeRelayUrls }))
 
@@ -523,12 +551,9 @@ export const ndkActions = {
 				ndkStore.setState((s) => ({ ...s, isConnected: connected }))
 				if (connected) console.log('✅ NDK connected to relays')
 
-				// Connect zap NDK in background — it's null when external
-				// zap relays are disabled (staging/CI), so the guard inside
-				// connectZapNdk handles that automatically.
-				if (state.zapNdk) {
-					void ndkActions.connectZapNdk(5000)
-				}
+				// The zap NDK connects on demand (ADR-0032): the payment flow
+				// calls connectZapNdk when it starts watching for a zap receipt,
+				// so browsing never opens the extra zap relay sockets.
 			} finally {
 				ndkStore.setState((s) => ({ ...s, isConnecting: false }))
 				connectPromise = null

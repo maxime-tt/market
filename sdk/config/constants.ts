@@ -34,24 +34,18 @@ export const MAIN_RELAY_BY_STAGE: Record<Stage, string> = {
  */
 export const DEFAULT_NIP46_RELAYS = [
 	{ value: 'wss://relay.plebeian.market', label: 'relay.plebeian.market' },
-	{ value: 'wss://relay.nsec.app', label: 'relay.nsec.app' },
-	{ value: 'wss://relay.damus.io', label: 'relay.damus.io' },
-	{ value: 'wss://nos.lol', label: 'nos.lol' },
 	{ value: 'wss://relay.primal.net', label: 'relay.primal.net' },
+	{ value: 'wss://nos.lol', label: 'nos.lol' },
+	{ value: 'wss://nostr.mom', label: 'nostr.mom' },
 ]
 
 /**
  * Default public relays that are used in addition to the main relay
- * These are used for reading events from the broader Nostr network
+ * These are used for reading events from the broader Nostr network.
+ * Drawn from RELIABLE_RELAYS in ./relayHealth (ADR-0032); keep it short,
+ * every entry is one more WebSocket on every page load.
  */
-export const DEFAULT_PUBLIC_RELAYS: string[] = [
-	'wss://sendit.nosflare.com',
-	'wss://nostr.mom',
-	'wss://nos.lol',
-	'wss://relay.nostr.net',
-	'wss://relay.damus.io',
-	'wss://relay.minibits.cash',
-]
+export const DEFAULT_PUBLIC_RELAYS: string[] = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://relay.minibits.cash']
 
 // Keep for backward compatibility (deprecated - use DEFAULT_PUBLIC_RELAYS instead)
 export const defaultRelaysUrls: string[] = DEFAULT_PUBLIC_RELAYS
@@ -69,10 +63,9 @@ export const DEFAULT_TRUSTED_MINTS: readonly string[] = [
 ]
 
 // Dedicated zap detection relays
+// (ADR-0032: measured reliable; damus and relay.nostr.net are on the naughty list.)
 export const ZAP_RELAYS = [
-	'wss://relay.damus.io',
 	'wss://nos.lol',
-	'wss://relay.nostr.net',
 	'wss://relay.minibits.cash',
 	'wss://relay.coinos.io',
 	'wss://nwc.primal.net',

@@ -2,7 +2,7 @@ import { Store } from '@tanstack/store'
 import type { QueryClient } from '@tanstack/react-query'
 import { configActions } from '@platform/web/config/appConfigStore'
 import { applyBrowseSearchConfig } from '@platform/web/config/browseSearchBinding'
-import { ndkActions, ndkStore } from '@platform/web/ndk/ndkStore'
+import { getMainRelay, ndkActions, ndkStore } from '@platform/web/ndk/ndkStore'
 import { authActions, getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { setSignerSource } from '@platform/web/applesauceIo'
 import { walletActions } from '@platform/web/config/walletStore'
@@ -10,6 +10,7 @@ import { configKeys } from '@sdk/core/query/queryKeyFactory'
 import type { PublicAppConfig } from '@sdk/config/instance-config'
 import { parsePublicConfigEnvelope } from '@sdk/core/publicConfig'
 import { reconcileEventCacheEpoch } from '@platform/web/eventCacheEpoch'
+import { installSocketGuard } from '@platform/web/relays/socketGuard'
 
 /**
  * Web host bootstrap: loads this instance's runtime config, initializes its
@@ -49,6 +50,10 @@ export function bootApp(queryClient: QueryClient): Promise<void> {
 			// source is a lazy resolver, so nothing signs until a session is active,
 			// and `getActiveSignerCapability` answers null while logged out.
 			setSignerSource(getActiveSignerCapability)
+
+			// Before any relay client opens a socket: close handshakes that hang and
+			// stop retrying relays that keep failing (ADR-0032).
+			installSocketGuard({ protect: getMainRelay })
 
 			const config = await fetchConfig()
 

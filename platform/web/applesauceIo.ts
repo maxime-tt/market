@@ -28,7 +28,7 @@ import type { Filter } from 'nostr-tools'
 import type { CaughtUpRefusal, EventStreamItem } from '@sdk/core/event-store'
 import type { SignerCapability } from '@sdk/core/signer'
 
-import { getMainRelay, getWriteRelays, isAppRelayWritesOnly, ndkStore } from '@platform/web/ndk/ndkStore'
+import { getMainRelay, getWriteRelays, isAppRelayWritesOnly, isRelayAllowed, ndkStore } from '@platform/web/ndk/ndkStore'
 
 // ---------------------------------------------------------------------------
 // The port's contract — moved verbatim from the retired `io-types.ts`.
@@ -153,8 +153,9 @@ export const getApplesauceRelayPool = getPool
 
 /** Resolve target relays: explicit override wins, else mirror NDK's configured relays. */
 function relayUrls(override?: string[]): string[] {
-	if (override && override.length > 0) return override
-	return ndkStore.state.explicitRelayUrls
+	// Naughty and dead relays are skipped on every read (ADR-0032); the app relay never is.
+	const urls = override && override.length > 0 ? override : ndkStore.state.explicitRelayUrls
+	return urls.filter(isRelayAllowed)
 }
 
 function writeRelayUrls(override?: string[]): string[] {
@@ -164,8 +165,8 @@ function writeRelayUrls(override?: string[]): string[] {
 		const main = getMainRelay()
 		return main ? [main] : []
 	}
-	if (override && override.length > 0) return override
-	return getWriteRelays()
+	const urls = override && override.length > 0 ? override : getWriteRelays()
+	return urls.filter(isRelayAllowed)
 }
 
 function asFilters(filter: NostrFilter | NostrFilter[]): NostrFilter[] {

@@ -160,11 +160,29 @@ APP_RELAY_URL=wss://relay.plebeian.market
 
 These relays are used in addition to the main relay (unless `LOCAL_RELAY_ONLY=true` in development):
 
-- `wss://relay.nostr.band`
 - `wss://nos.lol`
-- `wss://relay.nostr.net`
-- `wss://relay.damus.io`
+- `wss://relay.primal.net`
+- `wss://nostr.mom`
 - `wss://relay.minibits.cash`
+
+Instances can set their own with `INSTANCE_PUBLIC_RELAYS`. Naughty relays are dropped from any list, yours included.
+
+## Reliable and naughty relays
+
+`sdk/config/relayHealth.ts` keeps two measured lists (ADR-0032):
+
+- **Reliable**: answered every probe from two networks, quickly. Defaults come only from here.
+- **Naughty**: never opened, refused reads, or failed most probes. The app never connects to them, wherever they come from. Your app relay is always allowed.
+
+On top of that, the browser closes any relay socket that hasn't opened in 8 seconds, and skips a relay for 15 minutes after three failures in a row.
+
+To re-check the lists, probe each relay three times and look for `ok 3/3` with a quick EOSE:
+
+```bash
+for r in wss://nos.lol wss://relay.damus.io; do echo "$r"; for i in 1 2 3; do timeout 8 websocat -n1 "$r" <<< '["REQ","p",{"kinds":[1],"limit":1}]' >/dev/null && echo ok || echo fail; done; done
+```
+
+Move a relay between lists in `relayHealth.ts` with today's date in `checked`, and say why in `note`.
 
 ## Saved relay events
 
