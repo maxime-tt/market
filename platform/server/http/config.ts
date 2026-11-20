@@ -50,6 +50,8 @@ export const configRoutes: BunRoutes = {
 				// loopback, so the host resolves the provider and the base it must post to.
 				// Unset resolves to `local` — the pre-existing behaviour.
 				browseSearch: resolveBrowseSearchSettings(),
+				// Bumping it makes every browser drop its saved relay events once (ADR-0031).
+				eventCacheEpoch: process.env.EVENT_CACHE_EPOCH?.trim() || undefined,
 			}
 			return Response.json(config)
 		},
