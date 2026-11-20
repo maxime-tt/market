@@ -166,6 +166,16 @@ These relays are used in addition to the main relay (unless `LOCAL_RELAY_ONLY=tr
 - `wss://relay.damus.io`
 - `wss://relay.minibits.cash`
 
+## Saved relay events
+
+Browsers keep the relay events they read in IndexedDB, so pages load fast on a return visit. If the data behind them changes, for example after a validator upgrade, a chain reset or a relay purge, set a new value and restart the server:
+
+```bash
+EVENT_CACHE_EPOCH=2026-11-20-validators
+```
+
+Every visitor drops their saved events once on their next load and reads fresh ones from the relays. Any new string works. See ADR-0031.
+
 ## Code References
 
 - **Stage Type & Constants**: [constants.ts](file:///Users/schlaus/workspace/market/src/lib/constants.ts)

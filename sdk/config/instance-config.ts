@@ -39,6 +39,12 @@ export interface PublicAppConfig extends InstanceConfig {
 	serverReady: boolean
 	externalZapRelaysEnabled: boolean
 	/**
+	 * Server-set (`EVENT_CACHE_EPOCH`): bump it and every browser drops its saved
+	 * relay events once on its next boot (ADR-0031). Use it after a validator
+	 * upgrade, a chain reset or a relay purge. Unset means no server epoch.
+	 */
+	eventCacheEpoch?: string
+	/**
 	 * Server-set (`APP_RELAY_WRITES_ONLY=true`): the browser publishes only to
 	 * the app relay and runs no outbox discovery, while still reading the public
 	 * set. For test instances whose auctions and bids must stay off public relays.

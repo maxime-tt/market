@@ -10,7 +10,10 @@ import type { IAsyncEventDatabase } from 'applesauce-core/event-store'
  * Returns `undefined` when IndexedDB is unavailable (SSR / non-browser), so the adapter falls back to its
  * in-memory default. `sdk/` never imports this module — the host injects the database.
  */
-export function createIndexedDbEventDatabase(name = 'plebeian-market-events'): IAsyncEventDatabase | undefined {
+/** The IndexedDB database the browser keeps relay events in (ADR-0031 clears it on an epoch change). */
+export const EVENT_DATABASE_NAME = 'plebeian-market-events'
+
+export function createIndexedDbEventDatabase(name = EVENT_DATABASE_NAME): IAsyncEventDatabase | undefined {
 	if (typeof indexedDB === 'undefined') return undefined
 
 	let opened: Promise<IAsyncEventDatabase> | null = null

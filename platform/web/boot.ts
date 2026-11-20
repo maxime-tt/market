@@ -9,6 +9,7 @@ import { walletActions } from '@platform/web/config/walletStore'
 import { configKeys } from '@sdk/core/query/queryKeyFactory'
 import type { PublicAppConfig } from '@sdk/config/instance-config'
 import { parsePublicConfigEnvelope } from '@sdk/core/publicConfig'
+import { reconcileEventCacheEpoch } from '@platform/web/eventCacheEpoch'
 
 /**
  * Web host bootstrap: loads this instance's runtime config, initializes its
@@ -50,6 +51,10 @@ export function bootApp(queryClient: QueryClient): Promise<void> {
 			setSignerSource(getActiveSignerCapability)
 
 			const config = await fetchConfig()
+
+			// Before any read opens the saved events: an epoch change drops them (ADR-0031).
+			const cache = await reconcileEventCacheEpoch(config.eventCacheEpoch)
+			if (cache !== 'kept') console.log(`Saved relay events: ${cache}`)
 
 			configActions.setConfig(config)
 			applyBrowseSearchConfig(config)
