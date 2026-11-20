@@ -1,4 +1,5 @@
 import { DEFAULT_PUBLIC_RELAYS, MAIN_RELAY_BY_STAGE, ZAP_RELAYS, type Stage } from '@sdk/config/constants'
+import { withoutNaughtyRelays } from '@sdk/config/relayHealth'
 
 /**
  * Stage-aware relay policy. Pure functions only — no store reads,
@@ -97,7 +98,7 @@ export function computeNdkConfig(input: ComputeNdkConfigInput): NdkConfigCompute
 	// derived here so the zap relay set is covered by the same policy tests
 	// as the read set (and so no caller can accidentally pass a relay set that
 	// displaces ZAP_RELAYS).
-	const zapRelayUrls = resolveZapRelays(explicitRelayUrls)
+	const zapRelayUrls = withoutNaughtyRelays(resolveZapRelays(explicitRelayUrls), mainRelay)
 
 	return { explicitRelayUrls, writeRelayUrls, zapRelayUrls, enableOutbox }
 }
@@ -126,14 +127,15 @@ export function resolveExplicitRelays(input: {
 	// a custom set.
 	if (overrideRelays?.length) {
 		const relays = mainRelay ? [mainRelay, ...overrideRelays] : overrideRelays
-		return Array.from(new Set(relays))
+		return withoutNaughtyRelays(relays, mainRelay)
 	}
 
 	// Default (production browser): main relay + the public read set.
 	// Use runtime publicRelays if provided (self-hosted instance), else fall back to DEFAULT_PUBLIC_RELAYS.
+	// Naughty relays (ADR-0032) are dropped whichever list named them; the app relay always stays.
 	const effectivePublicRelays = publicRelays ?? DEFAULT_PUBLIC_RELAYS
 	const relays = mainRelay ? [mainRelay, ...effectivePublicRelays] : effectivePublicRelays
-	return Array.from(new Set(relays))
+	return withoutNaughtyRelays(relays, mainRelay)
 }
 
 /**

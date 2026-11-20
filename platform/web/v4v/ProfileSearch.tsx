@@ -110,7 +110,7 @@ export function ProfileSearch({ onSelect, placeholder = 'Search profiles or past
 
 				console.log('[ProfileSearch] Searching for:', searchQuery, 'on', successfulConnections, 'relays')
 
-				const sub = ndk.subscribe(filter, { closeOnEose: false }, relaySet)
+				const sub = ndk.subscribe(filter, { closeOnEose: false, relaySet })
 
 				sub.on('event', (event: NDKEvent) => {
 					const existing = profilesByPubkey.get(event.pubkey)

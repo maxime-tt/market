@@ -17,7 +17,7 @@ function isValidHexPubkey(value: string): boolean {
  */
 
 export const RELAY_URL = process.env.APP_RELAY_URL
-export const NIP46_RELAY_URL = process.env.NIP46_RELAY_URL || 'wss://relay.nsec.app'
+export const NIP46_RELAY_URL = process.env.NIP46_RELAY_URL || 'wss://relay.primal.net'
 export const APP_PRIVATE_KEY = process.env.APP_PRIVATE_KEY
 export const PORT = Number(process.env.PORT || 3000)
 
