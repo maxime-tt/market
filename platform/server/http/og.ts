@@ -64,7 +64,7 @@ function productPageWithOg(productId: string, indexShell: unknown): Promise<Resp
  * chosen here — the origin still comes from `resolveServerOrigins`, so a
  * hostile `Host` header cannot move the destination.
  */
-const shellFetcher = (url: URL | string, init?: RequestInit): Promise<{ ok: boolean; text(): Promise<string> }> => {
+export const shellFetcher = (url: URL | string, init?: RequestInit): Promise<{ ok: boolean; text(): Promise<string> }> => {
 	const target = new URL(String(url))
 	if (target.origin === `http://localhost:${PORT}` || target.origin === `http://127.0.0.1:${PORT}`) target.pathname = SHELL_PATH
 	return fetch(target, init)

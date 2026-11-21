@@ -45,6 +45,8 @@ const EXPECTED: ReadonlyArray<readonly [path: string, emoji: string, title: stri
 	['/dashboard/account/receiving-payments', '💸', 'Receive Payments', false],
 	['/dashboard/account/vanity-url', '✨', 'Your address', true],
 	['/dashboard/account/nostr-address', '📧', 'Nostr Address', false],
+	['/dashboard/account/invites', '🔗', 'Invites', true],
+	['/dashboard/account/causes', '📣', 'Causes', false],
 	['/dashboard/account/your-purchases', '🛍️', 'Your Purchases', true],
 	['/dashboard/account/network', '🌐', 'Network', true],
 	['/dashboard/account/preferences', '⚙️', 'Preferences', true],
