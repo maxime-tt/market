@@ -13,6 +13,7 @@ Accepted
 - `deploy-simple/relay/cmd/market-relay/compression.go`: `enableCompression`
 - `platform/web/applesauceIo.ts`: `RelayLane`, `createRelayStream({ lane })`
 - `platform/web/sdkNostrIo.ts`: `bulkLaneFor`
+- `platform/web/storefront/MagazineBlockSlots.tsx`: `useShowcaseProducts`
 - `platform/web/auctions/relay/arenaAuctionRead.ts`: `createWebArenaAuctionRead`
 - `scripts/ops/seed-media-optimize.sh`, `docs/seed-media.md`
 - ADR-0034 (arena read order): this is the compression follow-up it names
@@ -56,11 +57,20 @@ things got in the way:
    `Cache-Control: public, max-age=86400` on `/seed-media/*`. Blossom blobs
    already send `immutable` for a year and are left alone.
 
+4. **Featured products get a socket of their own too** (added 2026-11-21).
+   `RelayLane` gains `featured`, a third pool. The home page's featured-products
+   read (`useShowcaseProducts`) asks our relay over it; public relays in the
+   same read stay on the shared pool (`laneRequest` splits the two and merges
+   the answers). So the featured cards don't wait behind profile and product
+   reads on the shared socket either. One more socket per visitor, again to our
+   own relay only. The featured list itself (kind 30405) already goes through
+   NDK's own socket.
+
 ## Consequences
 
 - Fewer bytes from our relay for every client that supports deflate (all
   current browsers). Costs a little CPU on the relay per frame.
-- One more WebSocket per visitor, to our own relay only. The socket guard
+- Two more WebSockets per visitor (bulk and featured), to our own relay only. The socket guard
   (ADR-0032) still applies to it.
 - The upgrader hook depends on a khatru internal. The relay test
   (`compression_test.go`) fails if it stops working, so a dependency bump

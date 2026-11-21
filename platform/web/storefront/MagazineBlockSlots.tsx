@@ -34,6 +34,7 @@ import {
 	type MagazineProduct,
 	type ProductSpreadBlockProps,
 	type TickerEntry,
+	SellerChip,
 } from '@ui/storefront'
 import { getProductImages, getProductPrice, getProductSummary, getProductTitle } from '@sdk/commerce/discovery'
 import { getCollectionId, getCollectionImages, getCollectionProductReferences, getCollectionTitle } from '@sdk/commerce/collections'
@@ -46,6 +47,8 @@ import { PriceDisplayHost } from '@platform/web/products/PriceDisplayHost'
 import { collectionsQueryOptions } from '@platform/web/collections/collectionQuery'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { ProfileNameHost } from '@platform/web/profiles/ProfileNameHost'
+import { getNormalizedProfileDisplayName, getNormalizedProfilePicture, useProfile } from '@platform/web/profiles/profileQuery'
+import { formatPubkeyShort } from '@sdk/core/nostr/pubkeyDisplay'
 import {
 	auctionTickerStats,
 	byPopularity,
@@ -180,7 +183,9 @@ export function useShowcaseProducts(
 		enabled: wanted.length > 0,
 		staleTime: 60_000,
 		queryFn: async () => {
-			const events = (await getReadContext().fetch([{ kinds: [30402], '#d': wanted.map((ref) => ref.d) }])) as ListingEvent[]
+			const events = (await getReadContext({ lane: 'featured' }).fetch([
+				{ kinds: [30402], '#d': wanted.map((ref) => ref.d) },
+			])) as ListingEvent[]
 			const picked: ListingEvent[] = []
 			for (const ref of wanted) {
 				const matches = events
@@ -421,6 +426,18 @@ export function AuctionBentoSlot(props: AuctionBentoBlockProps) {
 	)
 }
 
+/** The seller chip on a featured card: their picture and display name from their profile. */
+function SellerChipHost({ pubkey }: { pubkey: string }) {
+	const { data } = useProfile(pubkey)
+	const profile = data?.profile
+	return (
+		<SellerChip
+			name={getNormalizedProfileDisplayName(profile) || formatPubkeyShort(pubkey)}
+			picture={getNormalizedProfilePicture(profile)}
+		/>
+	)
+}
+
 export function ClosingPicksSlot(props: ClosingPicksBlockProps) {
 	const read = useSharedAuctionListRead()
 	const now = useNowSeconds()
@@ -434,7 +451,11 @@ export function ClosingPicksSlot(props: ClosingPicksBlockProps) {
 			{...props}
 			closing={closing}
 			closingStatus={closingStatus}
-			picks={picks.products ? picks.products.map(toMagazineProduct) : null}
+			picks={
+				picks.products
+					? picks.products.map((event) => ({ ...toMagazineProduct(event), seller: <SellerChipHost pubkey={event.pubkey} /> }))
+					: null
+			}
 			picksLoading={picks.isLoading}
 			now={now}
 			auctionHref={magazineAuctionHref}
