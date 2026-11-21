@@ -477,13 +477,15 @@ describe('the read seam', () => {
 		// the relay, one lot on the page). The two state-half kinds (1449 the
 		// committed end, 1450 a create's refusal) get their own budgets too.
 		expect(arenaAuctionFilters()).toEqual([
+			// What a list needs to show a lot first (ADR-0034): creates, then the
+			// chain's acceptances and refusals, then bids, the clock and verdicts.
 			{ kinds: [1440], limit: 500 },
-			{ kinds: [1441], limit: 500 },
-			{ kinds: [1443, 1444], limit: 200 },
-			{ kinds: [1445], limit: 200 },
-			{ kinds: [1447], limit: 60 },
 			{ kinds: [1449], limit: 200 },
 			{ kinds: [1450], limit: 200 },
+			{ kinds: [1441], limit: 500 },
+			{ kinds: [1443, 1444], limit: 200 },
+			{ kinds: [1447], limit: 60 },
+			{ kinds: [1445], limit: 200 },
 		])
 		expect(ARENA_READ_KINDS).toEqual([1440, 1441, 1443, 1444, 1445, 1447, 1449, 1450])
 	})
@@ -1828,10 +1830,7 @@ function lotRelay(options: {
 				const id = options.create?.id ?? ''
 				const events: NostrEventLike[] = []
 				if (options.create !== null && filters.some((filter) => (filter['#d'] ?? []).length > 0)) events.push(options.create)
-				if (
-					options.bid !== null &&
-					filters.some((filter) => (filter.kinds ?? []).includes(1441) && (filter['#e'] ?? []).includes(id))
-				) {
+				if (options.bid !== null && filters.some((filter) => (filter.kinds ?? []).includes(1441) && (filter['#e'] ?? []).includes(id))) {
 					events.push(options.bid)
 				}
 				if (filters.some((filter) => (filter.kinds ?? []).includes(1450) && (filter['#e'] ?? []).includes(id))) {
@@ -2088,9 +2087,7 @@ function windowedArenaRelay(
 				calls.push(filters)
 				const requested = new Set(filters.flatMap((filter) => filter['#e'] ?? []))
 				const events =
-					requested.size === 0
-						? windowEvents
-						: admits.filter((admit) => requested.has(admit.tags.find((tag) => tag[0] === 'e')?.[1] ?? ''))
+					requested.size === 0 ? windowEvents : admits.filter((admit) => requested.has(admit.tags.find((tag) => tag[0] === 'e')?.[1] ?? ''))
 				for (const event of events) yield { type: 'event', event } as EventStreamItem<NostrEventLike>
 				yield { type: 'caught-up', info: { eose: [url], pending: [], complete: false } } as EventStreamItem<NostrEventLike>
 			},
@@ -2116,9 +2113,7 @@ describe('the acceptances a read is missing: kind 1449 is a window, not a set', 
 		// A repeated create is one id; the admitted one is not asked for.
 		expect(unadmittedCreateIds([decoded(create), decoded(other), decoded(create), decoded(admit)])).toEqual(['root-2'])
 		// An admission for the other create covers it, and the answer is empty.
-		expect(
-			unadmittedCreateIds([decoded(create), decoded(other), decoded(admit), decoded(makeCreateAdmitEvent(other))]),
-		).toEqual([])
+		expect(unadmittedCreateIds([decoded(create), decoded(other), decoded(admit), decoded(makeCreateAdmitEvent(other))])).toEqual([])
 	})
 
 	test('the filter asks for the admissions by the create’s own id', () => {

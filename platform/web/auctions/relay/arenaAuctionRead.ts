@@ -55,7 +55,7 @@
  * | condition                       | what happens                                                        | what the caller sees |
  * | ------------------------------- | ------------------------------------------------------------------- | -------------------- |
  * | no relay configured             | nothing is opened                                                   | `caught-up` at once; `health.noRelaysReachable === true`; `auctions: []` |
-* | every relay unreachable/errors  | each pump fails independently, nothing throws out of the read        | empty snapshot, `health.relays[*].status === 'unreachable'`/`'error'` |
+ * | every relay unreachable/errors  | each pump fails independently, nothing throws out of the read        | empty snapshot, `health.relays[*].status === 'unreachable'`/`'error'` |
  * | one relay down, others healthy  | the dead pump ends, the others keep delivering; no stall             | full data; `health.relays[dead].status === 'unreachable'`, `health.unreachable` names it |
  * | one relay slow — connected, silent | it is dropped at `deadlineMs`; the others already delivered | partial data at the deadline; that relay is `'timeout'`, in `health.pending` — it could still answer |
  * | one relay never connects        | its socket never opened, so it cannot answer; the read classifies it at its own deadline from the transport's connect truth | partial data; that relay is `'unreachable'`, named in `health.unreachable` — **not** pending, so a read whose only non-answerers are dead relays is `settled` |
@@ -280,19 +280,24 @@ export function arenaAuctionFilters(): EventFilter[] {
 	// surface whose gate reads the acceptances asks the read for the ones it is
 	// missing — see `unadmittedCreateIds` and
 	// `ArenaAuctionRead.missingCreateAdmissions`.
+	//
+	// Order matters on a slow link (ADR-0034). The relay answers filter by
+	// filter, and the whole answer is about 600 KB. What a list needs to show a
+	// lot comes first: the creates, then the chain's acceptances and refusals.
+	// Bids, verdicts and the clock follow.
 	return [
 		{ kinds: [ARENA_AUCTION_CREATE_KIND], limit: 500 },
-		{ kinds: [ARENA_AUCTION_BID_KIND], limit: 500 },
-		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },
-		{ kinds: [ARENA_VERDICT_KIND], limit: 200 },
-		// The clock needs the newest few readings, not the history: this kind is
-		// published every ~10 s by every validator.
-		{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 60 },
 		// The state half: a lot's committed end and a create's refusal, one per
 		// validator. A 1449 is published only while a lot is open, so a modest
 		// budget carries the open lots' ends; a 1450 is rare.
 		{ kinds: [ARENA_LOT_STATE_KIND], limit: 200 },
 		{ kinds: [ARENA_REFUSED_KIND], limit: 200 },
+		{ kinds: [ARENA_AUCTION_BID_KIND], limit: 500 },
+		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },
+		// The clock needs the newest few readings, not the history: this kind is
+		// published every ~10 s by every validator.
+		{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 60 },
+		{ kinds: [ARENA_VERDICT_KIND], limit: 200 },
 	]
 }
 
@@ -888,7 +893,7 @@ export interface ArenaReadHealth {
 	eose: string[]
 	/** Relays that answered in the only sense that matters: an event, or an EOSE. */
 	answered: string[]
-/** Relays that answered with a refusal: they cannot serve this subscription. */
+	/** Relays that answered with a refusal: they cannot serve this subscription. */
 	refused: string[]
 	/** Relays whose connection failed or never established — unreachable, not silent. */
 	unreachable: string[]
@@ -1145,7 +1150,6 @@ export function followedAuctionViews(views: readonly ArenaAuctionView[]): ArenaA
  * live-activity worker. {@link resolveArenaCreateVersions} returns the root,
  * the accepted supersessions and every reject with the read's refusal name.
  */
-
 
 function emptyHealth(relays: readonly string[], aborted = false): ArenaReadHealth {
 	const health = relays.map<ArenaRelayHealth>((url) => ({
