@@ -7,7 +7,7 @@ import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
 
 export const Route = createFileRoute('/_dashboard-layout/dashboard/account/profile-page')({
 	component: () => {
-		useDashboardTitle('Storefront')
+		useDashboardTitle('My page')
 		const user = useStore(authStore, (state) => state.user)
 		const pubkey = user?.pubkey
 

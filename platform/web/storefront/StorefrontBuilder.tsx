@@ -14,26 +14,13 @@ import type { StorefrontPage, StorefrontPageChrome, StorefrontRootProps, Storefr
 import { STOREFRONT_PAGE_D_TAG, STOREFRONT_PAGE_VERSION, validateStorefrontPageForPublish } from '@sdk/commerce/storefront/storefrontPage'
 import { validateStorefrontThemeSelection } from '@sdk/config/storefront/storefrontThemes'
 import { StorefrontProvider } from '@ui/storefront'
-import { PageChromeControl } from '@ui/settings/page-authoring-views'
+import { PageSettingsMenu } from '@ui/settings/page-settings-menu'
 import { cn } from '@ui/utils/cn'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { getNip05ForPubkey, useNip05Settings } from '@platform/web/config/nip05Binding'
 import { getVanityForPubkey, useVanitySettings } from '@platform/web/config/vanityBinding'
 import { Puck, type Data, usePuck } from '@puckeditor/core'
-import {
-	ExternalLink,
-	Globe2,
-	Link2,
-	Loader2,
-	Maximize2,
-	Minimize2,
-	PanelLeft,
-	PanelRight,
-	Palette,
-	Redo2,
-	Send,
-	Undo2,
-} from 'lucide-react'
+import { ExternalLink, Globe2, Link2, Loader2, Maximize2, Minimize2, PanelLeft, PanelRight, Redo2, Send, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -366,6 +353,18 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	const currentRootProps = (currentData.current?.root?.props ?? {}) as Partial<StorefrontRootProps>
 	const currentThemeId = currentRootProps.theme
 
+	const handleCopyLink = useCallback(() => {
+		if (!liveHref) return
+		// The shareable address, without the editor's `?preview=draft`.
+		const link = new URL(liveHref, window.location.origin)
+		link.search = ''
+		const url = link.toString()
+		navigator.clipboard?.writeText(url).then(
+			() => toast.success('Page link copied'),
+			() => toast.error('Could not copy the link'),
+		)
+	}, [liveHref])
+
 	// The header-actions override keeps storefront visibility and the explicit
 	// publish flow together. The full header override lays them out in the
 	// two-row dashboard toolbar.
@@ -392,13 +391,14 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 							</label>
 						</div>
 
-						<div
-							className="flex shrink-0 items-center gap-1 rounded-lg border bg-background p-1"
-							role="group"
-							aria-label="Page presentation"
-						>
-							<PageChromeControl chrome={chrome} onChange={handleToggleChrome} disabled={publish.isPending} />
-						</div>
+						<PageSettingsMenu
+							chrome={chrome}
+							onChromeChange={handleToggleChrome}
+							onChangeTemplate={requestChangeTemplate}
+							onCopyLink={liveHref ? handleCopyLink : undefined}
+							addressHref={isStorefront ? '/dashboard/account/vanity-url' : undefined}
+							disabled={publish.isPending}
+						/>
 
 						<Button
 							size="lg"
@@ -417,7 +417,18 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 					</div>
 				)
 			},
-		[enabled, chrome, handleToggleEnabled, handleToggleChrome, handlePublish, publish.isPending],
+		[
+			enabled,
+			chrome,
+			handleToggleEnabled,
+			handleToggleChrome,
+			handlePublish,
+			publish.isPending,
+			requestChangeTemplate,
+			handleCopyLink,
+			liveHref,
+			isStorefront,
+		],
 	)
 
 	const headerOverride = useMemo(
@@ -510,7 +521,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 									</div>
 								)}
 							</div>
-							<h1 className="text-center text-base font-semibold tracking-tight sm:text-lg">{isStorefront ? 'Your Storefront' : dTag}</h1>
+							<h1 className="text-center text-base font-semibold tracking-tight sm:text-lg">{isStorefront ? 'My page' : dTag}</h1>
 							<div className="flex min-w-0 justify-center sm:justify-end">{actions}</div>
 						</div>
 
@@ -576,15 +587,6 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 									onClick={toggleFullscreen}
 								>
 									{isFullscreen ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
-								</Button>
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={requestChangeTemplate}
-									disabled={publish.isPending}
-									data-testid="storefront-change-template"
-								>
-									<Palette className="size-4" aria-hidden="true" /> Change template
 								</Button>
 								{isDirty && (
 									<Button

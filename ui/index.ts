@@ -185,7 +185,14 @@ export {
 export { formatSats } from './utils/format'
 export { MobilePageHeader, PAGE_HEADER_CLASS, PageHeader, type MobilePageHeaderProps, type PageHeaderProps } from './layout/page-header'
 export { BackButton, type BackButtonProps, type BackButtonVariant } from './nav/back-button'
-export { SIDEBAR_NAV_LINK_CLASS, SidebarNav, type NavLinkRenderArgs, type SidebarNavProps } from './nav/sidebar-nav'
+export {
+	NavTabs,
+	SIDEBAR_NAV_LINK_CLASS,
+	SidebarNav,
+	type NavLinkRenderArgs,
+	type NavTabsProps,
+	type SidebarNavProps,
+} from './nav/sidebar-nav'
 export {
 	DASHBOARD_BACK_RULES,
 	DASHBOARD_NAV,

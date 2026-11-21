@@ -84,7 +84,7 @@ test.describe('storefront page builder', () => {
 		const header = page.getByTestId('storefront-editor-header')
 		const topRow = header.getByTestId('storefront-header-top-row')
 		const toolbarRow = header.getByTestId('storefront-header-toolbar-row')
-		await expect(header.getByRole('heading', { name: 'Your storefront' })).toBeVisible()
+		await expect(header.getByRole('heading', { name: 'My page' })).toBeVisible()
 		await expect(topRow.getByTestId('storefront-view-live')).toBeVisible()
 		await expect(topRow.getByTestId('storefront-enable-toggle')).toBeVisible()
 		await expect(topRow.getByTestId('storefront-publish')).toBeVisible({ timeout: 20_000 })
@@ -93,7 +93,11 @@ test.describe('storefront page builder', () => {
 		await expect(toolbarRow.getByTestId('storefront-undo')).toBeVisible()
 		await expect(toolbarRow.getByTestId('storefront-redo')).toBeVisible()
 		await expect(toolbarRow.getByTestId('storefront-fullscreen-toggle')).toBeVisible()
-		await expect(toolbarRow.getByTestId('storefront-change-template')).toBeVisible()
+		// Change template and the header/footer switch live in Page settings (ADR-0041).
+		await topRow.getByTestId('page-settings-menu').click()
+		await expect(page.getByTestId('storefront-change-template')).toBeVisible()
+		await expect(page.getByTestId('page-chrome-toggle')).toBeVisible()
+		await page.keyboard.press('Escape')
 	}
 
 	test('toggles the editor sidebars and fullscreen mode', async ({ merchantPage }) => {
@@ -395,6 +399,7 @@ test.describe('storefront setup wizard', () => {
 		await expect(newUserPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 		await expect(newUserPage.getByText('Existing content')).toBeVisible({ timeout: 20_000 })
 
+		await newUserPage.getByTestId('page-settings-menu').click()
 		await newUserPage.getByTestId('storefront-change-template').click()
 		await expect(newUserPage.getByText(/replaces every block/i)).toBeVisible()
 
@@ -405,6 +410,7 @@ test.describe('storefront setup wizard', () => {
 
 		// Confirming reopens the wizard, this time with a way back (there is now
 		// an editor session to return to).
+		await newUserPage.getByTestId('page-settings-menu').click()
 		await newUserPage.getByTestId('storefront-change-template').click()
 		await newUserPage.getByTestId('storefront-change-template-confirm').click()
 		await expect(newUserPage.getByTestId('storefront-wizard')).toBeVisible({ timeout: 10_000 })

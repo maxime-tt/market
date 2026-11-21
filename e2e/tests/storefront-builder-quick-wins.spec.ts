@@ -47,7 +47,7 @@ test.describe('website builder editor', () => {
 		await page.goto(BUILDER_PATH)
 		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 
-		await expect(page.getByTestId('dashboard-workspace-title')).toContainText('Storefront')
+		await expect(page.getByTestId('dashboard-workspace-title')).toContainText('My page')
 
 		// Category titles in drawer order. Magazine and Zine are home-page
 		// furniture and are not offered on a seller's own page.
