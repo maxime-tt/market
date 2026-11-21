@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+	Activity,
 	ArrowRightLeft,
 	AtSign,
 	Ban,
@@ -55,6 +56,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/dashboard/account/preferences': SlidersHorizontal,
 	'/dashboard/app-settings/app-miscelleneous': Settings,
 	'/dashboard/app-settings/team': Users,
+	'/dashboard/app-settings/relays': Activity,
 	'/dashboard/app-settings/blacklists': Ban,
 	'/dashboard/app-settings/featured-items': Star,
 	'/dashboard/app-settings/routes': Route,

@@ -1,0 +1,14 @@
+# Relay performance probe (ADR-0035). Install with docs/relay-monitor.md.
+[Unit]
+Description=Plebeian relay performance probe
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deployer
+WorkingDirectory=/home/deployer/reckless
+EnvironmentFile=/home/deployer/reckless.env
+ExecStart=/home/deployer/.bun/bin/bun platform/server/relayProbe/run.ts
+TimeoutStartSec=5min
+Nice=10

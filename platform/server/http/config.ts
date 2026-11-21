@@ -16,6 +16,7 @@ import type { PublicAppConfigWithBrowseSearch } from '@platform/browseSearchConf
 import { PUBLIC_CONFIG_SCHEMA_VERSION } from '@sdk/core/publicConfig'
 import { AppSettingsSchema } from '@sdk/config/schemas/app'
 import { resolveBrowseSearchSettings } from './browseSearch'
+import { buildRelayHealthRoutes, loadRelayHealthReport, resolvePublicRelays } from './relayHealth'
 import type { BunRoutes } from './types'
 
 interface BootstrapSetupRequest {
@@ -29,13 +30,17 @@ function isHexPubkey(value: unknown): value is string {
 }
 
 export const configRoutes: BunRoutes = {
+	...buildRelayHealthRoutes({ manualRelays: () => getInstanceConfig().publicRelays, appSettings: () => getAppSettings() }),
 	'/api/config': {
 		GET: () => {
 			const appSettings = getAppSettings()
 			const stage = determineStage()
+			const instance = getInstanceConfig()
 			const config: PublicAppConfigWithBrowseSearch = {
 				schemaVersion: PUBLIC_CONFIG_SCHEMA_VERSION,
-				...getInstanceConfig(),
+				...instance,
+				// The owner may let the relay monitor pick these (ADR-0035).
+				publicRelays: resolvePublicRelays(instance.publicRelays, appSettings, loadRelayHealthReport()).relays,
 				appRelay: RELAY_URL as string,
 				stage,
 				nip46Relay: NIP46_RELAY_URL,
