@@ -219,7 +219,10 @@ export function auctionTickerStats(snapshot: ArenaAuctionSnapshot, now: number):
 	const projected = snapshot.auctions.map((auction) => toAuctionListItem(auction, now))
 	const live = projected.filter((item) => item.phase === 'open')
 	const closingNext = [...live].sort((a, b) => (a.endsAt ?? Infinity) - (b.endsAt ?? Infinity))[0] ?? null
-	const topBid = live.reduce<number | null>((best, item) => (item.topBidTotal !== null && (best === null || item.topBidTotal > best) ? item.topBidTotal : best), null)
+	const topBid = live.reduce<number | null>(
+		(best, item) => (item.topBidTotal !== null && (best === null || item.topBidTotal > best) ? item.topBidTotal : best),
+		null,
+	)
 	const dayAgo = now - 86_400
 	let bidsToday = 0
 	for (const auction of snapshot.auctions) for (const bid of auction.bids) if (bid.createdAt >= dayAgo) bidsToday += 1
@@ -246,6 +249,9 @@ const EMPTY_STATE: AuctionListReadState = {
  * module's live read keeps the dead-relay distinction that `snapshot()` loses.
  * Never throws for network reasons — a failed relay is health, not an error.
  */
+/** How often a running read re-projects and reports progress. */
+export const PROGRESS_INTERVAL_MS = 250
+
 export async function collectAuctionListRead(
 	read: ReturnType<typeof createWebArenaAuctionRead>,
 	options: { signal?: AbortSignal; onProgress?: (state: AuctionListReadState) => void } = {},
@@ -253,6 +259,8 @@ export async function collectAuctionListRead(
 	const byId = new Map<string, ArenaAuctionEvent>()
 	const refusals: ArenaRefusedEvent[] = []
 	let snapshot = projectArenaEvents([])
+	// The first batch reports at once (the cover lot paints early); later ones are batched.
+	let lastProgressAt = 0
 
 	try {
 		for await (const item of read.events({ signal: options.signal })) {
@@ -262,8 +270,15 @@ export async function collectAuctionListRead(
 					if (prior === undefined) byId.set(event.id, event)
 					else for (const relay of event.relays) if (!prior.relays.includes(relay)) prior.relays.push(relay)
 				}
-				snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
-				options.onProgress?.({ snapshot, status: 'loading', relayHealth: relayCounts(snapshot.health) })
+				// Project and report at most every PROGRESS_INTERVAL_MS. Re-projecting every lot and
+				// re-rendering the page per relay batch kept the main thread so busy that the read
+				// could not drain its queue before the deadline (worst on a phone CPU).
+				const now = Date.now()
+				if (now - lastProgressAt >= PROGRESS_INTERVAL_MS) {
+					lastProgressAt = now
+					snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
+					options.onProgress?.({ snapshot, status: 'loading', relayHealth: relayCounts(snapshot.health) })
+				}
 				continue
 			}
 			if (item.type === 'refused') {
