@@ -109,3 +109,11 @@ flow works, but a few things get in the way:
 - The e2e specs that clicked the switch to opt a new page in no longer need to.
 - `ui/` stays props-only. The sign-in prompt and the product link come in as
   props or context.
+
+## Amendment: your own profile with no metadata (21 Nov 2026)
+
+The account menu's Profile item opens `/profile/<your pubkey>`. A new key has
+no kind-0 metadata yet, so that page used to show "Profile not found" with no
+way forward. When the viewer is the profile's own key, it now says "Set up
+your profile" and has a button to `/dashboard/account/profile`. Other people
+still see "Profile not found" for a key with no metadata.
