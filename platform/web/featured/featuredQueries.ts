@@ -10,7 +10,7 @@
  * literal-identical to the pre-drain values. It sits beside the untouched D2 `featuredPublish.tsx`.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { filterBlacklistedCollectionCoords, filterBlacklistedProductCoords, filterBlacklistedPubkeys } from '@sdk/config/blacklist'
 import {
 	buildCurationListFilter,
@@ -81,6 +81,10 @@ export const fetchFeaturedUsers = async (appPubkey: string) => {
 const useFeaturedSettingsSubscription = (appPubkey: string, queryKey: readonly unknown[], list: FeaturedListKey) => {
 	const queryClient = useQueryClient()
 	const ndk = getAppNdk()
+	// The caller builds `queryKey` afresh on every render. Keep it in a ref so a re-render never tears
+	// the live subscription down and opens a new one (that loop sent a REQ every few tens of ms).
+	const queryKeyRef = useRef(queryKey)
+	queryKeyRef.current = queryKey
 
 	useEffect(() => {
 		if (!appPubkey || !ndk) return
@@ -97,7 +101,7 @@ const useFeaturedSettingsSubscription = (appPubkey: string, queryKey: readonly u
 		subscription.on('event', (event) => {
 			const eventTime = event.created_at ?? 0
 			if (receivedEose && eventTime > latestEventTime) {
-				void queryClient.invalidateQueries({ queryKey })
+				void queryClient.invalidateQueries({ queryKey: queryKeyRef.current })
 			}
 			if (eventTime > latestEventTime) {
 				latestEventTime = eventTime
@@ -111,7 +115,7 @@ const useFeaturedSettingsSubscription = (appPubkey: string, queryKey: readonly u
 		return () => {
 			subscription.stop()
 		}
-	}, [appPubkey, list, ndk, queryClient, queryKey])
+	}, [appPubkey, list, ndk, queryClient])
 }
 
 /**
