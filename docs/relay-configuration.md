@@ -184,6 +184,8 @@ for r in wss://nos.lol wss://relay.damus.io; do echo "$r"; for i in 1 2 3; do ti
 
 Move a relay between lists in `relayHealth.ts` with today's date in `checked`, and say why in `note`.
 
+For numbers that keep themselves up to date, and an option to let the server pick the public read relays, see the [relay monitor](relay-monitor.md) (ADR-0035).
+
 ## Saved relay events
 
 Browsers keep the relay events they read in IndexedDB, so pages load fast on a return visit. If the data behind them changes, for example after a validator upgrade, a chain reset or a relay purge, set a new value and restart the server:

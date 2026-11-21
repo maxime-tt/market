@@ -168,6 +168,8 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 				hidesPageTitle: true,
 			}),
 			item('/dashboard/app-settings/team', '👥', 'Team', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			// Measured relay performance and how public read relays are picked (ADR-0035).
+			item('/dashboard/app-settings/relays', '📡', 'Relays', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/app-settings/blacklists', '🚫', 'Blacklists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/app-settings/featured-items', '⭐', 'Featured Items', {
 				adminOnly: true,

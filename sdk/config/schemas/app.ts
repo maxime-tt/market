@@ -32,6 +32,15 @@ export const SocialLinksSchema = z.object({
 	nostr: WebUrlSchema.optional(),
 })
 
+/** How the instance picks its public read relays (ADR-0035). Absent means `manual`. */
+export const RelaySelectionSchema = z.object({
+	mode: z.enum(['manual', 'top', 'uptime']),
+	topN: z.number().int().min(1).max(6),
+	minUptime: z.number().min(50).max(100),
+	pinned: z.array(RelayUrlSchema).max(6),
+	banned: z.array(RelayUrlSchema).max(100),
+})
+
 export const AppSettingsSchema = z.object({
 	name: z.string(),
 	displayName: z.string(),
@@ -55,6 +64,7 @@ export const AppSettingsSchema = z.object({
 	termsUrl: WebUrlSchema.optional(),
 	socialLinks: SocialLinksSchema.optional(),
 	supportContact: z.string().min(1).optional(),
+	relaySelection: RelaySelectionSchema.optional(),
 })
 
 export const ExtendedSettingsSchema = z.object({
