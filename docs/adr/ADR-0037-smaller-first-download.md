@@ -107,7 +107,7 @@ Same phone profile, main against this change, both built from the same tree:
 ## Not done
 
 - **One Nostr stack.** NDK, applesauce and nostr-tools all ship. Picking one is
-  the big remaining win, and Maxime's call.
+  the big remaining win, and @maxime-tt's call.
 - **`@noble/curves` v1 and v2.** NDK needs v1.8.1 and Bun only applies
   top-level overrides, so both copies stay for now.
 - **CSS.** 552 KB raw (68 KB Brotli) in one file. Splitting it by route is next.

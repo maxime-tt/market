@@ -44,7 +44,7 @@ Business at the front, party at the back:
    `[data-storefront-theme]` the console tokens are reset to the `.theme-new`
    public values, so what the editor shows is what visitors see. A unit test
    keeps the reset in step with `styles/globals-new.css`.
-5. **The site header is out of scope.** It belongs to Maxime's AppBar work and
+5. **The site header is out of scope.** It belongs to @maxime-tt's AppBar work and
    is not restyled by the console.
 6. **The wallet popup follows the public theme**, as it is part of the
    shopper's experience. The panel (`ui/wallet/nip60-wallet-view.tsx`) is

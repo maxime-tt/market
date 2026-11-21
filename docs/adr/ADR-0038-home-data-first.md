@@ -85,7 +85,7 @@ with no console errors.
 
 - **Server sends home data with the page.** Bytes, not round trips, were the
   wait, so this is less urgent now. It needs a server render path and is
-  Maxime's call.
+  @maxime-tt's call.
 - **Split the CSS.** One Tailwind v4 file, 552 KB raw, 68 KB Brotli. Splitting
   needs per-chunk Tailwind builds; `bun-plugin-tailwind` doesn't do that yet.
   A first step would be a separate build for the dashboard and page editor.
