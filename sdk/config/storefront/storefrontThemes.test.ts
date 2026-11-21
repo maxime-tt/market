@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { STOREFRONT_THEME_IDS } from '@sdk/commerce/storefront/storefrontPage'
 import {
 	getStorefrontTheme,
+	isStorefrontColourwayOffered,
 	isPaletteInTheme,
 	storefrontThemeCssVars,
 	storefrontThemePaletteKeys,
@@ -239,5 +240,14 @@ describe('arena theme', () => {
 			expect(contrast(t.primaryForeground, t.primary), `${palette.key} button`).toBeGreaterThanOrEqual(4.5)
 			expect(contrast(t.mutedForeground, t.background), `${palette.key} muted`).toBeGreaterThanOrEqual(4.5)
 		}
+	})
+})
+
+describe('colourway names (ADR-0040)', () => {
+	test('no two offered colourways share a name, ignoring case', () => {
+		const labels = STOREFRONT_THEME_LIST.flatMap((theme) =>
+			theme.palettes.filter((palette) => isStorefrontColourwayOffered(theme.id, palette.key)).map((palette) => palette.label.toLowerCase()),
+		)
+		expect(new Set(labels).size).toBe(labels.length)
 	})
 })

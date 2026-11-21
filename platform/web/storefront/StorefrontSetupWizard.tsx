@@ -118,7 +118,12 @@ export function StorefrontSetupWizard({
 	return (
 		<StorefrontProvider value={{ pubkey, isEditing: true }}>
 			<div className="mx-auto flex min-h-[70vh] w-full max-w-7xl flex-col gap-6 p-4 sm:p-6" data-testid="storefront-wizard">
-				<ol className="flex flex-wrap items-center gap-2 text-sm font-medium text-muted-foreground" aria-label="Setup steps">
+				{/* Steps and buttons stay on screen while the 32 colours scroll, so the
+				    author always knows where they are and how to move on. */}
+				<ol
+					className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 bg-background/95 px-4 py-2 text-sm font-medium text-muted-foreground backdrop-blur sm:-mx-6 sm:px-6"
+					aria-label="Setup steps"
+				>
 					{STEPS.map((s, i) => (
 						<li key={s} className="flex items-center gap-2">
 							<span
@@ -201,7 +206,7 @@ export function StorefrontSetupWizard({
 					</div>
 				)}
 
-				<div className="flex items-center justify-between border-t border-border pt-4">
+				<div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
 					<div>
 						{stepIndex > 0 ? (
 							<Button variant="ghost" onClick={() => setStep(STEPS[stepIndex - 1])} data-testid="storefront-wizard-back">

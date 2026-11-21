@@ -131,7 +131,9 @@ export function ProductRowPickerField({
 		.filter((option) => option.value)
 	const byValue = new Map(options.map((option) => [option.value, option.label]))
 	const needle = filter.trim().toLowerCase()
-	const visible = options.filter((option) => !value.includes(option.value) && (!needle || option.label.toLowerCase().includes(needle))).slice(0, 40)
+	const visible = options
+		.filter((option) => !value.includes(option.value) && (!needle || option.label.toLowerCase().includes(needle)))
+		.slice(0, 40)
 
 	const remove = (dTag: string) => !readOnly && onChange(value.filter((entry) => entry !== dTag))
 	const add = (dTag: string) => !readOnly && !value.includes(dTag) && onChange([...value, dTag])

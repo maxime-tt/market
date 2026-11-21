@@ -38,7 +38,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { StorefrontSetupWizard } from './StorefrontSetupWizard'
-import { storefrontCmsConfig } from './storefrontCms'
+import { ADD_PRODUCT_HREF, storefrontCmsConfigFor } from './storefrontCms'
 import { usePublishStorefrontPage, useStorefrontPage } from './storefrontQuery'
 import { HOME_PAGE_D_TAG, LEGACY_HOME_PUBKEY, useInstanceHomePage } from './instanceHomePage'
 import { clearStorefrontDraft, loadStorefrontDraft, saveStorefrontDraft } from './draftStorage'
@@ -111,7 +111,6 @@ function fromPuckData(data: Data, enabled: boolean, chrome: StorefrontPageChrome
 		content: fillCategoryKeys(data.content) as StorefrontPage['content'],
 	}
 }
-
 export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pubkey: string; dTag?: string }) {
 	const { data: ownPublished, isLoading: ownLoading } = useStorefrontPage(pubkey, dTag)
 	const publish = usePublishStorefrontPage()
@@ -131,6 +130,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	// A page named `home` by an operator key is what `/` renders
 	// (instanceHomePage.ts); it needs no route binding.
 	const isHomePage = dTag === HOME_PAGE_D_TAG
+	const puckConfig = useMemo(() => storefrontCmsConfigFor({ isHomePage }), [isHomePage])
 
 	// The claimed name (if any) is bought on separate dashboard pages today — see
 	// ADR-019 — but the builder is where an author actually needs to know it: it
@@ -219,10 +219,11 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 			// The `enabled` flag is still taken from the existing document if one
 			// exists — arriving at the wizard (e.g. because every block failed to
 			// parse) must not quietly switch a previously-live page back on.
-			// A brand-new home page starts Public: its only purpose is to be the
-			// front page, and a Private home page is silently skipped in favour
-			// of the fallback. Other new pages still start Private.
-			setEnabled(existing?.enabled ?? dTag === HOME_PAGE_D_TAG)
+			// A brand-new page starts Public: an author who presses Publish on
+			// their first page expects people to see it (ADR-0040). Private stays
+			// one switch away. A brand-new home page was already Public, since a
+			// Private home page is silently skipped in favour of the fallback.
+			setEnabled(existing?.enabled ?? true)
 			setChrome(existing?.chrome ?? 'app')
 			setMode('wizard')
 		}
@@ -230,7 +231,9 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 
 	const handleWizardComplete = useCallback(
 		(page: StorefrontPage) => {
-			setEnabled(page.enabled || (dTag === HOME_PAGE_D_TAG && !published?.page))
+			// Never published means brand new, and brand-new pages start Public
+			// (ADR-0040); a page that was published keeps whatever it had.
+			setEnabled(page.enabled || !published?.page)
 			setChrome(page.chrome)
 			setIsDirty(true)
 			const data = toPuckData(page)
@@ -663,7 +666,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	return (
 		// The provider wraps Puck rather than just the canvas so the sidebar's
 		// product and collection pickers resolve against the same author.
-		<StorefrontProvider value={{ pubkey, isEditing: true }}>
+		<StorefrontProvider value={{ pubkey, isEditing: true, addProductHref: ADD_PRODUCT_HREF }}>
 			<div
 				ref={editorShellRef}
 				className={cn('flex h-full min-h-[70vh] flex-col', isFullscreen && 'h-screen min-h-0 w-screen overflow-auto bg-background')}
@@ -688,7 +691,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 					data-testid="storefront-builder"
 				>
 					<Puck
-						config={storefrontCmsConfig}
+						config={puckConfig}
 						data={initialData}
 						onChange={handleChange}
 						onPublish={handlePublish}

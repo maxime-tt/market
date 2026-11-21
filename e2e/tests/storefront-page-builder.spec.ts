@@ -353,7 +353,9 @@ test.describe('storefront setup wizard', () => {
 		await expect(newUserPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 		await expect(newUserPage.getByText('More from this shop')).toBeVisible({ timeout: 20_000 })
 
-		await newUserPage.getByTestId('storefront-enable-toggle').click()
+		// A page that has never been published starts Public (ADR-0040), so
+		// the first Publish makes it visible without touching the switch.
+		await expect(newUserPage.getByTestId('storefront-enable-toggle')).toHaveAttribute('aria-checked', 'true')
 		await newUserPage.getByTestId('storefront-publish').click()
 		await expect(newUserPage.getByText(/published to \d+ relay/i)).toBeVisible({ timeout: 20_000 })
 
