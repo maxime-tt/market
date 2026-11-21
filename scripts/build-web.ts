@@ -19,6 +19,8 @@
  * `AR_BROTLI=0` (no `.br` copies).
  */
 import tailwind from 'bun-plugin-tailwind'
+import { basename } from 'node:path'
+import { isServableAssetName } from '../platform/server/http/prebuilt'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
 
@@ -58,6 +60,13 @@ const result = await Bun.build({
 if (process.env.META) await Bun.write(process.env.META, JSON.stringify((result as any).metafile ?? null))
 if (!result.success) {
 	for (const log of result.logs) console.error(log)
+	process.exit(1)
+}
+
+// Every chunk must be a name `/_app/<file>` will serve, or the page 404s at runtime.
+const unservable = result.outputs.map((o) => basename(o.path)).filter((n) => n !== 'index.html' && !isServableAssetName(n))
+if (unservable.length) {
+	console.error(`[build:web] the server would refuse: ${unservable.join(', ')}`)
 	process.exit(1)
 }
 

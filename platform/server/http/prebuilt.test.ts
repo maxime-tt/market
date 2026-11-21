@@ -12,6 +12,9 @@ writeFileSync(join(dir, 'index.html'), '<!doctype html><script type="module" src
 writeFileSync(join(dir, '_app', 'index-abc.js'), 'console.log(1)')
 writeFileSync(join(dir, '_app', 'index-abc.js.br'), brotliCompressSync('console.log(1)'))
 writeFileSync(join(dir, '_app', 'plain-abc.js'), 'console.log(2)')
+writeFileSync(join(dir, '_app', 'products.$productId-abc.js'), 'console.log(3)')
+writeFileSync(join(dir, '_app', '$pubkey-abc.js'), 'console.log(4)')
+writeFileSync(join(dir, '_app', '_dashboard-layout-abc.js'), 'console.log(5)')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('prebuilt bundle', () => {
@@ -31,6 +34,12 @@ describe('prebuilt bundle', () => {
 		const res = await servePrebuiltAsset(dir, 'index-abc.js')
 		expect(res.status).toBe(200)
 		expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable')
+	})
+
+	test('serves route chunks named after route files', async () => {
+		for (const name of ['products.$productId-abc.js', '$pubkey-abc.js', '_dashboard-layout-abc.js']) {
+			expect((await servePrebuiltAsset(dir, name)).status).toBe(200)
+		}
 	})
 
 	test('refuses traversal and unknown files', async () => {

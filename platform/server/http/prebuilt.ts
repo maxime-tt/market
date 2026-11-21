@@ -16,7 +16,14 @@ import type { BunRoutes } from './types'
  */
 export const PREBUILT_DIR = join(process.cwd(), 'dist/web')
 
-const ASSET_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+// Route chunks are named after route files (`products.$productId`, `_dashboard-layout`),
+// so `$` and a leading `_` are allowed. Never a slash or `..`.
+const ASSET_FILE = /^[A-Za-z0-9$_][A-Za-z0-9$._-]*$/
+
+/** Can `/_app/<name>` serve this file? The build checks every output with it. */
+export function isServableAssetName(name: string): boolean {
+	return ASSET_FILE.test(name) && !name.includes('..')
+}
 
 export interface PrebuiltShell {
 	indexHtml: Response
@@ -24,7 +31,7 @@ export interface PrebuiltShell {
 }
 
 export function servePrebuiltAsset(dir: string, name: string, acceptEncoding: string | null = null): Promise<Response> | Response {
-	if (!ASSET_FILE.test(name) || name.includes('..')) return new Response('File not found', { status: 404 })
+	if (!isServableAssetName(name)) return new Response('File not found', { status: 404 })
 	const f = file(join(dir, '_app', name))
 	const headers = { 'Content-Type': f.type, 'Cache-Control': 'public, max-age=31536000, immutable', Vary: 'Accept-Encoding' }
 	return f.exists().then(async (ok) => {
