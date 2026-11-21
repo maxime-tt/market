@@ -307,7 +307,7 @@ function RelayPerformanceComponent() {
 					<CardContent className="overflow-x-auto p-0 lg:p-6 lg:pt-0">
 						<table className="w-full min-w-[720px] text-sm" data-testid="relay-health-table">
 							<thead>
-								<tr className="border-b border-border-default text-left text-text-mid">
+								<tr className="border-b border-border-default text-left whitespace-nowrap text-text-mid">
 									<th className="px-4 py-2 font-medium">Relay</th>
 									<th className="px-2 py-2 text-right font-medium">24 h</th>
 									<th className="px-2 py-2 text-right font-medium">7 days</th>
