@@ -1,4 +1,4 @@
-import { AuctionWonModal } from '@platform/web/auctions/AuctionWonModal'
+import { AuctionWonGate } from '@platform/web/auctions/AuctionWonGate'
 import { FooterHost } from '@platform/web/layout/FooterHost'
 import { usesArenaChrome } from '@platform/web/layout/appChrome'
 import { AppBar } from '@platform/web/layout/AppBar'
@@ -102,7 +102,7 @@ function RootLayout() {
 			{!arena && <Pattern pattern="page" />}
 			{!isDashboardPage && !isCheckoutPage && <FooterHost />}
 
-			<AuctionWonModal />
+			<AuctionWonGate />
 		</div>
 	)
 }

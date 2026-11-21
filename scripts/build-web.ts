@@ -13,11 +13,28 @@
  * fails.
  *
  *   bun run build:web
+ *
+ * Debug switches: `OUT=dir` (output folder), `SMAP=1` (external sourcemaps),
+ * `META=file.json` (metafile), `AR_ROUTE_SPLIT=0` (no route splitting),
+ * `AR_BROTLI=0` (no `.br` copies).
  */
 import tailwind from 'bun-plugin-tailwind'
-import { rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { brotliCompressSync, constants as zlib } from 'node:zlib'
 
-const OUT = 'dist/web'
+const OUT = process.env.OUT ?? 'dist/web'
+
+// Route splitting (ADR-0037) leans on a TanStack internal. If an upgrade moves it,
+// build unsplit rather than not at all.
+const routeSplit =
+	process.env.AR_ROUTE_SPLIT === '0'
+		? null
+		: await import('./routeSplitPlugin')
+				.then((m) => m.routeSplitPlugin())
+				.catch((error) => {
+					console.warn('[route-split] off: could not load the TanStack splitter', error)
+					return null
+				})
 
 await rm(OUT, { recursive: true, force: true })
 const started = performance.now()
@@ -27,8 +44,9 @@ const result = await Bun.build({
 	target: 'browser',
 	splitting: true,
 	minify: true,
-	sourcemap: 'none',
-	plugins: [tailwind],
+	sourcemap: process.env.SMAP ? 'external' : 'none',
+	...(process.env.META ? { metafile: true } : {}),
+	plugins: routeSplit ? [routeSplit, tailwind] : [tailwind],
 	// Runtime bundling leaves unset `process.env.X` reads as undefined; match it so
 	// browser code that probes optional env vars doesn't hit a missing `process`.
 	define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
@@ -37,6 +55,7 @@ const result = await Bun.build({
 	naming: { entry: '[dir]/[name].[ext]', chunk: '_app/[name]-[hash].[ext]', asset: '_app/[name]-[hash].[ext]' },
 })
 
+if (process.env.META) await Bun.write(process.env.META, JSON.stringify((result as any).metafile ?? null))
 if (!result.success) {
 	for (const log of result.logs) console.error(log)
 	process.exit(1)
@@ -48,3 +67,26 @@ const kb = (n: number) => `${Math.round(n / 1024)} KB`
 console.log(
 	`[build:web] ${result.outputs.length} files in ${Math.round(performance.now() - started)} ms · entry ${entry ? kb(entry.size) : '?'} · ${js.length} JS chunks · ${kb(js.reduce((n, o) => n + o.size, 0))} JS total`,
 )
+
+// Pre-compress with Brotli (ADR-0037) so the server can send `.br` files as-is.
+// Files index.html loads up front are on every first visit, so they get the slow, smallest
+// setting (11); lazy chunks get 9, which is close in size and ~20x faster.
+if (process.env.AR_BROTLI !== '0') {
+	const brStarted = performance.now()
+	let raw = 0
+	let packed = 0
+	const html = await readFile(`${OUT}/index.html`, 'utf8')
+	const firstLoad = new Set(Array.from(html.matchAll(/\/_app\/([^"'?#\s]+)/g), (m) => m[1]))
+	for (const output of result.outputs) {
+		if (!/\.(js|css|svg|json)$/.test(output.path)) continue
+		const body = await readFile(output.path)
+		const quality = firstLoad.has(output.path.split('/').pop()!) ? 11 : 9
+		const br = brotliCompressSync(body, {
+			params: { [zlib.BROTLI_PARAM_QUALITY]: quality, [zlib.BROTLI_PARAM_SIZE_HINT]: body.length },
+		})
+		await writeFile(`${output.path}.br`, br)
+		raw += body.length
+		packed += br.length
+	}
+	console.log(`[build:web] brotli ${kb(raw)} → ${kb(packed)} in ${Math.round(performance.now() - brStarted)} ms`)
+}

@@ -1,14 +1,36 @@
-import { LoginDialog } from '@platform/web/auth/LoginDialog'
-import { QRScannerDialog } from '@platform/web/wallet/QRScannerDialog'
-import { V4VSetupDialog } from '@platform/web/dialogs/V4VSetupDialog'
-import { TermsConditionsDialog } from '@platform/web/dialogs/TermsConditionsDialog'
-import { NSFWConfirmationDialog } from '@platform/web/dialogs/NSFWConfirmationDialog'
 import { uiStore } from '@platform/web/app/uiStore'
 import { useStore } from '@tanstack/react-store'
-import { useMemo } from 'react'
+import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { authStore } from '@platform/web/auth/authStore'
 
+// Each dialog is its own chunk, fetched the first time it opens (ADR-0037).
+const loadLoginDialog = () => import('@platform/web/auth/LoginDialog')
+const LoginDialog = lazy(() => loadLoginDialog().then((m) => ({ default: m.LoginDialog })))
+const QRScannerDialog = lazy(() => import('@platform/web/wallet/QRScannerDialog').then((m) => ({ default: m.QRScannerDialog })))
+const V4VSetupDialog = lazy(() => import('@platform/web/dialogs/V4VSetupDialog').then((m) => ({ default: m.V4VSetupDialog })))
+const TermsConditionsDialog = lazy(() =>
+	import('@platform/web/dialogs/TermsConditionsDialog').then((m) => ({ default: m.TermsConditionsDialog })),
+)
+const NSFWConfirmationDialog = lazy(() =>
+	import('@platform/web/dialogs/NSFWConfirmationDialog').then((m) => ({ default: m.NSFWConfirmationDialog })),
+)
+
+/** Fetch the login dialog once the first screen is idle, so "Sign in" opens without a wait. */
+function usePreloadLoginDialog() {
+	useEffect(() => {
+		const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
+		const run = () => void loadLoginDialog().catch(() => {})
+		if (idle) {
+			idle(run, { timeout: 8000 })
+			return
+		}
+		const timer = setTimeout(run, 4000)
+		return () => clearTimeout(timer)
+	}, [])
+}
+
 export function DialogRegistry() {
+	usePreloadLoginDialog()
 	const { dialogs, dialogCallbacks } = useStore(uiStore)
 	const authState = useStore(authStore)
 	const userPubkey = authState.user?.pubkey || ''
@@ -123,5 +145,5 @@ export function DialogRegistry() {
 
 	const config = dialogConfig[activeDialog]
 
-	return config.content
+	return <Suspense fallback={null}>{config.content}</Suspense>
 }

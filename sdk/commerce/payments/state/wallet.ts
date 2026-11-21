@@ -31,7 +31,8 @@ import { createStateStore } from '../../../core/state'
 import type { StateStore } from '../../../core/state'
 import { toast } from 'sonner'
 import { v4 as uuidv4 } from 'uuid'
-import { NWCClient } from '@getalby/sdk/nwc'
+// Type only: the NWC client (~140 KB) loads when a wallet is first used (ADR-0037).
+import type { NWCClient } from '@getalby/sdk/nwc'
 
 // Wallet interface
 export interface Wallet {
@@ -466,7 +467,8 @@ export const walletActions = {
 			// wallet service authenticates. @nostr-dev-kit/wallet read it from the URI and built
 			// its signer from it, ignoring ndk.signer entirely; this client does the same, so the
 			// payment identity is unchanged by the swap.
-			const wallet = new NWCClient({ nostrWalletConnectUrl: nwcUri })
+			const { NWCClient: Client } = await import('@getalby/sdk/nwc')
+			const wallet = new Client({ nostrWalletConnectUrl: nwcUri })
 			await waitForNwcConnection(wallet, timeoutMs)
 
 			return {

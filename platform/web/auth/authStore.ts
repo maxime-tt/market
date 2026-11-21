@@ -27,7 +27,8 @@ import type {
 } from '@sdk/core/auth'
 import type { SessionStartInput, SignerSession, SignerCapability } from '@sdk/core/signer'
 import { NoActiveSessionError } from '@sdk/core/signer'
-import { asEncryptingSigner, type EncryptingSigner } from '@sdk/core'
+import { asEncryptingSigner } from '@sdk/core/ports/signerInterop'
+import type { EncryptingSigner } from '@sdk/core/ports/encryptingSigner'
 import { createWebSignerSession } from '@platform/web/sdkSigner'
 import { registerAuthMachine } from '@platform/web/auth/authBinding'
 import { appNotifications } from '@platform/web/notifications'
@@ -38,7 +39,8 @@ import { buildRelayListFilter, parseRelayListEvents } from '@sdk/core/relays'
 import { walletActions, walletStore, type Wallet } from '@platform/web/config/walletStore'
 import { fetchNwcWalletBalanceWithCapability, fetchUserNwcWalletsWithCapability } from '@platform/web/wallet/nwcWalletRead'
 import { ndkActions } from '@platform/web/ndk/ndkStore'
-import { walletOps } from '@platform/web/wallet/walletOps'
+// The Cashu wallet (coco, cashu-ts) loads after sign-in, not with the first screen (ADR-0037).
+const loadWalletOps = () => import('@platform/web/wallet/walletOps').then((m) => m.walletOps)
 import { cartActions } from '@platform/web/cart/cartStore'
 import { uiActions } from '@platform/web/app/uiStore'
 
@@ -147,7 +149,7 @@ const sessionFactory: AuthSessionFactory = (onSnapshot) => {
 const bootstrapCashuWalletInBackground = (): void => {
 	void (async () => {
 		try {
-			await walletOps.initialize()
+			await (await loadWalletOps()).initialize()
 		} catch (e) {
 			console.error('[auth] walletOps.initialize failed:', e)
 		}
@@ -261,7 +263,7 @@ const ports: AuthPorts = {
 		// `clearSignerOnboarding`'s one job) — the NDK signer copy is gone with
 		// the adapter, so nothing else to tear down there.
 		ndkActions.setActiveNwcWalletUri(null)
-		void walletOps.reset()
+		void loadWalletOps().then((walletOps) => walletOps.reset())
 	},
 	clearCart: () => cartActions.clear({ publishRemote: false, reason: 'logout' }),
 	hasAcceptedTerms: () => hasAcceptedTerms(),

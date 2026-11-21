@@ -18,10 +18,7 @@ export interface QueuedAuctionWin {
 	bidEventId: string
 }
 
-export const shouldUseNonBlockingAuctionWinPrompt = (pathname: string): boolean =>
-	/^\/auctions\/[^/]+\/?$/.test(pathname) ||
-	/^\/dashboard\/products\/auctions\/[^/]+\/?$/.test(pathname) ||
-	/^\/dashboard\/orders\/[^/]+\/?$/.test(pathname)
+export { shouldUseNonBlockingAuctionWinPrompt } from '@sdk/commerce/auctions/winPrompt'
 
 export const selectValidatedAuctionWinner = (
 	auction: ParsedAuctionEvent,

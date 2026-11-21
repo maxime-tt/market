@@ -16,11 +16,9 @@ export * as signer from './signer'
 export * as nostrIo from './nostr-io'
 export * as payAggregator from './wallet'
 export * as fundsContract from './funds-contract'
-// The payment rails: each implements funds-contract's port over one authority, and their rail vocabularies
-// (leg kinds, error taxonomies, stores) do not overlap, so each is namespaced like the contract modules.
-export * as cashuWrapper from './cashu-wrapper'
-export * as nwcWrapper from './nwc-wrapper'
-export * as bolt11Wrapper from './bolt11-wrapper'
+// The payment rails (`./cashu-wrapper`, `./nwc-wrapper`, `./bolt11-wrapper`) are imported by path, not
+// re-exported here: a namespace re-export keeps the whole rail, and its wallet library, in every bundle that
+// touches this barrel (ADR-0037).
 export * as capability from './capability'
 // roles is flat too: four role names, the two list records and the transition verbs; nothing it exports
 // collides with curation or notifications.
