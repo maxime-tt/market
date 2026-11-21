@@ -344,6 +344,21 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 	// identifiers are settled states.
 	const canRetry = profileTransportError
 
+	// Your own key with no kind-0 metadata yet is not an error: it is a new
+	// account that has not saved a profile. Offer the way forward instead of a
+	// dead end (ADR-0040 amendment).
+	const isOwnMissingProfile = profileNotFoundError && !!profilePubkey && viewer?.pubkey === profilePubkey
+	if (isOwnMissingProfile) {
+		return (
+			<ProfileErrorState
+				title="Set up your profile"
+				message="You haven't saved a profile yet. Add a name and picture so buyers know who you are."
+				gradientColor={getHexColorFingerprintFromHexPubkey(profilePubkey)}
+				action={{ label: 'Set up profile', onClick: handleEdit }}
+			/>
+		)
+	}
+
 	const errorTitle = validationError
 		? 'Invalid profile identifier'
 		: profileTransportError
@@ -501,13 +516,15 @@ function ProfileLoadingState() {
 }
 
 interface ProfileErrorStateProps {
+	/** A primary next step, e.g. sending the owner to set up their profile. */
+	action?: { label: string; onClick: () => void }
 	title: string
 	message: string
 	gradientColor?: string
 	onRetry?: () => void
 }
 
-function ProfileErrorState({ title, message, gradientColor = 'var(--surface-sunken)', onRetry }: ProfileErrorStateProps) {
+function ProfileErrorState({ title, message, gradientColor = 'var(--surface-sunken)', onRetry, action }: ProfileErrorStateProps) {
 	return (
 		<div className="relative flex flex-col min-h-screen">
 			<div className="z-10 relative flex flex-1 items-center px-4">
@@ -515,6 +532,12 @@ function ProfileErrorState({ title, message, gradientColor = 'var(--surface-sunk
 					<div className="mx-auto mb-4 size-12 rounded-full" style={{ background: gradientColor }} aria-hidden="true" />
 					<h1 className="text-2xl font-semibold text-text-high">{title}</h1>
 					<p className="mt-3 text-sm text-text-mid">{message}</p>
+					{action && (
+						<Button onClick={action.onClick} className="mt-6" data-testid="profile-setup-cta">
+							<Edit className="w-4 h-4 mr-2" />
+							{action.label}
+						</Button>
+					)}
 					{onRetry && (
 						<Button onClick={onRetry} className="mt-6" variant="secondary">
 							<RotateCcw className="w-4 h-4 mr-2" />

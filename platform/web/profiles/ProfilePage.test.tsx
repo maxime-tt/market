@@ -25,6 +25,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const SELLER_PUBKEY = '2e7afe3f9af8c3dc90d6e8acaf5d7aa926a54f0c22f1c555707309c059fe831b'
 const SELLER_NPUB = 'npub1seller0000000000000000000000000000000000000000000000000000'
 
+/** The signed-in viewer, driven per test. */
+let authUser: { pubkey: string } | null = null
+
 /** The identity read's settled state, driven per test. */
 interface ProfileQueryState {
 	data: { profile: Record<string, unknown> | null; user: { pubkey: string } } | undefined
@@ -78,7 +81,7 @@ mock.module('@platform/web/browse/browseQuery', () => ({
 }))
 
 mock.module('@platform/web/auth/authStore', () => ({
-	useAuth: () => ({ user: null }),
+	useAuth: () => ({ user: authUser }),
 	getActiveSignerCapability: () => null,
 }))
 
@@ -205,6 +208,7 @@ function sellerProfile(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 beforeEach(() => {
+	authUser = null
 	roleState = { userRole: 'user', isLoading: false, currentUserPubkey: undefined }
 	listingsQuery = { data: undefined, isLoading: false, isError: false, refetch: () => {} }
 	profileQuery = {
@@ -338,5 +342,27 @@ describe('ProfilePage — the seller page', () => {
 
 		expect(markup).toContain('No listings yet')
 		expect(markup).toContain('Add your first listing')
+	})
+
+	test('your own key with no saved profile gets a set-up prompt, not a dead end', () => {
+		profileQuery = {
+			data: { profile: null, user: { pubkey: SELLER_PUBKEY } },
+			isLoading: false,
+			isFetching: false,
+			isError: false,
+			error: null,
+			refetch: () => {},
+		}
+
+		authUser = { pubkey: SELLER_PUBKEY }
+		const asOwner = render()
+		authUser = { pubkey: STRANGER_PUBKEY }
+		const asStranger = render()
+
+		expect(asOwner).toContain('Set up your profile')
+		expect(asOwner).toContain('profile-setup-cta')
+		expect(asOwner).not.toContain('Profile not found')
+		expect(asStranger).toContain('Profile not found')
+		expect(asStranger).not.toContain('profile-setup-cta')
 	})
 })
