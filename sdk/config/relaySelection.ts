@@ -5,7 +5,7 @@
  * page all call these with the same inputs and get the same answer.
  */
 
-import { isNaughtyRelay, normalizeRelayUrl } from './relayHealth'
+import { isGeneralReadRelay, isNaughtyRelay, normalizeRelayUrl } from './relayHealth'
 
 /** One probe of one relay. Times are milliseconds; `null` when that step never happened. */
 export interface RelayProbeSample {
@@ -166,6 +166,7 @@ export function selectRelays(input: {
 			!(stat.url in reasons) &&
 			!banned.has(stat.url) &&
 			!isNaughtyRelay(stat.url) &&
+			isGeneralReadRelay(stat.url) &&
 			stat.samples24h >= RELAY_SELECTION_MIN_SAMPLES &&
 			stat.uptime24h !== null,
 	)

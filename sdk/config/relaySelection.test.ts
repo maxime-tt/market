@@ -97,6 +97,14 @@ describe('selectRelays', () => {
 		expect(kept.urls).not.toContain('wss://g')
 	})
 
+	test('single-purpose relays are never picked automatically, but can be pinned', () => {
+		const result = selectRelays({
+			stats: [stat('wss://nwc.primal.net', 1, 1), stat('wss://relay.contextvm.org', 1, 1), stat('wss://purplepag.es', 1, 1), ...stats],
+			settings: settings({ mode: 'uptime', minUptime: 97, pinned: ['wss://relay.coinos.io'] }),
+		})
+		expect(result.urls).toEqual(['wss://relay.coinos.io', 'wss://a', 'wss://b', 'wss://c', 'wss://d'])
+	})
+
 	test('never more than the cap, pins included and first', () => {
 		const result = selectRelays({ stats, settings: settings({ mode: 'uptime', minUptime: 50, pinned: ['wss://pin1', 'wss://pin2'] }) })
 		expect(result.urls).toHaveLength(RELAY_SELECTION_CAP)
