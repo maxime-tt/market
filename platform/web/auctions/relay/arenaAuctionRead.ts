@@ -131,7 +131,7 @@
 
 import type { EventFilter, EventStorePort, EventStreamItem, NostrEventLike } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
-import { createWebRelayReadContext, webRelayConnected } from '@platform/web/sdkNostrIo'
+import { bulkLaneFor, createWebRelayReadContext, webRelayConnected } from '@platform/web/sdkNostrIo'
 import {
 	ARENA_AUCTION_BID_KIND,
 	ARENA_AUCTION_CREATE_KIND,
@@ -2471,6 +2471,9 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 				// as the read lives, and the read — not the transport's timer — is what
 				// gives up on it.
 				deadlineMs,
+				// Our relay's answer is the big one; its own socket keeps small
+				// first-screen reads from queueing behind it (ADR-0036).
+				lane: bulkLaneFor(url),
 			})
 			return (filters, options) => context.stream(filters, options)
 		},
@@ -2480,6 +2483,6 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 		// late: frozen as `pending`, the never-connected relays left the lot page
 		// `incomplete` ("3 of 7 relays answered") on every cold load (measured
 		// 2026-11-20). Nothing settles early: this is a classification, not an end.
-		relayConnected: webRelayConnected,
+		relayConnected: (url) => webRelayConnected(url, bulkLaneFor(url)),
 	})
 }
