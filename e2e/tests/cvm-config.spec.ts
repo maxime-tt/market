@@ -18,7 +18,7 @@
  *   6. The flood of failed gift-wrap publishes causes relay rate-limiting
  *      ("you are noting too much" from relay.damus.io)
  *   7. Console fills with hundreds of "ContextVM call timed out" errors
- *   8. App falls back to Yadio for BTC rates (works but slowly)
+ *   8. Prices show in sats only until the oracle answers (no third-party fallback, ADR-0039)
  *
  * WHAT THIS TEST CHECKS:
  *

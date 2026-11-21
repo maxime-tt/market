@@ -35,12 +35,13 @@ export function convertFiatToSats(amount: number, rate: number): number {
 
 /**
  * Host-supplied rate sources (store drain D1, slice 4). `fetchContextVmRates` is the ContextVM call
- * (and its client/cache); `fetchYadioRates` is the HTTP fallback. Both stay on the host because they
- * own a relay pool / a `fetch`, and the read model keeps only the precedence and the error contract.
+ * (and its client/cache); `fetchYadioRates` is an optional HTTP fallback. Both stay on the host because
+ * they own a relay pool / a `fetch`, and the read model keeps only the precedence and the error contract.
+ * The web app leaves the fallback out: no third-party price API from the browser (ADR-0039).
  */
 export interface BtcExchangeRatesPort {
 	fetchContextVmRates(): Promise<Record<string, number> | null>
-	fetchYadioRates(): Promise<Record<string, number> | null>
+	fetchYadioRates?(): Promise<Record<string, number> | null>
 }
 
 /**
@@ -52,6 +53,7 @@ export async function readBtcExchangeRatesWorkflow(port: BtcExchangeRatesPort): 
 	let rates: Record<string, number> | null = await port.fetchContextVmRates()
 
 	if (!rates) {
+		if (!port.fetchYadioRates) throw new Error('Failed to fetch BTC exchange rates')
 		console.info('Falling back to Yadio BTC rates')
 		try {
 			rates = await port.fetchYadioRates()

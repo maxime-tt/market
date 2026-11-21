@@ -64,3 +64,15 @@ describe('readBtcExchangeRatesWorkflow', () => {
 		expect(await readBtcExchangeRatesWorkflow(port)).toBeNull()
 	})
 })
+
+describe('readBtcExchangeRatesWorkflow without a fallback (ADR-0039)', () => {
+	test('returns the ContextVM rates', async () => {
+		expect(await readBtcExchangeRatesWorkflow({ fetchContextVmRates: async () => ({ USD: 1 }) })).toEqual({ USD: 1 })
+	})
+
+	test('throws the usual error when ContextVM answers null', async () => {
+		await expect(readBtcExchangeRatesWorkflow({ fetchContextVmRates: async () => null })).rejects.toThrow(
+			'Failed to fetch BTC exchange rates',
+		)
+	})
+})

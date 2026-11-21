@@ -21,7 +21,6 @@ import {
 	isSatsCurrency,
 	readBtcExchangeRatesWorkflow,
 	readContextVmBtcRates,
-	readYadioBtcRates,
 	selectExchangeRate,
 	type BtcExchangeRatesPort,
 } from '@sdk/commerce/payments/exchangeRates'
@@ -123,17 +122,12 @@ async function fetchFromContextVm(): Promise<Record<string, number> | null> {
 	}
 }
 
-/** The HTTP fallback and the ContextVM call stay on the host; the read model owns only the precedence. */
+/**
+ * ContextVM only. There is no HTTP fallback: a third-party price API would see every visitor's IP
+ * address (ADR-0039). If ContextVM doesn't answer, prices show in sats and react-query retries.
+ */
 const createExchangeRatesPort = (): BtcExchangeRatesPort => ({
 	fetchContextVmRates: fetchFromContextVm,
-	fetchYadioRates: async () => {
-		const response = await fetch('https://api.yadio.io/exrates/BTC')
-		if (!response.ok) {
-			throw new Error(`HTTP error! status: ${response.status}`)
-		}
-		const data = await response.json()
-		return readYadioBtcRates(data) as Record<string, number> | null
-	},
 })
 
 export const fetchBtcExchangeRates = async (): Promise<Record<SupportedCurrency, number>> =>
