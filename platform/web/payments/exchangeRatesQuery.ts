@@ -46,6 +46,9 @@ async function getCurrencyClient(): Promise<PlebianCurrencyClient> {
 
 	currencyClientInitPromise = (async () => {
 		try {
+			// The client's first call encrypts and signs a gift wrap (~300 ms on a slow
+			// phone). Let the first screen paint first (ADR-0038).
+			await whenIdle(2000)
 			const privateKey = crypto.getRandomValues(new Uint8Array(32))
 
 			const mainRelay = typeof window !== 'undefined' ? getAppRelayUrl() : undefined
@@ -77,6 +80,12 @@ async function getCurrencyClient(): Promise<PlebianCurrencyClient> {
 	})()
 
 	return currencyClientInitPromise
+}
+
+/** Resolves when the browser is idle, or after `timeoutMs`; at once where there is no idle callback. */
+function whenIdle(timeoutMs: number): Promise<void> {
+	if (typeof window === 'undefined' || typeof window.requestIdleCallback !== 'function') return Promise.resolve()
+	return new Promise((resolve) => window.requestIdleCallback(() => resolve(), { timeout: timeoutMs }))
 }
 
 const CONTEXTVM_CALL_TIMEOUT = 5000

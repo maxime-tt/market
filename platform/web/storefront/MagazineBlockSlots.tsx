@@ -43,6 +43,7 @@ import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useFeaturedCollections, useFeaturedProducts } from '@platform/web/featured/featuredQueries'
 import { newestProductsQueryOptions, productsByTagsQueryOptions } from '@platform/web/products/productQuery'
 import { ProductCardHost } from '@platform/web/products/ProductCardHost'
+import { useNearViewport } from '@platform/web/storefront/useNearViewport'
 import { PriceDisplayHost } from '@platform/web/products/PriceDisplayHost'
 import { collectionsQueryOptions } from '@platform/web/collections/collectionQuery'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
@@ -349,7 +350,11 @@ const PER_TAG_READ = 24
 
 export function CategorySectionSlot(props: CategorySectionBlockProps) {
 	const tags = parseCategoryTags(props.tags)
-	const read = useQuery(productsByTagsQueryOptions(PER_TAG_READ, tags))
+	// Category sections sit below the fold and read every public relay; wait until
+	// the visitor scrolls near (ADR-0038).
+	const [sentinel, near] = useNearViewport()
+	const options = productsByTagsQueryOptions(PER_TAG_READ, tags)
+	const read = useQuery({ ...options, enabled: options.enabled !== false && near })
 
 	const seen = new Set<string>()
 	const products: ListingEvent[] = []
@@ -369,17 +374,23 @@ export function CategorySectionSlot(props: CategorySectionBlockProps) {
 
 	const shown = products.slice(0, props.limit)
 	return (
-		<CategorySectionBlock
-			{...props}
-			products={props.style === 'bento' ? null : shown.map((event) => <ProductCardHost key={event.id} product={event} />)}
-			items={
-				props.style === 'bento'
-					? shown.map((event) => ({ ...toMagazineProduct(event), seller: <ProfileNameHost pubkey={event.pubkey} disableLink truncate /> }))
-					: null
-			}
-			isLoading={products.length === 0 && read.isLoading}
-			browseHref={tags[0] ? `/?q=${encodeURIComponent(tags[0])}` : '/products'}
-		/>
+		<>
+			<div ref={sentinel} aria-hidden="true" />
+			<CategorySectionBlock
+				{...props}
+				products={props.style === 'bento' ? null : shown.map((event) => <ProductCardHost key={event.id} product={event} />)}
+				items={
+					props.style === 'bento'
+						? shown.map((event) => ({
+								...toMagazineProduct(event),
+								seller: <ProfileNameHost pubkey={event.pubkey} disableLink truncate />,
+							}))
+						: null
+				}
+				isLoading={products.length === 0 && (read.isLoading || !near)}
+				browseHref={tags[0] ? `/?q=${encodeURIComponent(tags[0])}` : '/products'}
+			/>
+		</>
 	)
 }
 

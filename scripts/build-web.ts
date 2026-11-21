@@ -45,7 +45,7 @@ const result = await Bun.build({
 	splitting: true,
 	minify: true,
 	sourcemap: process.env.SMAP ? 'external' : 'none',
-	...(process.env.META ? { metafile: true } : {}),
+	metafile: true,
 	plugins: routeSplit ? [routeSplit, tailwind] : [tailwind],
 	// Runtime bundling leaves unset `process.env.X` reads as undefined; match it so
 	// browser code that probes optional env vars doesn't hit a missing `process`.
@@ -67,6 +67,37 @@ const kb = (n: number) => `${Math.round(n / 1024)} KB`
 console.log(
 	`[build:web] ${result.outputs.length} files in ${Math.round(performance.now() - started)} ms · entry ${entry ? kb(entry.size) : '?'} · ${js.length} JS chunks · ${kb(js.reduce((n, o) => n + o.size, 0))} JS total`,
 )
+
+// Start the home page's own work with the bundle (ADR-0038): the home route's
+// split chunk (and what it imports) and the two API reads boot makes. Without
+// this the browser only learns of them once the entry chunk has run.
+{
+	const indexPath = `${OUT}/index.html`
+	let html = await readFile(indexPath, 'utf8')
+	const outputs = ((result as any).metafile?.outputs ?? {}) as Record<
+		string,
+		{ inputs?: Record<string, unknown>; imports?: { path: string; kind: string }[] }
+	>
+	const homeChunk = Object.keys(outputs).find((path) =>
+		Object.keys(outputs[path].inputs ?? {}).some((input) => input.endsWith('routes/index.tsx?tsr-split=component')),
+	)
+	const preload = new Set<string>()
+	const visit = (path: string) => {
+		const name = path.replace(/^\.\//, '/')
+		if (preload.has(name) || html.includes(`"${name}"`)) return
+		preload.add(name)
+		for (const imported of outputs[path]?.imports ?? []) if (imported.kind === 'import-statement') visit(imported.path)
+	}
+	if (homeChunk) visit(homeChunk)
+	const links = [
+		'<link rel="preload" href="/api/config" as="fetch" crossorigin>',
+		'<link rel="preload" href="/api/routes" as="fetch" crossorigin>',
+		...[...preload].map((href) => `<link rel="modulepreload" crossorigin href="${href}">`),
+	]
+	html = html.replace('</head>', `${links.join('')}</head>`)
+	await writeFile(indexPath, html)
+	console.log(`[build:web] preload: home route ${preload.size} chunk(s), /api/config, /api/routes`)
+}
 
 // Pre-compress with Brotli (ADR-0037) so the server can send `.br` files as-is.
 // Files index.html loads up front are on every first visit, so they get the slow, smallest

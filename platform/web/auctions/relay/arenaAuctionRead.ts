@@ -2455,8 +2455,36 @@ export interface WebArenaAuctionReadInit {
  * per-relay diff possible. This is the only import of a transport in this
  * module, and it is deliberately at the edge rather than inside the reducer.
  */
+/**
+ * Longest a public relay waits for our relay's first answer before it is read
+ * anyway (ADR-0038).
+ */
+export const PUBLIC_RELAY_HOLD_MS = 3000
+
+/**
+ * Hold public relays until our relay has caught up (ADR-0038). On a phone link
+ * the public relays' copies of the arena (~400 KB, mostly not ours) shared the
+ * bandwidth with our relay's answer, which is what the home page shows first.
+ * Our relay goes first; the rest start when it catches up, or after
+ * {@link PUBLIC_RELAY_HOLD_MS}, whichever is sooner. Same relays, same filters,
+ * same deadline: only the start order changes.
+ */
+export function ownRelayFirst(
+	relays: readonly string[],
+	isOwn: (url: string) => boolean = (url) => bulkLaneFor(url) === 'bulk',
+	holdMs: number = PUBLIC_RELAY_HOLD_MS,
+) {
+	if (!relays.some(isOwn) || relays.every(isOwn)) return null
+	let open!: () => void
+	const opened = new Promise<void>((resolve) => (open = resolve))
+	const timer = setTimeout(() => open(), holdMs)
+	void opened.then(() => clearTimeout(timer))
+	return { isOwn, open, opened }
+}
+
 export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaAuctionRead {
 	const deadlineMs = init.deadlineMs ?? DEFAULT_DEADLINE_MS
+	const order = ownRelayFirst(init.relays)
 	return createArenaAuctionRead({
 		relays: init.relays,
 		deadlineMs,
@@ -2475,7 +2503,29 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 				// first-screen reads from queueing behind it (ADR-0036).
 				lane: bulkLaneFor(url),
 			})
-			return (filters, options) => context.stream(filters, options)
+			if (!order) return (filters, options) => context.stream(filters, options)
+			if (order.isOwn(url)) {
+				return async function* (filters, options) {
+					try {
+						for await (const item of context.stream(filters, options)) {
+							yield item
+							if (item.type === 'caught-up') order.open()
+						}
+					} finally {
+						order.open()
+					}
+				}
+			}
+			return async function* (filters, options) {
+				const signal = options?.signal
+				if (signal?.aborted) return
+				await new Promise<void>((resolve) => {
+					void order.opened.then(resolve)
+					signal?.addEventListener('abort', () => resolve(), { once: true })
+				})
+				if (signal?.aborted) return
+				yield* context.stream(filters, options)
+			}
 		},
 		// The connect truth the read asks at its own deadline: a relay whose socket
 		// never opened cannot answer, so it is `unreachable` and not `pending`. The
