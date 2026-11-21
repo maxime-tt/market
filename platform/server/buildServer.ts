@@ -289,6 +289,26 @@ export function buildContentRoutes({
 	return routes
 }
 
+/** A request asking to switch to a WebSocket. */
+export function isWebSocketUpgrade(request: Request): boolean {
+	return request.headers.get('upgrade')?.toLowerCase() === 'websocket'
+}
+
+type RootHandler = (request: Request, server: Server<undefined>) => Response | Promise<Response> | undefined
+
+/**
+ * Let a WebSocket upgrade through a page route. App settings are submitted over
+ * a WebSocket to the site root (`appSettingsSubmit.ts`), and `/` is a page route
+ * since the routing table took it over, so without this the upgrade got the
+ * home page (HTTP 200) and every settings save timed out.
+ */
+export function withWebSocketUpgrade(handler: (request: Request) => Response | Promise<Response>): RootHandler {
+	return (request, server) => {
+		if (isWebSocketUpgrade(request) && server.upgrade(request)) return undefined
+		return handler(request)
+	}
+}
+
 export function buildServer({
 	indexHtml,
 	routing,
@@ -323,6 +343,8 @@ export function buildServer({
 		// so every explicit API/static route above still wins.
 		...buildContentRoutes({ routing, pageStore, indexHtml }),
 	}
+	const root = routes['/'] as { GET?: (request: Request) => Response | Promise<Response> } | undefined
+	if (root?.GET) routes['/'] = { ...root, GET: withWebSocketUpgrade(root.GET) } as BunRoutes[string]
 
 	console.log(`App port: ${PORT}`)
 

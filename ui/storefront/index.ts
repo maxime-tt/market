@@ -59,6 +59,7 @@ export {
 export {
 	AuctionBentoBlock,
 	ClosingPicksBlock,
+	SellerChip,
 	TickerBand,
 	type AuctionBentoBlockProps,
 	type AuctionBentoBlockViewProps,

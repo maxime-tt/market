@@ -8,7 +8,7 @@
  * the reverse.
  */
 import { useEffect, useState } from 'react'
-import { applesauceIo, createRelayStream, type NostrFilter } from '@platform/web/applesauceIo'
+import { applesauceIo, createRelayStream, type NostrFilter, type RelayLane } from '@platform/web/applesauceIo'
 import {
 	fetchNdkEventSet,
 	mergeNdkEventSetsById,
@@ -113,7 +113,7 @@ export function getRawEventStore(): EventStorePort<NostrEventLike> {
 	return rawEventStore
 }
 
-export function createApplesauceReadContext(): EventReadContext<NostrEventLike> {
+export function createApplesauceReadContext(readOptions: { lane?: RelayLane } = {}): EventReadContext<NostrEventLike> {
 	return createEventReadContext({
 		store: rawEventStore,
 		// Bounded reads (the derived `fetch`) use the bounded relay request; live reads hold a subscription.
@@ -122,7 +122,8 @@ export function createApplesauceReadContext(): EventReadContext<NostrEventLike> 
 			source: (filters, options) => {
 				if (options?.bounded) {
 					return (async function* () {
-						for (const event of await applesauceIo.fetchEvents(filters as NostrFilter[])) yield { type: 'event' as const, event }
+						for (const event of await applesauceIo.fetchEvents(filters as NostrFilter[], { lane: readOptions.lane }))
+							yield { type: 'event' as const, event }
 						yield { type: 'caught-up' as const, info: { eose: [], pending: [], complete: true } }
 					})()
 				}

@@ -45,6 +45,7 @@ import {
 	getAuctionClaimPublicMarkerFields,
 } from '@platform/web/ndkReadContext'
 import { applesauceIo, createApplesauceReadContext, getRawEventStore } from '@platform/web/applesauceReadContext'
+import type { RelayLane } from '@platform/web/applesauceIo'
 
 // Explicit names, not `export *`: both adapters export `NDKEvent`/`NDKFilter`.
 export {
@@ -127,9 +128,10 @@ export function configureReadContext(config: ReadContextConfig): void {
  * The app-wide read port. Typed down to `EventReadContext<NostrEventLike>` and normalized at this
  * edge, so a caller only ever sees `NostrEventLike` events whatever adapter answers.
  */
-export function getReadContext(): EventReadContext<NostrEventLike> {
+export function getReadContext(options: { lane?: RelayLane } = {}): EventReadContext<NostrEventLike> {
+	// `lane` picks the socket our own relay is read over (ADR-0036); NDK has its own sockets and ignores it.
 	const context: EventReadContext<NostrEventLike> =
-		readContextConfig.adapter === 'ndk' ? createNdkReadContext(readContextConfig.timeoutMs) : createApplesauceReadContext()
+		readContextConfig.adapter === 'ndk' ? createNdkReadContext(readContextConfig.timeoutMs) : createApplesauceReadContext(options)
 	return createEventReadContext({
 		store: context.store,
 		// Forward the adapter's live stream, normalizing each event to `NostrEventLike` at this edge.

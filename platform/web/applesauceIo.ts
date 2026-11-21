@@ -21,6 +21,7 @@
  * falling back to any bridge.
  */
 import { RelayGroup, RelayPool, type Relay } from 'applesauce-relay'
+import { merge } from 'rxjs'
 import type { GroupReqMessage } from 'applesauce-relay'
 import { normalizeURL } from 'applesauce-core/helpers/url'
 import type { EventTemplate, NostrEvent } from 'nostr-tools/pure'
@@ -46,6 +47,12 @@ export interface FetchOptions {
 	timeoutMs?: number
 	/** Restrict the fetch to these relay URLs. Default: adapter's configured relays. */
 	relayUrls?: string[]
+	/**
+	 * Which socket our own relay is asked over (ADR-0036). Public relays always
+	 * use the shared pool, so a lane never opens extra sockets to them.
+	 * Default `shared`.
+	 */
+	lane?: RelayLane
 }
 
 export interface SubscribeOptions {
@@ -157,17 +164,43 @@ export const getApplesauceRelayPool = getPool
  * its own socket and small first-screen reads, like featured products, aren't
  * queued behind it on a slow link.
  */
-export type RelayLane = 'shared' | 'bulk'
+export type RelayLane = 'shared' | 'bulk' | 'featured'
 
-let bulkPool: RelayPool | null = null
-
-function getBulkPool(): RelayPool {
-	if (!bulkPool) bulkPool = new RelayPool()
-	return bulkPool
-}
+// `featured` is the home page's featured-products read: small, first-screen,
+// and the one a visitor notices when it's late, so it gets its own socket too.
+const lanePools = new Map<Exclude<RelayLane, 'shared'>, RelayPool>()
 
 function lanePool(lane: RelayLane): RelayPool {
-	return lane === 'bulk' ? getBulkPool() : getPool()
+	if (lane === 'shared') return getPool()
+	let lanePool = lanePools.get(lane)
+	if (!lanePool) {
+		lanePool = new RelayPool()
+		lanePools.set(lane, lanePool)
+	}
+	return lanePool
+}
+
+function isOwnRelay(url: string): boolean {
+	const main = getMainRelay()
+	if (!main) return false
+	try {
+		return normalizeURL(main) === normalizeURL(url)
+	} catch {
+		return false
+	}
+}
+
+/**
+ * A bounded request with our own relay on `lane` and every other relay on the
+ * shared pool. The two halves merge into one stream that completes when both do.
+ */
+function laneRequest(urls: string[], filters: Filter[], lane: RelayLane, options: Parameters<RelayPool['request']>[2]) {
+	if (lane === 'shared') return getPool().request(urls, filters, options)
+	const own = urls.filter(isOwnRelay)
+	const rest = urls.filter((url) => !isOwnRelay(url))
+	if (own.length === 0) return getPool().request(rest, filters, options)
+	if (rest.length === 0) return lanePool(lane).request(own, filters, options)
+	return merge(lanePool(lane).request(own, filters, options), getPool().request(rest, filters, options))
 }
 
 /** Resolve target relays: explicit override wins, else mirror NDK's configured relays. */
@@ -259,33 +292,31 @@ export const applesauceIo: NostrIo = {
 				subscription?.unsubscribe()
 				resolve(collected)
 			}, opts?.timeoutMs ?? 8000)
-			subscription = getPool()
-				.request(urls, filters, {
-					// v6 request() defaults to completeOnAny(completeAfterFirstRelay(5s), completeOnAllEose()):
-					// the FIRST relay's EOSE starts a 5s fuse that can end the request before slower relays
-					// deliver their events. Pin all-EOSE completion so every relay's events are collected
-					// within our own timeoutMs window instead.
-					complete: RelayGroup.completeOnAllEose(),
-				})
-				.subscribe({
-					next: (event) => {
-						const raw = event as NostrEvent
-						const id = raw?.id
-						if (id) {
-							if (seenIds.has(id)) return
-							seenIds.add(id)
-						}
-						collected.push(raw)
-					},
-					complete: () => {
-						clearTimeout(timer)
-						resolve(collected)
-					},
-					error: (err) => {
-						clearTimeout(timer)
-						reject(err)
-					},
-				})
+			subscription = laneRequest(urls, filters, opts?.lane ?? 'shared', {
+				// v6 request() defaults to completeOnAny(completeAfterFirstRelay(5s), completeOnAllEose()):
+				// the FIRST relay's EOSE starts a 5s fuse that can end the request before slower relays
+				// deliver their events. Pin all-EOSE completion so every relay's events are collected
+				// within our own timeoutMs window instead.
+				complete: RelayGroup.completeOnAllEose(),
+			}).subscribe({
+				next: (event) => {
+					const raw = event as NostrEvent
+					const id = raw?.id
+					if (id) {
+						if (seenIds.has(id)) return
+						seenIds.add(id)
+					}
+					collected.push(raw)
+				},
+				complete: () => {
+					clearTimeout(timer)
+					resolve(collected)
+				},
+				error: (err) => {
+					clearTimeout(timer)
+					reject(err)
+				},
+			})
 		})
 	},
 

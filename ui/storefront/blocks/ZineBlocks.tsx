@@ -1,5 +1,6 @@
 import { cn } from '@ui/utils/cn'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { useStorefrontContext } from '../StorefrontContext'
 import type { AuctionListItem, AuctionListStatus } from './AuctionListBlock'
 import { AccentTitle, MagazineImage, formatCountdown, formatSats, type MagazineProduct } from './MagazineBlocks'
@@ -209,6 +210,40 @@ export function TickerBand({ lines }: { lines: string[] }) {
 }
 
 // ---------------------------------------------------------------------------
+// Seller chip: who made it, on a frosted strip over the polaroid's photo
+// ---------------------------------------------------------------------------
+
+/**
+ * The seller's picture and name, laid over the bottom of a product photo.
+ * Without a picture (or when it fails to load) it shows their initial.
+ */
+export function SellerChip({ name, picture }: { name: string; picture?: string | null }) {
+	const [broken, setBroken] = useState(false)
+	const label = name.trim() || 'Seller'
+	const showPicture = !!picture && isSafeMediaSrc(picture) && !broken
+	return (
+		<span className="zn-who" data-testid="storefront-seller-chip">
+			{showPicture ? (
+				<img
+					className="zn-who-av"
+					src={picture}
+					alt=""
+					loading="lazy"
+					decoding="async"
+					referrerPolicy="no-referrer"
+					onError={() => setBroken(true)}
+				/>
+			) : (
+				<span className="zn-who-av zn-who-in" aria-hidden="true">
+					{label.charAt(0).toUpperCase()}
+				</span>
+			)}
+			<span className="zn-who-n">{label}</span>
+		</span>
+	)
+}
+
+// ---------------------------------------------------------------------------
 // Closing soon + polaroid picks
 // ---------------------------------------------------------------------------
 
@@ -313,6 +348,7 @@ export function ClosingPicksBlock({
 					<a key={product.key} className="zn-po" href={product.href} data-testid="storefront-polaroid">
 						<span className="zn-ph">
 							<MagazineImage src={product.imageUrl} alt={product.title} />
+							{product.seller ?? null}
 						</span>
 						<span className="zn-pt">{product.title}</span>
 						<span className="zn-pr">
