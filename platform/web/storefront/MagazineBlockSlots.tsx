@@ -48,7 +48,6 @@ import { collectionsQueryOptions } from '@platform/web/collections/collectionQue
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { ProfileNameHost } from '@platform/web/profiles/ProfileNameHost'
 import { getNormalizedProfileDisplayName, getNormalizedProfilePicture, useProfile } from '@platform/web/profiles/profileQuery'
-import { formatPubkeyShort } from '@sdk/core/nostr/pubkeyDisplay'
 import {
 	auctionTickerStats,
 	byPopularity,
@@ -426,16 +425,16 @@ export function AuctionBentoSlot(props: AuctionBentoBlockProps) {
 	)
 }
 
-/** The seller chip on a featured card: their picture and display name from their profile. */
+/**
+ * The seller chip on a featured card: their picture and display name from their profile.
+ * Shown only once there is a name; an npub on a photo reads as noise, not a person.
+ */
 function SellerChipHost({ pubkey }: { pubkey: string }) {
 	const { data } = useProfile(pubkey)
 	const profile = data?.profile
-	return (
-		<SellerChip
-			name={getNormalizedProfileDisplayName(profile) || formatPubkeyShort(pubkey)}
-			picture={getNormalizedProfilePicture(profile)}
-		/>
-	)
+	const name = getNormalizedProfileDisplayName(profile)
+	if (!name) return null
+	return <SellerChip name={name} picture={getNormalizedProfilePicture(profile)} />
 }
 
 export function ClosingPicksSlot(props: ClosingPicksBlockProps) {

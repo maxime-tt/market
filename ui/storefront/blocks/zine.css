@@ -408,6 +408,18 @@
 	box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14);
 	color: #fff;
 	font: 600 12px/1.2 var(--font-sans, system-ui, sans-serif);
+	animation: zn-who-in 0.3s ease-out;
+}
+@keyframes zn-who-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.zn-who {
+		animation: none;
+	}
 }
 .zn-who-av {
 	flex: none;
