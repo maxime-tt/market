@@ -151,6 +151,25 @@ function getPool(): RelayPool {
 /** The shared pool, for platform adapters that wrap it; callers must not close it. */
 export const getApplesauceRelayPool = getPool
 
+/**
+ * Which socket a read uses (ADR-0036). `shared` is the app's one pool. `bulk` is
+ * a second pool, so a big read (the auction read: ~280 KB from our relay) gets
+ * its own socket and small first-screen reads, like featured products, aren't
+ * queued behind it on a slow link.
+ */
+export type RelayLane = 'shared' | 'bulk'
+
+let bulkPool: RelayPool | null = null
+
+function getBulkPool(): RelayPool {
+	if (!bulkPool) bulkPool = new RelayPool()
+	return bulkPool
+}
+
+function lanePool(lane: RelayLane): RelayPool {
+	return lane === 'bulk' ? getBulkPool() : getPool()
+}
+
 /** Resolve target relays: explicit override wins, else mirror NDK's configured relays. */
 function relayUrls(override?: string[]): string[] {
 	// Naughty and dead relays are skipped on every read (ADR-0032); the app relay never is.
@@ -383,8 +402,8 @@ export interface RelayConnectorState {
  * The shared pool's own `Relay` for a URL, or null when the pool holds none.
  * A lookup, never a creation: asking the pool about a relay must not add one.
  */
-function poolRelay(url: string): Relay | null {
-	const pool = getPool() as unknown as { relays?: Map<string, Relay> }
+function poolRelay(url: string, lane: RelayLane = 'shared'): Relay | null {
+	const pool = lanePool(lane) as unknown as { relays?: Map<string, Relay> }
 	const relays = pool.relays
 	if (relays === undefined) return null
 	try {
@@ -410,8 +429,8 @@ function poolRelay(url: string): Relay | null {
  * report `incomplete` ("3 of 7 relays answered") on every cold load (measured
  * 2026-11-20; see `createWebArenaAuctionRead`).
  */
-export function relayConnectionState(url: string): RelayConnectorState | null {
-	const relay = poolRelay(url)
+export function relayConnectionState(url: string, lane: RelayLane = 'shared'): RelayConnectorState | null {
+	const relay = poolRelay(url, lane)
 	return relay === null ? null : { connected: relay.connected, error: relay.error$.value }
 }
 
@@ -472,18 +491,21 @@ export function createRelayStream(
 		relayState?: (url: string) => RelayConnectorState | null
 		/** Per-relay NOTICE stream. Defaults to the shared pool's relay when no `group` is injected. */
 		notices?: RelayNoticeSource
+		/** Which pool to read through when no `group` is injected (ADR-0036). Default `shared`. */
+		lane?: RelayLane
 	} = {},
 ): AsyncIterable<EventStreamItem<NostrEvent>> {
 	const urls = [...(options.relayUrls ?? relayUrls())]
 	const list = asFilters(filters)
 	const timeoutMs = options.timeoutMs ?? 8000
-	const group = options.group ?? getPool()
+	const lane = options.lane ?? 'shared'
+	const group = options.group ?? lanePool(lane)
 	// The pool's Relay instance is only reachable when this stream owns the pool
 	// (`group` defaults to it). A test hands its own `group` and, if it wants the
 	// classification, its own probes — reaching into the real pool from a test
 	// would open a socket (ADR-0005).
-	const relayState = options.relayState ?? (options.group === undefined ? relayConnectionState : null)
-	const notices = options.notices ?? (options.group === undefined ? (url: string) => poolRelay(url)?.notice$ ?? null : null)
+	const relayState = options.relayState ?? (options.group === undefined ? (url: string) => relayConnectionState(url, lane) : null)
+	const notices = options.notices ?? (options.group === undefined ? (url: string) => poolRelay(url, lane)?.notice$ ?? null : null)
 	// The pool reports `from` normalized (a trailing slash); a consumer knows the
 	// configured URL. Map back so a refusal names the relay the consumer asked for.
 	const canonical = new Map(urls.map((url) => [normalizeURL(url), url]))

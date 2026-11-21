@@ -1,5 +1,12 @@
-import { createRelayStream, getApplesauceRelayPool, relayConnectionState, type RelayRequestGroup } from '@platform/web/applesauceIo'
-import { getWriteRelays, ndkStore } from '@platform/web/ndk/ndkStore'
+import {
+	createRelayStream,
+	getApplesauceRelayPool,
+	relayConnectionState,
+	type RelayLane,
+	type RelayRequestGroup,
+} from '@platform/web/applesauceIo'
+import { normalizeRelayUrl } from '@sdk/config/relayHealth'
+import { getMainRelay, getWriteRelays, ndkStore } from '@platform/web/ndk/ndkStore'
 import { createNostrIo, relayPoolAdapter, type Event, type NostrIo, type PoolPort, type RelayPolicy } from '@sdk/core/nostr-io'
 import { createEventReadContext, createStoreStream, type EventReadContext, type EventStorePort } from '@sdk/core/event-store'
 
@@ -28,6 +35,17 @@ export interface WebRelayReadOptions {
 	 * without a socket (ADR-0005).
 	 */
 	group?: RelayRequestGroup
+	/** Which socket to read through (ADR-0036). Default `shared`. */
+	lane?: RelayLane
+}
+
+/**
+ * The lane for a big read from `url`: our own relay gets the `bulk` socket,
+ * every other relay stays on the shared one (no extra sockets to public relays).
+ */
+export function bulkLaneFor(url: string): RelayLane {
+	const main = getMainRelay()
+	return main && normalizeRelayUrl(main) === normalizeRelayUrl(url) ? 'bulk' : 'shared'
 }
 
 /**
@@ -40,8 +58,8 @@ export interface WebRelayReadOptions {
  * deadline fires, so a relay whose socket never opened is a settled `no`
  * instead of `pending` while the transport's own bound is still in the future.
  */
-export function webRelayConnected(url: string): boolean | null {
-	return relayConnectionState(url)?.connected ?? null
+export function webRelayConnected(url: string, lane: RelayLane = 'shared'): boolean | null {
+	return relayConnectionState(url, lane)?.connected ?? null
 }
 
 /**
@@ -77,6 +95,7 @@ export function createWebRelayReadContext(
 					timeoutMs: options.deadlineMs,
 					signal: opts?.signal,
 					group: options.group,
+					lane: options.lane,
 				}),
 		}),
 	})

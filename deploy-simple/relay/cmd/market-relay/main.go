@@ -61,6 +61,7 @@ func main() {
 	defer cleanup()
 
 	relay := khatru.NewRelay()
+	enableCompression(relay)
 	relay.ServiceURL = cfg.PublicURL
 	relay.Info.Name = cfg.Name
 	relay.Info.Description = cfg.Description
