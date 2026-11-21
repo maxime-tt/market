@@ -477,13 +477,15 @@ describe('the read seam', () => {
 		// the relay, one lot on the page). The two state-half kinds (1449 the
 		// committed end, 1450 a create's refusal) get their own budgets too.
 		expect(arenaAuctionFilters()).toEqual([
+			// What a list needs to show a lot first (ADR-0034): creates, then the
+			// chain's acceptances and refusals, then bids, the clock and verdicts.
 			{ kinds: [1440], limit: 500 },
-			{ kinds: [1441], limit: 500 },
-			{ kinds: [1443, 1444], limit: 200 },
-			{ kinds: [1445], limit: 200 },
-			{ kinds: [1447], limit: 60 },
 			{ kinds: [1449], limit: 200 },
 			{ kinds: [1450], limit: 200 },
+			{ kinds: [1441], limit: 500 },
+			{ kinds: [1443, 1444], limit: 200 },
+			{ kinds: [1447], limit: 60 },
+			{ kinds: [1445], limit: 200 },
 		])
 		expect(ARENA_READ_KINDS).toEqual([1440, 1441, 1443, 1444, 1445, 1447, 1449, 1450])
 	})

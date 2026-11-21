@@ -280,19 +280,24 @@ export function arenaAuctionFilters(): EventFilter[] {
 	// surface whose gate reads the acceptances asks the read for the ones it is
 	// missing — see `unadmittedCreateIds` and
 	// `ArenaAuctionRead.missingCreateAdmissions`.
+	//
+	// Order matters on a slow link (ADR-0034). The relay answers filter by
+	// filter, and the whole answer is about 600 KB. What a list needs to show a
+	// lot comes first: the creates, then the chain's acceptances and refusals.
+	// Bids, verdicts and the clock follow.
 	return [
 		{ kinds: [ARENA_AUCTION_CREATE_KIND], limit: 500 },
-		{ kinds: [ARENA_AUCTION_BID_KIND], limit: 500 },
-		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },
-		{ kinds: [ARENA_VERDICT_KIND], limit: 200 },
-		// The clock needs the newest few readings, not the history: this kind is
-		// published every ~10 s by every validator.
-		{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 60 },
 		// The state half: a lot's committed end and a create's refusal, one per
 		// validator. A 1449 is published only while a lot is open, so a modest
 		// budget carries the open lots' ends; a 1450 is rare.
 		{ kinds: [ARENA_LOT_STATE_KIND], limit: 200 },
 		{ kinds: [ARENA_REFUSED_KIND], limit: 200 },
+		{ kinds: [ARENA_AUCTION_BID_KIND], limit: 500 },
+		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },
+		// The clock needs the newest few readings, not the history: this kind is
+		// published every ~10 s by every validator.
+		{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 60 },
+		{ kinds: [ARENA_VERDICT_KIND], limit: 200 },
 	]
 }
 
