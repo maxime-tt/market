@@ -26,8 +26,10 @@
 
 import { createStateStore } from '../../../core/state'
 import type { StateStore } from '../../../core/state'
-import { initializeCoco, Manager, getEncodedToken, sumAmounts } from '@cashu/coco-core'
-import { IndexedDbRepositories } from '@cashu/coco-indexeddb'
+// coco (~400 KB with its IndexedDB store) loads when the wallet starts, not with the
+// first screen (ADR-0037). The store itself needs only the type.
+import type { Manager } from '@cashu/coco-core'
+const loadCoco = () => import('@cashu/coco-core')
 import { decode as decodeBolt11 } from 'light-bolt11-decoder'
 import { getMintHostname } from '../display'
 import type { ChainMintResolution, ChainMintResolver } from '../chainMint'
@@ -43,7 +45,6 @@ import {
 	getDepositConfirmationTimeoutMessage,
 	toCocoDepositManager,
 } from '../wallet/depositQuote'
-import { createCashuMintQuoteClient } from '../wallet/depositMintQuoteClient'
 
 const CASHU_SEED_KEY = 'cashu_wallet_seed'
 const PENDING_TOKENS_KEY = 'cashu_pending_tokens'
@@ -338,6 +339,7 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 				console.log('[cashu] Initializing coco manager...')
 
 				// Create IndexedDB repositories with user-specific database name
+				const [{ initializeCoco }, { IndexedDbRepositories }] = await Promise.all([loadCoco(), import('@cashu/coco-indexeddb')])
 				const repos = new IndexedDbRepositories({
 					name: `cashu_wallet_${pubkey.slice(0, 8)}`,
 				})
@@ -390,6 +392,7 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 
 				// Load pending tokens from localStorage
 				const pendingTokens = loadPendingTokens()
+				const { createCashuMintQuoteClient } = await import('../wallet/depositMintQuoteClient')
 
 				cashuState.set((s) => ({
 					...s,
@@ -610,6 +613,7 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 			// outgoing token), so the token the wallet hands out is the executed operation's.
 			const prepared = await manager.ops.send.prepare({ mintUrl, amount })
 			const { token } = await manager.ops.send.execute(prepared)
+			const { getEncodedToken, sumAmounts } = await loadCoco()
 			const tokenString = getEncodedToken(token)
 
 			// Store as pending token BEFORE returning

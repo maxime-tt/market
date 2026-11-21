@@ -7,11 +7,13 @@
  * transport. The open/close state machine is extracted as
  * `zapDialogVisibility` so it has one behaviour test.
  */
-import { ZapDialogHost } from '@platform/web/payments/ZapDialogHost'
 import { useZapCapability } from '@platform/web/profiles/profileQuery'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { ButtonProps } from '@ui/wrappers/button-props'
 import { ZapButtonView } from '@ui/community/social-buttons'
+
+// The zap dialog (Lightning tools, QR codes) is its own chunk, fetched on the first zap (ADR-0037).
+const ZapDialogHost = lazy(() => import('@platform/web/payments/ZapDialogHost').then((m) => ({ default: m.ZapDialogHost })))
 
 /** The zap target type, taken from the capability query instead of naming the transport. */
 type ZapTargetEvent = Parameters<typeof useZapCapability>[0]
@@ -38,6 +40,9 @@ export function ZapButtonHost({ event, ...props }: ZapButtonHostProps) {
 		setDialogOpen(false)
 	}
 
+	// Mounted from the first press on, so closing keeps its animation.
+	const [dialogLoaded, setDialogLoaded] = useState(false)
+
 	const handleOpenChange = (open: boolean) => {
 		const next = zapDialogVisibility(open, isZapping)
 		setIsZapping(next.isZapping)
@@ -53,10 +58,15 @@ export function ZapButtonHost({ event, ...props }: ZapButtonHostProps) {
 				isZapping={isZapping}
 				onPress={() => {
 					setIsZapping(true)
+					setDialogLoaded(true)
 					setDialogOpen(true)
 				}}
 			/>
-			<ZapDialogHost isOpen={dialogOpen} onOpenChange={handleOpenChange} event={event} onZapComplete={handleZapComplete} />
+			{dialogLoaded && (
+				<Suspense fallback={null}>
+					<ZapDialogHost isOpen={dialogOpen} onOpenChange={handleOpenChange} event={event} onZapComplete={handleZapComplete} />
+				</Suspense>
+			)}
 		</>
 	)
 }

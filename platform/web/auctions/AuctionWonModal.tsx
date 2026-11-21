@@ -28,7 +28,7 @@ import type { AuctionWonPayload } from '@platform/web/notifications'
 import { authStore } from '@platform/web/auth/authStore'
 import { useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
 import { resolveArenaLot } from '@platform/web/auctions/relay/arenaLotRead'
-import { shouldUseNonBlockingAuctionWinPrompt } from '@sdk/commerce/auctions/winNotification'
+import { shouldUseNonBlockingAuctionWinPrompt } from '@sdk/commerce/auctions/winPrompt'
 import { formatSats } from '@sdk/commerce/payments/display'
 
 /**
@@ -47,7 +47,7 @@ export function AuctionWonModal() {
 	return <AuctionWonDialog win={win} />
 }
 
-function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
+export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 	const location = useLocation()
 	const navigate = useNavigate()
 

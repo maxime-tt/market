@@ -1,12 +1,19 @@
-import CartSheetContent from '@platform/web/cart/CartSheetContent'
-import { NewAuctionContent } from '@platform/web/auctions/NewAuctionContent'
-import { NewProductContent } from '@platform/web/products/NewProductContent'
-import { NewCollectionContent } from '@platform/web/collections/NewCollectionContent'
-import { ConversationSheetContent } from '@platform/web/messages/ConversationSheetContent'
 import { Sheet } from '@ui/primitives/sheet'
 import { useStore } from '@tanstack/react-store'
 import { uiStore } from '@platform/web/app/uiStore'
-import { useMemo, useState, useEffect } from 'react'
+import { lazy, Suspense, useMemo, useState, useEffect } from 'react'
+
+// Each sheet is its own chunk, fetched the first time it opens (ADR-0037).
+// The product and auction forms pull in the form library and the Cashu wallet.
+const CartSheetContent = lazy(() => import('@platform/web/cart/CartSheetContent'))
+const NewAuctionContent = lazy(() => import('@platform/web/auctions/NewAuctionContent').then((m) => ({ default: m.NewAuctionContent })))
+const NewProductContent = lazy(() => import('@platform/web/products/NewProductContent').then((m) => ({ default: m.NewProductContent })))
+const NewCollectionContent = lazy(() =>
+	import('@platform/web/collections/NewCollectionContent').then((m) => ({ default: m.NewCollectionContent })),
+)
+const ConversationSheetContent = lazy(() =>
+	import('@platform/web/messages/ConversationSheetContent').then((m) => ({ default: m.ConversationSheetContent })),
+)
 
 export function SheetRegistry() {
 	const { drawers, conversationPubkey } = useStore(uiStore)
@@ -73,7 +80,7 @@ export function SheetRegistry() {
 
 	return (
 		<Sheet open={open} onOpenChange={handleOpenChange}>
-			{config.content}
+			<Suspense fallback={null}>{config.content}</Suspense>
 		</Sheet>
 	)
 }

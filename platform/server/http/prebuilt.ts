@@ -23,16 +23,30 @@ export interface PrebuiltShell {
 	routes: BunRoutes
 }
 
-export function servePrebuiltAsset(dir: string, name: string): Promise<Response> | Response {
+export function servePrebuiltAsset(dir: string, name: string, acceptEncoding: string | null = null): Promise<Response> | Response {
 	if (!ASSET_FILE.test(name) || name.includes('..')) return new Response('File not found', { status: 404 })
 	const f = file(join(dir, '_app', name))
-	return f
-		.exists()
-		.then((ok) =>
-			ok
-				? new Response(f, { headers: { 'Content-Type': f.type, 'Cache-Control': 'public, max-age=31536000, immutable' } })
-				: new Response('File not found', { status: 404 }),
-		)
+	const headers = { 'Content-Type': f.type, 'Cache-Control': 'public, max-age=31536000, immutable', Vary: 'Accept-Encoding' }
+	return f.exists().then(async (ok) => {
+		if (!ok) return new Response('File not found', { status: 404 })
+		// The build writes a Brotli copy next to each text asset (ADR-0037).
+		if (acceptsBrotli(acceptEncoding)) {
+			const br = file(join(dir, '_app', `${name}.br`))
+			if (await br.exists()) return new Response(br, { headers: { ...headers, 'Content-Encoding': 'br' } })
+		}
+		return new Response(f, { headers })
+	})
+}
+
+/** Does this Accept-Encoding header allow Brotli? Honours `br;q=0`. */
+export function acceptsBrotli(acceptEncoding: string | null): boolean {
+	if (!acceptEncoding) return false
+	return acceptEncoding.split(',').some((part) => {
+		const [coding, ...params] = part.trim().toLowerCase().split(';')
+		if (coding !== 'br') return false
+		const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='))
+		return q === undefined || Number(q.slice(2)) > 0
+	})
 }
 
 export function loadPrebuiltShell(dir: string = PREBUILT_DIR, env: Record<string, string | undefined> = process.env): PrebuiltShell | null {
@@ -43,7 +57,8 @@ export function loadPrebuiltShell(dir: string = PREBUILT_DIR, env: Record<string
 	return {
 		indexHtml: new Response(html, { headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-cache' } }),
 		routes: {
-			'/_app/:file': (req: { params?: Record<string, string> }) => servePrebuiltAsset(dir, req.params?.file ?? ''),
+			'/_app/:file': (req: Request & { params?: Record<string, string> }) =>
+				servePrebuiltAsset(dir, req.params?.file ?? '', req.headers?.get('accept-encoding') ?? null),
 		} as BunRoutes,
 	}
 }

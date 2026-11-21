@@ -362,6 +362,16 @@ function maybeKickReconnect(source: 'interval' | 'visibilitychange'): void {
 /** Grace after the app relay (or half the relays) sent EOSE before a bounded read resolves. */
 export const EARLY_SETTLE_GRACE_MS = 400
 
+/**
+ * Mark the app relay as trusted so NDK skips its client-side signature check
+ * for events from it (ADR-0037). The app relay verifies ids and signatures on
+ * ingest; events from any other relay are still verified in the browser.
+ */
+export function trustIfOwnRelay(relay: { url: string; trusted: boolean }): void {
+	const main = getMainRelay()
+	if (main && normalizeRelayUrl(main) === normalizeRelayUrl(relay.url)) relay.trusted = true
+}
+
 function normalizeRelayUrlForSettle(url: string | undefined): string | undefined {
 	return url ? url.trim().replace(/\/+$/, '').toLowerCase() : undefined
 }
@@ -506,6 +516,15 @@ export const ndkActions = {
 		// drift. When disabled (staging, CI/E2E), don't create a zap NDK at all.
 		const externalZapRelaysEnabled = configStore.state.config.externalZapRelaysEnabled !== false
 		const zapNdk = externalZapRelaysEnabled ? new NDK({ explicitRelayUrls: zapRelayUrls, relayConnectionFilter: isRelayAllowed }) : null
+
+		// Our own relay checks every id and signature on the way in (ADR-0037), so NDK
+		// skips re-checking events that arrive from it. Every other relay is still checked.
+		for (const instance of [ndk, zapNdk]) {
+			const pool = instance?.pool
+			if (!pool) continue
+			for (const relay of pool.relays.values()) trustIfOwnRelay(relay)
+			pool.on('relay:connecting', trustIfOwnRelay)
+		}
 
 		// A relay the socket guard gives up on leaves both pools, so NDK stops reconnecting to it.
 		offRelayDead?.()

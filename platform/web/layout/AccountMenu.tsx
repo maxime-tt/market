@@ -32,7 +32,7 @@ import { Link } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Coins, LayoutDashboard, Loader2, LogOut, ShoppingBag, User, Wallet } from 'lucide-react'
 import { nip19 } from 'nostr-tools'
-import { useRef, useState, type FC, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type FC, type ReactNode } from 'react'
 import { CURRENCIES } from '@sdk/config/constants'
 import type { AuthSignerType } from '@sdk/core/auth'
 import { uiActions, uiStore, type SupportedCurrency } from '@platform/web/app/uiStore'
@@ -40,7 +40,6 @@ import { authActions, authStore } from '@platform/web/auth/authStore'
 import { cartStore } from '@platform/web/cart/cartStore'
 import { appNotificationsBinding, appUnseenCounts } from '@platform/web/notifications'
 import { AvatarHost } from '@platform/web/profiles/userCardHosts'
-import { CocoWalletPanelHost } from '@platform/web/wallet/CocoWalletPanelHost'
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -56,6 +55,10 @@ import {
 } from '@ui/primitives/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@ui/primitives/popover'
 import { cn } from '@ui/utils/cn'
+
+// The wallet panel (Cashu, Lightning tools, QR codes) is its own chunk, fetched when the
+// panel first opens (ADR-0037).
+const CocoWalletPanelHost = lazy(() => import('@platform/web/wallet/CocoWalletPanelHost').then((m) => ({ default: m.CocoWalletPanelHost })))
 
 // ---------------------------------------------------------------------------
 // Presentation vocabulary
@@ -333,7 +336,9 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 					dismissedByPressRef.current = false
 				}}
 			>
-				<CocoWalletPanelHost />
+				<Suspense fallback={null}>
+					<CocoWalletPanelHost />
+				</Suspense>
 			</PopoverContent>
 		</Popover>
 	)

@@ -23,7 +23,8 @@ import { Store } from '@tanstack/store'
 import { createCashuStore } from '@sdk/commerce/payments/state/cashu'
 import type { CashuState } from '@sdk/commerce/payments/state/cashu'
 import { authBinding } from '@platform/web/auth/authBinding'
-import { resolveChainMint } from '@platform/web/chainMint'
+// The chain mint read (and its Cashu keyset check) loads when the wallet first needs a mint (ADR-0037).
+const resolveChainMint = () => import('@platform/web/chainMint').then((m) => m.resolveChainMint())
 
 /**
  * The signed-in pubkey, or `null` before the auth machine is composed.
