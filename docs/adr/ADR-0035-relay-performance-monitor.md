@@ -66,6 +66,7 @@ Rules for both automatic modes:
 - **Cap of 6.** Each relay is one more socket on every page load.
 - **Pinned** relays are always in and count towards the cap.
 - **Banned** relays are never in. Naughty-list relays (ADR-0032) are never in either.
+- **General relays only.** Single-purpose relays on the reliable list (wallet connect, zap receipts, profile indexes, ContextVM) are marked `general: false`. They are probed and shown, but only picked if pinned.
 - **Enough data:** a relay needs 8 samples (2 hours) before it can be picked.
 - **Hysteresis.** A relay already in use stays while it ranks within N + 2 (`top`) or stays within 2 points of the threshold (`uptime`). The list doesn't flap on one bad probe.
 - **Never empty.** If nothing qualifies, or the health file is missing or older than 2 hours, the manual list is used.

@@ -17,6 +17,12 @@ export interface RelayVerdict {
 	note: string
 	/** Date of the probe that put it here (YYYY-MM-DD). */
 	checked: string
+	/**
+	 * `false` for single-purpose relays (wallet connect, zap receipts, profile
+	 * indexes, ContextVM). They are probed but never picked automatically for
+	 * market reads; an operator can still pin them.
+	 */
+	general?: false
 }
 
 /** Answered 3/3 probes from two networks, median EOSE under ~0.6 s. */
@@ -25,14 +31,14 @@ export const RELIABLE_RELAYS: readonly RelayVerdict[] = [
 	{ url: 'wss://relay.primal.net', note: 'general reads, zap receipts', checked: '2026-11-20' },
 	{ url: 'wss://nostr.mom', note: 'general reads', checked: '2026-11-20' },
 	{ url: 'wss://relay.minibits.cash', note: 'general reads, Cashu ecash users', checked: '2026-11-20' },
-	{ url: 'wss://relay.coinos.io', note: 'zap receipts', checked: '2026-11-20' },
-	{ url: 'wss://nwc.primal.net', note: 'Nostr Wallet Connect, zap receipts', checked: '2026-11-20' },
-	{ url: 'wss://purplepag.es', note: 'profiles and relay lists', checked: '2026-11-20' },
+	{ url: 'wss://relay.coinos.io', note: 'zap receipts', checked: '2026-11-20', general: false },
+	{ url: 'wss://nwc.primal.net', note: 'Nostr Wallet Connect, zap receipts', checked: '2026-11-20', general: false },
+	{ url: 'wss://purplepag.es', note: 'profiles and relay lists', checked: '2026-11-20', general: false },
 	{ url: 'wss://relay.snort.social', note: 'general reads', checked: '2026-11-20' },
 	{ url: 'wss://nostr.bitcoiner.social', note: 'general reads', checked: '2026-11-20' },
 	{ url: 'wss://offchain.pub', note: 'general reads', checked: '2026-11-20' },
-	{ url: 'wss://relay.contextvm.org', note: 'ContextVM currency server', checked: '2026-11-20' },
-	{ url: 'wss://relay2.contextvm.org', note: 'ContextVM currency server', checked: '2026-11-20' },
+	{ url: 'wss://relay.contextvm.org', note: 'ContextVM currency server', checked: '2026-11-20', general: false },
+	{ url: 'wss://relay2.contextvm.org', note: 'ContextVM currency server', checked: '2026-11-20', general: false },
 ]
 
 /** Failed our probes. The app never connects to these. */
@@ -66,6 +72,13 @@ const naughty = new Set(NAUGHTY_RELAYS.map((relay) => normalizeRelayUrl(relay.ur
 
 export function isNaughtyRelay(url: string): boolean {
 	return naughty.has(normalizeRelayUrl(url))
+}
+
+const serviceOnly = new Set(RELIABLE_RELAYS.filter((relay) => relay.general === false).map((relay) => normalizeRelayUrl(relay.url)))
+
+/** False for single-purpose relays (see `RelayVerdict.general`). Unknown relays count as general. */
+export function isGeneralReadRelay(url: string): boolean {
+	return !serviceOnly.has(normalizeRelayUrl(url))
 }
 
 /**
