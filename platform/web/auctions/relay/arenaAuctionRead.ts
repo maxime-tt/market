@@ -55,7 +55,7 @@
  * | condition                       | what happens                                                        | what the caller sees |
  * | ------------------------------- | ------------------------------------------------------------------- | -------------------- |
  * | no relay configured             | nothing is opened                                                   | `caught-up` at once; `health.noRelaysReachable === true`; `auctions: []` |
-* | every relay unreachable/errors  | each pump fails independently, nothing throws out of the read        | empty snapshot, `health.relays[*].status === 'unreachable'`/`'error'` |
+ * | every relay unreachable/errors  | each pump fails independently, nothing throws out of the read        | empty snapshot, `health.relays[*].status === 'unreachable'`/`'error'` |
  * | one relay down, others healthy  | the dead pump ends, the others keep delivering; no stall             | full data; `health.relays[dead].status === 'unreachable'`, `health.unreachable` names it |
  * | one relay slow — connected, silent | it is dropped at `deadlineMs`; the others already delivered | partial data at the deadline; that relay is `'timeout'`, in `health.pending` — it could still answer |
  * | one relay never connects        | its socket never opened, so it cannot answer; the read classifies it at its own deadline from the transport's connect truth | partial data; that relay is `'unreachable'`, named in `health.unreachable` — **not** pending, so a read whose only non-answerers are dead relays is `settled` |
@@ -893,7 +893,7 @@ export interface ArenaReadHealth {
 	eose: string[]
 	/** Relays that answered in the only sense that matters: an event, or an EOSE. */
 	answered: string[]
-/** Relays that answered with a refusal: they cannot serve this subscription. */
+	/** Relays that answered with a refusal: they cannot serve this subscription. */
 	refused: string[]
 	/** Relays whose connection failed or never established — unreachable, not silent. */
 	unreachable: string[]
@@ -1150,7 +1150,6 @@ export function followedAuctionViews(views: readonly ArenaAuctionView[]): ArenaA
  * live-activity worker. {@link resolveArenaCreateVersions} returns the root,
  * the accepted supersessions and every reject with the read's refusal name.
  */
-
 
 function emptyHealth(relays: readonly string[], aborted = false): ArenaReadHealth {
 	const health = relays.map<ArenaRelayHealth>((url) => ({
