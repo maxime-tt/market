@@ -52,6 +52,27 @@ export interface NavItem {
 	fullBleed?: boolean
 	/** Hides the duplicated in-page title heading when the item already shows one. */
 	hidesPageTitle?: boolean
+	/**
+	 * Keeps the route's metadata (title, full-bleed, back rules) in the model
+	 * but leaves it out of the sidebar: a tab of another item, or a rarely
+	 * used page reached from a button elsewhere (ADR-0041).
+	 */
+	hiddenInSidebar?: boolean
+	/** Other paths that count as this item for the sidebar's active state. */
+	alsoActiveOn?: readonly string[]
+	/** Sibling pages shown as tabs above the content when any of them is open. */
+	tabs?: readonly NavTab[]
+}
+
+/** A tab in a merged page: its route and visible label. */
+export interface NavTab {
+	path: string
+	title: string
+}
+
+/** A tab resolved for the current route. */
+export interface NavTabView extends NavTab {
+	active: boolean
 }
 
 export interface NavSection {
@@ -97,7 +118,27 @@ const item = (path: string, emoji: string, title: string, extra: Omit<NavItem, '
 	...extra,
 })
 
-/** The dashboard's sections, in render order. */
+const PAYMENT_TABS: readonly NavTab[] = [
+	{ path: '/dashboard/account/making-payments', title: 'Make payments' },
+	{ path: '/dashboard/account/receiving-payments', title: 'Receive payments' },
+]
+
+const ADDRESS_TABS: readonly NavTab[] = [
+	{ path: '/dashboard/account/vanity-url', title: 'Web address' },
+	{ path: '/dashboard/account/nostr-address', title: 'Nostr address' },
+]
+
+/** The site's own home page in the page editor (`HOME_PAGE_D_TAG`). */
+export const SITE_HOMEPAGE_PATH = '/dashboard/app-settings/pages/home'
+
+/**
+ * The dashboard's sections, in render order (ADR-0041).
+ *
+ * Paired pages show as one item with tabs, the page builders sit together
+ * under WEBSITE, and rarely used pages keep their routes but leave the
+ * sidebar (`hiddenInSidebar`): Migration Tool is a button on Products and
+ * About is a small link under the menu.
+ */
 export const DASHBOARD_NAV: readonly NavSection[] = [
 	{
 		title: 'SALES',
@@ -132,23 +173,32 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 			}),
 			item('/dashboard/products/bids', '🧾', 'Bids', { badgeKeys: ['unseenBidUpdates'], fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/products/collections', '🗂️', 'Collections', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/products/migration-tool', '🔄', 'Migration Tool', { fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/products/shipping-options', '📫', 'Shipping Options', { fullBleed: true, hidesPageTitle: true }),
+			// Reached from the Products page's "Import from another market" button.
+			item('/dashboard/products/migration-tool', '🔄', 'Migration Tool', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true }),
 		],
 	},
 	{
 		title: 'ACCOUNT',
 		items: [
-			item('/dashboard/account/vanity-url', '✨', 'Vanity URL'),
-			item('/dashboard/account/nostr-address', '📧', 'Nostr Address'),
 			item('/dashboard/account/profile', '👤', 'Profile', { fullBleed: true, hidesPageTitle: true }),
-			// The storefront page builder (CMS port, ADR-0006 use case 1). Full-bleed
-			// like the other editors: the Puck chrome owns the panel edge to edge.
-			// `isNavItemActive`'s trailing-slash boundary keeps this item distinct
-			// from the plain `/dashboard/account/profile` item above.
-			item('/dashboard/account/profile-page', '🎨', 'Storefront', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/account/making-payments', '💳', 'Make Payments', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/account/receiving-payments', '💸', 'Receive Payments', { fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/account/making-payments', '💳', 'Payments', {
+				fullBleed: true,
+				hidesPageTitle: true,
+				alsoActiveOn: ['/dashboard/account/receiving-payments'],
+				tabs: PAYMENT_TABS,
+			}),
+			item('/dashboard/account/receiving-payments', '💸', 'Receive Payments', {
+				fullBleed: true,
+				hidesPageTitle: true,
+				hiddenInSidebar: true,
+				tabs: PAYMENT_TABS,
+			}),
+			item('/dashboard/account/vanity-url', '✨', 'Your address', {
+				alsoActiveOn: ['/dashboard/account/nostr-address'],
+				tabs: ADDRESS_TABS,
+			}),
+			item('/dashboard/account/nostr-address', '📧', 'Nostr Address', { hiddenInSidebar: true, tabs: ADDRESS_TABS }),
 			item('/dashboard/account/your-purchases', '🛍️', 'Your Purchases', {
 				badgeKeys: ['unseenPurchases'],
 				fullBleed: true,
@@ -156,6 +206,22 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 			}),
 			item('/dashboard/account/network', '🌐', 'Network', { fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/account/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
+		],
+	},
+	{
+		// Everything that makes a web page, together. Sellers see their own page;
+		// admins also get the site's homepage, its other pages and the routes
+		// that point addresses at them.
+		title: 'WEBSITE',
+		items: [
+			// The storefront page builder (CMS port, ADR-0006 use case 1). Full-bleed
+			// like the other editors: the Puck chrome owns the panel edge to edge.
+			// `isNavItemActive`'s trailing-slash boundary keeps this item distinct
+			// from the plain `/dashboard/account/profile` item.
+			item('/dashboard/account/profile-page', '🎨', 'My page', { fullBleed: true, hidesPageTitle: true }),
+			item(SITE_HOMEPAGE_PATH, '🏠', 'Site homepage', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/app-settings/pages', '📄', 'Pages', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/app-settings/routes', '🧭', 'Routes', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 		],
 	},
 	{
@@ -176,17 +242,17 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/app-settings/routes', '🧭', 'Routes', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			// Authored pages are what a route binds to; the list sits beside the
-			// table so the two halves of "point a path at a page" are adjacent.
-			item('/dashboard/app-settings/pages', '📄', 'Pages', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 		],
 	},
 	{
+		// Shown as a small link under the menu, not as a section.
 		title: 'INFO',
-		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true })],
+		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true })],
 	},
 ]
+
+/** The small links under the sidebar's sections. */
+export const DASHBOARD_FOOTER_LINKS: readonly NavTab[] = [{ path: '/dashboard/about', title: 'About' }]
 
 /**
  * Back-navigation rules, in match order. `notExact` keeps a section root from
@@ -222,6 +288,12 @@ export const DASHBOARD_BACK_RULES: readonly NavBackRule[] = [
 		notExact: '/dashboard/products/auctions',
 		parentPath: '/dashboard/products/auctions',
 		label: '🔨 Auctions',
+	},
+	// Migration Tool is opened from Products, so it goes back there (ADR-0041).
+	{
+		prefix: '/dashboard/products/migration-tool',
+		parentPath: '/dashboard/products/products',
+		label: '📦 Products',
 	},
 	{ prefix: '/dashboard/orders/', notExact: '/dashboard/orders', parentPath: null, label: 'Orders' },
 	{
@@ -266,30 +338,79 @@ export function resolveNavView(
 	options: { isAdmin: boolean; isAdminLoading?: boolean },
 ): NavSectionView[] {
 	const { isAdmin, isAdminLoading = false } = options
+	const visible = (entry: NavItem) => !entry.hiddenInSidebar && (isAdminLoading || !entry.adminOnly || isAdmin)
+
+	// Only the most specific match is active, so "Site homepage" and "Pages"
+	// are not both lit on the home page's editor.
+	let activePath: string | null = null
+	let best = -1
+	for (const section of model) {
+		if (!(isAdminLoading || !section.adminOnly || isAdmin)) continue
+		for (const entry of section.items) {
+			if (!visible(entry)) continue
+			const length = navItemMatchLength(pathname, entry)
+			if (length > best) {
+				best = length
+				activePath = entry.path
+			}
+		}
+	}
 
 	return model
 		.filter((section) => isAdminLoading || !section.adminOnly || isAdmin)
 		.map((section) => ({
 			title: section.title,
-			items: section.items
-				.filter((entry) => isAdminLoading || !entry.adminOnly || isAdmin)
-				.map((entry) => ({
-					...entry,
-					badgeCount: resolveBadgeCount(entry, counts),
-					active: isNavItemActive(pathname, entry.path),
-				})),
+			items: section.items.filter(visible).map((entry) => ({
+				...entry,
+				badgeCount: resolveBadgeCount(entry, counts),
+				active: best >= 0 && entry.path === activePath,
+			})),
 		}))
 		.filter((section) => section.items.length > 0)
 }
 
-/** Finds the nav item that owns `pathname`, if any. */
+/** How specifically `entry` matches `pathname`: the longest matching path, or -1. */
+export function navItemMatchLength(pathname: string, entry: Pick<NavItem, 'path' | 'alsoActiveOn'>): number {
+	let best = -1
+	for (const candidate of [entry.path, ...(entry.alsoActiveOn ?? [])]) {
+		if (isNavItemActive(pathname, candidate) && candidate.length > best) best = candidate.length
+	}
+	return best
+}
+
+/**
+ * The tabs to show above the content for `pathname`, or `null` when the
+ * route is not part of a merged page.
+ */
+export function resolveNavTabs(model: readonly NavSection[], pathname: string): NavTabView[] | null {
+	const owner = findNavItem(model, pathname)
+	if (!owner?.tabs?.length) return null
+	return owner.tabs.map((tab) => ({ ...tab, active: isNavItemActive(pathname, tab.path) }))
+}
+
+/**
+ * Whether a section stays open: folded sections open again while they hold
+ * the current page, so you never lose your place.
+ */
+export function isNavSectionOpen(section: Pick<NavSectionView, 'title' | 'items'>, collapsed: ReadonlySet<string>): boolean {
+	if (!collapsed.has(section.title)) return true
+	return section.items.some((entry) => entry.active)
+}
+
+/** Finds the nav item that owns `pathname`, if any: the most specific match. */
 export function findNavItem(model: readonly NavSection[], pathname: string): NavItem | undefined {
+	let found: NavItem | undefined
+	let best = -1
 	for (const section of model) {
 		for (const entry of section.items) {
-			if (isNavItemActive(pathname, entry.path)) return entry
+			if (!isNavItemActive(pathname, entry.path)) continue
+			if (entry.path.length > best) {
+				best = entry.path.length
+				found = entry
+			}
 		}
 	}
-	return undefined
+	return found
 }
 
 /** The emoji for the current route, used by the mobile header. */

@@ -34,7 +34,7 @@ test('projects the dashboard model into sections, in model order', async ({ page
 	const headings = sidebar.locator('h3')
 	await expect(headings.first()).toHaveText('SALES')
 	// Model order, and only non-admin sections for a non-admin viewer.
-	expect(await headings.allTextContents()).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'INFO'])
+	expect(await headings.allTextContents()).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE'])
 	await expect(sidebar).not.toContainText('APP SETTINGS')
 
 	// The emoji and title are joined by the renderer, never parsed out of one string.

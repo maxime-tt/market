@@ -393,13 +393,30 @@
 	padding: 0.9rem 0.75rem 0.3rem;
 	margin: 0;
 }
+.admin-console [data-slot='sidebar-nav-heading'] button {
+	font: inherit;
+	letter-spacing: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.admin-console [data-slot='sidebar-nav-heading'] button[aria-disabled='true'] {
+	cursor: default;
+}
+.admin-console [data-slot='sidebar-nav-footer'] a {
+	color: var(--admin-mut);
+}
+.admin-console [data-slot='sidebar-nav-footer'] a:hover {
+	color: var(--admin-fg2);
+}
 .admin-console [data-slot='sidebar-nav'] nav {
 	padding: 0;
 	font-size: 0.875rem;
 }
 .admin-console [data-slot='sidebar-nav'] nav > a {
 	margin: 0;
-	padding: 0.45rem 0.75rem;
+	/* ADR-0041: tighter rows (37px → 32px) so the menu fits; headings unchanged. */
+	padding: 0.375rem 0.75rem;
+	line-height: 1.125rem;
 	border: 1px solid transparent;
 	border-radius: 10px;
 	background: transparent;

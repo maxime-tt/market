@@ -6,8 +6,8 @@ import {
 	Ban,
 	Banknote,
 	Circle,
-	CreditCard,
 	FileText,
+	House,
 	FolderOpen,
 	Gavel,
 	HandCoins,
@@ -27,6 +27,7 @@ import {
 	Truck,
 	User,
 	Users,
+	Wallet,
 } from 'lucide-react'
 
 /**
@@ -49,7 +50,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/dashboard/account/nostr-address': AtSign,
 	'/dashboard/account/profile': User,
 	'/dashboard/account/profile-page': Palette,
-	'/dashboard/account/making-payments': CreditCard,
+	'/dashboard/account/making-payments': Wallet,
 	'/dashboard/account/receiving-payments': HandCoins,
 	'/dashboard/account/your-purchases': ShoppingBag,
 	'/dashboard/account/network': Network,
@@ -61,6 +62,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/dashboard/app-settings/featured-items': Star,
 	'/dashboard/app-settings/routes': Route,
 	'/dashboard/app-settings/pages': FileText,
+	'/dashboard/app-settings/pages/home': House,
 	'/dashboard/about': Info,
 }
 

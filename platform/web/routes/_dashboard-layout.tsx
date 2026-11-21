@@ -1,12 +1,14 @@
 import { Button } from '@ui/wrappers/button'
 import { BackButton } from '@ui/nav/back-button'
-import { SidebarNav } from '@ui/nav/sidebar-nav'
+import { NavTabs, SidebarNav } from '@ui/nav/sidebar-nav'
 import {
+	DASHBOARD_FOOTER_LINKS,
 	DASHBOARD_NAV,
 	findNavEmoji,
 	isEditorWorkspaceRoute,
 	isFullBleedRoute,
 	resolveBackTarget,
+	resolveNavTabs,
 	resolveNavView,
 	shouldShowSidebarOnMobile,
 	showsPageTitle,
@@ -28,6 +30,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import React, { useState } from 'react'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useCollapsedNavSections } from '@platform/web/app/collapsedNavSections'
 import { AppearanceControl } from '@ui/admin-theme/appearance-control'
 import { dashboardNavIcon } from '@ui/nav/nav-icons'
 import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
@@ -127,6 +130,18 @@ function DashboardLayout() {
 			unseenBidUpdates,
 		],
 	)
+
+	// Folded sections are remembered per browser (ADR-0041).
+	const [collapsedSections, toggleSection] = useCollapsedNavSections()
+	const navTabs = resolveNavTabs(DASHBOARD_NAV, location.pathname)
+
+	// Keep your place: after a route change, scroll the menu so the current
+	// page's item is in view (only when it isn't already).
+	const menuRef = React.useRef<HTMLElement | null>(null)
+	React.useEffect(() => {
+		const active = menuRef.current?.querySelector<HTMLElement>('[data-status="active"]')
+		active?.scrollIntoView({ block: 'nearest' })
+	}, [location.pathname])
 
 	// Simple emoji detection - match common emoji patterns at start
 	const emojiRegex =
@@ -303,12 +318,20 @@ function DashboardLayout() {
 					{/* Sidebar - responsive behavior */}
 					{(isMobile ? showSidebar : showDesktopMenu) && (
 						<aside
+							ref={menuRef}
 							id="dashboard-menu"
 							className="admin-panel admin-sidebar lg:flex-shrink-0 lg:bg-white lg:border lg:border-black lg:rounded w-full lg:w-80 lg:max-h-full lg:overflow-y-auto"
 						>
 							<SidebarNav
 								sections={navSections}
 								onNavigate={handleSidebarItemClick}
+								collapsed={collapsedSections}
+								onToggleSection={toggleSection}
+								footer={DASHBOARD_FOOTER_LINKS.map((link) => (
+									<Link key={link.path} to={link.path} onClick={handleSidebarItemClick} data-testid="sidebar-nav-footer-link">
+										{link.title}
+									</Link>
+								))}
 								renderIcon={(item) => {
 									const Icon = dashboardNavIcon(item.path)
 									return <Icon aria-hidden="true" />
@@ -372,6 +395,24 @@ function DashboardLayout() {
 									<div className="h-full">{!isAuthenticated ? <LoginPrompt pathname={location.pathname} /> : <Outlet />}</div>
 								) : (
 									<div className="h-full">
+										{isAuthenticated && navTabs && (
+											<NavTabs
+												tabs={navTabs}
+												className="bg-white lg:bg-transparent pt-2"
+												renderLink={({ path, className, active, children }) => (
+													<Link
+														key={path}
+														to={path}
+														role="tab"
+														aria-selected={active}
+														className={className}
+														data-testid={`nav-tab-${path.split('/').pop()}`}
+													>
+														{children}
+													</Link>
+												)}
+											/>
+										)}
 										<div className={cn('bg-white lg:bg-transparent p-4 lg:p-8 h-full', fullBleed && 'p-0 lg:p-0')}>
 											{/* Only show title here if there's no back button */}
 											{!isMobile && showTitle && <h1 className="mb-4 font-bold text-[1.6rem]">{dashboardTitle}</h1>}

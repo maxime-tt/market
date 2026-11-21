@@ -4,6 +4,8 @@ import { Media } from '@ui/shared/media'
 import { ConfirmDialog } from '@ui/shared/confirm-dialog'
 import { EntityListItem, type EntityListItemAction } from '@ui/shared/entity-list-item'
 import { Button } from '@ui/wrappers/button'
+import { buttonVariants } from '@ui/primitives/button'
+import { cn } from '@ui/utils/cn'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/primitives/select'
 import { authStore } from '@platform/web/auth/authStore'
 import { readMarks } from '@platform/web/notifications'
@@ -25,7 +27,7 @@ import { useAutoAnimate } from '@formkit/auto-animate/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
-import { Trash } from 'lucide-react'
+import { ArrowRightLeft, Trash } from 'lucide-react'
 import { useEffect, useState, useMemo } from 'react'
 import { DashboardProductDetails, DashboardProductTrigger } from '@ui/dashboard/dashboard-product-list-item'
 
@@ -246,6 +248,14 @@ function ProductsOverviewComponent() {
 							<SelectItem value="least-updated">Least Recently Updated</SelectItem>
 						</SelectContent>
 					</Select>
+					{/* Migration Tool (NIP-15 → NIP-99 listings) left the sidebar (ADR-0041); it lives here now. */}
+					<Link
+						to="/dashboard/products/migration-tool"
+						className={cn(buttonVariants({ variant: 'outline' }), 'flex items-center gap-2 text-sm')}
+						data-testid="products-migration-tool"
+					>
+						<ArrowRightLeft className="size-4" aria-hidden="true" /> Update old listings
+					</Link>
 					<Button
 						onClick={handleAddProductClick}
 						data-testid="add-product-button"
@@ -277,6 +287,13 @@ function ProductsOverviewComponent() {
 					>
 						<span className="w-5 h-5 i-product" /> Add A Product
 					</Button>
+					<Link
+						to="/dashboard/products/migration-tool"
+						className={cn(buttonVariants({ variant: 'outline' }), 'flex w-full justify-center items-center gap-2')}
+						data-testid="products-migration-tool-mobile"
+					>
+						<ArrowRightLeft className="size-4" aria-hidden="true" /> Update old listings
+					</Link>
 				</div>
 
 				<div>

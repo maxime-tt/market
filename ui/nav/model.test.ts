@@ -12,6 +12,9 @@ import {
 	resolveNavView,
 	shouldShowSidebarOnMobile,
 	showsPageTitle,
+	DASHBOARD_FOOTER_LINKS,
+	isNavSectionOpen,
+	resolveNavTabs,
 } from './model'
 
 /**
@@ -22,49 +25,74 @@ import {
  * from that original data so a transcription slip fails the suite instead of
  * silently changing the sidebar.
  */
-const EXPECTED: ReadonlyArray<readonly [path: string, emoji: string, title: string]> = [
-	['/dashboard/sales/sales', '💰', 'Sales'],
-	['/dashboard/sales/messages', '✉️', 'Messages'],
-	['/dashboard/sales/circular-economy', '♻️', 'Circular Economy'],
-	['/dashboard/products/products', '📦', 'Products'],
-	['/dashboard/products/auctions', '🔨', 'Auctions'],
-	['/dashboard/products/bids', '🧾', 'Bids'],
-	['/dashboard/products/collections', '🗂️', 'Collections'],
-	['/dashboard/products/migration-tool', '🔄', 'Migration Tool'],
-	['/dashboard/products/shipping-options', '📫', 'Shipping Options'],
-	['/dashboard/account/vanity-url', '✨', 'Vanity URL'],
-	['/dashboard/account/nostr-address', '📧', 'Nostr Address'],
-	['/dashboard/account/profile', '👤', 'Profile'],
-	['/dashboard/account/profile-page', '🎨', 'Storefront'],
-	['/dashboard/account/making-payments', '💳', 'Make Payments'],
-	['/dashboard/account/receiving-payments', '💸', 'Receive Payments'],
-	['/dashboard/account/your-purchases', '🛍️', 'Your Purchases'],
-	['/dashboard/account/network', '🌐', 'Network'],
-	['/dashboard/account/preferences', '⚙️', 'Preferences'],
-	['/dashboard/app-settings/app-miscelleneous', '⚙️', 'App Miscellaneous'],
-	['/dashboard/app-settings/team', '👥', 'Team'],
-	['/dashboard/app-settings/blacklists', '🚫', 'Blacklists'],
-	['/dashboard/app-settings/featured-items', '⭐', 'Featured Items'],
-	['/dashboard/app-settings/routes', '🧭', 'Routes'],
-	['/dashboard/app-settings/pages', '📄', 'Pages'],
-	['/dashboard/about', 'ℹ️', 'About'],
+/**
+ * The menu as ADR-0041 arranges it: [path, emoji, title, shown in the sidebar].
+ * Every original route is still here (hidden ones keep their metadata), so
+ * old links, titles and full-bleed layout keep working.
+ */
+const EXPECTED: ReadonlyArray<readonly [path: string, emoji: string, title: string, shown: boolean]> = [
+	['/dashboard/sales/sales', '💰', 'Sales', true],
+	['/dashboard/sales/messages', '✉️', 'Messages', true],
+	['/dashboard/sales/circular-economy', '♻️', 'Circular Economy', true],
+	['/dashboard/products/products', '📦', 'Products', true],
+	['/dashboard/products/auctions', '🔨', 'Auctions', true],
+	['/dashboard/products/bids', '🧾', 'Bids', true],
+	['/dashboard/products/collections', '🗂️', 'Collections', true],
+	['/dashboard/products/shipping-options', '📫', 'Shipping Options', true],
+	['/dashboard/products/migration-tool', '🔄', 'Migration Tool', false],
+	['/dashboard/account/profile', '👤', 'Profile', true],
+	['/dashboard/account/making-payments', '💳', 'Payments', true],
+	['/dashboard/account/receiving-payments', '💸', 'Receive Payments', false],
+	['/dashboard/account/vanity-url', '✨', 'Your address', true],
+	['/dashboard/account/nostr-address', '📧', 'Nostr Address', false],
+	['/dashboard/account/your-purchases', '🛍️', 'Your Purchases', true],
+	['/dashboard/account/network', '🌐', 'Network', true],
+	['/dashboard/account/preferences', '⚙️', 'Preferences', true],
+	['/dashboard/account/profile-page', '🎨', 'My page', true],
+	['/dashboard/app-settings/pages/home', '🏠', 'Site homepage', true],
+	['/dashboard/app-settings/pages', '📄', 'Pages', true],
+	['/dashboard/app-settings/routes', '🧭', 'Routes', true],
+	['/dashboard/app-settings/app-miscelleneous', '⚙️', 'App Miscellaneous', true],
+	['/dashboard/app-settings/team', '👥', 'Team', true],
+	['/dashboard/app-settings/relays', '📡', 'Relays', true],
+	['/dashboard/app-settings/blacklists', '🚫', 'Blacklists', true],
+	['/dashboard/app-settings/featured-items', '⭐', 'Featured Items', true],
+	['/dashboard/about', 'ℹ️', 'About', false],
 ]
 
 const allItems = DASHBOARD_NAV.flatMap((section) => section.items)
 
-describe('DASHBOARD_NAV fidelity', () => {
-	test('keeps the original paths, emoji and titles exactly', () => {
-		expect(allItems.map((entry) => [entry.path, entry.emoji, entry.title])).toEqual(EXPECTED.map((row) => [...row]))
+describe('DASHBOARD_NAV shape (ADR-0041)', () => {
+	test('keeps every route, with its emoji, title and sidebar visibility', () => {
+		expect(allItems.map((entry) => [entry.path, entry.emoji, entry.title, !entry.hiddenInSidebar])).toEqual(EXPECTED.map((row) => [...row]))
 	})
 
-	test('keeps the original section order and headings', () => {
-		expect(DASHBOARD_NAV.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'APP SETTINGS', 'INFO'])
+	test('section order and headings', () => {
+		expect(DASHBOARD_NAV.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'APP SETTINGS', 'INFO'])
 	})
 
-	test('keeps APP SETTINGS admin-only at section and item level', () => {
+	test('APP SETTINGS stays admin-only at section and item level', () => {
 		const settings = DASHBOARD_NAV.find((section) => section.title === 'APP SETTINGS')
 		expect(settings?.adminOnly).toBe(true)
 		expect(settings?.items.every((entry) => entry.adminOnly === true)).toBe(true)
+	})
+
+	test('WEBSITE shows sellers their own page and keeps the site pages admin-only', () => {
+		const website = DASHBOARD_NAV.find((section) => section.title === 'WEBSITE')
+		expect(website?.adminOnly).toBeFalsy()
+		expect(website?.items.map((entry) => [entry.title, !!entry.adminOnly])).toEqual([
+			['My page', false],
+			['Site homepage', true],
+			['Pages', true],
+			['Routes', true],
+		])
+	})
+
+	test('a seller sees 20 rows or fewer, an admin 24 or fewer', () => {
+		const rows = (isAdmin: boolean) =>
+			resolveNavView(DASHBOARD_NAV, '/dashboard', {}, { isAdmin }).reduce((total, section) => total + section.items.length, 0)
+		expect(rows(false)).toBeLessThanOrEqual(20)
+		expect(rows(true)).toBeLessThanOrEqual(24)
 	})
 
 	test('has no duplicate paths', () => {
@@ -75,6 +103,61 @@ describe('DASHBOARD_NAV fidelity', () => {
 	test('navItemLabel reproduces the original "emoji title" string', () => {
 		const sales = allItems.find((entry) => entry.path === '/dashboard/sales/sales')
 		expect(sales && navItemLabel(sales)).toBe('💰 Sales')
+	})
+})
+
+describe('merged pages and folding (ADR-0041)', () => {
+	const activeTitles = (pathname: string) =>
+		resolveNavView(DASHBOARD_NAV, pathname, {}, { isAdmin: true })
+			.flatMap((section) => section.items)
+			.filter((entry) => entry.active)
+			.map((entry) => entry.title)
+
+	test('Payments stays lit on either tab, and so does Your address', () => {
+		expect(activeTitles('/dashboard/account/making-payments')).toEqual(['Payments'])
+		expect(activeTitles('/dashboard/account/receiving-payments')).toEqual(['Payments'])
+		expect(activeTitles('/dashboard/account/vanity-url')).toEqual(['Your address'])
+		expect(activeTitles('/dashboard/account/nostr-address')).toEqual(['Your address'])
+	})
+
+	test('only the most specific item is lit: Site homepage, not Pages too', () => {
+		expect(activeTitles('/dashboard/app-settings/pages/home')).toEqual(['Site homepage'])
+		expect(activeTitles('/dashboard/app-settings/pages/about-us')).toEqual(['Pages'])
+		expect(activeTitles('/dashboard/app-settings/pages')).toEqual(['Pages'])
+	})
+
+	test('Migration Tool and About keep their routes but leave the sidebar', () => {
+		const titles = resolveNavView(DASHBOARD_NAV, '/dashboard', {}, { isAdmin: true }).flatMap((section) =>
+			section.items.map((entry) => entry.title),
+		)
+		expect(titles).not.toContain('Migration Tool')
+		expect(titles).not.toContain('About')
+		expect(findNavItem(DASHBOARD_NAV, '/dashboard/products/migration-tool')?.fullBleed).toBe(true)
+		expect(DASHBOARD_FOOTER_LINKS.map((link) => link.path)).toEqual(['/dashboard/about'])
+		expect(resolveBackTarget('/dashboard/products/migration-tool')).toEqual({
+			kind: 'route',
+			path: '/dashboard/products/products',
+			label: '📦 Products',
+		})
+	})
+
+	test('tabs show on both halves of a merged page and nowhere else', () => {
+		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/receiving-payments')).toEqual([
+			{ path: '/dashboard/account/making-payments', title: 'Make payments', active: false },
+			{ path: '/dashboard/account/receiving-payments', title: 'Receive payments', active: true },
+		])
+		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/nostr-address')?.map((tab) => tab.active)).toEqual([false, true])
+		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/sales/sales')).toBeNull()
+	})
+
+	test('a folded section reopens while it holds the current page', () => {
+		const view = resolveNavView(DASHBOARD_NAV, '/dashboard/products/bids', {}, { isAdmin: false })
+		const products = view.find((section) => section.title === 'PRODUCTS')!
+		const sales = view.find((section) => section.title === 'SALES')!
+		const folded = new Set(['PRODUCTS', 'SALES'])
+		expect(isNavSectionOpen(products, folded)).toBe(true)
+		expect(isNavSectionOpen(sales, folded)).toBe(false)
+		expect(isNavSectionOpen(sales, new Set())).toBe(true)
 	})
 })
 
@@ -129,13 +212,13 @@ const noCounts = {}
 describe('resolveNavView', () => {
 	test('hides admin-only sections and items from non-admins and drops empty sections', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: false })
-		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'INFO'])
+		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE'])
 		expect(view.flatMap((section) => section.items).some((entry) => entry.adminOnly)).toBe(false)
 	})
 
-	test('shows every section to admins', () => {
+	test('shows every section with visible items to admins (INFO now lives in the footer)', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: true })
-		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'APP SETTINGS', 'INFO'])
+		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'APP SETTINGS'])
 	})
 
 	test('shows every section while the admin check is still loading', () => {
