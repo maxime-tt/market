@@ -6,15 +6,24 @@ console.warn = () => {}
 console.error = () => {}
 
 // The client moved to the SDK (store drain D1 slice 4); the binding imports
-// `@sdk/commerce/payments/ctxcnClient`, so the mock must name that module — a `src/` shim is a
-// different module from the SDK file it re-exports from. This mock exists to stop the real relay pool.
+// `@sdk/commerce/payments/ctxcnClient`, so the mock must name that module. It stands in for the
+// ContextVM price service: no real relay connections in tests. There is no HTTP fallback any more
+// (ADR-0039), so each test sets what ContextVM answers.
+const cvm: { answer: () => unknown; calls: number } = { answer: () => null, calls: 0 }
 mock.module('@sdk/commerce/payments/ctxcnClient', () => ({
 	PlebianCurrencyClient: class {
-		constructor() {
-			throw new Error('mocked: no real relay connections in tests')
+		async callTool() {
+			cvm.calls++
+			return cvm.answer()
 		}
 	},
 }))
+const answerRates = (rates: Record<string, number>) => {
+	cvm.answer = () => ({ rates })
+}
+const answerError = () => {
+	cvm.answer = () => ({ error: 'price service down' })
+}
 
 import { convertCurrencyToSats, fetchBtcExchangeRates } from '@platform/web/payments/exchangeRatesQuery'
 
@@ -29,35 +38,13 @@ const MOCK_RATES: Record<string, number> = {
 	JPY: 15000000,
 }
 
-function mockGlobalFetch(responses: Record<string, () => Response | Promise<Response>>) {
-	const handler = async (url: string, init?: RequestInit): Promise<Response> => {
-		for (const [key, factory] of Object.entries(responses)) {
-			if (url.includes(key)) {
-				const resp = factory()
-				return resp instanceof Promise ? resp : resp
-			}
-		}
-		return new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
-	}
-	globalThis.fetch = mock(handler)
-}
-
-function jsonOk(body: unknown): Response {
-	return new Response(JSON.stringify(body), {
-		status: 200,
-		headers: { 'Content-Type': 'application/json' },
-	})
-}
-
 describe('external.tsx - fetchBtcExchangeRates', () => {
 	afterEach(() => {
 		globalThis.fetch = ORIGINAL_FETCH
 	})
 
-	test('fetches fresh rates from Yadio when ContextVM is unavailable', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => jsonOk({ BTC: { USD: 102000, EUR: 94000, GBP: 80000 } }),
-		})
+	test('reads rates from ContextVM', async () => {
+		answerRates({ USD: 102000, EUR: 94000, GBP: 80000 })
 
 		const result = await fetchBtcExchangeRates()
 
@@ -66,26 +53,26 @@ describe('external.tsx - fetchBtcExchangeRates', () => {
 		expect(result.GBP).toBe(80000)
 	})
 
-	test('throws when both ContextVM and Yadio fail', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => new Response('error', { status: 500 }),
-		})
+	test('throws when ContextVM fails', async () => {
+		answerError()
 
 		await expect(fetchBtcExchangeRates()).rejects.toThrow('Failed to fetch BTC exchange rates')
 	})
 
-	test('throws when Yadio returns non-JSON error', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => new Response('Service Unavailable', { status: 503 }),
-		})
+	test('never calls a third-party price API (ADR-0039)', async () => {
+		let fetched = 0
+		globalThis.fetch = mock(async () => {
+			fetched++
+			return new Response('{}')
+		}) as unknown as typeof fetch
+		answerError()
 
 		await expect(fetchBtcExchangeRates()).rejects.toThrow('Failed to fetch BTC exchange rates')
+		expect(fetched).toBe(0)
 	})
 
 	test('does not cache rates in localStorage', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => jsonOk({ BTC: { USD: 103000 } }),
-		})
+		answerRates({ USD: 103000 })
 
 		await fetchBtcExchangeRates()
 
@@ -102,13 +89,8 @@ describe('external.tsx - fetchBtcExchangeRates', () => {
 	})
 
 	test('always fetches fresh rates on every call', async () => {
-		let callCount = 0
-		mockGlobalFetch({
-			'api.yadio.io': () => {
-				callCount++
-				return jsonOk({ BTC: { USD: 100000 + callCount * 1000 } })
-			},
-		})
+		cvm.calls = 0
+		cvm.answer = () => ({ rates: { USD: 100000 + cvm.calls * 1000 } })
 
 		const result1 = await fetchBtcExchangeRates()
 		const result2 = await fetchBtcExchangeRates()
@@ -117,7 +99,7 @@ describe('external.tsx - fetchBtcExchangeRates', () => {
 		expect(result1.USD).toBe(101000)
 		expect(result2.USD).toBe(102000)
 		expect(result3.USD).toBe(103000)
-		expect(callCount).toBe(3)
+		expect(cvm.calls).toBe(3)
 	})
 })
 
@@ -167,9 +149,7 @@ describe('external.tsx - convertCurrencyToSats', () => {
 	})
 
 	test('converts USD to sats correctly', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => jsonOk({ BTC: MOCK_RATES }),
-		})
+		answerRates(MOCK_RATES)
 
 		const result = await convertCurrencyToSats('USD', 100)
 
@@ -180,9 +160,7 @@ describe('external.tsx - convertCurrencyToSats', () => {
 	})
 
 	test('converts EUR to sats correctly', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => jsonOk({ BTC: MOCK_RATES }),
-		})
+		answerRates(MOCK_RATES)
 
 		const result = await convertCurrencyToSats('EUR', 92)
 
@@ -193,9 +171,7 @@ describe('external.tsx - convertCurrencyToSats', () => {
 	})
 
 	test('handles currency case insensitively', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => jsonOk({ BTC: MOCK_RATES }),
-		})
+		answerRates(MOCK_RATES)
 
 		const result = await convertCurrencyToSats('usd', 50)
 
@@ -206,9 +182,7 @@ describe('external.tsx - convertCurrencyToSats', () => {
 	})
 
 	test('returns null when exchange rate fetch fails', async () => {
-		mockGlobalFetch({
-			'api.yadio.io': () => new Response('error', { status: 500 }),
-		})
+		answerError()
 
 		const result = await convertCurrencyToSats('USD', 100)
 		expect(result).toBeNull()
