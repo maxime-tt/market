@@ -8,11 +8,13 @@ import type {
 import { STOREFRONT_TUNE_DEFAULTS, StorefrontRootPropsSchema } from '@sdk/commerce/storefront/storefrontPage'
 import { STOREFRONT_THEMES } from '@sdk/config/storefront/storefrontThemes'
 import { StorefrontBlockView, StorefrontRoot } from '@ui/storefront'
-import { usePuck, type Config, type Data } from '@puckeditor/core'
+import { AutoField, FieldLabel, usePuck, type Config, type Data } from '@puckeditor/core'
 import { storefrontBlockSlots } from './StorefrontBlockSlots'
 import { CollectionPickerField, ProductPickerField, ProductRowPickerField } from './fields/ItemPickerField'
 import { AuctionPickerField } from './fields/AuctionPickerField'
 import { ThemeColourList, ThemeTunePanel } from './fields/ThemePickerField'
+import { ImageUrlField } from './fields/ImageUrlField'
+import { Palette } from 'lucide-react'
 
 /**
  * The CMS component registry: what the Puck editor can put on a page.
@@ -47,6 +49,14 @@ function renderBlock<T extends StorefrontBlockType>(type: T) {
 		return <StorefrontBlockView block={{ type, props: blockProps } as StorefrontBlock} slots={storefrontBlockSlots} />
 	}
 }
+
+/** Where the editor sends an author to list a product. */
+export const ADD_PRODUCT_HREF = '/dashboard/products/products/new'
+
+const productGridSourceOptions = [
+	{ label: 'All my products', value: 'all' },
+	{ label: 'One collection', value: 'collection' },
+]
 
 const alignOptions = [
 	{ label: 'Left', value: 'left' },
@@ -148,15 +158,18 @@ function ThemeColourField({ readOnly }: { readOnly?: boolean }) {
 type RootRenderProps = { children?: React.ReactNode } & Partial<StorefrontRootProps> & Record<string, unknown>
 
 export const storefrontCmsConfig: Config = {
+	// Most-used first: who you are, what you sell, then words and pictures. The
+	// Magazine and Zine groups are home-page furniture; `storefrontCmsConfigFor`
+	// hides them on other pages (ADR-0040).
 	categories: {
+		identity: { title: 'Identity', components: ['ProfileHeader', 'Hero'] },
+		commerce: { title: 'Products', components: ['ProductGrid', 'FeaturedProduct', 'ProductRow'] },
+		content: { title: 'Content', components: ['Text', 'Image', 'LinkList', 'Search'] },
+		auctions: { title: 'Auctions', components: ['AuctionList'] },
+		browse: { title: 'Browse', components: ['Categories'] },
+		layout: { title: 'Layout', components: ['Divider', 'Spacer'] },
 		magazine: { title: 'Magazine', components: ['Ticker', 'CoverAuction', 'ProductSpread', 'CollectionRow', 'CategorySection'] },
 		zine: { title: 'Zine', components: ['AuctionBento', 'ClosingPicks'] },
-		identity: { title: 'Identity', components: ['ProfileHeader', 'Hero'] },
-		content: { title: 'Content', components: ['Text', 'Image', 'LinkList', 'Search'] },
-		commerce: { title: 'Products', components: ['ProductGrid', 'FeaturedProduct', 'ProductRow'] },
-		auctions: { title: 'Auctions', components: ['AuctionList'] },
-		layout: { title: 'Layout', components: ['Divider', 'Spacer'] },
-		browse: { title: 'Browse', components: ['Categories'] },
 	},
 
 	root: {
@@ -167,7 +180,11 @@ export const storefrontCmsConfig: Config = {
 			theme: {
 				type: 'custom',
 				label: 'Colours',
-				render: ({ readOnly }) => <ThemeColourField readOnly={readOnly} />,
+				render: ({ readOnly }) => (
+					<FieldLabel label="Colours" icon={<Palette className="size-4" />} readOnly={readOnly} el="div">
+						<ThemeColourField readOnly={readOnly} />
+					</FieldLabel>
+				),
 			},
 			tune: {
 				type: 'custom',
@@ -238,7 +255,19 @@ export const storefrontCmsConfig: Config = {
 			fields: {
 				title: { type: 'text', label: 'Title' },
 				subtitle: { type: 'textarea', label: 'Subtitle' },
-				imageUrl: { type: 'text', label: 'Background image URL', placeholder: 'https://…' },
+				imageUrl: {
+					type: 'custom',
+					label: 'Background image',
+					render: ({ value, onChange, readOnly }) => (
+						<ImageUrlField
+							label="Background image"
+							value={value}
+							onChange={onChange}
+							readOnly={readOnly}
+							dimensionText="Recommended: 1600 × 900 px"
+						/>
+					),
+				},
 				ctaLabel: { type: 'text', label: 'Button label' },
 				ctaHref: { type: 'text', label: 'Button link', placeholder: 'https://… or /products' },
 				align: { type: 'select', label: 'Alignment', options: alignOptions },
@@ -275,13 +304,32 @@ export const storefrontCmsConfig: Config = {
 			label: 'Product grid',
 			fields: {
 				title: { type: 'text', label: 'Section title' },
+				// The radio plus a way to fill the grid. The empty-grid hint on the
+				// canvas cannot hold a working link (Puck's overlay takes canvas
+				// clicks to select the block), so the link lives here (ADR-0040).
 				source: {
-					type: 'radio',
+					type: 'custom',
 					label: 'Show',
-					options: [
-						{ label: 'All my products', value: 'all' },
-						{ label: 'One collection', value: 'collection' },
-					],
+					render: ({ value, onChange, readOnly, id }) => (
+						<div className="flex flex-col gap-2">
+							<AutoField
+								id={id}
+								field={{ type: 'radio', label: 'Show', options: productGridSourceOptions }}
+								value={value}
+								onChange={onChange}
+								readOnly={readOnly}
+							/>
+							<a
+								href={ADD_PRODUCT_HREF}
+								target="_blank"
+								rel="noopener"
+								className="text-sm font-medium text-primary underline underline-offset-4"
+								data-testid="storefront-add-product-link"
+							>
+								Add a product (opens a new tab)
+							</a>
+						</div>
+					),
 				},
 				collectionDTag: {
 					type: 'custom',
@@ -359,7 +407,11 @@ export const storefrontCmsConfig: Config = {
 		Image: {
 			label: 'Image',
 			fields: {
-				url: { type: 'text', label: 'Image URL', placeholder: 'https://…' },
+				url: {
+					type: 'custom',
+					label: 'Image',
+					render: ({ value, onChange, readOnly }) => <ImageUrlField label="Image" value={value} onChange={onChange} readOnly={readOnly} />,
+				},
 				alt: { type: 'text', label: 'Alt text (for screen readers)' },
 				width: {
 					type: 'select',
@@ -798,4 +850,24 @@ export const storefrontCmsConfig: Config = {
  * Compile-time assertion that the editor offers exactly the block types the
  * schema accepts. If the two drift, this stops being assignable.
  */
+/**
+ * The registry as one page's editor should see it. Magazine and Zine blocks
+ * are the home page's furniture (ADR-0028, ADR-0029) and only crowded the
+ * drawer for a seller building their own page, so the drawer offers them on
+ * the home page only. Their components stay registered everywhere: a page that
+ * already holds one still renders and edits it.
+ */
+export function storefrontCmsConfigFor({ isHomePage }: { isHomePage: boolean }): Config {
+	if (isHomePage) return storefrontCmsConfig
+	const categories = storefrontCmsConfig.categories ?? {}
+	return {
+		...storefrontCmsConfig,
+		categories: {
+			...categories,
+			magazine: { ...categories.magazine, visible: false },
+			zine: { ...categories.zine, visible: false },
+		},
+	}
+}
+
 export const STOREFRONT_COMPONENT_KEYS = Object.keys(storefrontCmsConfig.components) as StorefrontBlockType[]

@@ -17,6 +17,8 @@ import { createContext, useContext, type ReactNode } from 'react'
 export interface StorefrontContextValue {
 	pubkey: string
 	isEditing: boolean
+	/** Editor only: where "Add your first product" in an empty product grid goes. */
+	addProductHref?: string
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null)

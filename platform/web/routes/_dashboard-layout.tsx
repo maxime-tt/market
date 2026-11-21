@@ -33,6 +33,7 @@ import { dashboardNavIcon } from '@ui/nav/nav-icons'
 import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
 import { useAdminPortalTheme } from '@platform/web/admin-theme/useAdminPortalTheme'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
+import { StorefrontSignInPrompt } from '@ui/storefront/StorefrontSignInPrompt'
 
 export const Route = createFileRoute('/_dashboard-layout')({
 	component: DashboardLayout,
@@ -42,10 +43,14 @@ export const Route = createFileRoute('/_dashboard-layout')({
 // a route module is composition only, and 30 dashboard routes import that hook.
 
 // Component to show when user is not authenticated
-function LoginPrompt() {
+function LoginPrompt({ pathname }: { pathname: string }) {
 	const handleLoginClick = () => {
 		uiActions.openDialog('login')
 	}
+
+	// The page builders say what they make, so a visitor arriving from a
+	// "build your page" link knows why they are being asked to sign in.
+	if (isEditorWorkspaceRoute(pathname)) return <StorefrontSignInPrompt onSignIn={handleLoginClick} />
 
 	return (
 		<div className="flex justify-center items-center h-full">
@@ -257,7 +262,19 @@ function DashboardLayout() {
 
 			<div className="hidden lg:block">
 				<h1 className="arena-dash-title relative flex justify-center lg:justify-start items-center gap-2 px-6 py-3 font-heading text-center">
-					Dashboard
+					{/* The builders hide their own page title, so the bar names the page
+					    instead of reading "Dashboard" over a website editor. */}
+					{workspace && dashboardTitleWithoutEmoji ? (
+						<span className="flex items-baseline gap-2" data-testid="dashboard-workspace-title">
+							<span className="opacity-60">Dashboard</span>
+							<span aria-hidden className="opacity-40">
+								/
+							</span>
+							<span>{dashboardTitleWithoutEmoji}</span>
+						</span>
+					) : (
+						'Dashboard'
+					)}
 					<AppearanceControl value={appearance} resolvedMode={resolvedMode} onChange={setAppearance} className="ml-auto" />
 					{workspace && (
 						<button
@@ -352,14 +369,14 @@ function DashboardLayout() {
 
 							<div className="flex-1 min-h-0 lg:overflow-y-auto">
 								{isMessageDetailView ? (
-									<div className="h-full">{!isAuthenticated ? <LoginPrompt /> : <Outlet />}</div>
+									<div className="h-full">{!isAuthenticated ? <LoginPrompt pathname={location.pathname} /> : <Outlet />}</div>
 								) : (
 									<div className="h-full">
 										<div className={cn('bg-white lg:bg-transparent p-4 lg:p-8 h-full', fullBleed && 'p-0 lg:p-0')}>
 											{/* Only show title here if there's no back button */}
 											{!isMobile && showTitle && <h1 className="mb-4 font-bold text-[1.6rem]">{dashboardTitle}</h1>}
 											{!isAuthenticated ? (
-												<LoginPrompt />
+												<LoginPrompt pathname={location.pathname} />
 											) : (
 												<>
 													<Outlet />

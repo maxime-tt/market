@@ -68,7 +68,7 @@ export function ProductGridBlock({
 	isError,
 	renderProduct,
 }: ProductGridBlockViewProps) {
-	const { isEditing } = useStorefrontContext()
+	const { isEditing, addProductHref } = useStorefrontContext()
 
 	if (source === 'collection' && collectionDTag.trim().length === 0) {
 		return isEditing ? (
@@ -102,7 +102,37 @@ export function ProductGridBlock({
 				</p>
 			)}
 
-			{!isLoading && !isError && filtered.length === 0 && (
+			{/* In the editor an empty grid is a to-do, not a dead end: say what
+			    fills it and where. Puck's overlay takes canvas clicks, so the
+			    working link sits in the block's sidebar; the host can still pass
+			    `addProductHref` for canvases that allow clicks. */}
+			{isEditing && !isLoading && !isError && filtered.length === 0 && (
+				<div data-testid="storefront-product-grid-empty-editor">
+					<StorefrontEditorHint>
+						<span className="flex flex-col items-center gap-1 text-base">
+							<span className="font-medium text-foreground">Your products will appear here</span>
+							<span>
+								{addProductHref && source === 'all' ? (
+									<a
+										href={addProductHref}
+										target="_blank"
+										rel="noopener"
+										className="underline underline-offset-4"
+										data-testid="storefront-add-first-product"
+									>
+										Add your first product
+									</a>
+								) : (
+									'Add your first product'
+								)}{' '}
+								from Products, or with the link in this block’s settings.
+							</span>
+						</span>
+					</StorefrontEditorHint>
+				</div>
+			)}
+
+			{!isEditing && !isLoading && !isError && filtered.length === 0 && (
 				<p data-testid="storefront-product-grid-empty" className="py-8 text-center text-muted-foreground">
 					{emptyMessage.trim() || 'Nothing listed here yet.'}
 				</p>

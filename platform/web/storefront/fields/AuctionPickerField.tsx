@@ -62,9 +62,7 @@ export function AuctionPickerField({
 		<div className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
 			<span>{label}</span>
 
-			{read.status === 'loading' && mine.length === 0 && (
-				<span className="font-normal">Reading auctions from relays…</span>
-			)}
+			{read.status === 'loading' && mine.length === 0 && <span className="font-normal">Reading auctions from relays…</span>}
 			{read.status === 'no-relays' && <span className="font-normal">No relay answered, so auctions could not be read.</span>}
 			{read.status === 'incomplete' && mine.length === 0 && (
 				<span className="font-normal">The read stopped before every relay answered; no auctions were delivered.</span>
@@ -95,7 +93,13 @@ export function AuctionPickerField({
 						const selected = value.includes(auction.coordinate)
 						return (
 							<li key={auction.coordinate}>
-								<button type="button" className={rowClassName} aria-pressed={selected} disabled={readOnly} onClick={() => toggle(auction.coordinate)}>
+								<button
+									type="button"
+									className={rowClassName}
+									aria-pressed={selected}
+									disabled={readOnly}
+									onClick={() => toggle(auction.coordinate)}
+								>
 									<span aria-hidden>{selected ? '✓' : '+'}</span>
 									<span className="truncate">
 										{auction.label}

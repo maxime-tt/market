@@ -652,7 +652,7 @@ const THEME_DATA: Record<string, StorefrontThemeData> = {
 			},
 			{
 				key: 'earth-green-yellow',
-				label: 'Earth (green/yellow)',
+				label: 'Earth',
 				dark: false,
 				shared: false,
 				swatch: ['#eef1ea', '#1f6b3a', '#f2c200'],
@@ -1001,6 +1001,30 @@ const ACTIVE_THEMES = Object.fromEntries(
  * renders as Default.
  */
 export const RETIRED_STOREFRONT_THEMES: Partial<Record<StorefrontThemeId, StorefrontThemeId>> = { brut: 'pleb', acct: 'default' }
+
+/**
+ * Colourways the picker no longer offers because another one looks almost the
+ * same (ADR-0040). Each entry names what to use instead. They stay defined, so
+ * a published page using one renders exactly as before, and the picker still
+ * shows a hidden colourway while it is the page's current choice.
+ */
+export const HIDDEN_STOREFRONT_COLOURWAYS: Readonly<Record<string, string>> = {
+	'pleb:plebeian': 'default:default',
+	'arena:sats-orange': 'cards:orange-pill',
+	'law:inns-navy': 'art:ink-blue',
+	'forest:forest': 'farm:sage-cream',
+	'law:oxblood': 'farm:beetroot',
+	'art:charcoal-room': 'law:robing-room',
+	'arena:arena-lime': 'pleb:neon',
+	'pleb:night-market': 'arena:arena',
+	'elec:live-red': 'pleb:brutal',
+	'art:plaster-pink': 'law:parchment',
+	'farm:night-loam': 'law:robing-room',
+}
+
+export function isStorefrontColourwayOffered(themeId: string, paletteKey: string): boolean {
+	return !(`${themeId}:${paletteKey}` in HIDDEN_STOREFRONT_COLOURWAYS)
+}
 
 export const STOREFRONT_THEMES = Object.fromEntries(
 	STOREFRONT_THEME_IDS.map((id) => [id, ACTIVE_THEMES[RETIRED_STOREFRONT_THEMES[id] ?? id]]),

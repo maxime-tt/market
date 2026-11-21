@@ -1,5 +1,6 @@
 import type { StorefrontThemeId } from '@sdk/commerce/storefront/storefrontPage'
 import {
+	isStorefrontColourwayOffered,
 	STOREFRONT_THEME_LIST,
 	STOREFRONT_TUNE_AXES,
 	getStorefrontPalette,
@@ -13,6 +14,7 @@ import {
 } from '@sdk/config/storefront/storefrontThemes'
 import { cn } from '@ui/utils/cn'
 import { Check, RotateCcw, Wand2 } from 'lucide-react'
+import { useState } from 'react'
 
 /**
  * The theme picker.
@@ -37,6 +39,9 @@ export interface StorefrontColourOption {
 	paletteKey: string
 	label: string
 	swatch: string[]
+	/** The look (type and feel) this colourway belongs to, for tooltips and the selection summary. */
+	look: string
+	dark: boolean
 }
 
 /** A heading and its colourways. Single-colourway looks share one "Classic" group. */
@@ -50,26 +55,42 @@ export interface StorefrontColourGroup {
  * place. A layout with a single colourway is named by the layout; a layout with
  * several gets a heading and names each colourway under it.
  */
-export function storefrontColourGroups(): StorefrontColourGroup[] {
+export function storefrontColourGroups(current?: { themeId: string; paletteKey: string }): StorefrontColourGroup[] {
 	const classic: StorefrontColourOption[] = []
 	const groups: StorefrontColourGroup[] = []
 	for (const theme of STOREFRONT_THEME_LIST) {
-		const options = theme.palettes.map((palette) => ({
+		// Near-duplicates are left out (ADR-0040), except the page's own current
+		// colourway, so an older page never shows nothing selected.
+		const palettes = theme.palettes.filter(
+			(palette) =>
+				isStorefrontColourwayOffered(theme.id, palette.key) || (current?.themeId === theme.id && current.paletteKey === palette.key),
+		)
+		if (palettes.length === 0) continue
+		const single = theme.palettes.length === 1
+		const options = palettes.map((palette) => ({
 			themeId: theme.id,
 			paletteKey: palette.key,
-			label: theme.palettes.length === 1 ? theme.label : palette.label,
-			swatch: theme.palettes.length === 1 ? storefrontThemeSwatchColors(theme) : storefrontPaletteSwatchColors(palette),
+			label: single ? theme.label : palette.label,
+			swatch: single ? storefrontThemeSwatchColors(theme) : storefrontPaletteSwatchColors(palette),
+			look: theme.label,
+			dark: palette.dark,
 		}))
-		if (options.length === 1) classic.push(options[0])
+		if (single) classic.push(options[0])
 		else groups.push({ label: theme.label, options })
 	}
 	return [{ label: 'Classic', options: classic }, ...groups]
 }
 
+type ColourFilter = 'all' | 'light' | 'dark'
+
 /**
- * Step 2 — "Choose colours". Name and swatches only, nothing else, so the
- * whole list scans quickly. `columns` lets the wizard use two columns where
- * the sidebar has room for one.
+ * Step 2 — "Choose colours". Every offered colourway as one grid of small
+ * painted tiles, so all 21 fit above the fold without group headings. Each
+ * tile is the colourway's page background with its text colour ("Aa") and
+ * accent dot; the name sits underneath. A Light / Dark filter narrows the
+ * grid, and the line below names the choice and the look it belongs to.
+ * `columns` is kept for callers; the grid is three across at every width
+ * because the tiles are small.
  */
 export function ThemeColourList({
 	themeId,
@@ -86,47 +107,81 @@ export function ThemeColourList({
 	columns?: 1 | 2
 }) {
 	const current = getStorefrontPalette(getStorefrontTheme(themeId), paletteKey).key
+	const [filter, setFilter] = useState<ColourFilter>('all')
+	const all = storefrontColourGroups({ themeId, paletteKey: current }).flatMap((group) => group.options)
+	const shown = all.filter((option) => filter === 'all' || (filter === 'dark') === option.dark)
+	const selected = all.find((option) => option.themeId === themeId && option.paletteKey === current)
+	const counts = { all: all.length, light: all.filter((o) => !o.dark).length, dark: all.filter((o) => o.dark).length }
+
 	return (
-		<div className="flex flex-col gap-3" data-testid="storefront-colour-list">
-			{storefrontColourGroups().map((group) => (
-				<section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
-					<h5 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h5>
-					<div className={cn('grid gap-1', columns === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
-						{group.options.map((option) => {
-							const selected = option.themeId === themeId && option.paletteKey === current
-							return (
-								<button
-									key={`${option.themeId}-${option.paletteKey}`}
-									type="button"
-									disabled={readOnly}
-									aria-pressed={selected}
-									onClick={() => onChange({ themeId: option.themeId, paletteKey: option.paletteKey })}
-									data-testid={`storefront-colour-${option.themeId}-${option.paletteKey}`}
-									className={cn(
-										'flex h-8 items-center gap-2 rounded-md border px-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
-										selected ? 'border-primary ring-2 ring-primary/30' : 'border-border hover:border-primary/50',
-									)}
-								>
-									<span className="flex shrink-0 -space-x-1">
-										{option.swatch.map((color, index) => (
-											// Hairline over a caller-supplied colour: the chip previews the
-											// palette's literal value, so the theme cannot own its border.
-											<span
-												key={index}
-												className="size-3.5 rounded-full border border-black/15"
-												style={{ background: color }}
-												aria-hidden
-											/>
-										))}
+		<div className="flex flex-col gap-2" data-testid="storefront-colour-list">
+			<div className="flex gap-1" role="group" aria-label="Show colours">
+				{(['all', 'light', 'dark'] as const).map((value) => (
+					<button
+						key={value}
+						type="button"
+						aria-pressed={filter === value}
+						onClick={() => setFilter(value)}
+						data-testid={`storefront-colour-filter-${value}`}
+						className={cn(
+							'rounded-full border px-2.5 py-0.5 text-xs capitalize transition-colors',
+							filter === value
+								? 'border-primary bg-primary text-primary-foreground'
+								: 'border-border text-muted-foreground hover:border-primary/50',
+						)}
+					>
+						{value} <span className="opacity-70">{counts[value]}</span>
+					</button>
+				))}
+			</div>
+
+			<div className={cn('grid grid-cols-3 gap-1.5', columns === 2 && 'gap-2')}>
+				{shown.map((option) => {
+					const isSelected = option.themeId === themeId && option.paletteKey === current
+					const [background, text, accent] = option.swatch
+					return (
+						<button
+							key={`${option.themeId}-${option.paletteKey}`}
+							type="button"
+							disabled={readOnly}
+							aria-pressed={isSelected}
+							aria-label={`${option.label}, ${option.look} look`}
+							title={`${option.label} · ${option.look}`}
+							onClick={() => onChange({ themeId: option.themeId, paletteKey: option.paletteKey })}
+							data-testid={`storefront-colour-${option.themeId}-${option.paletteKey}`}
+							className={cn(
+								'group flex min-w-0 flex-col gap-1 rounded-md border p-1 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+								isSelected ? 'border-primary ring-2 ring-primary/30' : 'border-border hover:border-primary/50',
+							)}
+						>
+							{/* Painted from the colourway's own swatch: a caller-supplied
+							    colour, so the theme cannot own these values. */}
+							<span
+								className="relative flex h-8 items-center justify-between rounded-sm border border-black/10 px-1.5"
+								style={{ background }}
+								aria-hidden
+							>
+								<span className="font-heading text-sm font-semibold leading-none" style={{ color: text }}>
+									Aa
+								</span>
+								<span className="size-3 rounded-full border border-black/10" style={{ background: accent ?? text }} />
+								{isSelected && (
+									<span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+										<Check className="size-3" />
 									</span>
-									<span className="min-w-0 flex-1 truncate text-xs text-foreground">{option.label}</span>
-									{selected && <Check className="size-3.5 shrink-0 text-primary" aria-hidden />}
-								</button>
-							)
-						})}
-					</div>
-				</section>
-			))}
+								)}
+							</span>
+							<span className="line-clamp-2 break-words text-[11px] leading-tight text-foreground">{option.label}</span>
+						</button>
+					)
+				})}
+			</div>
+
+			{selected && (
+				<p className="text-xs text-muted-foreground" data-testid="storefront-colour-selected">
+					<span className="font-medium text-foreground">{selected.label}</span> · {selected.look} look
+				</p>
+			)}
 		</div>
 	)
 }
@@ -147,7 +202,9 @@ function TuneSlider({
 		<div className="flex flex-col gap-1">
 			<label className="flex items-baseline justify-between gap-2 text-xs" htmlFor={`storefront-tune-input-${axis.key}`}>
 				<span className="font-medium text-foreground">{axis.label}</span>
-				<span className="text-muted-foreground" data-testid={`storefront-tune-word-${axis.key}`}>
+				{/* The current band word sits in a chip so it reads as the value,
+				    not as a third end label. */}
+				<span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary" data-testid={`storefront-tune-word-${axis.key}`}>
 					{storefrontTuneWord(axis, value)}
 				</span>
 			</label>
@@ -161,7 +218,7 @@ function TuneSlider({
 				disabled={disabled}
 				data-testid={`storefront-tune-${axis.key}`}
 				onChange={(event) => onInput(Number(event.target.value))}
-				className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed"
+				className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-foreground/20 accent-primary disabled:cursor-not-allowed"
 			/>
 			<div className="flex justify-between text-[10px] uppercase tracking-wide text-muted-foreground/70">
 				<span>{axis.ends[0]}</span>
