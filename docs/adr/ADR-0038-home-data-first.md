@@ -71,6 +71,21 @@ Category sections still load as you scroll, and the page ends at the same
 height. Smoke test (home, login, product, cart, auctions, dashboard) passes
 with no console errors.
 
+### Is the 3 s hold worth it?
+
+Live, Closing soon looked about 0.5 s slower after this change, so we tested
+the hold on its own: the same build with the hold at 3 s and at 0, five
+alternating runs each, local build against the live API and relays.
+
+| Measure           | Hold 3 s  | No hold     |
+| ----------------- | --------- | ----------- |
+| Closing soon      | 8.1–9.4 s | 9.2–10.3 s  |
+| Featured products | 6.8–7.3 s | 13.8–14.4 s |
+| Auctions grid     | 6.1–6.3 s | 5.9–6.2 s   |
+
+The hold makes Closing soon about 1 s faster and halves the featured wait, so
+it stays. The live difference was run-to-run noise from the public relays.
+
 ## Consequences
 
 - Category sections far down the page show their skeleton for a moment while
