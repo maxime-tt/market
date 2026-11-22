@@ -33,16 +33,26 @@ test.describe('products browse and product page', () => {
 		await expect(shirt).toContainText('15,000 sats')
 
 		await bitcoin.click()
-		await expect(page).toHaveURL(/tag=Bitcoin/)
+		// ADR-0047: a category has its own path.
+		await expect(page).toHaveURL(/\/products\/bitcoin$/)
 		await expect(bitcoin).toHaveAttribute('aria-pressed', 'true')
 		await expect(page.getByRole('heading', { name: 'Bitcoin', exact: true })).toBeVisible()
 		await expect(shirt).toHaveCount(0)
 		await expect(page.locator('[data-testid="product-card"]').filter({ hasText: 'Bitcoin Hardware Wallet' })).toBeVisible()
 
 		await page.getByRole('button', { name: 'Show all' }).click()
-		await expect(page).not.toHaveURL(/tag=/)
+		await expect(page).toHaveURL(/\/products$/)
 		await expect(page.getByRole('heading', { name: 'Newest listings' })).toBeVisible()
 		await expect(shirt).toBeVisible()
+	})
+
+	test('old category links move to the category path (ADR-0047)', async ({ page }) => {
+		await page.goto('/products?tag=Bitcoin')
+		await expect(page).toHaveURL(/\/products\/bitcoin$/)
+		await expect(page.getByTestId('category-tile-bitcoin')).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
+
+		await page.goto('/products?tag=Food%20%26%20Drink')
+		await expect(page).toHaveURL(/\/products\/food-and-drink$/)
 	})
 
 	test('product page shows the buy card and adds to cart', async ({ page }) => {
@@ -62,9 +72,12 @@ test.describe('products browse and product page', () => {
 		await expect(page.getByRole('button', { name: 'Add to cart', exact: true })).toBeEnabled()
 		await expect(page.getByText('More from')).toBeVisible()
 
+		// The product has a clean URL (ADR-0047): /products/<category>/<title>-<code>.
+		await expect(page).toHaveURL(/\/products\/bitcoin\/bitcoin-hardware-wallet-[0-9a-hjkmnp-tv-z]{8}$/)
+
 		// The breadcrumb's category goes back to the filtered list.
 		await crumbs.getByRole('link', { name: 'Bitcoin' }).click()
-		await expect(page).toHaveURL(/\/products\?tag=Bitcoin/)
+		await expect(page).toHaveURL(/\/products\/bitcoin$/)
 	})
 
 	test('add to cart opens the cart drawer straight away (ADR-0045)', async ({ page }) => {

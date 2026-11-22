@@ -1,3 +1,4 @@
+import { legacyProductPath } from '@sdk/commerce/products/productUrls'
 import { Button } from '@ui/primitives/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@ui/primitives/tabs'
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
@@ -187,7 +188,8 @@ export function ProductFormContent({
 						if (editingProductId) {
 							navigate({ to: '/dashboard/products/products' })
 						} else {
-							navigate({ to: `/products/${result}` })
+							// Only the new event id is known here; its old-style path redirects to the clean URL (ADR-0047).
+							navigate({ href: legacyProductPath(result) })
 						}
 					}
 				} else {

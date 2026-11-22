@@ -5,6 +5,7 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { RELAY_URL, TEST_PORT } from '../test-config'
 import { devUser1 } from '../../scripts/fixtures'
 import { OG_OWNED_META_SELECTORS } from '@sdk/commerce/products/ogTags'
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { seedProduct } from '../scenarios'
 import type { VerifiedEvent } from 'nostr-tools'
 import type { Page } from '@playwright/test'
@@ -69,6 +70,8 @@ let regularProductEvent: VerifiedEvent
 let nsfwProductId: string
 let noImageProductId: string
 let usdProductId: string
+/** ADR-0047: each seeded listing's clean URL path, by event id. */
+const pathOf: Record<string, string> = {}
 
 /**
  * Publish a kind 30402 product event with a content-warning: nsfw tag.
@@ -160,6 +163,7 @@ test.beforeAll(async () => {
 			dTag: 'og-meta-test-' + Date.now(),
 		})
 		regularProductId = regularProductEvent.id
+		pathOf[regularProductId] = productPath(regularProductEvent)
 
 		// Seed an image-less product for the A-with-image → B-without-image
 		// SPA ownership test.
@@ -171,6 +175,7 @@ test.beforeAll(async () => {
 			dTag: 'og-meta-no-image-' + Date.now(),
 		})
 		noImageProductId = noImageEvent.id
+		pathOf[noImageProductId] = productPath(noImageEvent)
 
 		// Seed a product with a DIFFERENT currency so the currency-selector
 		// staleness check is discriminating: A→C(SATS→USD) must rewrite
@@ -186,6 +191,7 @@ test.beforeAll(async () => {
 			dTag: 'og-meta-usd-' + Date.now(),
 		})
 		usdProductId = usdEvent.id
+		pathOf[usdProductId] = productPath(usdEvent)
 
 		// Seed an NSFW product (content-warning: nsfw tag).
 		const nsfwEvent = await seedNsfwProduct(relay, devUser1.sk, {
@@ -286,6 +292,51 @@ test.describe('OG Meta Tags - Server-Rendered Social Previews', () => {
 })
 
 // ==========================================
+// == SECTION: Clean Product URLs (ADR-0047) ==
+// ==========================================
+
+test.describe('OG Meta Tags - Clean Product URLs (ADR-0047)', () => {
+	test('the clean URL is server-rendered with og tags and a canonical link to itself', async ({ unauthenticatedPage }) => {
+		const clean = pathOf[regularProductId]
+		expect(clean).toMatch(/^\/products\/bitcoin\/og-meta-test-product-[0-9a-hjkmnp-tv-z]{8}$/)
+		const response = await unauthenticatedPage.request.get(clean)
+		expect(response.status()).toBe(200)
+		const html = await response.text()
+		expect(html).toContain('<meta property="og:title" content="OG Meta Test Product" />')
+		expect(html).toContain(`<link rel="canonical" href="http://localhost:${TEST_PORT}${clean}" />`)
+		expect(html).toContain(`<meta name="pm:product-address" content="30402:${regularProductEvent.pubkey}:`)
+	})
+
+	test('a stale title slug still previews the listing under its canonical URL', async ({ unauthenticatedPage }) => {
+		const clean = pathOf[regularProductId]
+		const code = clean.split('-').pop()
+		const response = await unauthenticatedPage.request.get(`/products/art/an-old-name-${code}`)
+		const html = await response.text()
+		expect(html).toContain('og:title" content="OG Meta Test Product"')
+		expect(html).toContain(`og:url" content="http://localhost:${TEST_PORT}${clean}"`)
+	})
+
+	test('an old /products/<event id> link previews with the clean canonical URL', async ({ unauthenticatedPage }) => {
+		const response = await unauthenticatedPage.request.get(`/products/${regularProductId}`)
+		const html = await response.text()
+		expect(html).toContain(`<link rel="canonical" href="http://localhost:${TEST_PORT}${pathOf[regularProductId]}" />`)
+	})
+
+	test('opening an old /products/<event id> link lands on the clean URL', async ({ unauthenticatedPage }) => {
+		await unauthenticatedPage.goto(`/products/${regularProductId}`)
+		await expect(unauthenticatedPage).toHaveURL(new RegExp(`${pathOf[regularProductId]}$`), { timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-buy-pills')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage).toHaveTitle(/OG Meta Test Product/)
+	})
+
+	test('opening a clean URL with a stale category replaces it with the canonical URL', async ({ unauthenticatedPage }) => {
+		const code = pathOf[regularProductId].split('-').pop()
+		await unauthenticatedPage.goto(`/products/art/an-old-name-${code}`)
+		await expect(unauthenticatedPage).toHaveURL(new RegExp(`${pathOf[regularProductId]}$`), { timeout: 30_000 })
+	})
+})
+
+// ==========================================
 // == SECTION: Happy Path (Video Recording) ==
 // ==========================================
 
@@ -363,7 +414,7 @@ test.describe('OG Meta Tags - Hostile Host Regression', () => {
 
 		const html = await response.text()
 		// og:url names the server-controlled loopback origin, not the forged host.
-		expect(html).toContain(`og:url" content="http://localhost:${TEST_PORT}/products/${regularProductId}`)
+		expect(html).toContain(`og:url" content="http://localhost:${TEST_PORT}${pathOf[regularProductId]}"`)
 		expect(html).not.toContain('evil.example')
 		// The enrichment still ran (a real product emits og:title).
 		expect(html).toContain('og:title')
@@ -379,7 +430,7 @@ test.describe('OG Meta Tags - Hostile Host Regression', () => {
 		expect(response.status()).toBe(200)
 
 		const html = await response.text()
-		expect(html).toContain(`og:url" content="http://localhost:${TEST_PORT}/products/${regularProductId}`)
+		expect(html).toContain(`og:url" content="http://localhost:${TEST_PORT}${pathOf[regularProductId]}"`)
 		expect(html).not.toContain('127.0.0.1:1')
 		expect(html).toContain('og:title')
 	})
@@ -409,7 +460,8 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 	// Helper: SPA-navigate to a product by clicking its card in the
 	// "More from this seller" grid (a TanStack Link → client-side nav).
 	async function spaNavTo(page: Page, productId: string) {
-		const link = page.locator('a[href="/products/' + productId + '"]').first()
+		// Product links use the clean URL (ADR-0047).
+		const link = page.locator('a[href="' + pathOf[productId] + '"]').first()
 		await expect(link).toBeVisible({ timeout: 30_000 })
 		await link.click()
 		await expect(page.locator('.hero-content-product')).toBeVisible({ timeout: 30_000 })
@@ -486,7 +538,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 		await expect(ogTitle).toHaveAttribute('content', 'OG Meta No Image Product')
 		await expect(unauthenticatedPage.locator('meta[property="og:url"]')).toHaveAttribute(
 			'content',
-			new RegExp(`/products/${noImageProductId}$`),
+			new RegExp(`${pathOf[noImageProductId]}$`),
 		)
 		// B has no image, so the image selectors must be gone entirely.
 		for (const sel of imageOwnedSelectors) {

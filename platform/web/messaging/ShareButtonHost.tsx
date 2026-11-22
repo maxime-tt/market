@@ -1,3 +1,4 @@
+import { PRODUCT_KIND, productPath } from '@sdk/commerce/products/productUrls'
 import { useAuth } from '@platform/web/auth/authStore'
 import { publishShareProductNote } from '@platform/web/messaging/shareNotes'
 import { ShareProductDialogHost } from '@platform/web/messaging/ShareProductDialogHost'
@@ -37,6 +38,7 @@ export const ShareButtonHost = ({
 				open={shareDialogOpen}
 				onOpenChange={setShareDialogOpen}
 				productId={event.id}
+				productPath={event.kind === PRODUCT_KIND ? productPath(event) : undefined}
 				pubkey={event.pubkey}
 				title={itemName}
 				onPost={publishShareProductNote}

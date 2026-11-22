@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures'
 import { finalizeEvent, type EventTemplate, type VerifiedEvent } from 'nostr-tools/pure'
 import { Relay } from 'nostr-tools/relay'
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { devUser1 } from '../../scripts/fixtures'
 
@@ -139,7 +140,7 @@ test.describe('Test-label visibility for a regular user (ADR-0009)', () => {
 		await expect(unauthenticatedPage.getByText(title)).toHaveCount(0)
 
 		// (b) Direct link → the item is reachable and the page explains the label
-		await safeGoto(unauthenticatedPage, `/products/${product.id}`)
+		await safeGoto(unauthenticatedPage, productPath(product))
 		await expect(unauthenticatedPage.getByText(title).first()).toBeVisible({ timeout: 15_000 })
 
 		const notice = unauthenticatedPage.getByTestId('test-listing-notice')
@@ -198,7 +199,7 @@ test.describe('Test-label visibility for a regular user (ADR-0009)', () => {
 		const title = `Control Product ${Date.now()}`
 		const product = await seedProduct(devUser1.sk, title)
 
-		await safeGoto(unauthenticatedPage, `/products/${product.id}`)
+		await safeGoto(unauthenticatedPage, productPath(product))
 		await expect(unauthenticatedPage.getByText(title).first()).toBeVisible({ timeout: 15_000 })
 		await expect(unauthenticatedPage.getByTestId('test-listing-notice')).toHaveCount(0)
 	})

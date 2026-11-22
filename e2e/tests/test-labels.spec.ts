@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures'
 import { finalizeEvent, type EventTemplate, type VerifiedEvent } from 'nostr-tools/pure'
 import { Relay } from 'nostr-tools/relay'
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { devUser1, devUser2 } from '../../scripts/fixtures'
 import { queryRelayEvents } from '../utils/relay-query'
@@ -151,7 +152,7 @@ test.describe('Test listing labels (ADR-0009)', () => {
 		await expect(unauthenticatedPage.getByText(title)).toHaveCount(0)
 
 		// Detail view: the item is still reachable via direct link (no "not found")
-		await safeGoto(unauthenticatedPage, `/products/${product.id}`)
+		await safeGoto(unauthenticatedPage, productPath(product))
 		await expect(unauthenticatedPage.getByText(title)).toBeVisible({ timeout: 15_000 })
 
 		// Toggling "Show test listings" reveals the item in the browse feed

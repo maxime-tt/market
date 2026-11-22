@@ -34,6 +34,7 @@ import { test, expect } from '../fixtures'
 import { finalizeEvent, getPublicKey, type EventTemplate, type VerifiedEvent } from 'nostr-tools/pure'
 import { generateSecretKey } from 'nostr-tools'
 import { Relay } from 'nostr-tools/relay'
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { hexToBytes, bytesToHex } from '@noble/hashes/utils.js'
 import { devUser1, devUser2 } from '../../scripts/fixtures'
 import { setupAuthContext, type TestUser } from '../fixtures/auth'
@@ -303,7 +304,7 @@ test.describe('ADR-0009 confirmation — admin marks a product as test, then it 
 			await page.waitForTimeout(2500)
 
 			// Open the other seller's PUBLIC product page (not the owner dashboard)
-			await safeGoto(page, `/products/${product.id}`)
+			await safeGoto(page, productPath(product))
 			await expect(page.getByText(title).first()).toBeVisible({ timeout: 30_000 })
 			await page.waitForTimeout(1500)
 
@@ -409,7 +410,7 @@ test.describe('ADR-0009 confirmation — admin marks a product as test, then it 
 			await page.waitForTimeout(2000)
 
 			// The editor opens the seller's public product page and curates it
-			await safeGoto(page, `/products/${product.id}`)
+			await safeGoto(page, productPath(product))
 			await expect(page.getByText(title).first()).toBeVisible({ timeout: 30_000 })
 			await page.waitForTimeout(1500)
 

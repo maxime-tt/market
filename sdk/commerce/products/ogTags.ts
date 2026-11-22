@@ -1,12 +1,14 @@
+import { productAddress, productPath } from '@sdk/commerce/products/productUrls'
+
 /**
  * Open Graph / Twitter Card tag building for server-rendered product previews.
  *
  * These helpers are pure (no DOM, no network) so the server entry can inject
- * product preview tags into the initial HTML response for /products/:id, and
+ * product preview tags into the initial HTML response for product pages, and
  * unit tests can assert on rendered output without a relay.
  *
  * Tag derivations mirror the client-side `useDocumentMeta` hook in
- * `src/routes/products.$productId.tsx` (kind 30402 tag conventions):
+ * `platform/web/routes/products.$category.$slug.tsx` (kind 30402 tag conventions):
  * title from the `title` tag, description from event content, first `image`
  * tag (sorted by optional order), price/currency from the `price` tag, and
  * NSFW detection from the `content-warning` tag (NIP-15 hyphenated form).
@@ -18,6 +20,10 @@ export interface OgProductMeta {
 	imageUrl?: string
 	price?: number
 	currency?: string
+	/** The listing's canonical path (ADR-0047), for `og:url` and `<link rel="canonical">`. */
+	canonicalPath?: string
+	/** `30402:<pubkey>:<d>`, written as the client's lookup hint (ADR-0047). */
+	address?: string
 }
 
 /**
@@ -167,7 +173,8 @@ export interface ServeProductOgContext<Shell extends Response | object> {
 	 * `./index.html` HTML bundle (the same value used by the `/*` catch-all
 	 * route); typed generic so any fetchable Response also works. */
 	indexShell: Shell
-	getProductOgMeta: (relayUrl: string | undefined, productId: string) => Promise<OgProductMeta | null>
+	/** `productRef` is the path after `/products/`: an event id, an naddr, or `<category>/<title>-<code>`. */
+	getProductOgMeta: (relayUrl: string | undefined, productRef: string) => Promise<OgProductMeta | null>
 }
 
 /**
@@ -196,7 +203,9 @@ export async function serveProductPageWithOg<Shell extends Response | object>(
 
 	try {
 		const meta = await ctx.getProductOgMeta(ctx.relayUrl, productId)
-		return new Response(renderProductPageHtml(baseHtml, meta, `${ctx.publicOrigin}/products/${productId}`, ctx.publicOrigin), {
+		// ADR-0047: old and new product paths alike point previews at the canonical URL.
+		const url = `${ctx.publicOrigin}${meta?.canonicalPath ?? `/products/${productId}`}`
+		return new Response(renderProductPageHtml(baseHtml, meta, url, ctx.publicOrigin), {
 			headers: {
 				'Content-Type': 'text/html;charset=utf-8',
 				'Cache-Control': 'no-cache',
@@ -214,9 +223,14 @@ export async function serveProductPageWithOg<Shell extends Response | object>(
 export interface OgTagSourceEvent {
 	content: string
 	tags: string[][]
+	/** With a `d` tag, lets the meta carry the canonical path and address (ADR-0047). */
+	pubkey?: string
 }
 
 const NSFW_CONTENT_WARNING = 'nsfw'
+
+/** The lookup hint the client reads (`platform/web/products/productUrlResolve.ts`). */
+export const PRODUCT_ADDRESS_META_NAME = 'pm:product-address'
 
 /**
  * Truncate a string to at most `maxCodePoints` Unicode code points,
@@ -288,12 +302,18 @@ export function buildOgProductMeta(event: OgTagSourceEvent): OgProductMeta | nul
 	const price = Number.isFinite(parsedPrice) ? parsedPrice : undefined
 	const currency = priceTag?.[2] || undefined
 
+	const d = findTag(event, 'd')?.[1]
+	const addressable = typeof event.pubkey === 'string' && d !== undefined
+
 	return {
 		title,
 		description,
 		imageUrl,
 		...(price !== undefined ? { price } : {}),
 		...(currency ? { currency } : {}),
+		...(addressable
+			? { canonicalPath: productPath({ pubkey: event.pubkey!, tags: event.tags }), address: productAddress(event.pubkey!, d) }
+			: {}),
 	}
 }
 
@@ -341,6 +361,8 @@ export function buildOgMetaTagsHtml(meta: OgProductMeta, url: string, origin: st
 	}
 
 	lines.push(`\t\t<meta name="description" content="${description}" />`)
+	lines.push(`\t\t<link rel="canonical" href="${encodedUrl}" />`)
+	if (meta.address) lines.push(`\t\t<meta name="${PRODUCT_ADDRESS_META_NAME}" content="${escapeHtmlAttribute(meta.address)}" />`)
 
 	return lines.join('\n')
 }

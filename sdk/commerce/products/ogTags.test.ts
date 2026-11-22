@@ -431,3 +431,54 @@ describe('serveProductPageWithOg (shell acquisition)', () => {
 		expect(html).not.toContain('evil.example')
 	})
 })
+
+describe('ADR-0047 canonical product URLs', () => {
+	const SELLER = 'a'.repeat(64)
+	const event = {
+		...productEvent({
+			tags: [
+				['d', 'miner'],
+				['title', 'Bitcoin Miner'],
+				['t', 'Bitcoin'],
+			],
+		}),
+		pubkey: SELLER,
+	}
+
+	test('meta for an addressable listing carries its clean path and address', () => {
+		const meta = buildOgProductMeta(event)
+		expect(meta?.canonicalPath).toMatch(/^\/products\/bitcoin\/bitcoin-miner-[0-9a-hjkmnp-tv-z]{8}$/)
+		expect(meta?.address).toBe(`30402:${SELLER}:miner`)
+		// Without a pubkey there is no address, so no canonical path either.
+		expect(buildOgProductMeta(productEvent())?.canonicalPath).toBeUndefined()
+	})
+
+	test('the head block links the canonical URL and carries the address hint', () => {
+		const html = buildOgMetaTagsHtml(
+			{ title: 'T', description: 'D', canonicalPath: '/products/bitcoin/t-abcdefgh', address: `30402:${SELLER}:miner` },
+			'https://market.example/products/bitcoin/t-abcdefgh',
+			'https://market.example',
+		)
+		expect(html).toContain('<link rel="canonical" href="https://market.example/products/bitcoin/t-abcdefgh" />')
+		expect(html).toContain(`<meta name="pm:product-address" content="30402:${SELLER}:miner" />`)
+	})
+
+	test('a legacy id URL is served with og:url and canonical set to the clean URL', async () => {
+		const shell = '<html><head></head><body><div id="root"></div></body></html>'
+		const res = await serveProductPageWithOg(
+			'f'.repeat(64),
+			{
+				shellOrigin: 'http://localhost:34567',
+				publicOrigin: 'https://market.example',
+				relayUrl: 'ws://x',
+				indexShell: new Response(shell),
+				getProductOgMeta: async () => ({ title: 'A', description: 'B', canonicalPath: '/products/bitcoin/a-abcdefgh' }),
+			},
+			async () => ({ ok: true, text: async () => shell }),
+		)
+		const html = await res.text()
+		expect(html).toContain('<meta property="og:url" content="https://market.example/products/bitcoin/a-abcdefgh" />')
+		expect(html).toContain('<link rel="canonical" href="https://market.example/products/bitcoin/a-abcdefgh" />')
+		expect(html).not.toContain('f'.repeat(64))
+	})
+})

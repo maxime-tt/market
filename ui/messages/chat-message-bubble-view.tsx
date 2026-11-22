@@ -5,6 +5,7 @@ import { format } from 'date-fns'
 import { ShoppingCartIcon, CreditCardIcon, PackageCheckIcon, ClipboardListIcon, ReceiptIcon, PackageIcon } from 'lucide-react'
 import { extractActualContent, isSafeImageUrl } from '@sdk/commerce/messaging/messageContent'
 import { getProductDescription, getProductId, getProductImages, getProductPrice, getProductTitle } from '@sdk/commerce/discovery'
+import { productPath } from '@sdk/commerce/products/productUrls'
 
 /** Minimal event shape the bubble reads; NDK events satisfy it. */
 export interface ChatMessageEvent {
@@ -295,9 +296,9 @@ const EmbeddedProductMessage = ({ productData }: { productData: EmbeddedProductE
 				</div>
 			</div>
 
-			{productId && (
+			{productId && productData.pubkey && (
 				<UiLink
-					href={`/products/${productId}`}
+					href={productPath({ pubkey: productData.pubkey, tags: productReadEvent.tags })}
 					className="inline-flex items-center text-xs text-info hover:text-info-foreground hover:underline"
 				>
 					View Product →

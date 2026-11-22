@@ -345,3 +345,90 @@ describe('relay-read containment (untrusted relay data)', () => {
 		expect(meta).not.toBeNull()
 	})
 })
+
+describe('ADR-0047 clean product paths', () => {
+	const PRODUCT_KIND = 30_402
+	const SELLER = 'd'.repeat(64)
+
+	function listingEvent(d: string, title: string, t: string, id: string) {
+		return {
+			id,
+			kind: PRODUCT_KIND,
+			pubkey: SELLER,
+			created_at: 1,
+			content: 'desc',
+			tags: [
+				['d', d],
+				['title', title],
+				['t', t],
+			],
+		}
+	}
+
+	// A relay that records each REQ filter and answers it from `answer`.
+	function scriptedRelay(answer: (filter: Record<string, unknown>) => unknown[]) {
+		const filters: Array<Record<string, unknown>> = []
+		const relay = {
+			close: closeMock,
+			subscribe: (subFilters: Array<Record<string, unknown>>, opts: { onevent?: (e: unknown) => void; oneose?: () => void }) => {
+				filters.push(subFilters[0])
+				queueMicrotask(() => {
+					for (const event of answer(subFilters[0])) opts.onevent?.(event)
+					opts.oneose?.()
+				})
+				return { close: () => {} }
+			},
+		} as unknown as Relay
+		return { relay, filters }
+	}
+
+	test('category pages and unknown shapes do no relay work', async () => {
+		expect(await getProductOgMeta('wss://relay.example.com', 'bitcoin')).toBeNull()
+		expect(await getProductOgMeta('wss://relay.example.com', 'bitcoin/no-code-here')).toBeNull()
+		expect(connectCount).toBe(0)
+	})
+
+	test('finds a listing by its code with a category scan and reports its canonical path and address', async () => {
+		const { productCode, productPath } = await import('@sdk/commerce/products/productUrls')
+		const wanted = listingEvent('miner-og', 'Bitcoin Miner', 'Bitcoin', '1'.repeat(64))
+		const code = productCode(SELLER, 'miner-og')
+		const { relay, filters } = scriptedRelay((filter) =>
+			filter['#t'] ? [listingEvent('other-og', 'Other', 'Bitcoin', '2'.repeat(64)), wanted] : [],
+		)
+
+		// A stale title slug in the URL still resolves: lookup is by code.
+		const lookup = getProductOgMeta('wss://relay.example.com', `bitcoin/old-name-${code}`)
+		connectDeferreds[0].resolve(relay)
+		const meta = await lookup
+
+		expect(filters).toEqual([{ kinds: [PRODUCT_KIND], '#t': ['Bitcoin'], limit: 500 }])
+		expect(meta?.canonicalPath).toBe(productPath(wanted))
+		expect(meta?.canonicalPath).toBe(`/products/bitcoin/bitcoin-miner-${code}`)
+		expect(meta?.address).toBe(`30402:${SELLER}:miner-og`)
+	})
+
+	test('falls back to a broad scan when the listing moved category', async () => {
+		const { productCode } = await import('@sdk/commerce/products/productUrls')
+		const moved = listingEvent('moved-og', 'Painting', 'Art', '3'.repeat(64))
+		const { relay, filters } = scriptedRelay((filter) => (filter['#t'] ? [] : [moved]))
+
+		const lookup = getProductOgMeta('wss://relay.example.com', `bitcoin/painting-${productCode(SELLER, 'moved-og')}`)
+		connectDeferreds[0].resolve(relay)
+		const meta = await lookup
+
+		expect(filters.map((filter) => Boolean(filter['#t']))).toEqual([true, false])
+		expect(meta?.canonicalPath).toStartWith('/products/art/painting-')
+	})
+
+	test('a legacy event id lookup also carries the clean canonical path', async () => {
+		const id = '4a'.repeat(32)
+		const event = listingEvent('legacy-og', 'Old Link', 'Bitcoin', id)
+		const { relay } = scriptedRelay(() => [event])
+
+		const lookup = getProductOgMeta('wss://relay.example.com', id)
+		connectDeferreds[0].resolve(relay)
+		const meta = await lookup
+
+		expect(meta?.canonicalPath).toStartWith('/products/bitcoin/old-link-')
+	})
+})
