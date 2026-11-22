@@ -9,10 +9,18 @@ import { footerPropsFromConfig } from '@platform/web/layout/FooterHost'
  * instance identity and support contact the footer shows (one resolver,
  * `footerPropsFromConfig`, so the page and the footer cannot disagree), plus
  * the Nostr and GitHub links the instance publishes.
+ *
+ * The FAQ copy names the product, not the instance: it always says
+ * "Plebeian.Market", whatever display name the instance (e.g. "Plebeian
+ * Reckless") shows in the header and footer.
  */
+export const FAQ_PRODUCT_NAME = 'Plebeian.Market'
+
 export function FaqPageHost() {
 	const { data } = useConfigQuery()
-	const { displayName, supportContact, socialLinks } = footerPropsFromConfig(data)
+	const { supportContact, socialLinks } = footerPropsFromConfig(data)
 
-	return <FaqView displayName={displayName} supportContact={supportContact} nostrUrl={socialLinks?.nostr} githubUrl={socialLinks?.github} />
+	return (
+		<FaqView displayName={FAQ_PRODUCT_NAME} supportContact={supportContact} nostrUrl={socialLinks?.nostr} githubUrl={socialLinks?.github} />
+	)
 }

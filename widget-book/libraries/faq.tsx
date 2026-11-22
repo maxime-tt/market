@@ -12,7 +12,7 @@ export const faq: WidgetLibrary = {
 			name: 'FaqView',
 			render: () => (
 				<FaqView
-					displayName="Plebeian Market"
+					displayName="Plebeian.Market"
 					supportContact="support@example.com"
 					nostrUrl="https://example.com/nostr"
 					githubUrl="https://example.com/github"

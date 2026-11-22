@@ -7,7 +7,7 @@ test('renders the FAQ page with its sections and questions', async ({ page }) =>
 	await expect(view.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible()
 	await expect(view.getByRole('heading', { name: 'Buying' })).toBeVisible()
 	await expect(view.getByRole('button', { name: 'How do I pay?' })).toBeVisible()
-	await expect(view).toContainText('Plebeian Market is a marketplace built on Nostr')
+	await expect(view).toContainText('Plebeian.Market is a marketplace built on Nostr')
 })
 
 test('expands an answer when its question is clicked', async ({ page }) => {
