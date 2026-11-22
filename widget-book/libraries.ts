@@ -7,6 +7,7 @@ import { checkout } from './libraries/checkout'
 import { community } from './libraries/community'
 import { dashboard } from './libraries/dashboard'
 import { dialogs } from './libraries/dialogs'
+import { faq } from './libraries/faq'
 import { invite } from './libraries/invite'
 import { layout } from './libraries/layout'
 import { lightning } from './libraries/lightning'
@@ -51,6 +52,7 @@ export const libraries: WidgetLibrary[] = [
 	community,
 	dashboard,
 	dialogs,
+	faq,
 	invite,
 	layout,
 	lightning,

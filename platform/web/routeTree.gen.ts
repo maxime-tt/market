@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as FaqsRouteImport } from './routes/faqs'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as DashboardLayoutRouteImport } from './routes/_dashboard-layout'
 import { Route as VanityNameRouteImport } from './routes/$vanityName'
@@ -69,6 +70,11 @@ import { Route as DashboardLayoutDashboardAppSettingsPagesDRouteImport } from '.
 const SetupRoute = SetupRouteImport.update({
 	id: '/setup',
 	path: '/setup',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const FaqsRoute = FaqsRouteImport.update({
+	id: '/faqs',
+	path: '/faqs',
 	getParentRoute: () => rootRouteImport,
 } as any)
 const CheckoutRoute = CheckoutRouteImport.update({
@@ -351,6 +357,7 @@ export interface FileRoutesByFullPath {
 	'/': typeof IndexRoute
 	'/$vanityName': typeof VanityNameRoute
 	'/checkout': typeof CheckoutRoute
+	'/faqs': typeof FaqsRoute
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
@@ -408,6 +415,7 @@ export interface FileRoutesByTo {
 	'/': typeof IndexRoute
 	'/$vanityName': typeof VanityNameRoute
 	'/checkout': typeof CheckoutRoute
+	'/faqs': typeof FaqsRoute
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
@@ -467,6 +475,7 @@ export interface FileRoutesById {
 	'/$vanityName': typeof VanityNameRoute
 	'/_dashboard-layout': typeof DashboardLayoutRouteWithChildren
 	'/checkout': typeof CheckoutRoute
+	'/faqs': typeof FaqsRoute
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
@@ -526,6 +535,7 @@ export interface FileRouteTypes {
 		| '/'
 		| '/$vanityName'
 		| '/checkout'
+		| '/faqs'
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
@@ -583,6 +593,7 @@ export interface FileRouteTypes {
 		| '/'
 		| '/$vanityName'
 		| '/checkout'
+		| '/faqs'
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
@@ -641,6 +652,7 @@ export interface FileRouteTypes {
 		| '/$vanityName'
 		| '/_dashboard-layout'
 		| '/checkout'
+		| '/faqs'
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
@@ -700,6 +712,7 @@ export interface RootRouteChildren {
 	VanityNameRoute: typeof VanityNameRoute
 	DashboardLayoutRoute: typeof DashboardLayoutRouteWithChildren
 	CheckoutRoute: typeof CheckoutRoute
+	FaqsRoute: typeof FaqsRoute
 	SetupRoute: typeof SetupRoute
 	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
@@ -722,6 +735,13 @@ declare module '@tanstack/react-router' {
 			path: '/setup'
 			fullPath: '/setup'
 			preLoaderRoute: typeof SetupRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/faqs': {
+			id: '/faqs'
+			path: '/faqs'
+			fullPath: '/faqs'
+			preLoaderRoute: typeof FaqsRouteImport
 			parentRoute: typeof rootRouteImport
 		}
 		'/checkout': {
@@ -1263,6 +1283,7 @@ const rootRouteChildren: RootRouteChildren = {
 	VanityNameRoute: VanityNameRoute,
 	DashboardLayoutRoute: DashboardLayoutRouteWithChildren,
 	CheckoutRoute: CheckoutRoute,
+	FaqsRoute: FaqsRoute,
 	SetupRoute: SetupRoute,
 	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,

@@ -26,7 +26,7 @@ test.describe('self-hosted instance configuration', () => {
 			'href',
 			'https://example.invalid/self-hosted-logo.svg',
 		)
-		await expect(unauthenticatedPage.getByText(`${SELF_HOSTED_INSTANCE_NAME}: Powered by Nostr.`)).toBeVisible()
+		await expect(unauthenticatedPage.getByText(`${SELF_HOSTED_INSTANCE_NAME}: Powered by Plebeian.`)).toBeVisible()
 		await expect(unauthenticatedPage.getByRole('link', { name: 'Support' })).toHaveAttribute(
 			'href',
 			'mailto:support@self-hosted.example.invalid',
