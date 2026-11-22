@@ -40,7 +40,7 @@ describe('PriceDisplayView', () => {
 	})
 })
 
-describe('PriceDisplayView variants (ADR-0043)', () => {
+describe('PriceDisplayView variants (ADR-0044)', () => {
 	const sats = { isBitcoinCurrency: true, satsValue: 30_000, fiatValue: { value: 18.39, currency: 'USD' } }
 	const base = { priceValue: 30_000, originalCurrency: 'SATS', selectedCurrency: 'USD', price: sats, isLoading: false }
 

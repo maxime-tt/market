@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
- * ADR-0043: the Products browse page, the product page and the product card
+ * ADR-0044: the Products browse page, the product page and the product card
  * in the Arena look. Colours read the Arena tokens from arena-chrome.css with
  * plain fallbacks, so the pages follow the theme registry when ADR-0023 feeds
  * those tokens. Fonts are the bundled ones; nothing is fetched from elsewhere.

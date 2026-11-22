@@ -51,7 +51,7 @@ describe('product page views', () => {
 	})
 })
 
-describe('product page buy box (ADR-0043)', () => {
+describe('product page buy box (ADR-0044)', () => {
 	test('buy-box layout leaves stock and type to the pills', () => {
 		const markup = renderToStaticMarkup(<ProductPurchasePanel {...base} layout="buy-box" />)
 		expect(markup).not.toContain('3 in stock')

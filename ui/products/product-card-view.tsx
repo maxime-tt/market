@@ -61,7 +61,7 @@ export function ProductCardView({
 		onAddToCart()
 	}
 
-	// ADR-0043: Arena card — rounded image, title, sats in lime, rounded buttons.
+	// ADR-0044: Arena card — rounded image, title, sats in lime, rounded buttons.
 	return (
 		<div className={cn('pp-card h-full', className)} {...props}>
 			<div className="pp-card__media">

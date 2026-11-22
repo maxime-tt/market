@@ -76,7 +76,7 @@ export interface ProductPurchasePanelProps {
 	/** Host-rendered notice shown under the stock badge (e.g. curation labels). */
 	notice?: ReactNode
 	/**
-	 * ADR-0043: `buy-box` leaves out the stock badge and type line (the page
+	 * ADR-0044: `buy-box` leaves out the stock badge and type line (the page
 	 * shows them as `ProductBuyPills`) and gives Add to cart the full row.
 	 */
 	layout?: 'classic' | 'buy-box'
@@ -196,7 +196,7 @@ export interface ProductBuyPillsProps {
 	category?: string
 }
 
-/** ADR-0043: stock, category and type as small pills at the top of the buy card. */
+/** ADR-0044: stock, category and type as small pills at the top of the buy card. */
 export function ProductBuyPills({ visibility, stock, productType, category }: ProductBuyPillsProps) {
 	const showType = productType?.product === 'simple' || productType?.product === 'variable'
 	const stockLabel = visibility === 'pre-order' ? 'Pre-order' : stock !== undefined && stock > 0 ? `${stock} in stock` : 'Out of stock'
@@ -219,7 +219,7 @@ export interface ProductFactsProps {
 	delivery?: string
 }
 
-/** ADR-0043: how buying works, in three short lines. */
+/** ADR-0044: how buying works, in three short lines. */
 export function ProductFacts({ delivery }: ProductFactsProps) {
 	return (
 		<dl className="pp-facts" data-testid="product-facts">

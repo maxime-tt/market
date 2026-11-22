@@ -9,7 +9,7 @@ const tiles = [
 	{ name: 'Clothing', count: 2 },
 ]
 
-describe('category tiles (ADR-0043)', () => {
+describe('category tiles (ADR-0044)', () => {
 	test('orders by listing count and keeps the given order for ties', () => {
 		expect(orderCategoryTiles(tiles).map((t) => t.name)).toEqual(['Art', 'Bitcoin', 'Clothing', 'Food & Drink'])
 	})

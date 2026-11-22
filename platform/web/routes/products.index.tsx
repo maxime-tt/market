@@ -24,7 +24,7 @@ export const Route = createFileRoute('/products/')({
 })
 
 /**
- * ADR-0043: a headline, category tiles and the product list. The tiles are
+ * ADR-0044: a headline, category tiles and the product list. The tiles are
  * built from every listing (not the filtered list) so they stay put while a
  * category is selected.
  */

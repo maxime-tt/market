@@ -2,7 +2,7 @@ import { expect, test } from '../fixtures'
 import { ensureScenario } from '../scenarios'
 
 /**
- * ADR-0043: the Products page opens with category tiles instead of the
+ * ADR-0044: the Products page opens with category tiles instead of the
  * Featured carousel, and a product page shows the gallery and a buy card.
  * Seeded by the merchant scenario: three Bitcoin listings and a T-shirt in
  * Clothing, all priced in sats.

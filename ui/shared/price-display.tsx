@@ -11,7 +11,7 @@ export interface PriceDisplayViewProps {
 	showSatsPrice?: boolean
 	showRootCurrency?: boolean
 	/**
-	 * ADR-0043: `card` is one line (sats, then ≈ fiat) for product cards;
+	 * ADR-0044: `card` is one line (sats, then ≈ fiat) for product cards;
 	 * `hero` is the large sats figure on the product page. Default is unchanged.
 	 */
 	variant?: 'default' | 'card' | 'hero'
@@ -38,7 +38,7 @@ export function PriceDisplayView({
 	showRootCurrency = false,
 	variant = 'default',
 }: PriceDisplayViewProps) {
-	// ADR-0043: a sats or BTC price needs no exchange rate, so the card and hero
+	// ADR-0044: a sats or BTC price needs no exchange rate, so the card and hero
 	// show it straight away and only the fiat line waits for the rates.
 	if (isLoading && variant !== 'default' && isBitcoinCurrency(originalCurrency)) {
 		const sats = Math.round(originalCurrency.toUpperCase() === 'BTC' ? priceValue * 100_000_000 : priceValue).toLocaleString()

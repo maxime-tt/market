@@ -1,4 +1,4 @@
-# ADR-0043: Products Browse Page and Product Page Layout
+# ADR-0044: Products Browse Page and Product Page Layout
 
 ## Status
 

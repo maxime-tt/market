@@ -654,7 +654,7 @@ function RouteComponent() {
 	const productCategories = getProductCategories(product)
 		.map((tag) => tag[1])
 		.filter((name): name is string => !!name)
-	// ADR-0043: gallery on the left, buy card on the right, underlined tabs below.
+	// ADR-0044: gallery on the left, buy card on the right, underlined tabs below.
 	const category = productCategories.find((name) => (PRODUCT_CATEGORIES as readonly string[]).includes(name)) ?? productCategories[0]
 	const deliveryFact =
 		productType?.delivery === 'digital' ? 'Digital delivery' : productType?.delivery ? 'Ships from the seller' : undefined

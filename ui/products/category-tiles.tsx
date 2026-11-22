@@ -33,7 +33,7 @@ export function orderCategoryTiles(categories: CategoryTile[]): CategoryTile[] {
 		.map(({ category }) => category)
 }
 
-/** ADR-0043: category tiles for the Products page. Selecting a tile again clears it. */
+/** ADR-0044: category tiles for the Products page. Selecting a tile again clears it. */
 export function CategoryTiles({ categories, active, onSelect, renderImage, className }: CategoryTilesProps) {
 	const tile = (category: CategoryTile, big: boolean) => {
 		const selected = active === category.name
@@ -73,7 +73,7 @@ export interface ProductsBrowseHeroProps {
 	onStartSelling: () => void
 }
 
-/** ADR-0043: the Products page headline. */
+/** ADR-0044: the Products page headline. */
 export function ProductsBrowseHero({ onStartSelling }: ProductsBrowseHeroProps) {
 	return (
 		<header className="pp-hero">
