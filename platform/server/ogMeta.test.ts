@@ -22,6 +22,7 @@ let rejectConnect: ((reason: unknown) => void) | null = null
 // deferred is recorded so tests can drive N concurrent lookups and assert
 // how many actually reached the relay (the concurrency-cap regression).
 let connectCount = 0
+const connectUrls: string[] = []
 const connectDeferreds: Array<{ resolve: (relay: unknown) => void; reject: (reason: unknown) => void }> = []
 // Relay-read containment bookkeeping: the latest subscribe opts are captured
 // so a test can drive `onevent`/`oneose` and assert a wrong-kind / wrong-id
@@ -30,8 +31,9 @@ let lastSubscribeOpts: { onevent?: (e: unknown) => void; oneose?: () => void } |
 
 mock.module('nostr-tools', () => ({
 	Relay: {
-		connect: () => {
+		connect: (url: string) => {
 			connectCount++
+			connectUrls.push(url)
 			return new Promise((resolve, reject) => {
 				const deferred = { resolve, reject }
 				connectDeferreds.push(deferred)
@@ -45,7 +47,7 @@ mock.module('nostr-tools/pure', () => ({
 	verifyEvent: () => true,
 }))
 
-import { getProductOgMeta } from '@platform/server/ogMeta'
+import { getProductOgMeta, pickFallbackRelays } from '@platform/server/ogMeta'
 
 /** Drain the microtask queue so promise chains (race settlement, late-close handlers) complete. */
 const flushMicrotasks = async () => {
@@ -58,6 +60,7 @@ afterEach(() => {
 	resolveConnect = null
 	rejectConnect = null
 	connectCount = 0
+	connectUrls.length = 0
 	connectDeferreds.length = 0
 	lastSubscribeOpts = null
 })
@@ -430,5 +433,110 @@ describe('ADR-0047 clean product paths', () => {
 		const meta = await lookup
 
 		expect(meta?.canonicalPath).toStartWith('/products/bitcoin/old-link-')
+	})
+})
+
+describe('public relay fallback (listing not on the app relay)', () => {
+	const PRODUCT_KIND = 30_402
+	const SELLER = 'e'.repeat(64)
+	const APP = 'wss://app.example.com'
+	const PUBLIC = ['wss://one.example.com', 'wss://two.example.com']
+
+	function listing(d: string, id: string) {
+		return {
+			id,
+			kind: PRODUCT_KIND,
+			pubkey: SELLER,
+			created_at: 1,
+			content: 'desc',
+			tags: [
+				['d', d],
+				['title', 'MeshMate One'],
+				['t', 'Bitcoin'],
+			],
+		}
+	}
+
+	function relayAnswering(answer: (filter: Record<string, unknown>) => unknown[]) {
+		const filters: Array<Record<string, unknown>> = []
+		const relay = {
+			close: closeMock,
+			subscribe: (subFilters: Array<Record<string, unknown>>, opts: { onevent?: (e: unknown) => void; oneose?: () => void }) => {
+				filters.push(subFilters[0])
+				queueMicrotask(() => {
+					for (const event of answer(subFilters[0])) opts.onevent?.(event)
+					opts.oneose?.()
+				})
+				return { close: () => {} }
+			},
+		} as unknown as Relay
+		return { relay, filters }
+	}
+
+	/** Resolve the n-th connect once the lookup has asked for it. */
+	async function connectNth(n: number, relay: Relay) {
+		for (let i = 0; i < 50 && connectDeferreds.length <= n; i++) await flushMicrotasks()
+		connectDeferreds[n].resolve(relay)
+	}
+
+	test('picks distinct ws relays other than the app relay, at most three', () => {
+		expect(
+			pickFallbackRelays('wss://app.example.com/', [
+				'wss://app.example.com',
+				'https://not-a-relay.example.com',
+				'wss://a.example.com',
+				'wss://A.example.com/',
+				'wss://b.example.com',
+				'wss://c.example.com',
+				'wss://d.example.com',
+			]),
+		).toEqual(['wss://a.example.com', 'wss://b.example.com', 'wss://c.example.com'])
+	})
+
+	test('an old event-id link is found on a public relay when the app relay misses', async () => {
+		const id = '5b'.repeat(32)
+		const event = listing('meshmate', id)
+		const lookup = getProductOgMeta(APP, id, PUBLIC)
+		await connectNth(0, relayAnswering(() => []).relay)
+		await connectNth(1, relayAnswering(() => []).relay)
+		await connectNth(2, relayAnswering(() => [event]).relay)
+		const meta = await lookup
+
+		expect(connectUrls).toEqual([APP, ...PUBLIC])
+		expect(meta?.title).toBe('MeshMate One')
+		expect(meta?.canonicalPath).toStartWith('/products/bitcoin/meshmate-one-')
+	})
+
+	test('a clean URL is found on a public relay with a category scan only', async () => {
+		const { productCode } = await import('@sdk/commerce/products/productUrls')
+		const event = listing('meshmate-clean', '6c'.repeat(32))
+		const app = relayAnswering(() => [])
+		const pub = relayAnswering((filter) => (filter['#t'] ? [event] : []))
+		const lookup = getProductOgMeta(APP, `bitcoin/meshmate-one-${productCode(SELLER, 'meshmate-clean')}`, PUBLIC.slice(0, 1))
+		await connectNth(0, app.relay)
+		await connectNth(1, pub.relay)
+		const meta = await lookup
+
+		expect(app.filters.map((filter) => Boolean(filter['#t']))).toEqual([true, false])
+		expect(pub.filters).toEqual([{ kinds: [PRODUCT_KIND], '#t': ['Bitcoin'], limit: 500 }])
+		expect(meta?.address).toBe(`30402:${SELLER}:meshmate-clean`)
+	})
+
+	test('a hit on the app relay asks no public relay', async () => {
+		const id = '7d'.repeat(32)
+		const lookup = getProductOgMeta(APP, id, PUBLIC)
+		await connectNth(0, relayAnswering(() => [listing('on-app', id)]).relay)
+		const meta = await lookup
+
+		expect(meta?.title).toBe('MeshMate One')
+		expect(connectUrls).toEqual([APP])
+	})
+
+	test('a listing on no relay still falls back to the plain shell', async () => {
+		const id = '8e'.repeat(32)
+		const lookup = getProductOgMeta(APP, id, PUBLIC)
+		for (let n = 0; n < 3; n++) await connectNth(n, relayAnswering(() => []).relay)
+		expect(await lookup).toBeNull()
+		expect(connectUrls).toEqual([APP, ...PUBLIC])
 	})
 })

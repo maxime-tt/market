@@ -13,12 +13,18 @@
  * matched against an in-memory code index, then a category scan, then a
  * broad scan of the app relay (see ADR-0047 for the cost).
  *
- * Single relay, short budget: exactly one relay is queried, under a single
- * ~2.5s deadline covering connect + REQ combined, so a slow or unreachable
- * relay can never stall a crawler. There are NO fallback relays — on any
- * failure the lookup returns null and the caller serves the untouched SPA
- * shell (graceful degradation, because this feature is SEO-only and must
- * never break the production app).
+ * App relay first, then the public relays, under one short budget: the app
+ * relay is asked first; when it does not hold the listing (sellers often
+ * publish only to public relays), up to OG_MAX_FALLBACK_RELAYS of the
+ * instance's public relays are asked in parallel. Those are the same
+ * server-configured relays `/api/config` hands browsers (never anything from
+ * the request), so the page the visitor sees and its preview come from the
+ * same place. One ~2.5s deadline covers every connect and REQ, so a slow or
+ * unreachable relay can never stall a crawler; the app relay gets at most
+ * OG_APP_RELAY_BUDGET_MS of it when fallbacks exist. On any failure the
+ * lookup returns null and the caller serves the untouched SPA shell
+ * (graceful degradation, because this feature is SEO-only and must never
+ * break the production app).
  *
  * Aggregate work bound: rotating random product ids could otherwise drive
  * unbounded concurrent server-side relay lookups. A small process-wide
@@ -57,6 +63,10 @@ import {
 
 /** Hard global deadline covering connect + REQ for the whole lookup. Crawlers won't wait much longer anyway. */
 const OG_FETCH_TIMEOUT_MS = 2_500
+/** The app relay's share of the deadline when public relays are there to fall back on. */
+const OG_APP_RELAY_BUDGET_MS = 1_500
+/** Public relays asked, in parallel, when the app relay misses. */
+const OG_MAX_FALLBACK_RELAYS = 3
 /** Cache TTL for successful and negative lookups. */
 const OG_CACHE_TTL_MS = 5 * 60 * 1000
 /** Bounds memory; keys are short (an id, an address or a code). */
@@ -129,8 +139,13 @@ export function parseOgLookup(productRef: string): OgLookup | null {
  *
  * @param relayUrl - app relay URL (APP_RELAY_URL; when unset or blank the lookup is skipped)
  * @param productRef - the path after `/products/`: a 64-hex event id, an naddr, or `<category>/<title>-<code>`
+ * @param fallbackRelays - the instance's public relays, asked when the app relay misses (server config only)
  */
-export async function getProductOgMeta(relayUrl: string | undefined, productRef: string): Promise<OgProductMeta | null> {
+export async function getProductOgMeta(
+	relayUrl: string | undefined,
+	productRef: string,
+	fallbackRelays: readonly string[] = [],
+): Promise<OgProductMeta | null> {
 	const lookup = parseOgLookup(productRef)
 	if (!lookup) return null
 
@@ -152,7 +167,7 @@ export async function getProductOgMeta(relayUrl: string | undefined, productRef:
 		return null
 	}
 
-	const pending = performLookup(relay, lookup)
+	const pending = performLookup(relay, pickFallbackRelays(relay, fallbackRelays), lookup)
 	inFlightById.set(lookup.key, pending)
 	inFlightLookups++
 
@@ -164,9 +179,32 @@ export async function getProductOgMeta(relayUrl: string | undefined, productRef:
 	}
 }
 
+/** Distinct ws(s) relays other than the app relay, at most OG_MAX_FALLBACK_RELAYS. */
+export function pickFallbackRelays(appRelay: string, relays: readonly string[]): string[] {
+	const normalize = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase()
+	const seen = new Set([normalize(appRelay)])
+	const picked: string[] = []
+	for (const raw of relays) {
+		const url = raw.trim()
+		if (!/^wss?:\/\//i.test(url) || seen.has(normalize(url))) continue
+		seen.add(normalize(url))
+		picked.push(url)
+		if (picked.length >= OG_MAX_FALLBACK_RELAYS) break
+	}
+	return picked
+}
+
 /** Run the actual relay lookup, cache the result, and return preview meta. */
-async function performLookup(relayUrl: string, lookup: OgLookup): Promise<OgProductMeta | null> {
-	const event = await withRelay(relayUrl, (relay, deadline) => findProductEvent(relay, lookup, deadline))
+async function performLookup(relayUrl: string, fallbackRelays: string[], lookup: OgLookup): Promise<OgProductMeta | null> {
+	const deadline = Date.now() + OG_FETCH_TIMEOUT_MS
+	const appDeadline = fallbackRelays.length > 0 ? Math.min(deadline, Date.now() + OG_APP_RELAY_BUDGET_MS) : deadline
+	let event = await withRelay(relayUrl, appDeadline, (relay, until) => findProductEvent(relay, lookup, until, true))
+	if (!event && fallbackRelays.length > 0 && Date.now() < deadline) {
+		// Public relays hold far more than this shop, so they get no broad scan.
+		event = await firstNonNull(
+			fallbackRelays.map((url) => withRelay(url, deadline, (relay, until) => findProductEvent(relay, lookup, until, false))),
+		)
+	}
 	const meta = event ? buildOgProductMeta(event as unknown as OgTagSourceEvent) : null
 
 	ogMetaCache.set(lookup.key, { meta, expiresAt: Date.now() + OG_CACHE_TTL_MS })
@@ -210,7 +248,28 @@ function rememberCode(event: RelayEvent) {
 	}
 }
 
-async function findProductEvent(relay: Relay, lookup: OgLookup, deadline: number): Promise<RelayEvent | null> {
+/** The first promise to resolve with a value; null once all have resolved empty. */
+function firstNonNull<T>(promises: Array<Promise<T | null>>): Promise<T | null> {
+	return new Promise((resolve) => {
+		let pending = promises.length
+		if (pending === 0) return resolve(null)
+		for (const promise of promises) {
+			promise.then(
+				(value) => {
+					pending--
+					if (value !== null) resolve(value)
+					else if (pending === 0) resolve(null)
+				},
+				() => {
+					pending--
+					if (pending === 0) resolve(null)
+				},
+			)
+		}
+	})
+}
+
+async function findProductEvent(relay: Relay, lookup: OgLookup, deadline: number, broadScan: boolean): Promise<RelayEvent | null> {
 	if (lookup.type === 'event-id') {
 		// Discard anything that is not the exact product event asked for: a
 		// misbehaving relay could answer with a different valid-signed event.
@@ -235,7 +294,7 @@ async function findProductEvent(relay: Relay, lookup: OgLookup, deadline: number
 	}
 	const scans: Filter[] = [
 		{ kinds: [PRODUCT_KIND], '#t': [categoryTagFromSlug(lookup.categorySlug)], limit: OG_CATEGORY_SCAN_LIMIT },
-		{ kinds: [PRODUCT_KIND], limit: OG_BROAD_SCAN_LIMIT },
+		...(broadScan ? [{ kinds: [PRODUCT_KIND], limit: OG_BROAD_SCAN_LIMIT }] : []),
 	]
 	for (const filter of scans) {
 		const events = await requestEvents(relay, filter, deadline)
@@ -262,20 +321,22 @@ async function fetchByAddress(relay: Relay, pubkey: string, d: string, deadline:
 }
 
 /**
- * Connect to the relay and run `work` under one global deadline
- * (OG_FETCH_TIMEOUT_MS) covering connect and every REQ. Best-effort by
- * contract: any failure means "no preview meta".
+ * Connect to the relay and run `work` before `deadline`, which covers the
+ * connect and every REQ. Best-effort by contract: any failure means "no
+ * preview meta".
  */
-async function withRelay<T>(relayUrl: string, work: (relay: Relay, deadline: number) => Promise<T | null>): Promise<T | null> {
+async function withRelay<T>(
+	relayUrl: string,
+	deadline: number,
+	work: (relay: Relay, deadline: number) => Promise<T | null>,
+): Promise<T | null> {
 	let relay: Relay | null = null
 	try {
-		const deadline = Date.now() + OG_FETCH_TIMEOUT_MS
-
 		// The connect deadline is the terminal failure path for a slow
 		// relay: race the connect against it and observe the losing
 		// connect even after the race is over, so a connect that
 		// resolves late can never leak an open socket.
-		const connectTimeout = rejectAfter(OG_FETCH_TIMEOUT_MS, 'og: relay connect timeout')
+		const connectTimeout = rejectAfter(Math.max(deadline - Date.now(), 1), 'og: relay connect timeout')
 		const connectPromise = Relay.connect(relayUrl)
 		try {
 			relay = await Promise.race([connectPromise, connectTimeout.promise])

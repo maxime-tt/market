@@ -95,10 +95,21 @@ against candidate listings. The order, cheapest first:
 4. **Broad scan.** If that finds nothing (stale category, unknown tag) it asks
    for `{ kinds: [30402], limit: 1000 }`.
 
-On the server, `ogMeta.ts` runs steps 3 and 4 against its single app relay
-under the existing 2.5 s budget, caches the answer for 5 minutes, and keeps a
-bounded in-memory `code → address` index (2,000 entries) filled from every
-listing it sees during a scan, so most later lookups skip the scan.
+On the server, `ogMeta.ts` runs steps 3 and 4 against its app relay under the
+existing 2.5 s budget, caches the answer for 5 minutes, and keeps a bounded
+in-memory `code → address` index (2,000 entries) filled from every listing it
+sees during a scan, so most later lookups skip the scan.
+
+**Amendment (2026-11-22): public relay fallback.** Sellers often publish only
+to public relays, so the app relay alone left those listings with no preview,
+both before and after this ADR. Live showed it: MeshMate One is on nos.lol and
+relay.primal.net, not on relay.reckless.plebeian.app. When the app relay
+misses, the server now asks up to three of the instance's public relays in
+parallel. These are the same server-configured relays `/api/config` gives
+browsers, never anything taken from the request. The app relay gets at most
+1.5 s of the 2.5 s budget. The public relays get the category scan and the
+legacy id or address lookups, but no broad scan, because they hold far more
+than this shop. A miss everywhere still serves the plain shell.
 
 **Cost.** Steps 1 and 2 cover the common cases with no extra relay load. A
 cold step 3 downloads up to 500 listings (about 1 MB at 2 KB each) instead of
@@ -152,7 +163,8 @@ only hold a listing's parts (pubkey, `d`, title, categories) use
 - `platform/web/products/productUrlResolve.test.ts`: cache hit, category scan,
   broad-scan fallback, tie-break, server hint check.
 - `platform/server/ogMeta.test.ts` and `sdk/commerce/products/ogTags.test.ts`:
-  code and legacy lookups, canonical `og:url` and `<link rel="canonical">`.
+  code and legacy lookups, canonical `og:url` and `<link rel="canonical">`,
+  and the public relay fallback.
 - e2e: `product-page.spec.ts`, `og-meta-tags.spec.ts`, `products-pages.spec.ts`
   and the test-label specs cover the new URLs, a stale category slug, and both
   redirects.

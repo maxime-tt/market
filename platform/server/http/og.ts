@@ -1,6 +1,7 @@
 import { resolveServerOrigins, serveProductPageWithOg, type ServerOriginsEnv } from '@sdk/commerce/products/ogTags'
 import { getProductOgMeta } from '../ogMeta'
-import { PORT, RELAY_URL } from '../runtime'
+import { PORT, RELAY_URL, getAppSettings, getInstanceConfig } from '../runtime'
+import { loadRelayHealthReport, resolvePublicRelays } from './relayHealth'
 import { SHELL_PATH } from '../routes/shell'
 import type { BunRoutes } from './types'
 
@@ -51,10 +52,20 @@ function productPageWithOg(productId: string, indexShell: unknown): Promise<Resp
 			publicOrigin,
 			relayUrl: RELAY_URL,
 			indexShell: indexShell as object,
-			getProductOgMeta,
+			// A listing only on public relays still gets a preview: the same relays browsers read.
+			getProductOgMeta: (relayUrl, productRef) => getProductOgMeta(relayUrl, productRef, publicRelays()),
 		},
 		shellFetcher,
 	) as Promise<Response>
+}
+
+/** The public relays `/api/config` gives browsers; empty when config is not loaded yet. */
+function publicRelays(): readonly string[] {
+	try {
+		return resolvePublicRelays(getInstanceConfig().publicRelays, getAppSettings(), loadRelayHealthReport()).relays
+	} catch {
+		return []
+	}
 }
 
 /**
