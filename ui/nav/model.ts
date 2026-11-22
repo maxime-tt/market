@@ -218,8 +218,9 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 	},
 	{
 		// Everything that makes a web page, together. Sellers see their own page;
-		// admins also get the site's homepage, its other pages and the routes
-		// that point addresses at them.
+		// admins also get the site's homepage and its other pages. Each page in
+		// Pages sets its own address and menu entry (ADR-0046), so the full
+		// Routes table keeps its route but leaves the sidebar.
 		title: 'WEBSITE',
 		items: [
 			// The storefront page builder (CMS port, ADR-0006 use case 1). Full-bleed
@@ -228,8 +229,19 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 			// from the plain `/dashboard/account/profile` item.
 			item('/dashboard/account/profile-page', '🎨', 'My page', { fullBleed: true, hidesPageTitle: true }),
 			item(SITE_HOMEPAGE_PATH, '🏠', 'Site homepage', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/app-settings/pages', '📄', 'Pages', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/app-settings/routes', '🧭', 'Routes', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/app-settings/pages', '📄', 'Pages', {
+				adminOnly: true,
+				fullBleed: true,
+				hidesPageTitle: true,
+				alsoActiveOn: ['/dashboard/app-settings/routes'],
+			}),
+			// Reached from the "All addresses" link at the foot of Pages (ADR-0046).
+			item('/dashboard/app-settings/routes', '🧭', 'Routes', {
+				adminOnly: true,
+				fullBleed: true,
+				hidesPageTitle: true,
+				hiddenInSidebar: true,
+			}),
 		],
 	},
 	{

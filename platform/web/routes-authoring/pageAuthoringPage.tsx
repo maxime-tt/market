@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import type { StorefrontPageChrome } from '@sdk/commerce/storefront/storefrontPage'
 import { FileText } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ui/primitives/card'
@@ -7,6 +8,7 @@ import { ErrorState } from '@ui/shared/error-state'
 import { LoadingState } from '@ui/shared/loading-state'
 import {
 	NewPageForm,
+	PageAddressControls,
 	PagePicker,
 	PagesEmpty,
 	PagesError,
@@ -27,6 +29,9 @@ import { StorefrontBuilder } from '@platform/web/storefront/LazyStorefrontBuilde
 import { describePage, pageNameNotice, validatePageName } from './pageIdentity'
 import { useMyPages } from './pageListQuery'
 import { resolveAuthor, shortPubkey } from './routeAuthoring'
+import { defaultNavLabel, describePageAddress, hideIntent, menuIntent, nextNavOrder, showIntent, validateNavLabel } from './pageAddress'
+import { usePublishRouteIntent, useRouteTable } from './routeTableQuery'
+import type { RouteIntent } from '@sdk/commerce/storefront/routeIntent'
 
 /**
  * The pages surface: the author's page list, the new-page flow, the page editor,
@@ -47,7 +52,7 @@ import { resolveAuthor, shortPubkey } from './routeAuthoring'
  * refused there regardless of what this page shows.
  */
 
-const HEADER = { icon: FileText, title: 'Pages', description: 'The pages you publish under paths of this app' }
+const HEADER = { icon: FileText, title: 'Pages', description: 'Your site’s pages, and where they show' }
 
 /** The list's rows, as the picker wants them: a label plus its address. */
 function toPickerPages(
@@ -152,6 +157,28 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 	const [name, setName] = useState(suggestedName ?? '')
 	const [submitted, setSubmitted] = useState(false)
 
+	// Each row's address switches (ADR-0046) read the live routing table and
+	// write ordinary route intents, exactly as the Routes form does.
+	const table = useRouteTable()
+	const publish = usePublishRouteIntent()
+	const [pendingD, setPendingD] = useState<string | null>(null)
+	const bindings = table.data?.bindings ?? []
+
+	const write = useCallback(
+		async (d: string, intent: RouteIntent, done: string) => {
+			setPendingD(d)
+			try {
+				await publish.mutateAsync(intent)
+				toast.success(done)
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : String(error))
+			} finally {
+				setPendingD(null)
+			}
+		},
+		[publish],
+	)
+
 	// An empty field is not an error until the author has committed to it; once
 	// they have typed, the sentence is worth showing immediately.
 	const nameError = submitted || name.length > 0 ? validatePageName(name) : null
@@ -195,10 +222,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 				<Card>
 					<CardHeader>
 						<CardTitle>Your pages</CardTitle>
-						<CardDescription>
-							A page is a document you own, addressed by its name. Publishing one puts it on relays and in this instance&rsquo;s store;
-							pointing a route at it is what makes it reachable at a path.
-						</CardDescription>
+						<CardDescription>Publish a page, then switch on &ldquo;Show at&rdquo; to put it on the site.</CardDescription>
 					</CardHeader>
 					<CardContent>
 						{pages.isLoading ? (
@@ -213,7 +237,44 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 							// list, which is not what a failed read is allowed to look like.
 							<PagesEmpty onCreate={() => document.getElementById('new-page-name')?.focus()} />
 						) : (
-							<PagesList pages={options} dropped={pages.data?.dropped ?? 0} onEdit={(page) => openPage(page.d)} />
+							<PagesList
+								pages={options}
+								dropped={pages.data?.dropped ?? 0}
+								onEdit={(page) => openPage(page.d)}
+								renderControls={(page) => {
+									// Until the table is read, a switch would be a guess about what is live.
+									if (!table.data) return null
+									const address = describePageAddress({ author: pubkey, d: page.d, enabled: page.enabled }, bindings)
+									const path = 'path' in address ? address.path : page.d
+									const nav = address.kind === 'shown' ? address.nav : null
+									return (
+										<PageAddressControls
+											address={address}
+											pending={pendingD === page.d}
+											onShowChange={(show) =>
+												void write(
+													page.d,
+													show ? showIntent(pubkey, page.d) : hideIntent(path),
+													show ? `Shown at /${page.d}` : `Removed from /${path}`,
+												)
+											}
+											onMenuChange={(inMenu) =>
+												void write(
+													page.d,
+													menuIntent(path, pubkey, page.d, inMenu ? { label: defaultNavLabel(page), order: nextNavOrder(bindings) } : null),
+													inMenu ? 'Added to the top menu' : 'Removed from the top menu',
+												)
+											}
+											onMenuLabelSave={(label) => {
+												const error = validateNavLabel(label)
+												if (error || !nav) return error
+												void write(page.d, menuIntent(path, pubkey, page.d, { label, order: nav.order }), 'Menu label saved')
+												return null
+											}}
+										/>
+									)
+								}}
+							/>
 						)}
 					</CardContent>
 				</Card>
@@ -221,8 +282,10 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 				<NewPageForm value={name} error={nameError} notice={notice} pending={false} onChange={setName} onSubmit={create} />
 
 				<p className="text-text-mid text-xs">
-					The name is the page&rsquo;s address, and it is also the default path it is published under. It cannot be changed later, so pick
-					one you can live with.
+					A page&rsquo;s name is its address and cannot be changed later.{' '}
+					<Link to="/dashboard/app-settings/routes" className="underline" data-testid="pages-all-addresses">
+						All addresses
+					</Link>
 				</p>
 			</div>
 		</div>

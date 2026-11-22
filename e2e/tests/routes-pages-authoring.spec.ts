@@ -57,11 +57,11 @@ test.describe('pages and routes authoring', () => {
 
 	test('the create form binds a path to a page', async ({ merchantPage }) => {
 		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/routes/new')
-		await expect(merchantPage.getByRole('heading', { name: /new route/i }).first()).toBeVisible({ timeout: 15_000 })
+		await expect(merchantPage.getByText('Create a route', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
 
 		// The path input and the page picker are the two halves of the form; the
 		// compiled-in warning is shown as a notice, not as a blocking error.
-		await expect(merchantPage.getByLabel('Path')).toBeVisible({ timeout: 10_000 })
+		await expect(merchantPage.getByRole('textbox', { name: 'Path' })).toBeVisible({ timeout: 10_000 })
 		await expect(merchantPage.getByTestId('page-picker')).toBeVisible({ timeout: 20_000 })
 	})
 })

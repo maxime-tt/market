@@ -53,7 +53,7 @@ const EXPECTED: ReadonlyArray<readonly [path: string, emoji: string, title: stri
 	['/dashboard/account/profile-page', '🎨', 'My page', true],
 	['/dashboard/app-settings/pages/home', '🏠', 'Site homepage', true],
 	['/dashboard/app-settings/pages', '📄', 'Pages', true],
-	['/dashboard/app-settings/routes', '🧭', 'Routes', true],
+	['/dashboard/app-settings/routes', '🧭', 'Routes', false],
 	['/dashboard/app-settings/app-miscelleneous', '⚙️', 'App Miscellaneous', true],
 	['/dashboard/app-settings/team', '👥', 'Team', true],
 	['/dashboard/app-settings/relays', '📡', 'Relays', true],
