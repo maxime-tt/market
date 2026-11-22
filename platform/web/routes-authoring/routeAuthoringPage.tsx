@@ -43,7 +43,11 @@ import { usePublishRouteIntent, useRouteTable } from './routeTableQuery'
  * — an editor who reached the endpoint would be accepted by the ingest's ACL,
  * and a non-admin is refused there regardless of what these pages show.
  */
-const HEADER = { icon: RouteIcon, title: 'Routes', description: 'Point a path at a page you have published' }
+const HEADER = {
+	icon: RouteIcon,
+	title: 'Routes',
+	description: 'Every address on this site. Most pages only need the “Show at” switch in Pages.',
+}
 
 /** `/dashboard/app-settings/routes` — the bindings, and the way to make one. */
 export function RouteAuthoringPage() {

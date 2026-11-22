@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PageChromeControl, PageLabelChips, type PageLabelView } from './page-authoring-views'
+import { PageAddressControls, PageChromeControl, PageLabelChips, type PageAddressView, type PageLabelView } from './page-authoring-views'
 
 /**
  * The presentation-intent surface: a page row says which of the two looks the
@@ -45,5 +45,35 @@ describe('page authoring views — presentation intent', () => {
 	test('the control is disabled while a publish is in flight', () => {
 		const markup = renderToStaticMarkup(createElement(PageChromeControl, { chrome: 'app', onChange: () => {}, disabled: true }))
 		expect(markup).toContain('disabled')
+	})
+})
+
+describe('PageAddressControls (ADR-0046)', () => {
+	const render = (address: PageAddressView) =>
+		renderToStaticMarkup(
+			createElement(PageAddressControls, { address, onShowChange: () => {}, onMenuChange: () => {}, onMenuLabelSave: () => null }),
+		)
+
+	test('the homepage says where it is shown and offers no switch', () => {
+		const html = render({ kind: 'home' })
+		expect(html).toContain('Site homepage, shown at /')
+		expect(html).not.toContain('page-show-toggle')
+	})
+
+	test('a shown page in the menu has both switches on and its label', () => {
+		const html = render({ kind: 'shown', path: 'our-story', nav: { label: 'About', order: 10 }, replacesBuiltIn: false })
+		expect(html).toContain('/our-story')
+		expect(html.match(/aria-checked="true"/g)?.length).toBe(2)
+		expect(html).toContain('value="About"')
+	})
+
+	test('an unpublished page explains why the switch is off', () => {
+		const html = render({ kind: 'unpublished', path: 'our-story' })
+		expect(html).toContain('Publish the page first.')
+		expect(html).toMatch(/data-testid="page-show-toggle"[^>]*disabled=""|disabled=""[^>]*data-testid="page-show-toggle"/)
+	})
+
+	test('the storefront page renders nothing', () => {
+		expect(render({ kind: 'storefront' })).toBe('')
 	})
 })

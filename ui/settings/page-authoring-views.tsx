@@ -1,5 +1,5 @@
-import { AppWindow, FileText, LayoutTemplate, Plus, Route, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AppWindow, ExternalLink, FileText, House, LayoutTemplate, Menu, Plus, Route, Search } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Badge } from '../primitives/badge'
 import { Button } from '../primitives/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../primitives/card'
@@ -142,7 +142,7 @@ export function PagesEmpty({ onCreate, className }: { onCreate?: () => void; cla
 		<EmptyState
 			icon={<FileText />}
 			title="No pages yet"
-			description="A page is a document you publish under a path of this app. Create one, then point a route at it."
+			description="Create a page, publish it, then switch on “Show at” to put it on the site."
 			action={onCreate ? <Button onClick={onCreate}>New page</Button> : undefined}
 			className={className}
 		/>
@@ -156,11 +156,13 @@ export interface PagesListProps {
 	/** `d` of the page whose editor is being opened, if any. */
 	pendingD?: string | null
 	onEdit?: (page: PickerPage) => void
+	/** Extra controls under a row — the host passes the page's address switches (ADR-0046). */
+	renderControls?: (page: PickerPage) => ReactNode
 	className?: string
 }
 
 /** The author's pages, newest first. */
-export function PagesList({ pages, dropped, pendingD = null, onEdit, className }: PagesListProps) {
+export function PagesList({ pages, dropped, pendingD = null, onEdit, renderControls, className }: PagesListProps) {
 	return (
 		<div className={cn('space-y-3', className)} data-testid="pages-list">
 			{pages.map((page) => (
@@ -179,6 +181,7 @@ export function PagesList({ pages, dropped, pendingD = null, onEdit, className }
 							Edit page
 						</Button>
 					)}
+					{renderControls && <div className="w-full">{renderControls(page)}</div>}
 				</div>
 			))}
 
@@ -220,7 +223,7 @@ export function NewPageForm({ value, error, notice, pending, onChange, onSubmit,
 					<Plus className="h-5 w-5" />
 					New page
 				</CardTitle>
-				<CardDescription>Name the page. The name is its address, and it is also the default path it is published under.</CardDescription>
+				<CardDescription>Name the page. Once it is published, it can be shown at /its-name.</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="space-y-2">
@@ -427,6 +430,134 @@ export function PagePicker({
 					</Button>
 				</div>
 			</details>
+		</div>
+	)
+}
+
+/**
+ * A page row's address, as the host's `describePageAddress` decided it
+ * (ADR-0046). Declared structurally so `ui/` does not import the host.
+ */
+export type PageAddressView =
+	| { kind: 'home' }
+	| { kind: 'storefront' }
+	| { kind: 'shown'; path: string; nav: { label: string; order: number } | null; replacesBuiltIn: boolean }
+	| { kind: 'off'; path: string; replacesBuiltIn: boolean }
+	| { kind: 'unpublished'; path: string }
+	| { kind: 'taken'; path: string }
+	| { kind: 'reserved'; path: string }
+
+export interface PageAddressControlsProps {
+	address: PageAddressView
+	/** A write is in flight for this page: both switches wait for it. */
+	pending?: boolean
+	onShowChange: (show: boolean) => void
+	onMenuChange: (inMenu: boolean) => void
+	/** Saves a new menu label. Returns the sentence to show when it is refused. */
+	onMenuLabelSave: (label: string) => string | null
+}
+
+const WHY_OFF: Partial<Record<PageAddressView['kind'], string>> = {
+	unpublished: 'Publish the page first.',
+	taken: 'Another page already uses this address.',
+	reserved: 'This name is kept by the app, so it cannot be an address.',
+}
+
+/**
+ * Two switches per page: "Show at /name" and "Top menu". This is the whole
+ * address workflow for an admin; the Routes table stays for anything unusual.
+ */
+export function PageAddressControls({ address, pending = false, onShowChange, onMenuChange, onMenuLabelSave }: PageAddressControlsProps) {
+	const savedLabel = address.kind === 'shown' ? (address.nav?.label ?? '') : ''
+	const [label, setLabel] = useState(savedLabel)
+	const [labelError, setLabelError] = useState<string | null>(null)
+	useEffect(() => setLabel(savedLabel), [savedLabel])
+
+	if (address.kind === 'storefront') return null
+	if (address.kind === 'home') {
+		return (
+			<p className="flex items-center gap-1.5 text-text-mid text-xs" data-testid="page-address-home">
+				<House className="size-3.5" aria-hidden="true" />
+				Site homepage, shown at /
+			</p>
+		)
+	}
+
+	const shown = address.kind === 'shown'
+	const canSwitch = shown || address.kind === 'off'
+	const inMenu = shown && address.nav !== null
+	const why = WHY_OFF[address.kind]
+	const saveLabel = () => {
+		if (label.trim() === savedLabel) return
+		const error = onMenuLabelSave(label)
+		setLabelError(error)
+	}
+
+	return (
+		<div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-border border-t pt-3" data-testid="page-address">
+			<label className="inline-flex items-center gap-2 text-sm">
+				<Switch
+					checked={shown}
+					disabled={!canSwitch || pending}
+					onCheckedChange={onShowChange}
+					data-testid="page-show-toggle"
+					aria-label={`Show at /${address.path}`}
+				/>
+				<span>
+					Show at <code>/{address.path}</code>
+				</span>
+				{shown && (
+					<a
+						href={`/${address.path}`}
+						target="_blank"
+						rel="noreferrer"
+						className="text-text-mid hover:text-text-high"
+						aria-label={`Open /${address.path}`}
+					>
+						<ExternalLink className="size-3.5" aria-hidden="true" />
+					</a>
+				)}
+			</label>
+
+			<label className={cn('inline-flex items-center gap-2 text-sm', !shown && 'opacity-50')}>
+				<Switch
+					checked={inMenu}
+					disabled={!shown || pending}
+					onCheckedChange={onMenuChange}
+					data-testid="page-menu-toggle"
+					aria-label="Add to top menu"
+				/>
+				<Menu className="size-3.5 text-text-mid" aria-hidden="true" />
+				<span>Top menu</span>
+			</label>
+
+			{inMenu && (
+				<div className="flex items-center gap-2">
+					<Input
+						value={label}
+						maxLength={24}
+						disabled={pending}
+						onChange={(event) => setLabel(event.target.value)}
+						onBlur={saveLabel}
+						onKeyDown={(event) => {
+							if (event.key === 'Enter') saveLabel()
+						}}
+						className="h-8 w-40"
+						aria-label="Menu label"
+						data-testid="page-menu-label"
+					/>
+					{labelError && (
+						<span role="alert" className="text-error text-xs">
+							{labelError}
+						</span>
+					)}
+				</div>
+			)}
+
+			{why && <span className="text-text-mid text-xs">{why}</span>}
+			{(address.kind === 'off' || address.kind === 'shown') && address.replacesBuiltIn && (
+				<span className="text-text-mid text-xs">Replaces the built-in /{address.path} page.</span>
+			)}
 		</div>
 	)
 }

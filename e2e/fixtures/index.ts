@@ -5,6 +5,18 @@ import { ensureScenario, resetRemoteCartForUser, type ScenarioName } from '../sc
 import { devUser1, devUser2, devUser3 } from '../../scripts/fixtures'
 import { BASE_URL } from '../test-config'
 
+/**
+ * The Reckless header keeps Dashboard inside the account menu, so "signed in"
+ * is proved by opening that menu and finding it there, then closing it again.
+ */
+async function expectSignedIn(page: Page) {
+	await expect(async () => {
+		await page.getByTestId('account-menu-trigger').click()
+		await expect(page.getByTestId('dashboard-button')).toBeVisible({ timeout: 2_000 })
+	}).toPass({ timeout: 15_000 })
+	await page.keyboard.press('Escape')
+}
+
 type TestFixtures = {
 	/** Page with devUser1 logged in (merchant / app owner) */
 	merchantPage: Page
@@ -65,7 +77,7 @@ export const test = base.extend<TestFixtures>({
 		await page.goto('/')
 		await page.waitForLoadState('domcontentloaded')
 		// Give the auto-login a moment to complete
-		await expect(page.getByTestId('dashboard-button')).toBeVisible({ timeout: 10_000 })
+		await expectSignedIn(page)
 
 		await use(page)
 		await context.close()
@@ -80,7 +92,7 @@ export const test = base.extend<TestFixtures>({
 
 		await page.goto('/')
 		await page.waitForLoadState('domcontentloaded')
-		await expect(page.getByTestId('dashboard-button')).toBeVisible({ timeout: 10_000 })
+		await expectSignedIn(page)
 
 		await use(page)
 		await context.close()
@@ -95,7 +107,7 @@ export const test = base.extend<TestFixtures>({
 
 		await page.goto('/')
 		await page.waitForLoadState('domcontentloaded')
-		await expect(page.getByTestId('dashboard-button')).toBeVisible({ timeout: 10_000 })
+		await expectSignedIn(page)
 
 		await use(page)
 		await context.close()
