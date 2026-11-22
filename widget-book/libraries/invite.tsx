@@ -42,6 +42,7 @@ export const invite: WidgetLibrary = {
 					links={[
 						{ label: 'Short link (/21/)', url: 'https://reckless.plebeian.app/21/@alice' },
 						{ label: 'Short link (/600bn/)', url: 'https://reckless.plebeian.app/600bn/@alice' },
+						{ label: 'Short link (/join/)', url: 'https://reckless.plebeian.app/join/@alice' },
 						{ label: 'Works for everyone (npub)', url: 'https://reckless.plebeian.app/21/npub1alice…' },
 					]}
 					qrUrl="https://reckless.plebeian.app/21/@alice"

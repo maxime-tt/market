@@ -66,7 +66,7 @@ const inviteKeys = {
 
 /**
  * The inviter the server already resolved and wrote into the page, if this
- * page load came through `/21/…` or `/600bn/…`. Only trusted when it matches
+ * page load came through `/21/…`, `/600bn/…` or `/join/…`. Only trusted when it matches
  * the path the router is showing, so a stale payload never names the wrong
  * person after a client-side navigation.
  */

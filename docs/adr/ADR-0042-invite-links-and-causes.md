@@ -13,7 +13,7 @@ Proposed
 - ADR-0041 (dashboard menu), ADR-019 (storefront identity)
 - `sdk/core/invite/invite.ts`, `platform/server/http/invite.ts`
 - `platform/web/invite/inviteBinding.ts`, `platform/web/invite/InviteHosts.tsx`, `ui/invite/invite-views.tsx`
-- `platform/web/routes/21.$.tsx`, `platform/web/routes/600bn.$.tsx`
+- `platform/web/routes/21.$.tsx`, `600bn.$.tsx`, `join.$.tsx`
 - `dashboard/account/invites.tsx`, `dashboard/account/causes.tsx`
 
 ## Context
@@ -28,12 +28,16 @@ without an account system, since identity here is Nostr keys.
 ### Links
 
 - `/<prefix>/<who>` and `/<prefix>/<who>/c/<cause>`, where `<prefix>` is
-  `21` or `600bn` (both supported, `21` is the default and shown first).
+  `21`, `600bn` or `join`. All three behave identically; `21` is the default
+  and shown first, `600bn` is a statement and `join` is the plain-English one.
+  Prefixes are fixed by the build, not created by users: they share the
+  site-wide URL space with names and pages.
 - `<who>` is `@name` (a Plebeian NIP-05 name first, then a vanity name) or an
   `npub`. The npub form always works, so people without a name still get a link.
 - `<cause>` is the bare cause id if the inviter wrote it, otherwise an `naddr`.
-- `21` and `600bn` are added to `RESERVED_NAMES`. Neither can be a vanity name
-  anyway (names need 3+ characters; `600bn` is reserved explicitly).
+- `21`, `600bn` and `join` are added to `RESERVED_NAMES`. `21` is already too
+  short to be a vanity name (names need 3+ characters); the others are
+  reserved explicitly so nobody can register them.
 
 ### Speed
 

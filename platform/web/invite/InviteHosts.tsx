@@ -68,7 +68,7 @@ function onCopyError(error: unknown) {
 }
 
 // ---------------------------------------------------------------------------
-// /21/<who>[/c/<cause>] and /600bn/<who>[/c/<cause>]
+// /21/, /600bn/ and /join/ followed by <who>[/c/<cause>]
 // ---------------------------------------------------------------------------
 
 /** Splits the splat (`@alice` or `@alice/c/beaches`) into its parts. */

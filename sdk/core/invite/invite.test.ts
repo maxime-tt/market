@@ -60,6 +60,7 @@ describe('invite link', () => {
 	test('builds both prefixes, with and without a name or cause', () => {
 		expect(buildInvitePath({ pubkey: ALICE, name: 'alice' })).toBe('/21/@alice')
 		expect(buildInvitePath({ prefix: '600bn', pubkey: ALICE })).toBe(`/600bn/${nip19.npubEncode(ALICE)}`)
+		expect(buildInvitePath({ prefix: 'join', pubkey: ALICE, name: 'alice' })).toBe('/join/@alice')
 		expect(buildInvitePath({ pubkey: ALICE, name: 'alice', cause: { author: ALICE, d: 'clean-beaches' } })).toBe(
 			'/21/@alice/c/clean-beaches',
 		)

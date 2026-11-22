@@ -23,6 +23,7 @@ import { Route as SearchProductsRouteImport } from './routes/search.products'
 import { Route as ProfileProfileIdRouteImport } from './routes/profile.$profileId'
 import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
+import { Route as JoinSplatRouteImport } from './routes/join.$'
 import { Route as CollectionCollectionIdRouteImport } from './routes/collection.$collectionId'
 import { Route as AuctionsAuctionIdRouteImport } from './routes/auctions.$auctionId'
 import { Route as R600bnSplatRouteImport } from './routes/600bn.$'
@@ -134,6 +135,11 @@ const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
 const PostsPostIdRoute = PostsPostIdRouteImport.update({
 	id: '/posts/$postId',
 	path: '/posts/$postId',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const JoinSplatRoute = JoinSplatRouteImport.update({
+	id: '/join/$',
+	path: '/join/$',
 	getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionCollectionIdRoute = CollectionCollectionIdRouteImport.update({
@@ -362,6 +368,7 @@ export interface FileRoutesByFullPath {
 	'/600bn/$': typeof R600bnSplatRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
@@ -420,6 +427,7 @@ export interface FileRoutesByTo {
 	'/600bn/$': typeof R600bnSplatRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
@@ -480,6 +488,7 @@ export interface FileRoutesById {
 	'/600bn/$': typeof R600bnSplatRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
@@ -540,6 +549,7 @@ export interface FileRouteTypes {
 		| '/600bn/$'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
+		| '/join/$'
 		| '/posts/$postId'
 		| '/products/$productId'
 		| '/profile/$profileId'
@@ -598,6 +608,7 @@ export interface FileRouteTypes {
 		| '/600bn/$'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
+		| '/join/$'
 		| '/posts/$postId'
 		| '/products/$productId'
 		| '/profile/$profileId'
@@ -657,6 +668,7 @@ export interface FileRouteTypes {
 		| '/600bn/$'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
+		| '/join/$'
 		| '/posts/$postId'
 		| '/products/$productId'
 		| '/profile/$profileId'
@@ -717,6 +729,7 @@ export interface RootRouteChildren {
 	R600bnSplatRoute: typeof R600bnSplatRoute
 	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
+	JoinSplatRoute: typeof JoinSplatRoute
 	PostsPostIdRoute: typeof PostsPostIdRoute
 	ProductsProductIdRoute: typeof ProductsProductIdRoute
 	ProfileProfileIdRoute: typeof ProfileProfileIdRoute
@@ -826,6 +839,13 @@ declare module '@tanstack/react-router' {
 			path: '/posts/$postId'
 			fullPath: '/posts/$postId'
 			preLoaderRoute: typeof PostsPostIdRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/join/$': {
+			id: '/join/$'
+			path: '/join/$'
+			fullPath: '/join/$'
+			preLoaderRoute: typeof JoinSplatRouteImport
 			parentRoute: typeof rootRouteImport
 		}
 		'/collection/$collectionId': {
@@ -1288,6 +1308,7 @@ const rootRouteChildren: RootRouteChildren = {
 	R600bnSplatRoute: R600bnSplatRoute,
 	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,
+	JoinSplatRoute: JoinSplatRoute,
 	PostsPostIdRoute: PostsPostIdRoute,
 	ProductsProductIdRoute: ProductsProductIdRoute,
 	ProfileProfileIdRoute: ProfileProfileIdRoute,

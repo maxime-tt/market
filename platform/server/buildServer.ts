@@ -340,7 +340,7 @@ export function buildServer({
 		// Product pages get og: meta tags server-rendered into the initial
 		// HTML (issue #459) — must beat the catch-all below.
 		...ogRoutes(indexHtml),
-		// Invite links (`/21/…`, `/600bn/…`, ADR-0042): the inviter is resolved
+		// Invite links (`/21/…`, `/600bn/…`, `/join/…`, ADR-0042): the inviter is resolved
 		// from in-memory registries and written into the page — must beat the
 		// multi-segment SPA catch-all below.
 		...inviteRoutes(indexHtml),

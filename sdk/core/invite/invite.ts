@@ -25,7 +25,7 @@ import { nip19 } from 'nostr-tools'
 export const INVITE_EVENT_KIND = 30078
 
 /** The two URL prefixes an invite link may use. `/21/` is the short one. */
-export const INVITE_PREFIXES = ['21', '600bn'] as const
+export const INVITE_PREFIXES = ['21', '600bn', 'join'] as const
 export type InvitePrefix = (typeof INVITE_PREFIXES)[number]
 export const DEFAULT_INVITE_PREFIX: InvitePrefix = '21'
 

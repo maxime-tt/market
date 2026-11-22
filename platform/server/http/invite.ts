@@ -14,7 +14,7 @@ import { shellFetcher } from './og'
 import type { BunRoutes } from './types'
 
 /**
- * Invite links (ADR-0042): `/21/<who>` and `/600bn/<who>`, optionally followed
+ * Invite links (ADR-0042): `/21/<who>`, `/600bn/<who>` and `/join/<who>`, optionally followed
  * by `/c/<cause>`. `<who>` is `@name`, an npub, or a hex pubkey.
  *
  * Speed is the point of this file. A `@name` is resolved from the NIP-05 and

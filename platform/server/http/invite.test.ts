@@ -66,7 +66,9 @@ describe('invite API', () => {
 
 	test('both prefixes are routed and reserved', () => {
 		const routes = Object.keys(inviteRoutes({}, () => lookups))
-		for (const path of ['/21/:ref', '/21/:ref/c/:cause', '/600bn/:ref', '/600bn/:ref/c/:cause']) expect(routes).toContain(path)
+		for (const path of ['/21/:ref', '/21/:ref/c/:cause', '/600bn/:ref', '/600bn/:ref/c/:cause', '/join/:ref', '/join/:ref/c/:cause'])
+			expect(routes).toContain(path)
 		expect(isUrlSpaceName('600bn')).toBe(true)
+		expect(isUrlSpaceName('join')).toBe(true)
 	})
 })
