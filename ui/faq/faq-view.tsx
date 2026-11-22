@@ -51,10 +51,10 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
  * the plain-text chat. Change the copy here when the behaviour changes.
  */
 export function buildFaqSections({ displayName, supportContact, nostrUrl, githubUrl }: FaqContentInput): FaqSection[] {
-	const isFlagship = displayName.trim().toLowerCase() === 'plebeian market'
+	const isFlagship = ['plebeian market', 'plebeian.market'].includes(displayName.trim().toLowerCase())
 	const intro = isFlagship
 		? `${displayName} is a marketplace built on Nostr where people buy and sell things for Bitcoin.`
-		: `${displayName} is a marketplace powered by Plebeian Market, open-source marketplace software built on Nostr. People buy and sell things here for Bitcoin.`
+		: `${displayName} is a marketplace powered by Plebeian.Market, open-source marketplace software built on Nostr. People buy and sell things here for Bitcoin.`
 
 	const p = 'mb-3 last:mb-0'
 
@@ -262,7 +262,7 @@ export function buildFaqSections({ displayName, supportContact, nostrUrl, github
 					question: 'Can I run my own marketplace?',
 					answer: (
 						<p className={p}>
-							Yes. Plebeian Market is free and open-source software (GPL-3.0). Anyone can run their own instance with its own name, look and
+							Yes. Plebeian.Market is free and open-source software (GPL-3.0). Anyone can run their own instance with its own name, look and
 							relays
 							{githubUrl ? (
 								<>

@@ -24,6 +24,7 @@ test.describe('FAQ page', () => {
 		const faq = page.getByTestId('faq-page')
 		await expect(faq.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible()
 		await expect(page.getByTestId('route-not-found')).toHaveCount(0)
+		await expect(faq).toContainText('New to Plebeian.Market?')
 
 		await faq.getByRole('button', { name: 'How do I pay?' }).click()
 		await expect(faq).toContainText('Lightning')

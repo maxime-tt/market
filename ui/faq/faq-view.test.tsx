@@ -19,7 +19,7 @@ describe('FaqView', () => {
 	test('uses the instance display name rather than a hard-coded brand', () => {
 		const markup = renderToStaticMarkup(<FaqView displayName="Corner Shop" defaultOpen={['what-is-this']} />)
 		expect(markup).toContain('What is Corner Shop?')
-		expect(markup).toContain('Corner Shop is a marketplace powered by Plebeian Market')
+		expect(markup).toContain('Corner Shop is a marketplace powered by Plebeian.Market')
 	})
 
 	test('names Bitcoin, Lightning, sats and Cashu and never says "crypto"', () => {
@@ -56,5 +56,12 @@ describe('FaqView', () => {
 
 	test('merges a host className onto the root', () => {
 		expect(renderToStaticMarkup(<FaqView displayName="Plebeian Market" className="mt-4" />)).toContain('mt-4')
+	})
+
+	test('treats Plebeian.Market as the flagship name', () => {
+		const markup = renderToStaticMarkup(<FaqView displayName="Plebeian.Market" defaultOpen={['what-is-this']} />)
+		expect(markup).toContain('New to Plebeian.Market?')
+		expect(markup).toContain('Plebeian.Market is a marketplace built on Nostr')
+		expect(markup).not.toContain('powered by Plebeian.Market')
 	})
 })
