@@ -14,6 +14,7 @@ import {
 	HandCoins,
 	Info,
 	Link,
+	Megaphone,
 	MessagesSquare,
 	Package,
 	Palette,
@@ -26,6 +27,7 @@ import {
 	Star,
 	Truck,
 	User,
+	UserPlus,
 	Users,
 	Wallet,
 } from 'lucide-react'
@@ -68,6 +70,8 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/admin/pages': FileText,
 	'/admin/pages/home': House,
 	'/dashboard/other/about': Info,
+	'/dashboard/account/invites': UserPlus,
+	'/dashboard/account/causes': Megaphone,
 }
 
 /** The icon for a nav path, with a neutral dot for any path added later without one. */
