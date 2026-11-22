@@ -297,6 +297,24 @@
 .pp-seo a {
 	text-decoration: underline;
 }
+.pp-seo-tiles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+	margin: 1.5rem 0;
+}
+.pp-seo-tiles a,
+.pp-seo-list a {
+	text-decoration: underline;
+}
+.pp-seo-list {
+	display: grid;
+	gap: 0.5rem;
+	margin-top: 1rem;
+	list-style: none;
+	padding: 0;
+	overflow-wrap: anywhere;
+}
 
 .pp-product {
 	display: grid;

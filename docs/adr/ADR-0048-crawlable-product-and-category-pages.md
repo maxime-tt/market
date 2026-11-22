@@ -74,31 +74,42 @@ it unmounts, so it never describes another page.
 ### 3. Category pages list their products
 
 `/products/<category>` gets a title ("Bitcoin | Plebeian Reckless"), a meta
-description, a canonical link and, inside `#root`, a heading plus a list of
-up to 50 links to the clean product URLs. The list comes from one `#t` scan
-of the app relay and the public relays, under the same kind of deadline and
-cache as the product lookup. If the scan fails or finds nothing, the page
-still gets its title, description and canonical, with no list.
+description, a canonical link and, inside `#root`, the browse page's own
+words (hero, category links, the "Category" heading) plus a list of up to 50
+links to the clean product URLs, newest first. Like the browse page's
+default, the list skips listings that are out of stock (pre-orders stay).
+The list comes from one `#t` scan of the app relay and up to three public
+relays, under the same kind of deadline and cache as the product lookup.
+Only the known categories (`PRODUCT_CATEGORIES`) are scanned; any other slug
+gets the plain shell with no relay read. If the scan fails or finds nothing,
+the page still gets its title, description and canonical, with no list.
 
 ### 4. Sitemap and robots.txt
 
-`/sitemap.xml` lists the home page, `/products`, every category page and up
+`/sitemap.xml` lists the home page, `/products`, `/faqs`, every category page and up
 to 2,000 product pages, all as clean canonical URLs on `APP_PUBLIC_ORIGIN`.
 It is built from the app relay plus the public relays, cached for 15 minutes,
-and rebuilt by at most one request at a time. `/robots.txt` allows everything
+and rebuilt by at most one request at a time. When no relay answers, the
+short sitemap (fixed pages only) is kept for 60 seconds, not 15 minutes. `/robots.txt` allows everything
 and points to the sitemap. There is no `llms.txt`.
 
 ### 5. Home, products and FAQ titles
 
 The shell's compiled-in answers for `/`, `/products` and `/faqs` get a
 title, a meta description and a canonical link. A page the owner bound to
-`/` keeps its own meta from the page document.
+`/` keeps its own meta from the page document. The client sets the same
+titles (one shared `seoPageTitle` function) and drops the server's
+description and canonical once it navigates to another page, so the title in
+the tab always matches the page shown.
 
 ### Trust boundaries
 
 - **Server-controlled relays only.** Every read goes to `APP_RELAY_URL` and
   the public relays the instance config gives browsers (`/api/config`).
-  Nothing in the request chooses a relay or an origin.
+  Nothing in the request chooses a relay or an origin. The public list goes
+  through the browser's own read policy (`resolveExplicitRelays`), so on a
+  `development` instance, where browsers read only the app relay, the server
+  does too, and the HTML never lists a product the page would not show.
 - **Deadlines.** Each lookup or scan runs under one deadline: 2.5 s for a
   product, 2.5 s for a category, 5 s for the sitemap build. A slow relay
   gives a smaller list or the plain shell, never a hung page.

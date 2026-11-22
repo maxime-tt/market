@@ -3,6 +3,7 @@ import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { configRoutes } from './http/config'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
+import { seoRoutes, withCompiledInPageMeta } from './seo/routes'
 import { inviteRoutes } from './http/invite'
 import { staticRoutes } from './http/static'
 import { zapPurchaseRoutes } from './http/zapPurchase'
@@ -151,7 +152,18 @@ export function buildContentRoutes({
 			// Rung 1b: no binding claims this compiled-in name, so the SPA shell
 			// answers — the same bytes the `'/*'` route would have returned.
 			try {
-				return await shell()
+				const shellResponse = await shell()
+				// ADR-0048: `/`, `/products` and `/faqs` get a title, description and canonical.
+				const bytes = await shellResponse.text()
+				// The compiled-in path that answers, so a default naming `/products` gets the products meta at `/`.
+				const servedPath = resolution.path.startsWith('/') ? resolution.path : `/${resolution.path}`
+				return new Response(withCompiledInPageMeta(bytes, servedPath), {
+					status: shellResponse.status,
+					headers: {
+						'content-type': shellResponse.headers.get('content-type') ?? 'text/html; charset=utf-8',
+						...(shellResponse.headers.get('cache-control') ? { 'cache-control': shellResponse.headers.get('cache-control')! } : {}),
+					},
+				})
 			} catch (error) {
 				const detail = error instanceof Error ? error.message : String(error)
 				return html(
@@ -340,6 +352,8 @@ export function buildServer({
 		// Product pages get og: meta tags server-rendered into the initial
 		// HTML (issue #459) — must beat the catch-all below.
 		...ogRoutes(indexHtml),
+		// `/sitemap.xml` and `/robots.txt` (ADR-0048).
+		...seoRoutes,
 		// Invite links (`/join/…`, ADR-0042): the inviter is resolved
 		// from in-memory registries and written into the page — must beat the
 		// multi-segment SPA catch-all below.
