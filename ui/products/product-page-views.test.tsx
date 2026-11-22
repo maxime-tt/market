@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AdultContentGate, ProductNotFoundState, ProductPurchasePanel, type ProductPurchasePanelProps } from './product-page-views'
+import {
+	AdultContentGate,
+	ProductBuyPills,
+	ProductFacts,
+	ProductNotFoundState,
+	ProductPurchasePanel,
+	type ProductPurchasePanelProps,
+} from './product-page-views'
 
 const base: ProductPurchasePanelProps = {
 	visibility: 'on-sale',
@@ -41,5 +48,34 @@ describe('product page views', () => {
 	test('status states link back to the product list through the host link', () => {
 		expect(renderToStaticMarkup(<ProductNotFoundState />)).toContain('href="/products"')
 		expect(renderToStaticMarkup(<AdultContentGate onEnable={() => {}} />)).toContain('Enable adult content')
+	})
+})
+
+describe('product page buy box (ADR-0044)', () => {
+	test('buy-box layout leaves stock and type to the pills', () => {
+		const markup = renderToStaticMarkup(<ProductPurchasePanel {...base} layout="buy-box" />)
+		expect(markup).not.toContain('3 in stock')
+		expect(markup).not.toContain('Simple / Shipping')
+		expect(markup).toContain('Add to cart')
+	})
+
+	test('pills show stock, category and type', () => {
+		const markup = renderToStaticMarkup(
+			<ProductBuyPills visibility="on-sale" stock={3} productType={{ product: 'simple', delivery: 'physical' }} category="Bitcoin" />,
+		)
+		expect(markup).toContain('3 in stock')
+		expect(markup).toContain('pp-pill--lime')
+		expect(markup).toContain('Bitcoin')
+		expect(markup).toContain('Simple / Physical')
+		expect(renderToStaticMarkup(<ProductBuyPills visibility="on-sale" stock={0} />)).toContain('Out of stock')
+		expect(renderToStaticMarkup(<ProductBuyPills visibility="pre-order" stock={0} />)).toContain('Pre-order')
+	})
+
+	test('facts name Lightning and Cashu ecash', () => {
+		const markup = renderToStaticMarkup(<ProductFacts delivery="Ships from the seller" />)
+		expect(markup).toContain('Ships from the seller')
+		expect(markup).toContain('Lightning or Cashu ecash')
+		expect(markup).toContain('Signed Nostr event')
+		expect(renderToStaticMarkup(<ProductFacts />)).not.toContain('Delivery')
 	})
 })

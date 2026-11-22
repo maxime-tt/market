@@ -75,6 +75,11 @@ export interface ProductPurchasePanelProps {
 	onEdit: () => void
 	/** Host-rendered notice shown under the stock badge (e.g. curation labels). */
 	notice?: ReactNode
+	/**
+	 * ADR-0044: `buy-box` leaves out the stock badge and type line (the page
+	 * shows them as `ProductBuyPills`) and gives Add to cart the full row.
+	 */
+	layout?: 'classic' | 'buy-box'
 }
 
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
@@ -99,12 +104,14 @@ export function ProductPurchasePanel({
 	onAddToCart,
 	onEdit,
 	notice,
+	layout = 'classic',
 }: ProductPurchasePanelProps) {
 	const showType = productType?.product === 'simple' || productType?.product === 'variable'
+	const buyBox = layout === 'buy-box'
 
 	return (
 		<>
-			{visibility === 'pre-order' ? (
+			{buyBox ? null : visibility === 'pre-order' ? (
 				<Badge className="bg-info">Pre-order</Badge>
 			) : (
 				<Badge>{stock !== undefined ? `${stock} in stock` : 'Out of stock'}</Badge>
@@ -112,16 +119,16 @@ export function ProductPurchasePanel({
 
 			{notice}
 
-			{showType && productType && (
+			{!buyBox && showType && productType && (
 				<div>
 					{capitalize(productType.product)} / {capitalize(productType.delivery)}
 				</div>
 			)}
 
 			{stock !== undefined && (
-				<div className="flex items-center gap-4">
+				<div className={buyBox ? 'flex flex-wrap items-center gap-3' : 'flex items-center gap-4'}>
 					{canAddToCart && (
-						<div className="flex flex-wrap items-center gap-2">
+						<div className={buyBox ? 'flex flex-1 flex-wrap items-center gap-3' : 'flex flex-wrap items-center gap-2'}>
 							<div className="flex flex-shrink-0 items-center gap-2">
 								<Button
 									variant="outline"
@@ -158,7 +165,11 @@ export function ProductPurchasePanel({
 							</div>
 							<Button
 								variant="secondary"
-								className="bg-fill-ink hover:bg-fill-ink-hover px-6 rounded-full font-semibold text-on-fill-ink text-xs tracking-[0.06em]"
+								className={
+									buyBox
+										? 'bg-fill-ink hover:bg-fill-ink-hover px-6 h-12 flex-1 min-w-[10rem] rounded-full font-semibold text-on-fill-ink text-sm'
+										: 'bg-fill-ink hover:bg-fill-ink-hover px-6 rounded-full font-semibold text-on-fill-ink text-xs tracking-[0.06em]'
+								}
 								onClick={onAddToCart}
 								disabled={isOutOfStock || visibility === 'hidden'}
 							>
@@ -175,5 +186,57 @@ export function ProductPurchasePanel({
 				</div>
 			)}
 		</>
+	)
+}
+
+export interface ProductBuyPillsProps {
+	visibility: ProductPageVisibility
+	stock: number | undefined
+	productType?: { product: string; delivery: string } | null
+	category?: string
+}
+
+/** ADR-0044: stock, category and type as small pills at the top of the buy card. */
+export function ProductBuyPills({ visibility, stock, productType, category }: ProductBuyPillsProps) {
+	const showType = productType?.product === 'simple' || productType?.product === 'variable'
+	const stockLabel = visibility === 'pre-order' ? 'Pre-order' : stock !== undefined && stock > 0 ? `${stock} in stock` : 'Out of stock'
+	const inStock = visibility === 'pre-order' || (stock !== undefined && stock > 0)
+	return (
+		<div className="pp-pills" data-testid="product-buy-pills">
+			<span className={inStock ? 'pp-pill pp-pill--lime' : 'pp-pill'}>{stockLabel}</span>
+			{category && <span className="pp-pill">{category}</span>}
+			{showType && productType && (
+				<span className="pp-pill">
+					{capitalize(productType.product)} / {capitalize(productType.delivery)}
+				</span>
+			)}
+		</div>
+	)
+}
+
+export interface ProductFactsProps {
+	/** e.g. "Physical, from the seller" or "Digital delivery". */
+	delivery?: string
+}
+
+/** ADR-0044: how buying works, in three short lines. */
+export function ProductFacts({ delivery }: ProductFactsProps) {
+	return (
+		<dl className="pp-facts" data-testid="product-facts">
+			{delivery && (
+				<div>
+					<dt>Delivery</dt>
+					<dd>{delivery}</dd>
+				</div>
+			)}
+			<div>
+				<dt>Pay with</dt>
+				<dd>Lightning or Cashu ecash</dd>
+			</div>
+			<div>
+				<dt>Listing</dt>
+				<dd>Signed Nostr event</dd>
+			</div>
+		</dl>
 	)
 }

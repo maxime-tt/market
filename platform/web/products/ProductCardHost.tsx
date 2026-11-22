@@ -95,7 +95,7 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 			to={`/products/${product.id}`}
 			onClick={handleProductClick}
 			className={cn(
-				'border border-border-default rounded-2xl bg-surface-raised text-text-high shadow-sm flex flex-col w-full max-w-full overflow-hidden hover:border-border-strong hover:shadow-md transition-[border-color,box-shadow] duration-200 cursor-pointer',
+				'flex flex-col w-full max-w-full rounded-[22px] text-text-high cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring',
 				className,
 			)}
 			data-testid="product-card"
@@ -108,15 +108,9 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 				isAddingToCart={isAddingToCart}
 				showConfirmation={showConfirmation}
 				onAddToCart={handleAddToCart}
-				renderImage={(src, alt) => (
-					<Media
-						src={src}
-						alt={alt}
-						className="h-full w-full rounded-t-[calc(var(--radius)-1px)] object-cover transition-transform duration-200 hover:scale-105"
-					/>
-				)}
+				renderImage={(src, alt) => <Media src={src} alt={alt} className="h-full w-full object-cover" />}
 				renderPrice={(priceTag) => (
-					<PriceDisplayHost priceValue={Number.parseFloat(priceTag[1])} originalCurrency={priceTag[2] || 'SATS'} />
+					<PriceDisplayHost priceValue={Number.parseFloat(priceTag[1])} originalCurrency={priceTag[2] || 'SATS'} variant="card" />
 				)}
 				renderNotice={
 					testLabelCoordinate ? (

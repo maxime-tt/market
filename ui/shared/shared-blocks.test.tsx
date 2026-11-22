@@ -40,6 +40,51 @@ describe('PriceDisplayView', () => {
 	})
 })
 
+describe('PriceDisplayView variants (ADR-0044)', () => {
+	const sats = { isBitcoinCurrency: true, satsValue: 30_000, fiatValue: { value: 18.39, currency: 'USD' } }
+	const base = { priceValue: 30_000, originalCurrency: 'SATS', selectedCurrency: 'USD', price: sats, isLoading: false }
+
+	test('card is one line of sats then approximate fiat', () => {
+		const markup = renderToStaticMarkup(createElement(PriceDisplayView, { ...base, variant: 'card' }))
+		expect(markup).toContain('pp-price-card__sats">30,000 sats')
+		expect(markup).toContain('≈ 18.39 USD')
+	})
+
+	test('hero shows the large sats figure', () => {
+		const markup = renderToStaticMarkup(createElement(PriceDisplayView, { ...base, variant: 'hero', showRootCurrency: true }))
+		expect(markup).toContain('pp-price-hero__sats">30,000')
+		expect(markup).toContain('≈ 18.39 USD')
+		expect(markup).not.toContain('Listed in SATS')
+	})
+
+	test('a sats price shows straight away while the rates load', () => {
+		for (const variant of ['card', 'hero'] as const) {
+			const markup = renderToStaticMarkup(
+				createElement(PriceDisplayView, { ...base, isLoading: true, price: { ...sats, satsValue: null, fiatValue: null }, variant }),
+			)
+			expect(markup).toContain('30,000')
+			expect(markup).toContain('animate-pulse')
+		}
+		const btc = renderToStaticMarkup(
+			createElement(PriceDisplayView, { ...base, priceValue: 0.001, originalCurrency: 'BTC', isLoading: true, variant: 'card' }),
+		)
+		expect(btc).toContain('100,000 sats')
+	})
+
+	test('a fiat price still waits for the rates', () => {
+		const markup = renderToStaticMarkup(
+			createElement(PriceDisplayView, {
+				...base,
+				originalCurrency: 'EUR',
+				isLoading: true,
+				price: { isBitcoinCurrency: false, satsValue: null, fiatValue: null },
+				variant: 'hero',
+			}),
+		)
+		expect(markup).not.toContain('pp-price-hero__sats')
+	})
+})
+
 describe('TimelineEventCard', () => {
 	test('shows receipt amount and preimage proof', () => {
 		const markup = renderToStaticMarkup(

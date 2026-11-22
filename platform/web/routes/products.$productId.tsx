@@ -12,6 +12,8 @@ import {
 	ProductLoadErrorState,
 	ProductLoadingState,
 	ProductNotFoundState,
+	ProductBuyPills,
+	ProductFacts,
 	ProductPurchasePanel,
 } from '@ui/products/product-page-views'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
@@ -59,10 +61,10 @@ import {
 } from '@platform/web/products/productQuery'
 import { createShippingReference, getShippingInfo, useShippingOptionsByPubkey } from '@platform/web/shipping/shippingQuery'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { useStore } from '@tanstack/react-store'
 import { ArrowLeft, Truck } from 'lucide-react'
-import { heroBackgroundStyle } from '@platform/web/app/heroBackground'
 import {
 	useEffect,
 	useMemo,
@@ -503,9 +505,6 @@ function RouteComponent() {
 	const productIsNSFW = isNSFWProduct(product)
 	const nsfwGated = productIsNSFW && !showNSFWContent
 
-	// A gated NSFW product must not leak its first image into the band either.
-	const heroImageUrl = nsfwGated ? '' : backgroundImageUrl
-
 	// Build product URL and meta description for social sharing
 	const productUrl = typeof window !== 'undefined' ? `${window.location.origin}/products/${productId}` : `/products/${productId}`
 	const metaDescription = description.length > 160 ? truncateForMeta(description, 157) : description
@@ -652,158 +651,177 @@ function RouteComponent() {
 		}, 100)
 	}
 
+	const productCategories = getProductCategories(product)
+		.map((tag) => tag[1])
+		.filter((name): name is string => !!name)
+	// ADR-0044: gallery on the left, buy card on the right, underlined tabs below.
+	const category = productCategories.find((name) => (PRODUCT_CATEGORIES as readonly string[]).includes(name)) ?? productCategories[0]
+	const deliveryFact =
+		productType?.delivery === 'digital' ? 'Digital delivery' : productType?.delivery ? 'Ships from the seller' : undefined
+	const otherSellerProducts = sellerProducts.filter((p) => p.id !== productId)
+
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="z-10 relative">
-				<div
-					className={`relative hero-container-product ${backgroundImageUrl ? 'bg-hero-image' : 'bg-surface-sunken'}`}
-					style={heroBackgroundStyle(heroImageUrl)}
-				>
-					<div className="hero-overlays">
-						<div className="absolute inset-0 bg-radial-overlay" />
-						<div className="absolute inset-0 bg-dots-overlay opacity-30" />
-					</div>
+		<div className="pp-page">
+			<nav className="pp-crumbs" aria-label="Breadcrumb">
+				{!mobileMenuOpen && (
+					<button type="button" onClick={handleBackClick} aria-label="Back to results" className="inline-flex items-center gap-1">
+						<ArrowLeft className="w-4 h-3" />
+						<span>Products</span>
+					</button>
+				)}
+				{category && (
+					<>
+						<span aria-hidden="true">/</span>
+						<Link to="/products" search={{ tag: category }}>
+							{category}
+						</Link>
+					</>
+				)}
+				<span aria-hidden="true">/</span>
+				<span className="pp-crumbs__here" aria-current="page">
+					{title}
+				</span>
+			</nav>
 
-					<div className="hero-content-product">
-						{!mobileMenuOpen && (
-							<button onClick={handleBackClick} className="col-span-full back-button">
-								<ArrowLeft className="w-6 h-4" />
-								<span>Back to results</span>
-							</button>
-						)}
-
-						<div className="hero-image-container">
-							<ImageCarousel images={formattedImages} title={title} onImageClick={handleImageClick} />
-						</div>
-
-						<div className="flex flex-col gap-2 mx-auto w-full max-w-[600px] lg:max-w-none text-white">
-							<div className="flex justify-between items-center">
-								<h1 className="lg:pl-0 font-heading text-4xl lg:text-5xl">{title}</h1>
-								<div className="flex items-center gap-2">
-									{/* Entity Actions Menu for admins/editors/owners */}
-									<EntityActionsMenu
-										permissions={permissions}
-										entityType="product"
-										entityId={productId}
-										entityCoords={productCoords}
-										isBlacklisted={isBlacklisted}
-										isFeatured={isFeatured}
-										onEdit={permissions.canEdit ? handleEdit : undefined}
-										onBlacklist={permissions.canBlacklist && !isBlacklisted ? handleBlacklistToggle : undefined}
-										onUnblacklist={permissions.canBlacklist && isBlacklisted ? handleBlacklistToggle : undefined}
-										onSetFeatured={permissions.canSetFeatured && !isFeatured ? handleFeaturedToggle : undefined}
-										onUnsetFeatured={permissions.canSetFeatured && isFeatured ? handleFeaturedToggle : undefined}
-										canManageTestLabel={permissions.canManageTestLabel && !!productDTag}
-										testLabelActive={hasActiveTestLabel}
-										onMarkTestLabel={
-											permissions.canManageTestLabel && !hasActiveTestLabel ? () => setTestLabelDialogMode('mark') : undefined
-										}
-										onUnmarkTestLabel={
-											permissions.canManageTestLabel && hasActiveTestLabel ? () => setTestLabelDialogMode('unmark') : undefined
-										}
-									/>
-
-									{/* ADR-0009: shared test-label dialog, driven from the actions menu
-									    so an admin can curate a listing they do not own. */}
-									{testLabelDialogMode && productDTag && (
-										<TestLabelDialog
-											kind={30402}
-											pubkey={pubkey}
-											dTag={productDTag}
-											itemLabel="Product"
-											open={true}
-											onOpenChange={(next) => {
-												if (!next) setTestLabelDialogMode(null)
-											}}
-											mode={testLabelDialogMode}
-											contactPubkey={currentUserPubkey}
-										/>
-									)}
-								</div>
-							</div>
-
-							<PriceDisplay
-								priceValue={price}
-								originalCurrency={priceTag?.[2] || 'SATS'}
-								className="space-y-1"
-								showSatsPrice={true}
-								showOriginalPrice={true}
-								showRootCurrency={true}
-							/>
-
-							<ProductPurchasePanel
-								visibility={visibility}
-								stock={stock}
-								productType={productType}
-								quantity={quantity}
-								onQuantityChange={setQuantity}
-								isOutOfStock={isOutOfStock}
-								canAddToCart={permissions.canAddToCart}
-								canEdit={permissions.canEdit}
-								onAddToCart={handleAddToCartClick}
-								onEdit={handleEdit}
-								notice={<TestListingNotice coordinate={productCoords} itemLabel="Product" />}
-							/>
-
-							<span>Sold by:</span>
-							<UserCardHost pubkey={pubkey} size="md" />
-
-							<SocialInteractions event={product} onCommentButtonPressed={handleNavigateToComments} className="dark" />
-						</div>
-					</div>
+			<div className="pp-product">
+				<div className="pp-gallery">
+					<ImageCarousel images={formattedImages} title={title} onImageClick={handleImageClick} />
 				</div>
-				<div className="z-20 relative mx-auto -mt-12 px-4 py-6 max-w-7xl">
-					{isMobileOrTablet ? (
-						<div className="flex flex-col gap-6">
-							{Object.values(TabProductPage).map(
-								(tab) =>
-									!getIsTabDisabled(tab) && (
-										<div>
-											<div className="bg-fill-ink px-4 py-2 rounded-full w-fit font-semibold text-on-fill-ink text-xs uppercase tracking-[0.06em]">
-												{tab}
-											</div>
-											{getTabContent(tab, product, true, productShippingState)}
-										</div>
-									),
+
+				<div className="pp-buy">
+					<ProductBuyPills visibility={visibility} stock={stock} productType={productType} category={category} />
+
+					<div className="pp-title-row">
+						<h1 className="pp-title">{title}</h1>
+						<div className="flex items-center gap-2 pt-2">
+							{/* Entity Actions Menu for admins/editors/owners */}
+							<EntityActionsMenu
+								permissions={permissions}
+								entityType="product"
+								entityId={productId}
+								entityCoords={productCoords}
+								isBlacklisted={isBlacklisted}
+								isFeatured={isFeatured}
+								onEdit={permissions.canEdit ? handleEdit : undefined}
+								onBlacklist={permissions.canBlacklist && !isBlacklisted ? handleBlacklistToggle : undefined}
+								onUnblacklist={permissions.canBlacklist && isBlacklisted ? handleBlacklistToggle : undefined}
+								onSetFeatured={permissions.canSetFeatured && !isFeatured ? handleFeaturedToggle : undefined}
+								onUnsetFeatured={permissions.canSetFeatured && isFeatured ? handleFeaturedToggle : undefined}
+								canManageTestLabel={permissions.canManageTestLabel && !!productDTag}
+								testLabelActive={hasActiveTestLabel}
+								onMarkTestLabel={permissions.canManageTestLabel && !hasActiveTestLabel ? () => setTestLabelDialogMode('mark') : undefined}
+								onUnmarkTestLabel={
+									permissions.canManageTestLabel && hasActiveTestLabel ? () => setTestLabelDialogMode('unmark') : undefined
+								}
+							/>
+
+							{/* ADR-0009: shared test-label dialog, driven from the actions menu
+							    so an admin can curate a listing they do not own. */}
+							{testLabelDialogMode && productDTag && (
+								<TestLabelDialog
+									kind={30402}
+									pubkey={pubkey}
+									dTag={productDTag}
+									itemLabel="Product"
+									open={true}
+									onOpenChange={(next) => {
+										if (!next) setTestLabelDialogMode(null)
+									}}
+									mode={testLabelDialogMode}
+									contactPubkey={currentUserPubkey}
+								/>
 							)}
 						</div>
-					) : (
-						<Tabs defaultValue={TabProductPage.description} value={currentTab} className="w-full">
-							<TabsList className="flex flex-wrap justify-start gap-2 bg-transparent p-0 h-auto">
-								{Object.values(TabProductPage).map((tab) => (
-									<TabsTrigger
-										value={tab}
-										onClick={() => setCurrentTab(tab)}
-										className="data-[state=active]:bg-fill-ink data-[state=inactive]:bg-transparent px-4 py-2 border data-[state=active]:border-fill-ink data-[state=inactive]:border-border-strong rounded-full font-semibold data-[state=active]:text-on-fill-ink data-[state=inactive]:text-text-high data-[state=inactive]:hover:text-fill-ink text-xs tracking-[0.06em]"
-										disabled={getIsTabDisabled(tab)}
-									>
-										{tab}
-									</TabsTrigger>
-								))}
-							</TabsList>
+					</div>
 
-							{Object.values(TabProductPage).map((tab) => (
-								<TabsContent value={tab} className="mt-4">
-									{getTabContent(tab, product, false, productShippingState)}
-								</TabsContent>
-							))}
-						</Tabs>
-					)}
+					<PriceDisplay
+						priceValue={price}
+						originalCurrency={priceTag?.[2] || 'SATS'}
+						variant="hero"
+						showSatsPrice={true}
+						showOriginalPrice={true}
+						showRootCurrency={true}
+					/>
+
+					<ProductPurchasePanel
+						layout="buy-box"
+						visibility={visibility}
+						stock={stock}
+						productType={productType}
+						quantity={quantity}
+						onQuantityChange={setQuantity}
+						isOutOfStock={isOutOfStock}
+						canAddToCart={permissions.canAddToCart}
+						canEdit={permissions.canEdit}
+						onAddToCart={handleAddToCartClick}
+						onEdit={handleEdit}
+						notice={<TestListingNotice coordinate={productCoords} itemLabel="Product" />}
+					/>
+
+					<SocialInteractions event={product} onCommentButtonPressed={handleNavigateToComments} />
+
+					<hr className="pp-divider" />
+
+					<div className="flex flex-col gap-2">
+						<span className="pp-label">Sold by:</span>
+						<UserCardHost pubkey={pubkey} size="md" />
+					</div>
+
+					<hr className="pp-divider" />
+
+					<ProductFacts delivery={deliveryFact} />
 				</div>
 			</div>
 
-			{/* More from this seller */}
-			{sellerProducts.filter((p) => p.id !== productId).length > 0 && (
-				<div className="flex flex-col gap-4 p-4">
-					<h2 className="font-heading text-2xl lg:text-left text-center">More from this seller</h2>
-					<ItemGrid className="gap-4 sm:gap-8">
-						{sellerProducts
-							.filter((p) => p.id !== productId)
-							.map((p) => (
-								<ProductCard key={p.id} product={p} />
+			<div className="pp-tabs mt-12">
+				{isMobileOrTablet ? (
+					<div className="flex flex-col gap-8">
+						{Object.values(TabProductPage).map(
+							(tab) =>
+								!getIsTabDisabled(tab) && (
+									<div key={tab}>
+										<div className="pp-mobile-tab">{tab}</div>
+										{getTabContent(tab, product, true, productShippingState)}
+									</div>
+								),
+						)}
+					</div>
+				) : (
+					<Tabs defaultValue={TabProductPage.description} value={currentTab} className="w-full">
+						<TabsList>
+							{Object.values(TabProductPage).map((tab) => (
+								<TabsTrigger key={tab} value={tab} onClick={() => setCurrentTab(tab)} disabled={getIsTabDisabled(tab)}>
+									{tab}
+								</TabsTrigger>
 							))}
+						</TabsList>
+
+						{Object.values(TabProductPage).map((tab) => (
+							<TabsContent key={tab} value={tab} className="mt-6">
+								{getTabContent(tab, product, false, productShippingState)}
+							</TabsContent>
+						))}
+					</Tabs>
+				)}
+			</div>
+
+			{/* More from this seller */}
+			{otherSellerProducts.length > 0 && (
+				<section className="mt-16 flex flex-col gap-6">
+					<div className="pp-section">
+						<div>
+							<p className="pp-kicker">Same shop</p>
+							<h2 className="pp-section__title">
+								More from <em>this seller</em>
+							</h2>
+						</div>
+					</div>
+					<ItemGrid className="gap-4 sm:gap-8">
+						{otherSellerProducts.map((p) => (
+							<ProductCard key={p.id} product={p} />
+						))}
 					</ItemGrid>
-				</div>
+				</section>
 			)}
 
 			{/* Image Viewer Modal */}
