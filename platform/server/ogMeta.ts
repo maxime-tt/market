@@ -1,12 +1,17 @@
 /**
  * Server-side product lookup for social preview (og:) meta injection.
  *
- * When a crawler or link-unfurler requests /products/:productId, the server
+ * When a crawler or link-unfurler requests a product page, the server
  * needs the product's kind 30402 event to render og: tags into the initial
  * HTML. This module fetches that event from the app relay (APP_RELAY_URL —
  * the same relay the server already talks to for invoices and publishing, so
  * no new egress destination), verifies its signature, derives preview meta,
  * and caches the result briefly so repeated crawler hits do not re-query.
+ *
+ * Product pages are `/products/<category>/<title>-<code>` (ADR-0047); the
+ * old `/products/<event id>` and `/products/<naddr>` still resolve. A code is
+ * matched against an in-memory code index, then a category scan, then a
+ * broad scan of the app relay (see ADR-0047 for the cost).
  *
  * Single relay, short budget: exactly one relay is queried, under a single
  * ~2.5s deadline covering connect + REQ combined, so a slow or unreachable
@@ -37,13 +42,24 @@
  */
 import { Relay } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
+import type { Filter } from 'nostr-tools'
 import { buildOgProductMeta, type OgProductMeta, type OgTagSourceEvent } from '@sdk/commerce/products/ogTags'
+import {
+	PRODUCT_CODE_LENGTH,
+	categoryTagFromSlug,
+	fullProductCode,
+	parseProductAddress,
+	parseProductsPath,
+	pickProductForCode,
+	productAddress,
+	productCodeMatches,
+} from '@sdk/commerce/products/productUrls'
 
 /** Hard global deadline covering connect + REQ for the whole lookup. Crawlers won't wait much longer anyway. */
 const OG_FETCH_TIMEOUT_MS = 2_500
 /** Cache TTL for successful and negative lookups. */
 const OG_CACHE_TTL_MS = 5 * 60 * 1000
-/** Bounds memory; product ids are 64 hex chars so entries are tiny. */
+/** Bounds memory; keys are short (an id, an address or a code). */
 const OG_CACHE_MAX_ENTRIES = 128
 /**
  * Process-wide cap on concurrent relay lookups. Rotating random ids must not
@@ -51,9 +67,13 @@ const OG_CACHE_MAX_ENTRIES = 128
  * lookups are already in flight, a new one falls back to the plain shell.
  */
 const OG_MAX_CONCURRENT_LOOKUPS = 4
+/** ADR-0047 code scans: listings asked for per category, then overall. */
+const OG_CATEGORY_SCAN_LIMIT = 500
+const OG_BROAD_SCAN_LIMIT = 1000
+/** ADR-0047: short code → address, filled from every listing a scan sees. */
+const OG_CODE_INDEX_MAX_ENTRIES = 2000
 
 const PRODUCT_KIND = 30_402
-const EVENT_ID_PATTERN = /^[0-9a-f]{64}$/
 
 interface OgCacheEntry {
 	meta: OgProductMeta | null
@@ -61,41 +81,68 @@ interface OgCacheEntry {
 }
 
 const ogMetaCache = new Map<string, OgCacheEntry>()
+const codeIndex = new Map<string, string>()
 
 /** Number of relay lookups currently in flight (the concurrency gate). */
 let inFlightLookups = 0
 /**
- * In-flight lookups keyed by product id, so concurrent requests for the same
- * id coalesce onto a single relay query and share its result.
+ * In-flight lookups keyed by lookup key, so concurrent requests for the same
+ * product coalesce onto a single relay query and share its result.
  */
 const inFlightById = new Map<string, Promise<OgProductMeta | null>>()
 
+/** What a `/products/...` path asks the server to look up. */
+type OgLookup =
+	| { key: string; type: 'event-id'; id: string }
+	| { key: string; type: 'address'; pubkey: string; d: string }
+	| { key: string; type: 'code'; code: string; categorySlug: string; titleSlug: string }
+
 /**
- * Fetch (or recall from cache) preview meta for a product id. Returns null
- * for non-event-id inputs, NSFW products, and any lookup failure (relay
- * unreachable or slow). The caller serves the untouched SPA shell when null
- * is returned.
+ * Classify the part of the path after `/products/`: a legacy 64-hex event id,
+ * a legacy naddr, or an ADR-0047 `<category>/<title>-<code>` pair. Category
+ * pages and anything else return null (no relay IO).
+ */
+export function parseOgLookup(productRef: string): OgLookup | null {
+	const ref = parseProductsPath(`/products/${productRef.trim()}`)
+	if (ref.type === 'legacy') {
+		if (ref.ref.type === 'event-id') return { key: `id:${ref.ref.id}`, type: 'event-id', id: ref.ref.id }
+		return { key: `addr:${ref.ref.pubkey}:${ref.ref.d}`, type: 'address', pubkey: ref.ref.pubkey, d: ref.ref.d }
+	}
+	if (ref.type === 'product') {
+		return { key: `code:${ref.code}`, type: 'code', code: ref.code, categorySlug: ref.categorySlug, titleSlug: ref.titleSlug }
+	}
+	return null
+}
+
+/**
+ * Fetch (or recall from cache) preview meta for a product path. Returns null
+ * for category pages and other non-product paths, NSFW products, and any
+ * lookup failure (relay unreachable or slow). The caller serves the
+ * untouched SPA shell when null is returned. The meta carries the listing's
+ * canonical path and address (ADR-0047), for `og:url`, the canonical link and
+ * the client's lookup hint.
  *
- * Concurrency: when the process-wide cap is saturated, or when the same id
- * is already being looked up, this returns without opening a new relay
- * query — either the shared in-flight result (same id) or null (saturated).
+ * Concurrency: when the process-wide cap is saturated, or when the same
+ * product is already being looked up, this returns without opening a new
+ * relay query — either the shared in-flight result (same product) or null
+ * (saturated).
  *
  * @param relayUrl - app relay URL (APP_RELAY_URL; when unset or blank the lookup is skipped)
- * @param productId - 64-hex-char Nostr event id
+ * @param productRef - the path after `/products/`: a 64-hex event id, an naddr, or `<category>/<title>-<code>`
  */
-export async function getProductOgMeta(relayUrl: string | undefined, productId: string): Promise<OgProductMeta | null> {
-	const id = productId.trim().toLowerCase()
-	if (!EVENT_ID_PATTERN.test(id)) return null
+export async function getProductOgMeta(relayUrl: string | undefined, productRef: string): Promise<OgProductMeta | null> {
+	const lookup = parseOgLookup(productRef)
+	if (!lookup) return null
 
 	const relay = relayUrl?.trim()
 	if (!relay) return null
 
-	const cached = ogMetaCache.get(id)
+	const cached = ogMetaCache.get(lookup.key)
 	if (cached && cached.expiresAt > Date.now()) return cached.meta
 
-	// Same-id coalescing: if this id is already being looked up, share the
-	// in-flight query instead of opening a second relay connection.
-	const inFlight = inFlightById.get(id)
+	// Same-product coalescing: if this product is already being looked up,
+	// share the in-flight query instead of opening a second relay connection.
+	const inFlight = inFlightById.get(lookup.key)
 	if (inFlight) return inFlight
 
 	// Aggregate work bound: when the cap is saturated, fall back to the plain
@@ -105,24 +152,24 @@ export async function getProductOgMeta(relayUrl: string | undefined, productId: 
 		return null
 	}
 
-	const lookup = performLookup(relay, id)
-	inFlightById.set(id, lookup)
+	const pending = performLookup(relay, lookup)
+	inFlightById.set(lookup.key, pending)
 	inFlightLookups++
 
 	try {
-		return await lookup
+		return await pending
 	} finally {
-		inFlightById.delete(id)
+		inFlightById.delete(lookup.key)
 		inFlightLookups--
 	}
 }
 
 /** Run the actual relay lookup, cache the result, and return preview meta. */
-async function performLookup(relayUrl: string, id: string): Promise<OgProductMeta | null> {
-	const event = await fetchVerifiedProductEvent(relayUrl, id)
+async function performLookup(relayUrl: string, lookup: OgLookup): Promise<OgProductMeta | null> {
+	const event = await withRelay(relayUrl, (relay, deadline) => findProductEvent(relay, lookup, deadline))
 	const meta = event ? buildOgProductMeta(event as unknown as OgTagSourceEvent) : null
 
-	ogMetaCache.set(id, { meta, expiresAt: Date.now() + OG_CACHE_TTL_MS })
+	ogMetaCache.set(lookup.key, { meta, expiresAt: Date.now() + OG_CACHE_TTL_MS })
 	if (ogMetaCache.size > OG_CACHE_MAX_ENTRIES) {
 		// Map preserves insertion order: drop the oldest entry.
 		const oldest = ogMetaCache.keys().next().value
@@ -132,13 +179,94 @@ async function performLookup(relayUrl: string, id: string): Promise<OgProductMet
 	return meta
 }
 
+interface RelayEvent {
+	id: string
+	kind: number
+	pubkey: string
+	created_at: number
+	tags: string[][]
+	content: string
+	sig: string
+}
+
+/** Untrusted relay data: only a valid-signed kind 30402 event counts. */
+function isVerifiedProduct(event: RelayEvent): boolean {
+	return event.kind === PRODUCT_KIND && verifyEvent(event as Parameters<typeof verifyEvent>[0])
+}
+
+function dTag(event: RelayEvent): string | undefined {
+	return event.tags.find((tag) => tag[0] === 'd')?.[1]
+}
+
+function rememberCode(event: RelayEvent) {
+	const d = dTag(event)
+	if (d === undefined || event.kind !== PRODUCT_KIND) return
+	// The code is a hash of the address, so an unverified event cannot point
+	// a code at the wrong address; the address is still fetched and verified.
+	codeIndex.set(fullProductCode(event.pubkey, d).slice(0, PRODUCT_CODE_LENGTH), productAddress(event.pubkey, d))
+	if (codeIndex.size > OG_CODE_INDEX_MAX_ENTRIES) {
+		const oldest = codeIndex.keys().next().value
+		if (oldest !== undefined) codeIndex.delete(oldest)
+	}
+}
+
+async function findProductEvent(relay: Relay, lookup: OgLookup, deadline: number): Promise<RelayEvent | null> {
+	if (lookup.type === 'event-id') {
+		// Discard anything that is not the exact product event asked for: a
+		// misbehaving relay could answer with a different valid-signed event.
+		const events = await requestEvents(
+			relay,
+			{ ids: [lookup.id], kinds: [PRODUCT_KIND], limit: 1 },
+			deadline,
+			(event) => event.id === lookup.id,
+		)
+		return events.find(isVerifiedProduct) ?? null
+	}
+	if (lookup.type === 'address') return fetchByAddress(relay, lookup.pubkey, lookup.d, deadline)
+
+	// ADR-0047 code lookup: the in-memory index first, then a category scan,
+	// then a broad scan. Only events whose address hashes to the code are
+	// verified, so a scan costs one hash per listing.
+	const hints = { categorySlug: lookup.categorySlug, titleSlug: lookup.titleSlug }
+	const indexed = parseProductAddress(codeIndex.get(lookup.code.slice(0, PRODUCT_CODE_LENGTH)) ?? '')
+	if (indexed && productCodeMatches(lookup.code, indexed.pubkey, indexed.d)) {
+		const event = await fetchByAddress(relay, indexed.pubkey, indexed.d, deadline)
+		if (event) return event
+	}
+	const scans: Filter[] = [
+		{ kinds: [PRODUCT_KIND], '#t': [categoryTagFromSlug(lookup.categorySlug)], limit: OG_CATEGORY_SCAN_LIMIT },
+		{ kinds: [PRODUCT_KIND], limit: OG_BROAD_SCAN_LIMIT },
+	]
+	for (const filter of scans) {
+		const events = await requestEvents(relay, filter, deadline)
+		events.forEach(rememberCode)
+		const matching = events.filter((event) => {
+			const d = dTag(event)
+			return d !== undefined && productCodeMatches(lookup.code, event.pubkey, d) && isVerifiedProduct(event)
+		})
+		const picked = pickProductForCode(lookup.code, matching, hints)
+		if (picked) return picked
+	}
+	return null
+}
+
+async function fetchByAddress(relay: Relay, pubkey: string, d: string, deadline: number): Promise<RelayEvent | null> {
+	const events = await requestEvents(
+		relay,
+		{ kinds: [PRODUCT_KIND], authors: [pubkey], '#d': [d], limit: 5 },
+		deadline,
+		(event) => event.pubkey === pubkey && dTag(event) === d,
+	)
+	const verified = events.filter(isVerifiedProduct).sort((a, b) => b.created_at - a.created_at)
+	return verified[0] ?? null
+}
+
 /**
- * Connect to the relay, REQ the single product event, and return it only if
- * its signature verifies. Relay data is untrusted input: an event that fails
- * verification is discarded rather than rendered into HTML. Connect and REQ
- * share one global deadline (OG_FETCH_TIMEOUT_MS).
+ * Connect to the relay and run `work` under one global deadline
+ * (OG_FETCH_TIMEOUT_MS) covering connect and every REQ. Best-effort by
+ * contract: any failure means "no preview meta".
  */
-async function fetchVerifiedProductEvent(relayUrl: string, productId: string): Promise<unknown | null> {
+async function withRelay<T>(relayUrl: string, work: (relay: Relay, deadline: number) => Promise<T | null>): Promise<T | null> {
 	let relay: Relay | null = null
 	try {
 		const deadline = Date.now() + OG_FETCH_TIMEOUT_MS
@@ -177,12 +305,11 @@ async function fetchVerifiedProductEvent(relayUrl: string, productId: string): P
 
 		const requestTimeout = rejectAfter(Math.max(deadline - Date.now(), 1), 'og: relay request timeout')
 		try {
-			return await Promise.race([requestProductEvent(relay, productId), requestTimeout.promise])
+			return await Promise.race([work(relay, deadline), requestTimeout.promise])
 		} finally {
 			requestTimeout.cancel()
 		}
 	} catch (error) {
-		// Best-effort by contract: any failure means "no preview meta".
 		console.warn('og: product lookup failed:', error instanceof Error ? error.message : String(error))
 		return null
 	} finally {
@@ -194,38 +321,31 @@ async function fetchVerifiedProductEvent(relayUrl: string, productId: string): P
 	}
 }
 
-/** Subscribe with an ids filter, resolve on the first verified event or EOSE. */
-function requestProductEvent(relay: Relay, productId: string): Promise<unknown | null> {
+/**
+ * Subscribe with one filter and collect events until EOSE, close or the
+ * deadline. With `accept`, events it rejects are dropped, and the first
+ * accepted event settles the request when the filter asks for one event.
+ */
+function requestEvents(relay: Relay, filter: Filter, deadline: number, accept?: (event: RelayEvent) => boolean): Promise<RelayEvent[]> {
 	return new Promise((resolve) => {
 		let settled = false
+		const collected: RelayEvent[] = []
+		// No timer of its own: the lookup's single request deadline in
+		// withRelay ends every REQ (and closes the relay) when it fires.
+		if (Date.now() >= deadline) return resolve(collected)
 
-		const sub = relay.subscribe(
-			[
-				{
-					ids: [productId],
-					kinds: [PRODUCT_KIND],
-					limit: 1,
-				},
-			],
-			{
-				onevent: (event) => {
-					// Untrusted relay data: discard anything that is not the
-					// exact product event we asked for. verifyEvent() proves
-					// the event is a valid signed Nostr event, but a
-					// misbehaving/compromised relay could answer the REQ with
-					// a *different* valid-signed event (another product, or a
-					// wrong-kind note) — that must never be rendered as this
-					// product's og tags.
-					if (!verifyEvent(event)) return
-					if (event.id !== productId || event.kind !== PRODUCT_KIND) return
-					settle(event)
-				},
-				oneose: () => settle(null),
-				onclose: () => settle(null),
+		const sub = relay.subscribe([filter], {
+			onevent: (raw) => {
+				const event = raw as unknown as RelayEvent
+				if (accept && !accept(event)) return
+				collected.push(event)
+				if (filter.limit === 1 && isVerifiedProduct(event)) settle()
 			},
-		)
+			oneose: () => settle(),
+			onclose: () => settle(),
+		})
 
-		function settle(value: unknown | null) {
+		function settle() {
 			if (settled) return
 			settled = true
 			try {
@@ -233,7 +353,7 @@ function requestProductEvent(relay: Relay, productId: string): Promise<unknown |
 			} catch {
 				// Subscription may already be closed.
 			}
-			resolve(value)
+			resolve(collected)
 		}
 	})
 }

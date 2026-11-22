@@ -2,11 +2,14 @@ import { useAuth } from '@platform/web/auth/authStore'
 import { ShareProductDialogView } from '@ui/dialogs/share-product-dialog-view'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { legacyProductPath } from '@sdk/commerce/products/productUrls'
 
 interface ShareProductDialogHostProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	productId: string
+	/** The listing's canonical path (ADR-0047); the old id path is used when absent. */
+	productPath?: string
 	pubkey: string
 	title: string
 	/** Signs and publishes the share note; wired by the caller to the publish layer. */
@@ -18,14 +21,15 @@ interface ShareProductDialogHostProps {
  * from the retiring `src/components/dialogs/ShareProductDialog.tsx` (H-b kit 6
  * social cluster — the share button's dialog) onto the platform auth store.
  */
-export function ShareProductDialogHost({ open, onOpenChange, productId, pubkey, title, onPost }: ShareProductDialogHostProps) {
+export function ShareProductDialogHost({ open, onOpenChange, productId, productPath, pubkey, title, onPost }: ShareProductDialogHostProps) {
 	const { isAuthenticated } = useAuth()
 	const [shareText, setShareText] = useState('')
 	const [isPosting, setIsPosting] = useState(false)
 	const [isCopied, setIsCopied] = useState(false)
 
 	// Build the product URL
-	const productUrl = typeof window !== 'undefined' ? `${window.location.origin}/products/${productId}` : `/products/${productId}`
+	const path = productPath ?? legacyProductPath(productId)
+	const productUrl = typeof window !== 'undefined' ? `${window.location.origin}${path}` : path
 
 	// Generate default share text when dialog opens
 	useEffect(() => {

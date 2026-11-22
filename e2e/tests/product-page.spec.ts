@@ -5,6 +5,7 @@ import { devUser1, devUser2, devUser3 } from '../../scripts/fixtures'
 import { kinds, type VerifiedEvent } from 'nostr-tools'
 import type { Locator, Page } from '@playwright/test'
 import { seedComment, seedProduct, seedReaction } from '../scenarios'
+import { productPath } from '@sdk/commerce/products/productUrls'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,6 +35,8 @@ async function interceptCdnImages(page: Page) {
 
 let currentProductId: string | undefined
 let currentProductEvent: VerifiedEvent | undefined
+/** The listing's clean URL (ADR-0047). */
+let currentProductPath = ''
 
 // Setup: Seed a product once before each test in the suite
 
@@ -51,6 +54,7 @@ test.beforeEach(async () => {
 	})
 	currentProductId = event.id
 	currentProductEvent = event
+	currentProductPath = productPath(event)
 })
 
 // ==========================================
@@ -209,7 +213,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 	test('should display correct product details', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
 
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		const headerContent = unauthenticatedPage.locator('.hero-content-product')
 
@@ -233,7 +237,8 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 		expect(html).toContain('<meta property="og:title" content="View Test Product')
 		expect(html).toContain('<meta property="og:image"')
 		expect(html).toContain('cdn.satellite.earth')
-		expect(html).toContain(`<meta property="og:url" content="${BASE_URL}/products/${currentProductId}" />`)
+		// og:url names the clean URL even when an old id link was requested (ADR-0047).
+		expect(html).toContain(`<meta property="og:url" content="${BASE_URL}${currentProductPath}" />`)
 	})
 
 	test('should show product image', async ({ unauthenticatedPage }) => {
@@ -243,7 +248,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 		// The local fixture is served instead, so the image always loads.
 		await interceptCdnImages(unauthenticatedPage)
 
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		const headerContent = unauthenticatedPage.locator('.hero-content-product')
 		const img = headerContent.locator('img[alt*="View Test Product"]')
@@ -254,7 +259,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 	test('should navigate through tabs and show content', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		const tabsList = getTabsList(unauthenticatedPage)
 		const tabsPanels = getTabsPanels(unauthenticatedPage)
@@ -291,7 +296,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 	test('should display SocialInteractions component at product level', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		const productSocialInteractions = getProductLevelSocialInteractions(unauthenticatedPage)
 		await expect(productSocialInteractions).toBeVisible()
@@ -311,7 +316,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 	test('should display ReactionsList for product reactions', async ({ buyerPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		// Verify ReactionsList container exists (even if empty)
 		const reactionsList = getReactionsList(buyerPage)
@@ -320,7 +325,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 	test('should show login prompt when clicking reaction button (unauthenticated)', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		// Click the reaction button
 		await getReactionButton(unauthenticatedPage).click()
@@ -331,19 +336,19 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 	test('can view existing reactions from other users', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		// Seed a reaction from devUser2 (different user)
 		await seedExistingReaction('🔥')
 
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		// Attempt to find the emoji in the reaction list area
 		await expect(getReactionsList(unauthenticatedPage).getByText('🔥')).toBeVisible({ timeout: 10000 })
 	})
 	test('should navigate to comments tab when clicking product-level comment button', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		// Click the comment button in SocialInteractions
 		await getCommentButton(unauthenticatedPage).click()
@@ -356,7 +361,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 	test('should display SocialInteractions for each comment', async ({ unauthenticatedPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
 		await seedExistingComment()
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		const commentsTab = getTabsList(unauthenticatedPage).getByRole('tab', { name: 'Comments' })
 		await commentsTab.click()
@@ -399,7 +404,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 			targetKind: commentEvent.kind,
 		})
 
-		await unauthenticatedPage.goto(`/products/${currentProductId}`)
+		await unauthenticatedPage.goto(currentProductPath)
 
 		const commentsTab = getTabsList(unauthenticatedPage).getByRole('tab', { name: 'Comments' })
 		await commentsTab.click()
@@ -422,7 +427,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 
 	test('should allow posting a new comment', async ({ buyerPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		const commentsTab = getTabsList(buyerPage).getByRole('tab', { name: 'Comments' })
 		await commentsTab.click()
@@ -445,7 +450,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 		await seedExistingComment()
 
 		// Navigate to page, then comments tab
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 		const commentsTab = getTabsList(buyerPage).getByRole('tab', { name: 'Comments' })
 		await commentsTab.click()
 
@@ -473,14 +478,14 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 
 	test('should cancel comment draft', async ({ buyerPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 		await getTabsList(buyerPage).getByRole('tab', { name: 'Comments' }).click()
 
 		// Seed a comment on product
 		await seedExistingComment()
 
 		// Navigate to page, then comments tab
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 		const commentsTab = getTabsList(buyerPage).getByRole('tab', { name: 'Comments' })
 		await commentsTab.click()
 
@@ -512,7 +517,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 
 	test('reaction button opens popover with emoji options', async ({ buyerPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		const reactionBtn = getReactionButton(buyerPage)
 		await expect(reactionBtn).toBeVisible()
@@ -533,7 +538,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 
 	test('can add a reaction by selecting an emoji', async ({ buyerPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		const reactionBtn = getReactionButton(buyerPage)
 		await reactionBtn.hover()
@@ -550,7 +555,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 
 		await seedExistingReaction('😂', devUser2.sk)
 
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		const reactionBtn = getReactionButton(buyerPage)
 		await reactionBtn.hover()
@@ -568,7 +573,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 		// Seed a reaction from someone else
 		await seedExistingReaction('💰')
 
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		// Wait for seeding to complete
 		const reactionBtn = getReactionsList(buyerPage).getByRole('button', { name: '💰' })
@@ -590,7 +595,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 		await seedExistingReaction('👀', devUser3.sk)
 		await seedExistingReaction('👀', devUser2.sk)
 
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		const reactionBtn = getReactionsList(buyerPage).getByRole('button', { name: '👀' })
 
@@ -605,7 +610,7 @@ test.describe('Product Page - Interactions & Social (Authenticated)', () => {
 	test('should allow adding reaction to a comment', async ({ buyerPage }) => {
 		if (!currentProductId) throw new Error('Product not seeded')
 		await seedExistingComment()
-		await buyerPage.goto(`/products/${currentProductId}`)
+		await buyerPage.goto(currentProductPath)
 
 		const commentsTab = getTabsList(buyerPage).getByRole('tab', { name: 'Comments' })
 		await commentsTab.click()

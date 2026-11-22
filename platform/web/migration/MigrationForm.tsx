@@ -1,3 +1,4 @@
+import { legacyProductPath } from '@sdk/commerce/products/productUrls'
 import { ImageUploader } from '@platform/web/media/ImageUploader'
 import { CURRENCIES, PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { authStore, getActiveSignerCapability } from '@platform/web/auth/authStore'
@@ -311,7 +312,8 @@ export function MigrationForm({ nip15Event, onBack, onSuccess }: MigrationFormPr
 			onSuccess()
 
 			// Navigate to the newly created product page
-			navigate({ to: '/products/$productId', params: { productId: newProductId } })
+			// Only the new event id is known here; its old-style path redirects to the clean URL (ADR-0047).
+			navigate({ href: legacyProductPath(newProductId) })
 		} catch (error) {
 			console.error('Error migrating product:', error)
 			const errorMessage = error instanceof Error ? error.message : String(error)

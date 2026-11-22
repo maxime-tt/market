@@ -8,6 +8,7 @@
  * presentation. The add-to-cart guard is extracted as `canAddToCart` so the
  * stock/ownership rules have one behaviour test.
  */
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { cartActions, useCart } from '@platform/web/cart/cartStore'
 import { Media } from '@ui/shared/media'
 import { uiActions } from '@platform/web/app/uiStore'
@@ -92,7 +93,7 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 
 	return (
 		<Link
-			to={`/products/${product.id}`}
+			to={productPath(product)}
 			onClick={handleProductClick}
 			className={cn(
 				'flex flex-col w-full max-w-full rounded-[22px] text-text-high cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring',

@@ -95,7 +95,7 @@ const BOUNDARY_LEAK_ALLOWLIST = new Set([
 	'platform/web/migration/migrationQuery.ts',
 	// tail (batch 7): the product detail route's event flows to SocialInteractions/Comments, so it
 	// is pinned by the same `.ndk`-host chain recorded above; converting it needs the messaging work.
-	'platform/web/routes/products.$productId.tsx',
+	'platform/web/routes/products.$category.$slug.tsx',
 	'platform/web/featured/featuredPublish.tsx',
 	'platform/web/payments/LightningPaymentProcessor.tsx',
 ])

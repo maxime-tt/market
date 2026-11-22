@@ -11,6 +11,7 @@
  *   CategorySection                     → products by tag (the browse read, test listings excluded)
  *   AuctionBento / ClosingPicks         → the same shared auction read; picks as ProductSpread (ADR-0029)
  */
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { useQuery } from '@tanstack/react-query'
 import {
 	AuctionBentoBlock,
@@ -148,7 +149,7 @@ function toMagazineProduct(event: ListingEvent): MagazineProduct {
 		key: event.id,
 		title: getProductTitle(event) || 'Untitled',
 		imageUrl: firstImage(getProductImages(event)),
-		href: `/products/${event.id}`,
+		href: productPath(event),
 		summary: getProductSummary(event),
 		price: Number.isFinite(amount) ? <PriceDisplayHost priceValue={amount} originalCurrency={price?.[2] || 'SATS'} /> : null,
 	}

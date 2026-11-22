@@ -22,12 +22,13 @@ import { Route as CommunityIndexRouteImport } from './routes/community.index'
 import { Route as AuctionsIndexRouteImport } from './routes/auctions.index'
 import { Route as SearchProductsRouteImport } from './routes/search.products'
 import { Route as ProfileProfileIdRouteImport } from './routes/profile.$profileId'
-import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as JoinSplatRouteImport } from './routes/join.$'
 import { Route as CollectionCollectionIdRouteImport } from './routes/collection.$collectionId'
 import { Route as AuctionsAuctionIdRouteImport } from './routes/auctions.$auctionId'
+import { Route as ProductsCategoryIndexRouteImport } from './routes/products.$category.index'
 import { Route as DashboardLayoutDashboardIndexRouteImport } from './routes/_dashboard-layout/dashboard/index'
+import { Route as ProductsCategorySlugRouteImport } from './routes/products.$category.$slug'
 import { Route as DashboardLayoutDashboardAboutRouteImport } from './routes/_dashboard-layout/dashboard/about'
 import { Route as DashboardLayoutDashboardSalesSalesRouteImport } from './routes/_dashboard-layout/dashboard/sales/sales'
 import { Route as DashboardLayoutDashboardSalesMessagesRouteImport } from './routes/_dashboard-layout/dashboard/sales/messages'
@@ -131,11 +132,6 @@ const ProfileProfileIdRoute = ProfileProfileIdRouteImport.update({
 	path: '/profile/$profileId',
 	getParentRoute: () => rootRouteImport,
 } as any)
-const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
-	id: '/products/$productId',
-	path: '/products/$productId',
-	getParentRoute: () => rootRouteImport,
-} as any)
 const PostsPostIdRoute = PostsPostIdRouteImport.update({
 	id: '/posts/$postId',
 	path: '/posts/$postId',
@@ -156,10 +152,20 @@ const AuctionsAuctionIdRoute = AuctionsAuctionIdRouteImport.update({
 	path: '/auctions/$auctionId',
 	getParentRoute: () => rootRouteImport,
 } as any)
+const ProductsCategoryIndexRoute = ProductsCategoryIndexRouteImport.update({
+	id: '/products/$category/',
+	path: '/products/$category/',
+	getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardLayoutDashboardIndexRoute = DashboardLayoutDashboardIndexRouteImport.update({
 	id: '/dashboard/',
 	path: '/dashboard/',
 	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const ProductsCategorySlugRoute = ProductsCategorySlugRouteImport.update({
+	id: '/products/$category/$slug',
+	path: '/products/$category/$slug',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardLayoutDashboardAboutRoute = DashboardLayoutDashboardAboutRouteImport.update({
 	id: '/dashboard/about',
@@ -363,7 +369,6 @@ export interface FileRoutesByFullPath {
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
-	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
 	'/search/products': typeof SearchProductsRoute
 	'/auctions/': typeof AuctionsIndexRoute
@@ -372,7 +377,9 @@ export interface FileRoutesByFullPath {
 	'/posts/': typeof PostsIndexRoute
 	'/products/': typeof ProductsIndexRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/products/$category/$slug': typeof ProductsCategorySlugRoute
 	'/dashboard/': typeof DashboardLayoutDashboardIndexRoute
+	'/products/$category/': typeof ProductsCategoryIndexRoute
 	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
 	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
@@ -421,7 +428,6 @@ export interface FileRoutesByTo {
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
-	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
 	'/search/products': typeof SearchProductsRoute
 	'/auctions': typeof AuctionsIndexRoute
@@ -430,7 +436,9 @@ export interface FileRoutesByTo {
 	'/posts': typeof PostsIndexRoute
 	'/products': typeof ProductsIndexRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/products/$category/$slug': typeof ProductsCategorySlugRoute
 	'/dashboard': typeof DashboardLayoutDashboardIndexRoute
+	'/products/$category': typeof ProductsCategoryIndexRoute
 	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
 	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
@@ -481,7 +489,6 @@ export interface FileRoutesById {
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
-	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
 	'/search/products': typeof SearchProductsRoute
 	'/auctions/': typeof AuctionsIndexRoute
@@ -490,7 +497,9 @@ export interface FileRoutesById {
 	'/posts/': typeof PostsIndexRoute
 	'/products/': typeof ProductsIndexRoute
 	'/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/products/$category/$slug': typeof ProductsCategorySlugRoute
 	'/_dashboard-layout/dashboard/': typeof DashboardLayoutDashboardIndexRoute
+	'/products/$category/': typeof ProductsCategoryIndexRoute
 	'/_dashboard-layout/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
 	'/_dashboard-layout/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/_dashboard-layout/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
@@ -541,7 +550,6 @@ export interface FileRouteTypes {
 		| '/collection/$collectionId'
 		| '/join/$'
 		| '/posts/$postId'
-		| '/products/$productId'
 		| '/profile/$profileId'
 		| '/search/products'
 		| '/auctions/'
@@ -550,7 +558,9 @@ export interface FileRouteTypes {
 		| '/posts/'
 		| '/products/'
 		| '/dashboard/about'
+		| '/products/$category/$slug'
 		| '/dashboard/'
+		| '/products/$category/'
 		| '/dashboard/account/causes'
 		| '/dashboard/account/invites'
 		| '/dashboard/account/making-payments'
@@ -599,7 +609,6 @@ export interface FileRouteTypes {
 		| '/collection/$collectionId'
 		| '/join/$'
 		| '/posts/$postId'
-		| '/products/$productId'
 		| '/profile/$profileId'
 		| '/search/products'
 		| '/auctions'
@@ -608,7 +617,9 @@ export interface FileRouteTypes {
 		| '/posts'
 		| '/products'
 		| '/dashboard/about'
+		| '/products/$category/$slug'
 		| '/dashboard'
+		| '/products/$category'
 		| '/dashboard/account/causes'
 		| '/dashboard/account/invites'
 		| '/dashboard/account/making-payments'
@@ -658,7 +669,6 @@ export interface FileRouteTypes {
 		| '/collection/$collectionId'
 		| '/join/$'
 		| '/posts/$postId'
-		| '/products/$productId'
 		| '/profile/$profileId'
 		| '/search/products'
 		| '/auctions/'
@@ -667,7 +677,9 @@ export interface FileRouteTypes {
 		| '/posts/'
 		| '/products/'
 		| '/_dashboard-layout/dashboard/about'
+		| '/products/$category/$slug'
 		| '/_dashboard-layout/dashboard/'
+		| '/products/$category/'
 		| '/_dashboard-layout/dashboard/account/causes'
 		| '/_dashboard-layout/dashboard/account/invites'
 		| '/_dashboard-layout/dashboard/account/making-payments'
@@ -718,7 +730,6 @@ export interface RootRouteChildren {
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
 	JoinSplatRoute: typeof JoinSplatRoute
 	PostsPostIdRoute: typeof PostsPostIdRoute
-	ProductsProductIdRoute: typeof ProductsProductIdRoute
 	ProfileProfileIdRoute: typeof ProfileProfileIdRoute
 	SearchProductsRoute: typeof SearchProductsRoute
 	AuctionsIndexRoute: typeof AuctionsIndexRoute
@@ -726,6 +737,8 @@ export interface RootRouteChildren {
 	NostrIndexRoute: typeof NostrIndexRoute
 	PostsIndexRoute: typeof PostsIndexRoute
 	ProductsIndexRoute: typeof ProductsIndexRoute
+	ProductsCategorySlugRoute: typeof ProductsCategorySlugRoute
+	ProductsCategoryIndexRoute: typeof ProductsCategoryIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -821,13 +834,6 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof ProfileProfileIdRouteImport
 			parentRoute: typeof rootRouteImport
 		}
-		'/products/$productId': {
-			id: '/products/$productId'
-			path: '/products/$productId'
-			fullPath: '/products/$productId'
-			preLoaderRoute: typeof ProductsProductIdRouteImport
-			parentRoute: typeof rootRouteImport
-		}
 		'/posts/$postId': {
 			id: '/posts/$postId'
 			path: '/posts/$postId'
@@ -856,12 +862,26 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof AuctionsAuctionIdRouteImport
 			parentRoute: typeof rootRouteImport
 		}
+		'/products/$category/': {
+			id: '/products/$category/'
+			path: '/products/$category'
+			fullPath: '/products/$category/'
+			preLoaderRoute: typeof ProductsCategoryIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
 		'/_dashboard-layout/dashboard/': {
 			id: '/_dashboard-layout/dashboard/'
 			path: '/dashboard'
 			fullPath: '/dashboard/'
 			preLoaderRoute: typeof DashboardLayoutDashboardIndexRouteImport
 			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/products/$category/$slug': {
+			id: '/products/$category/$slug'
+			path: '/products/$category/$slug'
+			fullPath: '/products/$category/$slug'
+			preLoaderRoute: typeof ProductsCategorySlugRouteImport
+			parentRoute: typeof rootRouteImport
 		}
 		'/_dashboard-layout/dashboard/about': {
 			id: '/_dashboard-layout/dashboard/about'
@@ -1289,7 +1309,6 @@ const rootRouteChildren: RootRouteChildren = {
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,
 	JoinSplatRoute: JoinSplatRoute,
 	PostsPostIdRoute: PostsPostIdRoute,
-	ProductsProductIdRoute: ProductsProductIdRoute,
 	ProfileProfileIdRoute: ProfileProfileIdRoute,
 	SearchProductsRoute: SearchProductsRoute,
 	AuctionsIndexRoute: AuctionsIndexRoute,
@@ -1297,5 +1316,7 @@ const rootRouteChildren: RootRouteChildren = {
 	NostrIndexRoute: NostrIndexRoute,
 	PostsIndexRoute: PostsIndexRoute,
 	ProductsIndexRoute: ProductsIndexRoute,
+	ProductsCategorySlugRoute: ProductsCategorySlugRoute,
+	ProductsCategoryIndexRoute: ProductsCategoryIndexRoute,
 }
 export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>()

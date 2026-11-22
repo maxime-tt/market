@@ -36,6 +36,7 @@
  * added.
  */
 
+import { productPathFromParts } from '@sdk/commerce/products/productUrls'
 import { ShareProfileDialog } from '@platform/web/profiles/ShareProfileDialog'
 import { EntityActionsMenu } from '@platform/web/permissions/EntityActionsMenu'
 import { SellerProfileView } from '@ui/browse/seller-profile'
@@ -256,10 +257,11 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 		uiActions.openConversation(profilePubkey)
 	}
 
-	// A listing opens its own page — the event id is what the product read
-	// addresses it by, not the addressable `d` identifier.
-	const handleListingSelect = (eventId: string) => {
-		navigate({ to: '/products/$productId', params: { productId: eventId } })
+	// A listing opens its own clean URL, built from its address (ADR-0047).
+	const handleListingSelect = (listing: { pubkey: string; id: string; title?: string; categories?: readonly string[] }) => {
+		navigate({
+			href: productPathFromParts({ pubkey: listing.pubkey, d: listing.id, title: listing.title, categories: listing.categories }),
+		})
 	}
 
 	// Handle blacklist toggle
@@ -483,7 +485,7 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 						price={listing.price}
 						stockNote={listing.stock}
 						material={materialForPubkey(listing.pubkey)}
-						onSelect={() => handleListingSelect(listing.eventId)}
+						onSelect={() => handleListingSelect(listing)}
 					/>
 				))}
 			</SellerProfileView>

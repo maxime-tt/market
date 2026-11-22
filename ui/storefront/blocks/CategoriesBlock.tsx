@@ -26,7 +26,7 @@ export interface CategoriesBlockBlockProps {
  * to in-app navigation paths.
  */
 export interface CategoriesBlockViewProps extends CategoriesBlockBlockProps {
-	/** Resolves a category key to a platform path (e.g. `?tag=bitcoin`). */
+	/** Resolves a category key to a platform path (e.g. `/products/bitcoin`). */
 	categoryToPath: (key: string) => string
 }
 
@@ -35,7 +35,7 @@ export interface CategoriesBlockViewProps extends CategoriesBlockBlockProps {
  *
  * Categories are author-picked from the platform's category list and ordered
  * in the document. The host resolves each category key into its in-app path
- * (typically `?tag=<key>`). No taxonomy resolution happens on the front end —
+ * (for example `/products/<category-slug>`). No taxonomy resolution happens on the front end —
  * the flat list is the full authority.
  */
 export function CategoriesBlock({ categories, title, categoryToPath }: CategoriesBlockViewProps) {

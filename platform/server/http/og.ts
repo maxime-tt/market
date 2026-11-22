@@ -5,7 +5,8 @@ import { SHELL_PATH } from '../routes/shell'
 import type { BunRoutes } from './types'
 
 /**
- * Serve the SPA shell for `/products/:productId` with og: meta tags injected
+ * Serve the SPA shell for `/products/:productId` and
+ * `/products/:category/:slug` (ADR-0047) with og: meta tags injected
  * into the initial HTML, so crawlers and link unfurlers see the product's
  * title/description/image without executing JavaScript (issue #459).
  *
@@ -30,6 +31,10 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 		// Must beat the catch-all so the crawler response carries the tags.
 		'/products/:productId': {
 			GET: ({ params }) => productPageWithOg(params?.productId ?? '', indexShell),
+		},
+		// ADR-0047 clean product URLs: `/products/<category>/<title>-<code>`.
+		'/products/:category/:slug': {
+			GET: ({ params }) => productPageWithOg(`${params?.category ?? ''}/${params?.slug ?? ''}`, indexShell),
 		},
 	}
 }

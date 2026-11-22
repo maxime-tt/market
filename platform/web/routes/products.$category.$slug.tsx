@@ -63,6 +63,8 @@ import { createShippingReference, getShippingInfo, useShippingOptionsByPubkey } 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
+import { categorySlug, legacyProductPath, productPath } from '@sdk/commerce/products/productUrls'
+import { useProductFromUrl } from '@platform/web/products/ProductUrlRedirects'
 import { useStore } from '@tanstack/react-store'
 import { ArrowLeft, Truck } from 'lucide-react'
 import {
@@ -153,6 +155,15 @@ function useDocumentMeta(config: MetaTagsConfig) {
 		// Standard meta description
 		addMeta({ name: 'description', content: description })
 
+		// ADR-0047: the canonical link names the clean URL, whichever URL was opened.
+		let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+		if (!canonicalLink) {
+			canonicalLink = document.createElement('link')
+			canonicalLink.rel = 'canonical'
+			document.head.appendChild(canonicalLink)
+		}
+		canonicalLink.href = url
+
 		// Cleanup on unmount or when config changes. Ownership semantics: the
 		// product route OWNS every selector in OG_OWNED_META_SELECTORS while
 		// mounted; on unmount it removes them all, sets the static app title,
@@ -169,22 +180,40 @@ function useDocumentMeta(config: MetaTagsConfig) {
 			// Selector-based and complete: removes reused SSR elements too, so
 			// duplicates can never survive (A→B→A guard).
 			removeOwnedOgMetaTags(document.head)
+			document.head.querySelector('link[rel="canonical"]')?.remove()
 		}
 	}, [config.title, config.description, config.image, config.url, config.price, config.currency, config.siteName, config.enabled])
 }
 
-declare module '@tanstack/react-router' {
-	interface FileRoutesByPath {
-		'/products/$productId': {
-			loader: (params: { productId: string }) => { productId: string }
-		}
-	}
-}
-
-export const Route = createFileRoute('/products/$productId')({
+/**
+ * `/products/<main-category-slug>/<title-slug>-<code>` (ADR-0047). The code
+ * identifies the listing's address; a stale category or title slug is
+ * replaced with the canonical one once the listing is found.
+ */
+export const Route = createFileRoute('/products/$category/$slug')({
 	component: RouteComponent,
-	loader: ({ params: { productId } }) => ({ productId }),
 })
+
+function RouteComponent() {
+	const { category, slug } = Route.useParams()
+	const resolved = useProductFromUrl(category, slug)
+
+	// Scroll to top when the product changes
+	useEffect(() => {
+		window.scrollTo({ top: 0, behavior: 'smooth' })
+	}, [slug])
+
+	if (resolved.data) return <ProductPage productId={resolved.data.id} />
+	if (resolved.invalidSlug) return <ProductNotFoundState />
+	if (resolved.isLoading || resolved.isFetching) return <ProductLoadingState />
+	if (resolved.error?.message === 'Product not found') return <ProductNotFoundState />
+	return (
+		<ProductLoadErrorState
+			message={resolved.error instanceof Error ? resolved.error.message : 'Please try again.'}
+			onRetry={() => void resolved.refetch()}
+		/>
+	)
+}
 
 enum TabProductPage {
 	description = 'Description',
@@ -341,18 +370,13 @@ const getTabContent = (tab: TabProductPage, eventProduct: NDKEvent, isMobileView
 	}
 }
 
-function RouteComponent() {
-	const { productId } = Route.useLoaderData()
+/** The product page for a resolved listing; `productId` is its event id. */
+function ProductPage({ productId }: { productId: string }) {
 	const { cart } = useCart()
 	const { mobileMenuOpen, showNSFWContent, navigation } = useStore(uiStore)
 	const navigate = useNavigate()
 	const queryClient = useQueryClient()
 	const [currentTab, setCurrentTab] = useState<TabProductPage>(TabProductPage.description)
-
-	// Scroll to top when product changes
-	useEffect(() => {
-		window.scrollTo({ top: 0, behavior: 'smooth' })
-	}, [productId])
 
 	const productQuery = useQuery({
 		...productQueryOptions(productId),
@@ -506,7 +530,8 @@ function RouteComponent() {
 	const nsfwGated = productIsNSFW && !showNSFWContent
 
 	// Build product URL and meta description for social sharing
-	const productUrl = typeof window !== 'undefined' ? `${window.location.origin}/products/${productId}` : `/products/${productId}`
+	const canonicalPath = product ? productPath(product) : legacyProductPath(productId)
+	const productUrl = typeof window !== 'undefined' ? `${window.location.origin}${canonicalPath}` : canonicalPath
 	const metaDescription = description.length > 160 ? truncateForMeta(description, 157) : description
 
 	// Inject Open Graph and Twitter Card meta tags (no-op while the NSFW gate is active)
@@ -684,7 +709,7 @@ function RouteComponent() {
 				{category && (
 					<>
 						<span aria-hidden="true">/</span>
-						<Link to="/products" search={{ tag: category }}>
+						<Link to="/products/$category" params={{ category: categorySlug(category) }}>
 							{category}
 						</Link>
 					</>

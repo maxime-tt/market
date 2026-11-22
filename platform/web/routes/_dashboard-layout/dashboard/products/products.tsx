@@ -1,3 +1,4 @@
+import { productPath } from '@sdk/commerce/products/productUrls'
 import { ShareProductDialogHost as ShareProductDialog } from '@platform/web/messaging/ShareProductDialogHost'
 import { publishShareProductNote } from '@platform/web/messaging/shareNotes'
 import { Media } from '@ui/shared/media'
@@ -93,7 +94,7 @@ function ProductListItem({
 				renderImage={(url, alt) => <Media src={url} alt={alt} className="w-full h-full object-cover" />}
 				renderLink={(children) => (
 					<Link
-						to={`/products/${product.id}`}
+						to={productPath(product)}
 						onClick={() =>
 							queryClient.setQueryData(
 								productQueryOptions(product.id).queryKey,
