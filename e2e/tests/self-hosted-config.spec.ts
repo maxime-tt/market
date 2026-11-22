@@ -26,7 +26,11 @@ test.describe('self-hosted instance configuration', () => {
 			'href',
 			'https://example.invalid/self-hosted-logo.svg',
 		)
-		await expect(unauthenticatedPage.getByText(`${SELF_HOSTED_INSTANCE_NAME}: Powered by Plebeian.`)).toBeVisible()
+		await expect(unauthenticatedPage.locator('footer')).toContainText(`${SELF_HOSTED_INSTANCE_NAME}: Powered by Plebeian.`)
+		await expect(unauthenticatedPage.locator('footer').getByRole('link', { name: 'Plebeian', exact: true })).toHaveAttribute(
+			'href',
+			'https://plebeian.app',
+		)
 		await expect(unauthenticatedPage.getByRole('link', { name: 'Support' })).toHaveAttribute(
 			'href',
 			'mailto:support@self-hosted.example.invalid',

@@ -30,7 +30,13 @@ export function Footer({ displayName, termsUrl, supportContact, socialLinks, cla
 		>
 			<div className="container flex justify-between items-center flex-col gap-4 md:gap-0 md:flex-row">
 				<div className="flex gap-4 flex-col md:flex-row items-center">
-					<span>{displayName}: Powered by Plebeian.</span>
+					<span>
+						{displayName}: Powered by{' '}
+						<a className="underline" href="https://plebeian.app" target="_blank" rel="noopener noreferrer">
+							Plebeian
+						</a>
+						.
+					</span>
 					<div className="flex gap-4">
 						<a className="underline" href="/faqs">
 							FAQ
