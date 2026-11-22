@@ -19,6 +19,7 @@ interface PriceDisplayHostProps {
 	showOriginalPrice?: boolean
 	showSatsPrice?: boolean
 	showRootCurrency?: boolean
+	variant?: 'default' | 'card' | 'hero'
 }
 
 /** Stable `useSyncExternalStore` bindings; `uiState` is the same store `useStore(uiStore)` read. */

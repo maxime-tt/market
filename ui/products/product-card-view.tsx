@@ -61,21 +61,14 @@ export function ProductCardView({
 		onAddToCart()
 	}
 
+	// ADR-0043: Arena card — rounded image, title, sats in lime, rounded buttons.
 	return (
-		<div className={cn('flex h-full w-full flex-col', className)} {...props}>
-			<div className="relative block aspect-square overflow-hidden border-b border-border-strong">
+		<div className={cn('pp-card h-full', className)} {...props}>
+			<div className="pp-card__media">
 				{imageUrl ? (
-					(renderImage?.(imageUrl, title) ?? (
-						<UiImage
-							src={imageUrl}
-							alt={title}
-							className="h-full w-full rounded-t-[calc(var(--radius)-1px)] object-cover transition-transform duration-200 hover:scale-105"
-						/>
-					))
+					(renderImage?.(imageUrl, title) ?? <UiImage src={imageUrl} alt={title} className="h-full w-full object-cover" />)
 				) : (
-					<div className="flex h-full w-full items-center justify-center rounded-lg bg-surface-sunken text-text-mid transition-colors duration-200 hover:bg-surface-hover">
-						No image
-					</div>
+					<div className="flex h-full w-full items-center justify-center text-sm text-text-mid">No image</div>
 				)}
 				{isNsfw && (
 					<div className="absolute top-2 left-2 rounded bg-warning px-1.5 py-0.5 text-[10px] font-bold text-warning-foreground">NSFW</div>
@@ -83,75 +76,64 @@ export function ProductCardView({
 				{renderNotice}
 			</div>
 
-			<div className="flex flex-grow flex-col gap-2 p-2">
-				<h2 className="overflow-hidden truncate whitespace-nowrap border-b border-border-default pb-2 text-sm font-medium">{title}</h2>
+			<div className="pp-card__body">
+				<h2 className="pp-card__title">{title}</h2>
 
-				<div className="flex items-center justify-between">
+				<div className="pp-card__row">
 					{priceTag &&
 						(renderPrice?.(priceTag) ?? (
-							<span>
+							<span className="pp-price-card__sats">
 								{priceTag[1]} {priceTag[2] || 'SATS'}
 							</span>
 						))}
 					{visibility === 'pre-order' ? (
-						<div className="rounded-full bg-info-muted px-4 py-1 text-xs font-medium text-info-muted-foreground">Pre-order</div>
+						<span className="pp-card__stock pp-card__stock--pre">Pre-order</span>
 					) : isOutOfStock ? (
-						<div className="rounded-full bg-error-muted px-4 py-1 text-xs font-medium text-error-muted-foreground">Out of stock</div>
+						<span className="pp-card__stock pp-card__stock--out">Out of stock</span>
 					) : stockQuantity !== undefined ? (
-						<div className="rounded-full bg-muted px-4 py-1 text-xs font-medium text-muted-foreground">{stockQuantity} in stock</div>
+						<span className="pp-card__stock">{stockQuantity} in stock</span>
 					) : null}
 				</div>
 
 				<div className="flex-grow" />
 
-				<div className="flex gap-2">
-					<div className="flex-grow transition-all duration-300 ease-in-out">
-						{isOwnProduct ? (
-							<button
-								type="button"
-								disabled
-								className="w-full rounded-lg bg-fill-ink px-4 py-3 font-medium text-on-fill-ink disabled:cursor-not-allowed disabled:bg-surface-hover"
-							>
-								Your Product
-							</button>
-						) : isInCart ? (
-							<div className="flex w-full gap-2">
-								<div className="flex h-10 items-center justify-center rounded-lg border-2 border-fill-accent bg-fill-accent/10 px-2 text-sm font-medium text-fill-accent">
-									{cartQuantity}
-								</div>
-								<button
-									type="button"
-									onClick={handleAddClick}
-									disabled={isAddingToCart || visibility === 'hidden' || cartAtLimit}
-									className="flex-grow rounded-lg bg-fill-ink px-4 py-3 font-medium text-on-fill-ink transition-all duration-200 ease-in-out disabled:cursor-not-allowed disabled:bg-surface-hover"
-								>
-									{isAddingToCart ? 'Adding...' : showConfirmation ? 'Added' : cartAtLimit ? 'Max' : 'Add'}
-								</button>
-							</div>
-						) : (
+				<div className="pp-card__actions">
+					{isOwnProduct ? (
+						<button type="button" disabled className="pp-card__btn">
+							Your Product
+						</button>
+					) : isInCart ? (
+						<>
+							<span className="pp-card__qty">{cartQuantity}</span>
 							<button
 								type="button"
 								onClick={handleAddClick}
-								disabled={isOwnProduct || isAddingToCart || visibility === 'hidden' || isOutOfStock}
-								className={cn(
-									'w-full rounded-lg bg-fill-ink px-4 py-3 font-medium text-on-fill-ink transition-all duration-300 disabled:cursor-not-allowed disabled:bg-surface-hover',
-									isAddingToCart && 'scale-95 opacity-75',
-								)}
+								disabled={isAddingToCart || visibility === 'hidden' || cartAtLimit}
+								className="pp-card__btn"
 							>
-								{visibility === 'hidden'
-									? 'Not Available'
-									: isOutOfStock
-										? 'Out of Stock'
-										: showConfirmation
-											? 'Added!'
-											: isAddingToCart
-												? 'Adding...'
-												: visibility === 'pre-order'
-													? 'Pre-order'
-													: 'Add to Cart'}
+								{isAddingToCart ? 'Adding...' : showConfirmation ? 'Added' : cartAtLimit ? 'Max' : 'Add'}
 							</button>
-						)}
-					</div>
+						</>
+					) : (
+						<button
+							type="button"
+							onClick={handleAddClick}
+							disabled={isOwnProduct || isAddingToCart || visibility === 'hidden' || isOutOfStock}
+							className={cn('pp-card__btn', isAddingToCart && 'scale-95 opacity-75')}
+						>
+							{visibility === 'hidden'
+								? 'Not Available'
+								: isOutOfStock
+									? 'Out of Stock'
+									: showConfirmation
+										? 'Added!'
+										: isAddingToCart
+											? 'Adding...'
+											: visibility === 'pre-order'
+												? 'Pre-order'
+												: 'Add to Cart'}
+						</button>
+					)}
 					{renderSecondaryAction}
 				</div>
 			</div>
