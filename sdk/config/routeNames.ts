@@ -78,7 +78,8 @@ export const RESERVED_NAMES: readonly string[] = [
  * The top-level segments this build compiles in, derived from
  * `platform/web/routeTree.gen.ts` at the time of writing: of the 9 static
  * one-segment paths, `/new` is nested under the dashboard route and is not a
- * top-level segment, leaving these 8.
+ * top-level segment, leaving 8; `/faqs` (the footer's FAQ page) was added
+ * later, making these 9.
  *
  * Increment 2 replaces this hand-kept list with a generated artefact and a
  * drift test (`sdk/config/compiledInSegments.ts`). Until then the split logic
@@ -89,6 +90,7 @@ export const COMPILED_IN_NAMES: readonly string[] = [
 	'checkout',
 	'community',
 	'dashboard',
+	'faqs',
 	'nostr',
 	'posts',
 	'products',

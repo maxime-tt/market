@@ -35,7 +35,8 @@ test('shows the footer identity line with its FAQ and Terms links', async ({ pag
 
 	const footer = page.getByTestId('widget-Footer')
 	await expect(footer).toBeVisible()
-	await expect(footer).toContainText('Plebeian Market: Powered by Nostr.')
+	await expect(footer).toContainText('Plebeian Market: Powered by Plebeian.')
+	await expect(footer.getByRole('link', { name: 'Plebeian', exact: true })).toHaveAttribute('href', 'https://plebeian.app')
 	await expect(footer.getByRole('link', { name: 'FAQ' })).toBeVisible()
 	await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible()
 })
