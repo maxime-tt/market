@@ -2131,6 +2131,66 @@ describe('the acceptances a read is missing: kind 1449 is a window, not a set', 
 		expect(relay.calls[0]).toEqual([{ kinds: [ARENA_LOT_STATE_KIND], '#e': [create.id] }])
 	})
 
+	test('the missing acceptances are a targeted read, so a lane-aware relay sends them on its small socket (ADR-0043)', async () => {
+		const seen: (ArenaRelayOpenOptions | undefined)[] = []
+		const relay = windowedArenaRelay([create], [admit])
+		const open: ArenaRelayOpenFactory = (url) => (filters, options) => {
+			seen.push(options)
+			return relay.open(url)(filters, options)
+		}
+		const read = createArenaAuctionRead({ relays: ['wss://windowed'], deadlineMs: 1000, openRelay: open })
+
+		await read.missingCreateAdmissions([decoded(create)])
+		expect(seen).toHaveLength(1)
+		expect(seen[0]?.targeted).toBe(true)
+		expect(seen[0]?.bounded).toBe(true)
+	})
+
+	test('each relay answer is handed over as that relay finishes, before the slowest one', async () => {
+		const fast = windowedArenaRelay([create], [admit])
+		const { promise: slowGate, resolve: releaseSlow } = Promise.withResolvers<void>()
+		const open: ArenaRelayOpenFactory = (url) => (filters, options) => {
+			if (url === 'wss://fast') return fast.open(url)(filters, options)
+			return {
+				async *[Symbol.asyncIterator](): AsyncIterator<EventStreamItem<NostrEventLike>> {
+					await slowGate
+				},
+			}
+		}
+		const read = createArenaAuctionRead({ relays: ['wss://fast', 'wss://slow'], deadlineMs: 1000, openRelay: open })
+
+		const answers: string[][] = []
+		const done = read.missingCreateAdmissions([decoded(create)], {
+			onRelayAnswer: (answer) => answers.push(answer.events.map((event) => event.id)),
+		})
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(answers).toEqual([[admit.id]])
+		releaseSlow()
+		const { events } = await done
+		expect(events.map((event) => event.id)).toEqual([admit.id])
+		// A relay with nothing to say is not an answer.
+		expect(answers).toHaveLength(1)
+	})
+
+	test('a relay that caught up has answered, even if its stream stays open', async () => {
+		const open: ArenaRelayOpenFactory = (url) => (_filters, options) => ({
+			async *[Symbol.asyncIterator](): AsyncIterator<EventStreamItem<NostrEventLike>> {
+				yield { type: 'event', event: admit }
+				yield { type: 'caught-up', info: { eose: [url], pending: [], complete: true } }
+				// A live stream: open until the read lets go of it.
+				const { promise, resolve } = Promise.withResolvers<void>()
+				options?.signal?.addEventListener('abort', () => resolve())
+				await promise
+			},
+		})
+		const read = createArenaAuctionRead({ relays: ['wss://live'], deadlineMs: 1000, openRelay: open })
+
+		const started = Date.now()
+		const { events } = await read.missingCreateAdmissions([decoded(create)], { deadlineMs: 5000 })
+		expect(events.map((event) => event.id)).toEqual([admit.id])
+		expect(Date.now() - started).toBeLessThan(1000)
+	})
+
 	test('a read that already has every acceptance asks for nothing at all', async () => {
 		const relay = windowedArenaRelay([create], [admit])
 		const read = createArenaAuctionRead({ relays: ['wss://windowed'], deadlineMs: 1000, openRelay: relay.open })
