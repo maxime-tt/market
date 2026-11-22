@@ -26,8 +26,6 @@ import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as JoinSplatRouteImport } from './routes/join.$'
 import { Route as CollectionCollectionIdRouteImport } from './routes/collection.$collectionId'
 import { Route as AuctionsAuctionIdRouteImport } from './routes/auctions.$auctionId'
-import { Route as R600bnSplatRouteImport } from './routes/600bn.$'
-import { Route as R21SplatRouteImport } from './routes/21.$'
 import { Route as DashboardLayoutDashboardIndexRouteImport } from './routes/_dashboard-layout/dashboard/index'
 import { Route as DashboardLayoutDashboardAboutRouteImport } from './routes/_dashboard-layout/dashboard/about'
 import { Route as DashboardLayoutDashboardSalesSalesRouteImport } from './routes/_dashboard-layout/dashboard/sales/sales'
@@ -150,16 +148,6 @@ const CollectionCollectionIdRoute = CollectionCollectionIdRouteImport.update({
 const AuctionsAuctionIdRoute = AuctionsAuctionIdRouteImport.update({
 	id: '/auctions/$auctionId',
 	path: '/auctions/$auctionId',
-	getParentRoute: () => rootRouteImport,
-} as any)
-const R600bnSplatRoute = R600bnSplatRouteImport.update({
-	id: '/600bn/$',
-	path: '/600bn/$',
-	getParentRoute: () => rootRouteImport,
-} as any)
-const R21SplatRoute = R21SplatRouteImport.update({
-	id: '/21/$',
-	path: '/21/$',
 	getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardLayoutDashboardIndexRoute = DashboardLayoutDashboardIndexRouteImport.update({
@@ -364,8 +352,6 @@ export interface FileRoutesByFullPath {
 	'/$vanityName': typeof VanityNameRoute
 	'/checkout': typeof CheckoutRoute
 	'/setup': typeof SetupRoute
-	'/21/$': typeof R21SplatRoute
-	'/600bn/$': typeof R600bnSplatRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
@@ -423,8 +409,6 @@ export interface FileRoutesByTo {
 	'/$vanityName': typeof VanityNameRoute
 	'/checkout': typeof CheckoutRoute
 	'/setup': typeof SetupRoute
-	'/21/$': typeof R21SplatRoute
-	'/600bn/$': typeof R600bnSplatRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
@@ -484,8 +468,6 @@ export interface FileRoutesById {
 	'/_dashboard-layout': typeof DashboardLayoutRouteWithChildren
 	'/checkout': typeof CheckoutRoute
 	'/setup': typeof SetupRoute
-	'/21/$': typeof R21SplatRoute
-	'/600bn/$': typeof R600bnSplatRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
@@ -545,8 +527,6 @@ export interface FileRouteTypes {
 		| '/$vanityName'
 		| '/checkout'
 		| '/setup'
-		| '/21/$'
-		| '/600bn/$'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
@@ -604,8 +584,6 @@ export interface FileRouteTypes {
 		| '/$vanityName'
 		| '/checkout'
 		| '/setup'
-		| '/21/$'
-		| '/600bn/$'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
@@ -664,8 +642,6 @@ export interface FileRouteTypes {
 		| '/_dashboard-layout'
 		| '/checkout'
 		| '/setup'
-		| '/21/$'
-		| '/600bn/$'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
@@ -725,8 +701,6 @@ export interface RootRouteChildren {
 	DashboardLayoutRoute: typeof DashboardLayoutRouteWithChildren
 	CheckoutRoute: typeof CheckoutRoute
 	SetupRoute: typeof SetupRoute
-	R21SplatRoute: typeof R21SplatRoute
-	R600bnSplatRoute: typeof R600bnSplatRoute
 	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
 	JoinSplatRoute: typeof JoinSplatRoute
@@ -860,20 +834,6 @@ declare module '@tanstack/react-router' {
 			path: '/auctions/$auctionId'
 			fullPath: '/auctions/$auctionId'
 			preLoaderRoute: typeof AuctionsAuctionIdRouteImport
-			parentRoute: typeof rootRouteImport
-		}
-		'/600bn/$': {
-			id: '/600bn/$'
-			path: '/600bn/$'
-			fullPath: '/600bn/$'
-			preLoaderRoute: typeof R600bnSplatRouteImport
-			parentRoute: typeof rootRouteImport
-		}
-		'/21/$': {
-			id: '/21/$'
-			path: '/21/$'
-			fullPath: '/21/$'
-			preLoaderRoute: typeof R21SplatRouteImport
 			parentRoute: typeof rootRouteImport
 		}
 		'/_dashboard-layout/dashboard/': {
@@ -1304,8 +1264,6 @@ const rootRouteChildren: RootRouteChildren = {
 	DashboardLayoutRoute: DashboardLayoutRouteWithChildren,
 	CheckoutRoute: CheckoutRoute,
 	SetupRoute: SetupRoute,
-	R21SplatRoute: R21SplatRoute,
-	R600bnSplatRoute: R600bnSplatRoute,
 	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,
 	JoinSplatRoute: JoinSplatRoute,

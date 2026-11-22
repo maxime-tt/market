@@ -12,8 +12,7 @@ test('renders the invite landing states', async ({ page }) => {
 
 test('renders the dashboard views', async ({ page }) => {
 	await page.goto('/?library=invite')
-	await expect(page.getByTestId('widget-InviteLinks')).toContainText('/600bn/@alice')
 	await expect(page.getByTestId('widget-InviteLinks')).toContainText('/join/@alice')
 	await expect(page.getByTestId('widget-InfluenceSummary')).toContainText('Connector')
-	await expect(page.getByTestId('widget-CauseList')).toContainText('/21/@alice/c/beaches')
+	await expect(page.getByTestId('widget-CauseList')).toContainText('/join/@alice/c/beaches')
 })

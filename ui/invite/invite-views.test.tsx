@@ -45,13 +45,9 @@ describe('InviteLandingView', () => {
 
 describe('dashboard views', () => {
 	test('lists every link', () => {
-		const links = [
-			{ label: 'Short link (/21/)', url: 'https://x.test/21/@alice' },
-			{ label: 'Short link (/600bn/)', url: 'https://x.test/600bn/@alice' },
-		]
+		const links = [{ label: 'Your link', url: 'https://x.test/join/@alice' }]
 		const markup = text(renderToStaticMarkup(<InviteLinksView links={links} qrUrl={links[0].url} />))
-		expect(markup).toContain('https://x.test/21/@alice')
-		expect(markup).toContain('https://x.test/600bn/@alice')
+		expect(markup).toContain('https://x.test/join/@alice')
 	})
 
 	test('shows the level and the next goal', () => {
@@ -77,9 +73,9 @@ describe('dashboard views', () => {
 	test('renders causes with their links', () => {
 		const markup = text(
 			renderToStaticMarkup(
-				<CauseListView causes={[{ d: 'beaches', title: 'Clean beaches', summary: '', link: 'https://x.test/21/@alice/c/beaches' }]} />,
+				<CauseListView causes={[{ d: 'beaches', title: 'Clean beaches', summary: '', link: 'https://x.test/join/@alice/c/beaches' }]} />,
 			),
 		)
-		expect(markup).toContain('https://x.test/21/@alice/c/beaches')
+		expect(markup).toContain('https://x.test/join/@alice/c/beaches')
 	})
 })

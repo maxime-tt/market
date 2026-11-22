@@ -24,10 +24,10 @@ import { nip19 } from 'nostr-tools'
 
 export const INVITE_EVENT_KIND = 30078
 
-/** The two URL prefixes an invite link may use. `/21/` is the short one. */
-export const INVITE_PREFIXES = ['21', '600bn', 'join'] as const
+/** The URL prefixes an invite link may use. Fixed by the build, not by users. */
+export const INVITE_PREFIXES = ['join'] as const
 export type InvitePrefix = (typeof INVITE_PREFIXES)[number]
-export const DEFAULT_INVITE_PREFIX: InvitePrefix = '21'
+export const DEFAULT_INVITE_PREFIX: InvitePrefix = 'join'
 
 export const JOINED_VIA_LABEL = 'joined_via'
 export const JOINED_VIA_D_TAG = 'plebeian:joined-via'
@@ -118,7 +118,7 @@ export interface InviteLinkInput {
 	cause?: { author: string; d: string } | null
 }
 
-/** Build the path part of an invite link, e.g. `/21/@alice/c/clean-beaches`. */
+/** Build the path part of an invite link, e.g. `/join/@alice/c/clean-beaches`. */
 export function buildInvitePath({ prefix = DEFAULT_INVITE_PREFIX, pubkey, name, cause }: InviteLinkInput): string {
 	const who = name && NAME.test(name.toLowerCase()) ? `@${name.toLowerCase()}` : nip19.npubEncode(pubkey)
 	let path = `/${prefix}/${who}`

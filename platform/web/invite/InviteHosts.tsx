@@ -68,7 +68,7 @@ function onCopyError(error: unknown) {
 }
 
 // ---------------------------------------------------------------------------
-// /21/, /600bn/ and /join/ followed by <who>[/c/<cause>]
+// /join/<who>[/c/<cause>]
 // ---------------------------------------------------------------------------
 
 /** Splits the splat (`@alice` or `@alice/c/beaches`) into its parts. */
@@ -191,7 +191,7 @@ function useInviteLinks(me: string | undefined, cause?: { author: string; d: str
 	if (me) {
 		if (name)
 			for (const prefix of INVITE_PREFIXES)
-				links.push({ label: `Short link (/${prefix}/)`, url: `${origin}${buildInvitePath({ prefix, pubkey: me, name, cause })}` })
+				links.push({ label: 'Your link', url: `${origin}${buildInvitePath({ prefix, pubkey: me, name, cause })}` })
 		links.push({ label: 'Works for everyone (npub)', url: `${origin}${buildInvitePath({ pubkey: me, cause })}` })
 	}
 	return { name, links, isLoading: names.isLoading }
@@ -224,7 +224,7 @@ export function InvitesDashboardHost() {
 				nameHint={
 					name ? null : (
 						<>
-							Want a shorter link like <span className="font-mono">/21/@you</span>?{' '}
+							Want a shorter link like <span className="font-mono">/join/@you</span>?{' '}
 							<Link to="/dashboard/account/nostr-address" className="underline underline-offset-4">
 								Get a Plebeian name
 							</Link>

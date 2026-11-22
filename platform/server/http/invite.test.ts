@@ -14,18 +14,18 @@ const lookups = {
 
 describe('invite payload', () => {
 	test('resolves @name from the in-memory registries', () => {
-		expect(buildInvitePayload('21', '@alice', undefined, lookups)).toEqual({
-			prefix: '21',
+		expect(buildInvitePayload('join', '@alice', undefined, lookups)).toEqual({
+			prefix: 'join',
 			ref: '@alice',
 			pubkey: ALICE,
 			name: 'alice',
 			cause: null,
 		})
-		expect(buildInvitePayload('600bn', '@bobshop', undefined, lookups)).toMatchObject({ pubkey: BOB, name: 'bobshop' })
+		expect(buildInvitePayload('join', '@bobshop', undefined, lookups)).toMatchObject({ pubkey: BOB, name: 'bobshop' })
 	})
 
 	test('an npub picks up the person’s short name', () => {
-		expect(buildInvitePayload('21', nip19.npubEncode(ALICE), 'beaches', lookups)).toMatchObject({
+		expect(buildInvitePayload('join', nip19.npubEncode(ALICE), 'beaches', lookups)).toMatchObject({
 			pubkey: ALICE,
 			name: 'alice',
 			cause: { author: ALICE, d: 'beaches' },
@@ -33,16 +33,16 @@ describe('invite payload', () => {
 	})
 
 	test('unknown names resolve to nothing', () => {
-		expect(buildInvitePayload('21', '@nobody', 'beaches', lookups)).toMatchObject({ pubkey: null, name: null, cause: null })
+		expect(buildInvitePayload('join', '@nobody', 'beaches', lookups)).toMatchObject({ pubkey: null, name: null, cause: null })
 	})
 
 	test('the payload cannot break out of its script tag', () => {
-		const html = renderInvitePayload({ prefix: '21', ref: '</script><script>alert(1)</script>', pubkey: null, name: null, cause: null })
+		const html = renderInvitePayload({ prefix: 'join', ref: '</script><script>alert(1)</script>', pubkey: null, name: null, cause: null })
 		expect(html.match(/<\/script>/g)).toHaveLength(1)
 	})
 
 	test('meta is escaped', () => {
-		const html = renderInviteMeta({ prefix: '21', ref: '', pubkey: ALICE, name: 'alice', cause: null }, 'https://x/21/@alice?"')
+		const html = renderInviteMeta({ prefix: 'join', ref: '', pubkey: ALICE, name: 'alice', cause: null }, 'https://x/join/@alice?"')
 		expect(html).toContain('@alice invited you to Plebeian')
 		expect(html).toContain('&quot;')
 	})
@@ -66,9 +66,7 @@ describe('invite API', () => {
 
 	test('both prefixes are routed and reserved', () => {
 		const routes = Object.keys(inviteRoutes({}, () => lookups))
-		for (const path of ['/21/:ref', '/21/:ref/c/:cause', '/600bn/:ref', '/600bn/:ref/c/:cause', '/join/:ref', '/join/:ref/c/:cause'])
-			expect(routes).toContain(path)
-		expect(isUrlSpaceName('600bn')).toBe(true)
+		for (const path of ['/join/:ref', '/join/:ref/c/:cause']) expect(routes).toContain(path)
 		expect(isUrlSpaceName('join')).toBe(true)
 	})
 })

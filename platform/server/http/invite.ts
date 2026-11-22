@@ -1,5 +1,6 @@
 import { escapeHtmlAttribute, injectIntoHead, resolveServerOrigins, type ServerOriginsEnv } from '@sdk/commerce/products/ogTags'
 import {
+	DEFAULT_INVITE_PREFIX,
 	INVITE_PREFIXES,
 	isHexPubkey,
 	parseCauseSegment,
@@ -14,7 +15,7 @@ import { shellFetcher } from './og'
 import type { BunRoutes } from './types'
 
 /**
- * Invite links (ADR-0042): `/21/<who>`, `/600bn/<who>` and `/join/<who>`, optionally followed
+ * Invite links (ADR-0042): `/join/<who>`, optionally followed
  * by `/c/<cause>`. `<who>` is `@name`, an npub, or a hex pubkey.
  *
  * Speed is the point of this file. A `@name` is resolved from the NIP-05 and
@@ -124,7 +125,12 @@ async function serveInvitePage(
  */
 export function resolveInviteRequest(url: URL, lookups: Lookups): Response {
 	const segment = url.searchParams.get('ref') ?? ''
-	const payload = buildInvitePayload(url.searchParams.get('prefix') ?? '21', segment, url.searchParams.get('cause') ?? undefined, lookups)
+	const payload = buildInvitePayload(
+		url.searchParams.get('prefix') ?? DEFAULT_INVITE_PREFIX,
+		segment,
+		url.searchParams.get('cause') ?? undefined,
+		lookups,
+	)
 	if (!payload.pubkey) return Response.json({ error: 'not-found' }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
 	return Response.json(payload, { headers: { 'Cache-Control': 'max-age=60' } })
 }

@@ -58,14 +58,13 @@ describe('invite link', () => {
 	})
 
 	test('builds both prefixes, with and without a name or cause', () => {
-		expect(buildInvitePath({ pubkey: ALICE, name: 'alice' })).toBe('/21/@alice')
-		expect(buildInvitePath({ prefix: '600bn', pubkey: ALICE })).toBe(`/600bn/${nip19.npubEncode(ALICE)}`)
-		expect(buildInvitePath({ prefix: 'join', pubkey: ALICE, name: 'alice' })).toBe('/join/@alice')
+		expect(buildInvitePath({ pubkey: ALICE, name: 'alice' })).toBe('/join/@alice')
+		expect(buildInvitePath({ pubkey: ALICE })).toBe(`/join/${nip19.npubEncode(ALICE)}`)
 		expect(buildInvitePath({ pubkey: ALICE, name: 'alice', cause: { author: ALICE, d: 'clean-beaches' } })).toBe(
-			'/21/@alice/c/clean-beaches',
+			'/join/@alice/c/clean-beaches',
 		)
 		const other = buildInvitePath({ pubkey: ALICE, name: 'alice', cause: { author: BOB, d: 'trees' } })
-		expect(other.startsWith('/21/@alice/c/naddr1')).toBe(true)
+		expect(other.startsWith('/join/@alice/c/naddr1')).toBe(true)
 	})
 
 	test('cause segments round-trip', () => {
@@ -81,7 +80,7 @@ describe('invite link', () => {
 
 describe('events', () => {
 	test('joined-via round-trips and rejects self-referral', () => {
-		const template = buildJoinedViaTemplate({ referrer: ALICE, cause: { author: ALICE, d: 'beaches' }, prefix: '21', now: 10 })
+		const template = buildJoinedViaTemplate({ referrer: ALICE, cause: { author: ALICE, d: 'beaches' }, prefix: 'join', now: 10 })
 		expect(template.tags).toContainEqual(['p', ALICE])
 		expect(template.tags).toContainEqual(['a', `30078:${ALICE}:plebeian:cause:beaches`])
 		expect(parseJoinedVia(signed(BOB, template))).toEqual({

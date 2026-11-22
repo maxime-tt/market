@@ -70,10 +70,7 @@ export const RESERVED_NAMES: readonly string[] = [
 	'report',
 	'list',
 	'seed-media',
-	// Invite-link prefixes (ADR-0042). `21` is already too short to register;
-	// `600bn` and `join` are not, so they are reserved here.
-	'21',
-	'600bn',
+	// The invite-link prefix (ADR-0042), reserved so nobody can register it.
 	'join',
 ]
 
