@@ -41,7 +41,10 @@ export const invite: WidgetLibrary = {
 				<InviteLinksView
 					links={[
 						{ label: 'Your link', url: 'https://reckless.plebeian.app/join/@alice' },
-						{ label: 'Works for everyone (npub)', url: 'https://reckless.plebeian.app/join/npub1alice…' },
+						{
+							label: 'Works for everyone (npub)',
+							url: 'https://reckless.plebeian.app/join/npub1424242424242424242424242424242424242424242424242424qamrcaj',
+						},
 					]}
 					qrUrl="https://reckless.plebeian.app/join/@alice"
 				/>
