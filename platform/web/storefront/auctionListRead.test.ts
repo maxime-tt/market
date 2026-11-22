@@ -20,6 +20,7 @@ import {
 import {
 	createArenaAuctionRead,
 	decodeArenaEvent,
+	followedAuctionViews,
 	projectArenaEvents,
 	type ArenaAuctionRead,
 	type ArenaAuctionView,
@@ -32,6 +33,7 @@ import {
 	auctionTickerStats,
 	byPopularity,
 	collectAuctionListRead,
+	earlyAdmissionIds,
 	selectCoverAuction,
 	selectAuctionList,
 	toAuctionListItem,
@@ -497,9 +499,19 @@ describe('magazine selections', () => {
 		return projectArenaEvents(ok)
 	}
 	const item = (over: Partial<ReturnType<typeof toAuctionListItem>>) =>
-		({ coordinate: 'c', seller: 's', d: 'd', title: null, startingBid: null, topBidTotal: null, bidCount: 0, endsAt: null, phase: 'open', verdict: null, ...over }) as ReturnType<
-			typeof toAuctionListItem
-		>
+		({
+			coordinate: 'c',
+			seller: 's',
+			d: 'd',
+			title: null,
+			startingBid: null,
+			topBidTotal: null,
+			bidCount: 0,
+			endsAt: null,
+			phase: 'open',
+			verdict: null,
+			...over,
+		}) as ReturnType<typeof toAuctionListItem>
 
 	test('popularity: most bids, then higher top bid, then sooner end', () => {
 		const ranked = [
@@ -708,5 +720,74 @@ describe('collectAuctionListRead', () => {
 		})
 		expect(seen.length).toBeGreaterThan(0)
 		expect(seen.every((status) => status === 'loading')).toBe(true)
+	})
+})
+
+// =========================================================================
+// Early create-admissions for Closing soon (ADR-0043)
+// =========================================================================
+
+function decodedAll(events: NostrEventLike[]) {
+	return events.flatMap((event) => {
+		const decoded = decodeArenaEvent(event, 'wss://a')
+		return decoded.ok ? [decoded.event] : []
+	})
+}
+
+describe('earlyAdmissionIds', () => {
+	const creates = [
+		createEvent({ id: 'create-lot-1', d: 'lot-1' }),
+		createEvent({ id: 'create-lot-2', d: 'lot-2' }),
+		createEvent({ id: 'create-lot-3', d: 'lot-3' }),
+	]
+
+	test('asks for lots with no admission, once', () => {
+		const events = decodedAll([...creates, admitEvent({ d: 'lot-2' })])
+		const snapshot = projectArenaEvents(events)
+		const ids = earlyAdmissionIds(snapshot, events, new Set(['create-lot-3']), 1200)
+		expect(ids).toEqual(['create-lot-1'])
+	})
+
+	test('looks only at the first lots Closing soon can show', () => {
+		const events = decodedAll(creates)
+		const snapshot = projectArenaEvents(events)
+		expect(earlyAdmissionIds(snapshot, events, new Set(), 1200, 2)).toHaveLength(2)
+	})
+})
+
+describe('collectAuctionListRead early admissions', () => {
+	test('a lot is followed before the main answer ends', async () => {
+		const create = createEvent({ id: 'create-lot-1', d: 'lot-1' })
+		let targeted = 0
+		const read = createArenaAuctionRead({
+			relays: ['wss://a'],
+			deadlineMs: 400,
+			relayConnected: () => true,
+			openRelay: () => (_filters, opts) => ({
+				async *[Symbol.asyncIterator](): AsyncIterator<EventStreamItem<NostrEventLike>> {
+					if (opts.targeted) {
+						targeted++
+						yield { type: 'event', event: admitEvent() }
+						return
+					}
+					// The main answer: the create, then the rest is still on its way.
+					yield { type: 'event', event: create }
+					if (!opts.signal?.aborted) {
+						const { promise, resolve } = Promise.withResolvers<void>()
+						opts.signal?.addEventListener('abort', () => resolve())
+						await promise
+					}
+				},
+			}),
+		})
+		let followedEarly = false
+		const started = Date.now()
+		await collectAuctionListRead(read, {
+			onProgress: (state) => {
+				if (state.snapshot && followedAuctionViews(state.snapshot.auctions).length > 0 && Date.now() - started < 350) followedEarly = true
+			},
+		})
+		expect(targeted).toBeGreaterThan(0)
+		expect(followedEarly).toBe(true)
 	})
 })

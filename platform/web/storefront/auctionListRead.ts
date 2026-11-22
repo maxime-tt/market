@@ -229,6 +229,38 @@ export function auctionTickerStats(snapshot: ArenaAuctionSnapshot, now: number):
 	return { live: live.length, closingNext, topBid, bidsToday }
 }
 
+/**
+ * How many lots to ask create-admissions for early (ADR-0043): the most the
+ * Closing soon block can show (its editor caps `closingLimit` at 8).
+ */
+export const EARLY_ADMISSION_LOTS = 8
+/** How long the early create-admission read may take before the page moves on. */
+export const EARLY_ADMISSION_DEADLINE_MS = 4000
+
+/**
+ * The create ids worth asking admissions for now: the first `limit` lots in the
+ * Closing soon order (open lots soonest-ending first, then the rest in read
+ * order) that have no admission yet and were not asked for already.
+ */
+export function earlyAdmissionIds(
+	snapshot: ArenaAuctionSnapshot,
+	events: readonly ArenaAuctionEvent[],
+	asked: ReadonlySet<string>,
+	now: number,
+	limit: number = EARLY_ADMISSION_LOTS,
+): string[] {
+	const projected = snapshot.auctions.map((view) => ({ id: view.rootEventId, item: toAuctionListItem(view, now) }))
+	const open = projected
+		.filter(({ item }) => item.phase === 'open')
+		.sort((a, b) => (a.item.endsAt ?? Infinity) - (b.item.endsAt ?? Infinity))
+	const rest = projected.filter(({ item }) => item.phase !== 'open')
+	const unadmitted = new Set(unadmittedCreateIds(events))
+	return [...open, ...rest]
+		.slice(0, limit)
+		.map(({ id }) => id)
+		.filter((id) => unadmitted.has(id) && !asked.has(id))
+}
+
 /** The read state the hook publishes; projection happens at render, with a fresh `now`. */
 export interface AuctionListReadState {
 	snapshot: ArenaAuctionSnapshot | null
@@ -261,6 +293,44 @@ export async function collectAuctionListRead(
 	let snapshot = projectArenaEvents([])
 	// The first batch reports at once (the cover lot paints early); later ones are batched.
 	let lastProgressAt = 0
+	// Closing soon lists only lots the chain accepted, and the relay sends the
+	// acceptances after every lot (filter by filter, ~250 KB). Ask for the
+	// acceptances of the lots it can show as soon as they appear (ADR-0043).
+	const asked = new Set<string>()
+	// Cancelled when the main answer ends: the end-of-read step below asks for
+	// every admission still missing, so nothing waits on these.
+	const early = new AbortController()
+	const stopEarly = () => early.abort()
+	options.signal?.addEventListener('abort', stopEarly, { once: true })
+	const merge = (events: readonly ArenaAuctionEvent[]) => {
+		for (const event of events) {
+			const prior = byId.get(event.id)
+			if (prior === undefined) byId.set(event.id, event)
+			else for (const relay of event.relays) if (!prior.relays.includes(relay)) prior.relays.push(relay)
+		}
+	}
+	const askEarly = () => {
+		const events = [...byId.values()]
+		const ids = new Set(earlyAdmissionIds(snapshot, events, asked, Math.floor(Date.now() / 1000)))
+		if (ids.size === 0) return
+		for (const id of ids) asked.add(id)
+		const creates = events.filter((event) => event.type === 'create' && ids.has(event.id))
+		// Each relay's answer is shown as it lands: our own relay answers in a
+		// fraction of the time the public relays take on a slow line.
+		read
+			.missingCreateAdmissions(creates, {
+				signal: early.signal,
+				deadlineMs: EARLY_ADMISSION_DEADLINE_MS,
+				onRelayAnswer: (answer) => {
+					if (early.signal.aborted) return
+					merge(answer.events)
+					refusals.push(...answer.refusals)
+					snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
+					options.onProgress?.({ snapshot, status: 'loading', relayHealth: relayCounts(snapshot.health) })
+				},
+			})
+			.catch(() => {})
+	}
 
 	try {
 		for await (const item of read.events({ signal: options.signal })) {
@@ -278,6 +348,7 @@ export async function collectAuctionListRead(
 					lastProgressAt = now
 					snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
 					options.onProgress?.({ snapshot, status: 'loading', relayHealth: relayCounts(snapshot.health) })
+					askEarly()
 				}
 				continue
 			}
@@ -285,6 +356,7 @@ export async function collectAuctionListRead(
 				refusals.push(...item.refusals)
 				continue
 			}
+			stopEarly()
 			snapshot = projectArenaEvents([...byId.values()], item.health, refusals)
 			break
 		}
@@ -299,17 +371,15 @@ export async function collectAuctionListRead(
 		// `collectArenaSurfacesRead` applies.
 		if (unadmittedCreateIds([...byId.values()]).length > 0) {
 			const fetched = await read.missingCreateAdmissions([...byId.values()], { signal: options.signal })
-			for (const event of fetched.events) {
-				const prior = byId.get(event.id)
-				if (prior === undefined) byId.set(event.id, event)
-				else for (const relay of event.relays) if (!prior.relays.includes(relay)) prior.relays.push(relay)
-			}
+			merge(fetched.events)
 			refusals.push(...fetched.refusals)
 			if (fetched.events.length > 0 || fetched.refusals.length > 0) {
 				snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
 			}
 		}
 	} finally {
+		stopEarly()
+		options.signal?.removeEventListener('abort', stopEarly)
 		read.close()
 	}
 

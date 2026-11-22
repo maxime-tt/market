@@ -1723,6 +1723,11 @@ export interface ArenaRelayOpenOptions {
 	signal?: AbortSignal
 	/** A bounded read: the source should end at its caught-up marker rather than stay open. */
 	bounded?: boolean
+	/**
+	 * A small targeted follow-up (a few events by id), not the arena answer. The
+	 * web transport sends it on our relay's small-reads socket (ADR-0043).
+	 */
+	targeted?: boolean
 }
 
 /**
@@ -1825,7 +1830,16 @@ export interface ArenaAuctionRead {
 	 */
 	missingCreateAdmissions(
 		events: readonly ArenaAuctionEvent[],
-		options?: { signal?: AbortSignal; deadlineMs?: number },
+		options?: {
+			signal?: AbortSignal
+			deadlineMs?: number
+			/**
+			 * Called with each relay's answer as that relay finishes, before the
+			 * slowest one does. Closing soon shows our own relay's answer at once
+			 * instead of waiting on the public relays (ADR-0043).
+			 */
+			onRelayAnswer?: (answer: { events: ArenaAuctionEvent[]; refusals: ArenaRefusedEvent[] }) => void
+		},
 	): Promise<{ events: ArenaAuctionEvent[]; refusals: ArenaRefusedEvent[] }>
 	/** Abort every open subscription. */
 	close(): void
@@ -2393,17 +2407,30 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 			try {
 				await Promise.all(
 					relays.map(async (url) => {
+						const answer: { events: ArenaAuctionEvent[]; refusals: ArenaRefusedEvent[] } = { events: [], refusals: [] }
 						try {
-							for await (const item of init.openRelay(url)(filters, { signal: controller.signal, bounded: true })) {
+							for await (const item of init.openRelay(url)(filters, { signal: controller.signal, bounded: true, targeted: true })) {
+								// The web relay stream stays open after its caught-up marker (a
+								// live read). This REQ is one question: the relay has answered.
+								if (item.type === 'caught-up') break
 								if (item.type !== 'event') continue
 								const decoded = decodeArenaEvent(item.event, url)
-								if (decoded.ok) collected.push(decoded.event)
-								else refusals.push(decoded.refusal)
+								if (decoded.ok) answer.events.push(decoded.event)
+								else answer.refusals.push(decoded.refusal)
 							}
 						} catch {
 							// A relay that will not answer this one REQ adds nothing to the
 							// answer; the read states what it has instead of failing the
 							// whole question because one relay stayed quiet.
+						}
+						collected.push(...answer.events)
+						refusals.push(...answer.refusals)
+						if (answer.events.length > 0 || answer.refusals.length > 0) {
+							try {
+								options?.onRelayAnswer?.(answer)
+							} catch {
+								// The caller's callback does not change what this read answers.
+							}
 						}
 					}),
 				)
@@ -2503,9 +2530,24 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 				// first-screen reads from queueing behind it (ADR-0036).
 				lane: bulkLaneFor(url),
 			})
-			if (!order) return (filters, options) => context.stream(filters, options)
+			// A targeted read on our relay (the create-admissions, ADR-0043) rides the
+			// small-reads socket. On the bulk socket its few KB queue behind the arena
+			// answer still being written, and arrive seconds late.
+			const lane = bulkLaneFor(url)
+			let small: typeof context | null = null
+			const forOptions = (options?: ArenaRelayOpenOptions) =>
+				options?.targeted && lane === 'bulk'
+					? (small ??= createWebRelayReadContext(init.store, [url], { deadlineMs, lane: 'shared' }))
+					: context
+			if (!order) return (filters, options) => forOptions(options).stream(filters, options)
 			if (order.isOwn(url)) {
 				return async function* (filters, options) {
+					// Only the main read opens the gate for public relays: a targeted read
+					// catching up says nothing about the arena answer.
+					if (options?.targeted) {
+						yield* forOptions(options).stream(filters, options)
+						return
+					}
 					try {
 						for await (const item of context.stream(filters, options)) {
 							yield item
@@ -2524,7 +2566,7 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 					signal?.addEventListener('abort', () => resolve(), { once: true })
 				})
 				if (signal?.aborted) return
-				yield* context.stream(filters, options)
+				yield* forOptions(options).stream(filters, options)
 			}
 		},
 		// The connect truth the read asks at its own deadline: a relay whose socket
