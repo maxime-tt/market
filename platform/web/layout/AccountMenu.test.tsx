@@ -180,6 +180,7 @@ describe('AccountMenu — signed out', () => {
 		expect(markup).not.toContain('data-testid="cart-button"')
 		expect(markup).not.toContain('Currency')
 		expect(markup).not.toContain('data-testid="profile-button"')
+		expect(markup).not.toContain('data-testid="invite-link-button"')
 	})
 
 	test('mounts exactly one trigger, with an accessible name', async () => {
@@ -219,13 +220,15 @@ describe('AccountMenu — signed out', () => {
 // ---------------------------------------------------------------------------
 
 describe('AccountMenu — signed in', () => {
-	test('shows profile, wallet, dashboard, cart, currency and sign-out', async () => {
+	test('shows profile, invite link, wallet, dashboard, cart, currency and sign-out', async () => {
 		signIn()
 		const markup = await renderMenu()
 
 		expect(markup).toContain('data-testid="profile-button"')
 		expect(markup).toContain('data-testid="wallet-button"')
 		expect(markup).toContain('data-testid="dashboard-button"')
+		expect(markup).toContain('data-testid="invite-link-button"')
+		expect(markup).toContain('Share your invite link')
 		expect(markup).toContain('data-testid="cart-button"')
 		expect(markup).toContain('Currency')
 		expect(markup).toContain('data-testid="logout-button"')

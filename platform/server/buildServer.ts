@@ -3,6 +3,7 @@ import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { configRoutes } from './http/config'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
+import { inviteRoutes } from './http/invite'
 import { staticRoutes } from './http/static'
 import { zapPurchaseRoutes } from './http/zapPurchase'
 import { PORT } from './runtime'
@@ -339,6 +340,10 @@ export function buildServer({
 		// Product pages get og: meta tags server-rendered into the initial
 		// HTML (issue #459) — must beat the catch-all below.
 		...ogRoutes(indexHtml),
+		// Invite links (`/join/…`, ADR-0042): the inviter is resolved
+		// from in-memory registries and written into the page — must beat the
+		// multi-segment SPA catch-all below.
+		...inviteRoutes(indexHtml),
 		// The routing table, pages routes and the SPA fallback. Registered last
 		// so every explicit API/static route above still wins.
 		...buildContentRoutes({ routing, pageStore, indexHtml }),

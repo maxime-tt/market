@@ -23,6 +23,7 @@ import { Route as SearchProductsRouteImport } from './routes/search.products'
 import { Route as ProfileProfileIdRouteImport } from './routes/profile.$profileId'
 import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
+import { Route as JoinSplatRouteImport } from './routes/join.$'
 import { Route as CollectionCollectionIdRouteImport } from './routes/collection.$collectionId'
 import { Route as AuctionsAuctionIdRouteImport } from './routes/auctions.$auctionId'
 import { Route as DashboardLayoutDashboardIndexRouteImport } from './routes/_dashboard-layout/dashboard/index'
@@ -53,6 +54,8 @@ import { Route as DashboardLayoutDashboardAccountPreferencesRouteImport } from '
 import { Route as DashboardLayoutDashboardAccountNostrAddressRouteImport } from './routes/_dashboard-layout/dashboard/account/nostr-address'
 import { Route as DashboardLayoutDashboardAccountNetworkRouteImport } from './routes/_dashboard-layout/dashboard/account/network'
 import { Route as DashboardLayoutDashboardAccountMakingPaymentsRouteImport } from './routes/_dashboard-layout/dashboard/account/making-payments'
+import { Route as DashboardLayoutDashboardAccountInvitesRouteImport } from './routes/_dashboard-layout/dashboard/account/invites'
+import { Route as DashboardLayoutDashboardAccountCausesRouteImport } from './routes/_dashboard-layout/dashboard/account/causes'
 import { Route as DashboardLayoutDashboardSalesMessagesPubkeyRouteImport } from './routes/_dashboard-layout/dashboard/sales/messages/$pubkey'
 import { Route as DashboardLayoutDashboardProductsProductsNewRouteImport } from './routes/_dashboard-layout/dashboard/products/products/new'
 import { Route as DashboardLayoutDashboardProductsProductsProductIdRouteImport } from './routes/_dashboard-layout/dashboard/products/products/$productId'
@@ -130,6 +133,11 @@ const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
 const PostsPostIdRoute = PostsPostIdRouteImport.update({
 	id: '/posts/$postId',
 	path: '/posts/$postId',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const JoinSplatRoute = JoinSplatRouteImport.update({
+	id: '/join/$',
+	path: '/join/$',
 	getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionCollectionIdRoute = CollectionCollectionIdRouteImport.update({
@@ -282,6 +290,16 @@ const DashboardLayoutDashboardAccountMakingPaymentsRoute = DashboardLayoutDashbo
 	path: '/dashboard/account/making-payments',
 	getParentRoute: () => DashboardLayoutRoute,
 } as any)
+const DashboardLayoutDashboardAccountInvitesRoute = DashboardLayoutDashboardAccountInvitesRouteImport.update({
+	id: '/dashboard/account/invites',
+	path: '/dashboard/account/invites',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountCausesRoute = DashboardLayoutDashboardAccountCausesRouteImport.update({
+	id: '/dashboard/account/causes',
+	path: '/dashboard/account/causes',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
 const DashboardLayoutDashboardSalesMessagesPubkeyRoute = DashboardLayoutDashboardSalesMessagesPubkeyRouteImport.update({
 	id: '/$pubkey',
 	path: '/$pubkey',
@@ -336,6 +354,7 @@ export interface FileRoutesByFullPath {
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
@@ -347,6 +366,8 @@ export interface FileRoutesByFullPath {
 	'/products/': typeof ProductsIndexRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
 	'/dashboard/': typeof DashboardLayoutDashboardIndexRoute
+	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
+	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
 	'/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
 	'/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
@@ -390,6 +411,7 @@ export interface FileRoutesByTo {
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
@@ -401,6 +423,8 @@ export interface FileRoutesByTo {
 	'/products': typeof ProductsIndexRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
 	'/dashboard': typeof DashboardLayoutDashboardIndexRoute
+	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
+	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
 	'/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
 	'/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
@@ -446,6 +470,7 @@ export interface FileRoutesById {
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/products/$productId': typeof ProductsProductIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
@@ -457,6 +482,8 @@ export interface FileRoutesById {
 	'/products/': typeof ProductsIndexRoute
 	'/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
 	'/_dashboard-layout/dashboard/': typeof DashboardLayoutDashboardIndexRoute
+	'/_dashboard-layout/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
+	'/_dashboard-layout/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/_dashboard-layout/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
 	'/_dashboard-layout/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
 	'/_dashboard-layout/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
@@ -502,6 +529,7 @@ export interface FileRouteTypes {
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
+		| '/join/$'
 		| '/posts/$postId'
 		| '/products/$productId'
 		| '/profile/$profileId'
@@ -513,6 +541,8 @@ export interface FileRouteTypes {
 		| '/products/'
 		| '/dashboard/about'
 		| '/dashboard/'
+		| '/dashboard/account/causes'
+		| '/dashboard/account/invites'
 		| '/dashboard/account/making-payments'
 		| '/dashboard/account/network'
 		| '/dashboard/account/nostr-address'
@@ -556,6 +586,7 @@ export interface FileRouteTypes {
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
+		| '/join/$'
 		| '/posts/$postId'
 		| '/products/$productId'
 		| '/profile/$profileId'
@@ -567,6 +598,8 @@ export interface FileRouteTypes {
 		| '/products'
 		| '/dashboard/about'
 		| '/dashboard'
+		| '/dashboard/account/causes'
+		| '/dashboard/account/invites'
 		| '/dashboard/account/making-payments'
 		| '/dashboard/account/network'
 		| '/dashboard/account/nostr-address'
@@ -611,6 +644,7 @@ export interface FileRouteTypes {
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
+		| '/join/$'
 		| '/posts/$postId'
 		| '/products/$productId'
 		| '/profile/$profileId'
@@ -622,6 +656,8 @@ export interface FileRouteTypes {
 		| '/products/'
 		| '/_dashboard-layout/dashboard/about'
 		| '/_dashboard-layout/dashboard/'
+		| '/_dashboard-layout/dashboard/account/causes'
+		| '/_dashboard-layout/dashboard/account/invites'
 		| '/_dashboard-layout/dashboard/account/making-payments'
 		| '/_dashboard-layout/dashboard/account/network'
 		| '/_dashboard-layout/dashboard/account/nostr-address'
@@ -667,6 +703,7 @@ export interface RootRouteChildren {
 	SetupRoute: typeof SetupRoute
 	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
+	JoinSplatRoute: typeof JoinSplatRoute
 	PostsPostIdRoute: typeof PostsPostIdRoute
 	ProductsProductIdRoute: typeof ProductsProductIdRoute
 	ProfileProfileIdRoute: typeof ProfileProfileIdRoute
@@ -776,6 +813,13 @@ declare module '@tanstack/react-router' {
 			path: '/posts/$postId'
 			fullPath: '/posts/$postId'
 			preLoaderRoute: typeof PostsPostIdRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/join/$': {
+			id: '/join/$'
+			path: '/join/$'
+			fullPath: '/join/$'
+			preLoaderRoute: typeof JoinSplatRouteImport
 			parentRoute: typeof rootRouteImport
 		}
 		'/collection/$collectionId': {
@@ -988,6 +1032,20 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof DashboardLayoutDashboardAccountMakingPaymentsRouteImport
 			parentRoute: typeof DashboardLayoutRoute
 		}
+		'/_dashboard-layout/dashboard/account/invites': {
+			id: '/_dashboard-layout/dashboard/account/invites'
+			path: '/dashboard/account/invites'
+			fullPath: '/dashboard/account/invites'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountInvitesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/causes': {
+			id: '/_dashboard-layout/dashboard/account/causes'
+			path: '/dashboard/account/causes'
+			fullPath: '/dashboard/account/causes'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountCausesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
 		'/_dashboard-layout/dashboard/sales/messages/$pubkey': {
 			id: '/_dashboard-layout/dashboard/sales/messages/$pubkey'
 			path: '/$pubkey'
@@ -1135,6 +1193,8 @@ const DashboardLayoutDashboardSalesMessagesRouteWithChildren = DashboardLayoutDa
 interface DashboardLayoutRouteChildren {
 	DashboardLayoutDashboardAboutRoute: typeof DashboardLayoutDashboardAboutRoute
 	DashboardLayoutDashboardIndexRoute: typeof DashboardLayoutDashboardIndexRoute
+	DashboardLayoutDashboardAccountCausesRoute: typeof DashboardLayoutDashboardAccountCausesRoute
+	DashboardLayoutDashboardAccountInvitesRoute: typeof DashboardLayoutDashboardAccountInvitesRoute
 	DashboardLayoutDashboardAccountMakingPaymentsRoute: typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
 	DashboardLayoutDashboardAccountNetworkRoute: typeof DashboardLayoutDashboardAccountNetworkRoute
 	DashboardLayoutDashboardAccountNostrAddressRoute: typeof DashboardLayoutDashboardAccountNostrAddressRoute
@@ -1166,6 +1226,8 @@ interface DashboardLayoutRouteChildren {
 const DashboardLayoutRouteChildren: DashboardLayoutRouteChildren = {
 	DashboardLayoutDashboardAboutRoute: DashboardLayoutDashboardAboutRoute,
 	DashboardLayoutDashboardIndexRoute: DashboardLayoutDashboardIndexRoute,
+	DashboardLayoutDashboardAccountCausesRoute: DashboardLayoutDashboardAccountCausesRoute,
+	DashboardLayoutDashboardAccountInvitesRoute: DashboardLayoutDashboardAccountInvitesRoute,
 	DashboardLayoutDashboardAccountMakingPaymentsRoute: DashboardLayoutDashboardAccountMakingPaymentsRoute,
 	DashboardLayoutDashboardAccountNetworkRoute: DashboardLayoutDashboardAccountNetworkRoute,
 	DashboardLayoutDashboardAccountNostrAddressRoute: DashboardLayoutDashboardAccountNostrAddressRoute,
@@ -1204,6 +1266,7 @@ const rootRouteChildren: RootRouteChildren = {
 	SetupRoute: SetupRoute,
 	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,
+	JoinSplatRoute: JoinSplatRoute,
 	PostsPostIdRoute: PostsPostIdRoute,
 	ProductsProductIdRoute: ProductsProductIdRoute,
 	ProfileProfileIdRoute: ProfileProfileIdRoute,

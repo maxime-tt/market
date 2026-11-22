@@ -30,7 +30,7 @@
 
 import { Link } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
-import { Coins, LayoutDashboard, Loader2, LogOut, ShoppingBag, User, Wallet } from 'lucide-react'
+import { Coins, LayoutDashboard, Link2, Loader2, LogOut, ShoppingBag, User, Wallet } from 'lucide-react'
 import { nip19 } from 'nostr-tools'
 import { lazy, Suspense, useRef, useState, type FC, type ReactNode } from 'react'
 import { CURRENCIES } from '@sdk/config/constants'
@@ -238,6 +238,14 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								<Link to="/profile/$profileId" params={{ profileId: pubkey }} data-testid="profile-button">
 									<User className={ICON_CLASS} aria-hidden />
 									<span>Profile</span>
+								</Link>
+							</DropdownMenuItem>
+
+							{/* Invite links (ADR-0042): the Invites page holds the link, its QR code and copy buttons. */}
+							<DropdownMenuItem asChild className={ITEM_CLASS}>
+								<Link to="/dashboard/account/invites" data-testid="invite-link-button">
+									<Link2 className={ICON_CLASS} aria-hidden />
+									<span>Share your invite link</span>
 								</Link>
 							</DropdownMenuItem>
 

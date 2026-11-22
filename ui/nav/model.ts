@@ -128,6 +128,11 @@ const ADDRESS_TABS: readonly NavTab[] = [
 	{ path: '/dashboard/account/nostr-address', title: 'Nostr address' },
 ]
 
+const INVITE_TABS: readonly NavTab[] = [
+	{ path: '/dashboard/account/invites', title: 'Invites' },
+	{ path: '/dashboard/account/causes', title: 'Causes' },
+]
+
 /** The site's own home page in the page editor (`HOME_PAGE_D_TAG`). */
 export const SITE_HOMEPAGE_PATH = '/dashboard/app-settings/pages/home'
 
@@ -199,6 +204,9 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 				tabs: ADDRESS_TABS,
 			}),
 			item('/dashboard/account/nostr-address', '📧', 'Nostr Address', { hiddenInSidebar: true, tabs: ADDRESS_TABS }),
+			// Invite links, causes and the web of influence (ADR-0042).
+			item('/dashboard/account/invites', '🔗', 'Invites', { alsoActiveOn: ['/dashboard/account/causes'], tabs: INVITE_TABS }),
+			item('/dashboard/account/causes', '📣', 'Causes', { hiddenInSidebar: true, tabs: INVITE_TABS }),
 			item('/dashboard/account/your-purchases', '🛍️', 'Your Purchases', {
 				badgeKeys: ['unseenPurchases'],
 				fullBleed: true,
