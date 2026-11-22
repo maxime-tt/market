@@ -552,19 +552,31 @@ function RouteComponent() {
 		// Check if we have a valid product and it's not hidden
 		if (!product || visibility === 'hidden') return
 
-		// Just add the product ID to the cart with the specified quantity
-		await cartActions.addProduct({
-			id: productId,
-			amount: quantity,
-			shippingMethodId: null,
-			shippingMethodName: null,
-			shippingCost: 0,
-			shippingCostCurrency: priceTag?.[2] || '',
-			sellerPubkey: pubkey,
-		})
+		// Open the cart drawer as soon as the item is in the cart; the seller
+		// totals fill in afterwards, so a slow exchange-rate read no longer
+		// holds the drawer back (ADR-0045).
+		let drawerOpened = false
+		const openCartDrawer = () => {
+			if (drawerOpened) return
+			drawerOpened = true
+			uiActions.openDrawer('cart')
+		}
 
-		// Open the cart drawer
-		uiActions.openDrawer('cart')
+		await cartActions.addProduct(
+			{
+				id: productId,
+				amount: quantity,
+				shippingMethodId: null,
+				shippingMethodName: null,
+				shippingCost: 0,
+				shippingCostCurrency: priceTag?.[2] || '',
+				sellerPubkey: pubkey,
+			},
+			{ onAdded: openCartDrawer },
+		)
+
+		// Same as before when the add returns early (e.g. an invalid seller key).
+		openCartDrawer()
 	}
 
 	// Handle edit product

@@ -66,4 +66,21 @@ test.describe('products browse and product page', () => {
 		await crumbs.getByRole('link', { name: 'Bitcoin' }).click()
 		await expect(page).toHaveURL(/\/products\?tag=Bitcoin/)
 	})
+
+	test('add to cart opens the cart drawer straight away (ADR-0045)', async ({ page }) => {
+		await page.goto('/products')
+		const wallet = page.locator('[data-testid="product-card"]').filter({ hasText: 'Bitcoin Hardware Wallet' })
+		await expect(wallet).toBeVisible({ timeout: 15_000 })
+		await wallet.getByRole('heading', { name: 'Bitcoin Hardware Wallet' }).click()
+
+		const addToCart = page.getByRole('button', { name: 'Add to cart', exact: true })
+		await expect(addToCart).toBeEnabled({ timeout: 15_000 })
+		await addToCart.click()
+
+		// Exchange rates never load in this test setup; the drawer used to wait
+		// for them (about 18 s). It should open within a few seconds now.
+		const drawer = page.getByRole('dialog')
+		await expect(drawer).toBeVisible({ timeout: 3_000 })
+		await expect(drawer).toContainText('Bitcoin Hardware Wallet')
+	})
 })
