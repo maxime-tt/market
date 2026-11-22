@@ -637,7 +637,13 @@ export const cartActions = {
 		}
 	},
 
-	addProduct: async (productData: CartProduct | NDKEvent | string) => {
+	/**
+	 * Adds a product to the cart. `onAdded` fires as soon as the item is in the
+	 * cart, before the V4V shares and seller totals (which wait on exchange
+	 * rates) are worked out, so the caller can open the cart drawer straight
+	 * away (ADR-0045).
+	 */
+	addProduct: async (productData: CartProduct | NDKEvent | string, options: { onAdded?: () => void } = {}) => {
 		let productId: string
 		let sellerPubkey: string
 		let amount = 1
@@ -727,6 +733,7 @@ export const cartActions = {
 				lastCartIntentUpdatedAt: updatedAt,
 			}
 		})
+		options.onAdded?.()
 		if (!cartChanged) return
 
 		await cartActions.updateV4VShares()

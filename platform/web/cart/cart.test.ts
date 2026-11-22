@@ -171,6 +171,41 @@ describe('cart store persistence orchestration', () => {
 		])
 	})
 
+	test('onAdded fires once the item is in the cart, before seller totals finish (ADR-0045)', async () => {
+		const original = cartActions.updateSellerData
+		let releaseTotals: () => void = () => {}
+		cartActions.updateSellerData = () => new Promise<void>((resolve) => (releaseTotals = resolve))
+		try {
+			let addedWith: number | undefined
+			const adding = cartActions.addProduct(
+				{
+					id: 'product-1',
+					amount: 2,
+					shippingMethodId: null,
+					shippingMethodName: null,
+					shippingCost: 0,
+					shippingCostCurrency: null,
+					sellerPubkey,
+				},
+				{ onAdded: () => (addedWith = cartStore.state.cart.products['product-1']?.amount) },
+			)
+			let settled = false
+			void adding.then(() => (settled = true))
+
+			// Seller totals are stalled (as when exchange rates never load), yet
+			// the item is already in the cart and the caller has been told.
+			for (let i = 0; i < 20 && addedWith === undefined; i++) await new Promise((r) => setTimeout(r, 1))
+			expect(addedWith).toBe(2)
+			expect(settled).toBe(false)
+
+			releaseTotals()
+			await adding
+			expect(settled).toBe(true)
+		} finally {
+			cartActions.updateSellerData = original
+		}
+	})
+
 	test('remote reconciliation does not publish', async () => {
 		let publishCount = 0
 		cartTestUtils.setSyncDependencies({
