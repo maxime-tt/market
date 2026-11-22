@@ -20,7 +20,13 @@ import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { ZapButtonHost as ZapButton } from '@platform/web/payments/ZapButtonHost'
 import { useBreakpoint } from '@platform/web/app/useBreakpoint'
 import { useEntityPermissions } from '@platform/web/permissions/useEntityPermissions'
-import { DEFAULT_DOCUMENT_TITLE, buildOwnedMetaEmissions, removeOwnedOgMetaTags, truncateForMeta } from '@sdk/commerce/products/ogTags'
+import {
+	DEFAULT_DOCUMENT_TITLE,
+	buildOgProductMeta,
+	buildOwnedMetaEmissions,
+	removeOwnedOgMetaTags,
+	truncateForMeta,
+} from '@sdk/commerce/products/ogTags'
 import { authStore } from '@platform/web/auth/authStore'
 import { cartActions, useCart, type RichShippingInfo } from '@platform/web/cart/cartStore'
 import { ndkActions } from '@platform/web/ndk/ndkStore'
@@ -31,6 +37,7 @@ import { addToFeaturedProducts, removeFromFeaturedProducts } from '@platform/web
 import { useBlacklistSettings } from '@platform/web/config/blacklistBinding'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useInstanceName } from '@platform/web/config/instanceName'
+import { buildProductJsonLd, SEO_JSON_LD_SELECTOR, serializeJsonLd } from '@sdk/commerce/products/seoHtml'
 import { useFeaturedProducts } from '@platform/web/featured/featuredQueries'
 import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { useTestLabelForCoordinate } from '@platform/web/config/testLabelsBinding'
@@ -183,6 +190,31 @@ function useDocumentMeta(config: MetaTagsConfig) {
 			document.head.querySelector('link[rel="canonical"]')?.remove()
 		}
 	}, [config.title, config.description, config.image, config.url, config.price, config.currency, config.siteName, config.enabled])
+}
+
+/**
+ * ADR-0048: the product's JSON-LD, built the same way the server builds it.
+ * Keeps the server's script while the listing loads, rewrites it from the
+ * loaded event (so crawlers that run JavaScript still find it), and removes
+ * it when the route unmounts so it never describes another page.
+ */
+function useProductJsonLd(
+	product: { pubkey: string; content: string; tags: string[][] } | null | undefined,
+	url: string,
+	enabled: boolean,
+) {
+	useEffect(() => () => document.head.querySelectorAll(SEO_JSON_LD_SELECTOR).forEach((el) => el.remove()), [])
+	useEffect(() => {
+		if (!product) return
+		const meta = enabled ? buildOgProductMeta({ pubkey: product.pubkey, content: product.content, tags: product.tags }) : null
+		document.head.querySelectorAll(SEO_JSON_LD_SELECTOR).forEach((el) => el.remove())
+		if (!meta) return
+		const script = document.createElement('script')
+		script.type = 'application/ld+json'
+		script.dataset.seo = 'product'
+		script.textContent = serializeJsonLd(buildProductJsonLd(meta, url, window.location.origin))
+		document.head.appendChild(script)
+	}, [product, url, enabled])
 }
 
 /**
@@ -545,6 +577,8 @@ function ProductPage({ productId }: { productId: string }) {
 		currency: priceTag?.[2] || 'SATS',
 		siteName: instanceName,
 	})
+
+	useProductJsonLd(product, productUrl, !nsfwGated)
 
 	// Keep this route resilient during relay warmup: don't error-boundary the whole page for transient misses.
 	if (!product && (productQuery.isLoading || productQuery.isFetching)) {

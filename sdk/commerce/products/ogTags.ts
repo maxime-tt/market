@@ -1,4 +1,12 @@
+import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { productAddress, productPath } from '@sdk/commerce/products/productUrls'
+import {
+	buildProductJsonLd,
+	injectIntoRoot,
+	renderJsonLdScript,
+	renderProductFallbackHtml,
+	replaceDocumentTitle,
+} from '@sdk/commerce/products/seoHtml'
 
 /**
  * Open Graph / Twitter Card tag building for server-rendered product previews.
@@ -24,6 +32,14 @@ export interface OgProductMeta {
 	canonicalPath?: string
 	/** `30402:<pubkey>:<d>`, written as the client's lookup hint (ADR-0047). */
 	address?: string
+	/** ADR-0048 page fallback: the breadcrumb category, as the product page picks it. */
+	category?: string
+	/** ADR-0048: the seller, for the "Sold by" profile link. */
+	sellerPubkey?: string
+	/** ADR-0048: the `stock` tag, when it is a number. */
+	stock?: number
+	/** ADR-0048: the `visibility` tag (`on-sale`, `pre-order`, ...). */
+	visibility?: string
 }
 
 /**
@@ -173,6 +189,8 @@ export interface ServeProductOgContext<Shell extends Response | object> {
 	 * `./index.html` HTML bundle (the same value used by the `/*` catch-all
 	 * route); typed generic so any fetchable Response also works. */
 	indexShell: Shell
+	/** ADR-0048: the instance name, for `<title>`; omitted keeps the shell's title. */
+	siteName?: string
 	/** `productRef` is the path after `/products/`: an event id, an naddr, or `<category>/<title>-<code>`. */
 	getProductOgMeta: (relayUrl: string | undefined, productRef: string) => Promise<OgProductMeta | null>
 }
@@ -205,7 +223,7 @@ export async function serveProductPageWithOg<Shell extends Response | object>(
 		const meta = await ctx.getProductOgMeta(ctx.relayUrl, productId)
 		// ADR-0047: old and new product paths alike point previews at the canonical URL.
 		const url = `${ctx.publicOrigin}${meta?.canonicalPath ?? `/products/${productId}`}`
-		return new Response(renderProductPageHtml(baseHtml, meta, url, ctx.publicOrigin), {
+		return new Response(renderProductPageHtml(baseHtml, meta, url, ctx.publicOrigin, ctx.siteName), {
 			headers: {
 				'Content-Type': 'text/html;charset=utf-8',
 				'Cache-Control': 'no-cache',
@@ -305,12 +323,22 @@ export function buildOgProductMeta(event: OgTagSourceEvent): OgProductMeta | nul
 	const d = findTag(event, 'd')?.[1]
 	const addressable = typeof event.pubkey === 'string' && d !== undefined
 
+	// Same pick as the product page's breadcrumb: the first known category, else the first tag.
+	const categories = event.tags.filter((tag) => tag[0] === 't' && !!tag[1]).map((tag) => tag[1])
+	const category = categories.find((name) => (PRODUCT_CATEGORIES as readonly string[]).includes(name)) ?? categories[0]
+	const parsedStock = Number.parseInt(findTag(event, 'stock')?.[1] ?? '', 10)
+	const visibility = findTag(event, 'visibility')?.[1]
+
 	return {
 		title,
 		description,
 		imageUrl,
 		...(price !== undefined ? { price } : {}),
 		...(currency ? { currency } : {}),
+		...(category ? { category } : {}),
+		...(typeof event.pubkey === 'string' ? { sellerPubkey: event.pubkey } : {}),
+		...(Number.isFinite(parsedStock) ? { stock: parsedStock } : {}),
+		...(visibility ? { visibility } : {}),
 		...(addressable
 			? { canonicalPath: productPath({ pubkey: event.pubkey!, tags: event.tags }), address: productAddress(event.pubkey!, d) }
 			: {}),
@@ -322,7 +350,7 @@ export function buildOgProductMeta(event: OgTagSourceEvent): OgProductMeta | nul
  * `url` must already be absolute; `imageUrl`, when provided, must be absolute
  * (see absolutizeImageUrl).
  */
-export function buildOgMetaTagsHtml(meta: OgProductMeta, url: string, origin: string): string {
+export function buildOgMetaTagsHtml(meta: OgProductMeta, url: string, origin: string, siteName = 'Plebeian Market'): string {
 	const title = escapeHtmlAttribute(meta.title)
 	const description = escapeHtmlAttribute(truncateForMeta(meta.description, 160))
 	const imageUrl = absolutizeImageUrl(meta.imageUrl, origin)
@@ -334,7 +362,7 @@ export function buildOgMetaTagsHtml(meta: OgProductMeta, url: string, origin: st
 		`\t\t<meta property="og:title" content="${title}" />`,
 		`\t\t<meta property="og:description" content="${description}" />`,
 		`\t\t<meta property="og:url" content="${encodedUrl}" />`,
-		`\t\t<meta property="og:site_name" content="Plebeian Market" />`,
+		`\t\t<meta property="og:site_name" content="${escapeHtmlAttribute(siteName)}" />`,
 	]
 
 	if (imageUrl) {
@@ -383,7 +411,17 @@ export function injectIntoHead(html: string, block: string): string {
  * is available (null meta — fetch miss, timeout, or NSFW gating — serves the
  * untouched base HTML, so the SPA always loads).
  */
-export function renderProductPageHtml(baseHtml: string, meta: OgProductMeta | null, productUrl: string, origin: string): string {
+export function renderProductPageHtml(
+	baseHtml: string,
+	meta: OgProductMeta | null,
+	productUrl: string,
+	origin: string,
+	siteName?: string,
+): string {
 	if (!meta) return baseHtml
-	return injectIntoHead(baseHtml, buildOgMetaTagsHtml(meta, productUrl, origin))
+	const head = `${buildOgMetaTagsHtml(meta, productUrl, origin, siteName)}\n\t\t${renderJsonLdScript(buildProductJsonLd(meta, productUrl, origin), 'product')}\n`
+	const withHead = injectIntoHead(baseHtml, head)
+	// ADR-0048: the title the client sets, and the page itself for crawlers and first paint.
+	const titled = siteName ? replaceDocumentTitle(withHead, `${meta.title} | ${siteName}`) : withHead
+	return injectIntoRoot(titled, renderProductFallbackHtml(meta, origin))
 }
