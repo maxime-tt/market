@@ -1,7 +1,9 @@
-import { resolveServerOrigins, serveProductPageWithOg, type ServerOriginsEnv } from '@sdk/commerce/products/ogTags'
+import { serveProductPageWithOg } from '@sdk/commerce/products/ogTags'
+import { parseProductsPath } from '@sdk/commerce/products/productUrls'
 import { getProductOgMeta } from '../ogMeta'
-import { PORT, RELAY_URL, getAppSettings, getInstanceConfig } from '../runtime'
-import { loadRelayHealthReport, resolvePublicRelays } from './relayHealth'
+import { PORT, RELAY_URL } from '../runtime'
+import { instanceName, publicRelays, serverOrigins } from '../seo/instance'
+import { serveCategoryPage } from '../seo/routes'
 import { SHELL_PATH } from '../routes/shell'
 import type { BunRoutes } from './types'
 
@@ -31,7 +33,13 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 	return {
 		// Must beat the catch-all so the crawler response carries the tags.
 		'/products/:productId': {
-			GET: ({ params }) => productPageWithOg(params?.productId ?? '', indexShell),
+			GET: ({ params }) => {
+				const productId = params?.productId ?? ''
+				// ADR-0048: `/products/<category>` is a category page, not a product.
+				const ref = parseProductsPath(`/products/${productId}`)
+				if (ref.type === 'category') return serveCategoryPage(ref.slug, indexShell, shellFetcher)
+				return productPageWithOg(productId, indexShell)
+			},
 		},
 		// ADR-0047 clean product URLs: `/products/<category>/<title>-<code>`.
 		'/products/:category/:slug': {
@@ -41,10 +49,7 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 }
 
 function productPageWithOg(productId: string, indexShell: unknown): Promise<Response> {
-	const { shellOrigin, publicOrigin } = resolveServerOrigins(
-		{ APP_SHELL_ORIGIN: process.env.APP_SHELL_ORIGIN, APP_PUBLIC_ORIGIN: process.env.APP_PUBLIC_ORIGIN } satisfies ServerOriginsEnv,
-		PORT,
-	)
+	const { shellOrigin, publicOrigin } = serverOrigins()
 	return serveProductPageWithOg(
 		productId,
 		{
@@ -59,21 +64,6 @@ function productPageWithOg(productId: string, indexShell: unknown): Promise<Resp
 		},
 		shellFetcher,
 	) as Promise<Response>
-}
-
-/** The instance name the product page puts in `<title>` (platform/web/config/instanceName.ts). */
-function instanceName(): string {
-	const settings = getAppSettings() as { displayName?: string | null; name?: string | null } | null | undefined
-	return settings?.displayName?.trim() || settings?.name?.trim() || 'Plebeian Market'
-}
-
-/** The public relays `/api/config` gives browsers; empty when config is not loaded yet. */
-function publicRelays(): readonly string[] {
-	try {
-		return resolvePublicRelays(getInstanceConfig().publicRelays, getAppSettings(), loadRelayHealthReport()).relays
-	} catch {
-		return []
-	}
 }
 
 /**
