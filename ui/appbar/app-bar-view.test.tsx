@@ -14,7 +14,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AppBarView } from './app-bar-view'
+import { AppBarView, navFitEstimateCss } from './app-bar-view'
 
 /** A stand-in for the wordmark anchor the host builds. */
 const BRAND = createElement('a', { href: '/', 'data-slot': 'wordmark-link' }, 'Test Market')
@@ -186,5 +186,30 @@ describe('AppBarView', () => {
 		expect(markup).toContain('bg-background')
 		expect(markup).toContain('border-border-default')
 		expect(markup).not.toContain('arena')
+	})
+})
+
+describe('AppBarView: server nav-fit estimate (ADR-0048)', () => {
+	test('with an estimate the bar is a size container and carries the rule; the list stays in the markup', () => {
+		const html = renderToStaticMarkup(createElement(AppBarView, { brand: BRAND, navItems: NAV, navFitMinWidth: 1377 }))
+		const header = openingTag(html, 'data-slot="app-bar"')
+		expect(header).toContain('data-nav-estimate')
+		expect(header).toContain('container-type:inline-size')
+		expect(html).toContain(navFitEstimateCss(1377))
+		expect(html).toContain('href="/products"')
+	})
+
+	test('without one: no container rule, no marker', () => {
+		const html = renderToStaticMarkup(createElement(AppBarView, { brand: BRAND, navItems: NAV }))
+		expect(html).not.toContain('data-nav-estimate')
+		expect(html).not.toContain('@container')
+	})
+
+	test('the rule hides the list and shows the menu button below the width, only until the bar measured', () => {
+		const css = navFitEstimateCss(1377)
+		expect(css).toContain('@container app-bar (max-width: 1376.98px)')
+		expect(css).toContain(':not([data-nav-fits])')
+		expect(css).toContain('[data-slot="app-bar-nav"] { visibility: hidden')
+		expect(css).toContain('[data-slot="app-bar-menu-button"] { display: inline-flex; }')
 	})
 })

@@ -34,9 +34,14 @@ function naturalWidth(el: HTMLElement): number {
 
 /**
  * `undefined` until measured (server render and first paint keep the plain
- * `xl` behaviour), then whether the list fits.
+ * `xl` behaviour, or the server's estimate, see `nav-fit-estimate.ts`), then
+ * whether the list fits.
+ *
+ * `waitForFonts`: take the first measurement only once the page's fonts have
+ * loaded. With a server estimate on screen, a measurement in a fallback font
+ * would flip the bar to the menu and back again when the font arrives.
  */
-export function useNavFit(): {
+export function useNavFit({ waitForFonts = false }: { waitForFonts?: boolean } = {}): {
 	laneRef: RefObject<HTMLDivElement | null>
 	brandRef: RefObject<HTMLDivElement | null>
 	navRef: RefObject<HTMLElement | null>
@@ -54,7 +59,9 @@ export function useNavFit(): {
 		if (!lane || !brand || !nav || typeof ResizeObserver === 'undefined') return
 
 		let frame = 0
+		let fontsReady = !waitForFonts || !document.fonts || document.fonts.status === 'loaded'
 		const measure = () => {
+			if (!fontsReady) return
 			cancelAnimationFrame(frame)
 			frame = requestAnimationFrame(() => {
 				if (getComputedStyle(nav).display === 'none') return setFits(true)
@@ -85,14 +92,19 @@ export function useNavFit(): {
 		mutations.observe(nav, { subtree: true, childList: true, characterData: true })
 		window.addEventListener('resize', measure)
 		// The wordmark's width changes when the bundled display font arrives.
-		document.fonts?.ready.then(measure).catch(() => {})
+		document.fonts?.ready
+			.then(() => {
+				fontsReady = true
+				measure()
+			})
+			.catch(() => {})
 		return () => {
 			cancelAnimationFrame(frame)
 			observer.disconnect()
 			mutations.disconnect()
 			window.removeEventListener('resize', measure)
 		}
-	}, [])
+	}, [waitForFonts])
 
 	return { laneRef, brandRef, navRef, fits }
 }

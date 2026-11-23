@@ -42,12 +42,19 @@ export function PriceDisplayView({
 	// show it straight away and only the fiat line waits for the rates.
 	if (isLoading && variant !== 'default' && isBitcoinCurrency(originalCurrency)) {
 		const sats = Math.round(originalCurrency.toUpperCase() === 'BTC' ? priceValue * 100_000_000 : priceValue).toLocaleString()
-		const fiatSkeleton = <span className="inline-block animate-pulse bg-surface-hover h-3 w-14 rounded" aria-hidden="true" />
+		// The skeleton sits inside the fiat line's own element, so the line is
+		// as tall before the rates arrive as after (ADR-0048: the server-rendered
+		// first paint must not shift when the ≈ fiat line fills in).
+		const fiatSkeleton = <span className="inline-block animate-pulse bg-surface-hover h-3 w-14 rounded align-middle" />
 		if (variant === 'card') {
 			return (
 				<div className={`pp-price-card ${className}`} data-testid="price-display">
 					<span className="pp-price-card__sats">{sats} sats</span>
-					{showOriginalPrice && fiatSkeleton}
+					{showOriginalPrice && (
+						<span className="pp-price-card__fiat" aria-hidden="true">
+							{fiatSkeleton}
+						</span>
+					)}
 				</div>
 			)
 		}
@@ -57,7 +64,11 @@ export function PriceDisplayView({
 					{sats}
 					<span className="pp-price-hero__unit">sats</span>
 				</p>
-				{showOriginalPrice && fiatSkeleton}
+				{showOriginalPrice && (
+					<p className="pp-price-hero__fiat" aria-hidden="true">
+						{fiatSkeleton}
+					</p>
+				)}
 			</div>
 		)
 	}

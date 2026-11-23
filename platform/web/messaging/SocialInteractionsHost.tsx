@@ -16,6 +16,8 @@ interface SocialInteractionsHostProps {
 	hideShareButton?: boolean
 	buttonVariant?: ButtonVariant
 	combineZapsAndReactions?: boolean
+	/** See `SocialInteractionsView`'s `reserveListsRow`. */
+	reserveListsRow?: boolean
 	className?: string
 }
 
@@ -34,6 +36,7 @@ export function SocialInteractionsHost({
 	hideShareButton = false,
 	buttonVariant,
 	combineZapsAndReactions = false,
+	reserveListsRow = false,
 	className,
 }: SocialInteractionsHostProps) {
 	return (
@@ -53,6 +56,7 @@ export function SocialInteractionsHost({
 			zapsList={<ZapsListHost event={event} />}
 			reactionsList={<ReactionsListHost event={event} />}
 			combineZapsAndReactions={combineZapsAndReactions}
+			reserveListsRow={reserveListsRow}
 			hideShareButton={hideShareButton}
 			className={className}
 		/>

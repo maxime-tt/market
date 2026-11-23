@@ -42,9 +42,31 @@ export interface AppBarViewProps {
 	searchSlot?: ReactNode
 	/** Rendered account/avatar slot (placed on the right). */
 	accountSlot?: ReactNode
+	/**
+	 * The server's answer to "does the list fit?" (ADR-0048): the smallest
+	 * content width of the bar at which it does (`nav-fit-estimate.ts`). The
+	 * bar becomes a size container and a container query hides the list and
+	 * shows the host's menu button (`data-slot="app-bar-menu-button"`) below
+	 * that width, so the first paint already matches what the measurement
+	 * decides. The measurement still runs, once the fonts are in, and
+	 * overrides the estimate if the two ever disagree. Omitted: the list shows
+	 * from `xl` until measured.
+	 */
+	navFitMinWidth?: number
 	/** Extra classes for the bar root. */
 	className?: string
 	ref?: Ref<HTMLElement>
+}
+
+/** The container query for `navFitMinWidth`: below it, the list goes to the menu, as `data-nav-fits="false"` does. */
+export function navFitEstimateCss(minWidth: number): string {
+	const scope = '[data-slot="app-bar"][data-nav-estimate]:not([data-nav-fits])'
+	return (
+		`@container app-bar (max-width: ${minWidth - 0.02}px) {` +
+		`${scope} [data-slot="app-bar-nav"] { visibility: hidden; position: absolute; pointer-events: none; }` +
+		`${scope} [data-slot="app-bar-menu-button"] { display: inline-flex; }` +
+		`}`
+	)
 }
 
 // ---------------------------------------------------------------------------
@@ -95,16 +117,19 @@ export interface AppBarViewProps {
  * inside its lane rather than clipping, and the left track clips (rather than
  * painting over the field) if an operator's instance name ever outgrows it.
  */
-export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, accountSlot, className, ref }) => {
+export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, accountSlot, navFitMinWidth, className, ref }) => {
 	// From `xl` the list sits inline only when it fits whole (see use-nav-fit.ts);
 	// otherwise `data-nav-fits="false"` hands it to the host's menu button.
-	const { laneRef, brandRef, navRef, fits } = useNavFit()
+	const estimated = navFitMinWidth !== undefined && navFitMinWidth > 0
+	const { laneRef, brandRef, navRef, fits } = useNavFit({ waitForFonts: estimated })
 	return (
 		<header
 			ref={ref}
 			data-slot="app-bar"
 			data-testid="widget-app-bar"
-			data-nav-fits={fits === false ? 'false' : undefined}
+			data-nav-fits={fits === undefined ? undefined : fits ? 'true' : 'false'}
+			data-nav-estimate={estimated ? '' : undefined}
+			style={estimated ? { containerType: 'inline-size', containerName: 'app-bar' } : undefined}
 			className={cn(
 				'group/appbar',
 				'grid',
@@ -136,6 +161,7 @@ export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, a
 				className,
 			)}
 		>
+			{estimated && <style>{navFitEstimateCss(navFitMinWidth)}</style>}
 			{/* Left track: brand, then the nav list (the host's `mobile-menu-button` covers phones) */}
 			<div ref={laneRef} data-slot="app-bar-left" className="col-start-1 row-start-1 flex min-w-0 items-center gap-5 overflow-hidden">
 				<div ref={brandRef} data-slot="brand" className="flex min-w-0 items-center gap-3">
