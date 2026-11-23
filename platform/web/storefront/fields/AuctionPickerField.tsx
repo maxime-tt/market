@@ -1,5 +1,5 @@
 import { toAuctionListItem, useAuctionListRead } from '../auctionListRead'
-import { followedAuctionViews } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { followedAuctionViews } from '@sdk/commerce/auctions/arena'
 import { useStorefrontContext } from '@ui/storefront/StorefrontContext'
 
 /**

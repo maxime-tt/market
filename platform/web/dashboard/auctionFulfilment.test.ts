@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ARENA_AUCTION_BID_KIND, ARENA_AUCTION_CREATE_KIND, ARENA_VERDICT_KIND, ARENA_VERDICT_SCHEMA } from '@sdk/commerce/auctions/constants'
 import type { NostrEventLike } from '@sdk/core'
-import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@sdk/commerce/auctions/arena'
 import { formatClaimAddress, winningBidderOf, winningVerdictOf } from './auctionFulfilment'
 
 const SELLER = 'seller-alice'

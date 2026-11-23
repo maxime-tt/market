@@ -45,7 +45,7 @@ import {
 	isFollowedAuction,
 	type ArenaAuctionSnapshot,
 	type ArenaVerdictDivergence,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
 import { toAuctionCardModel, type ArenaSurfaceContext } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import type { ArenaAuctionCardModel, ArenaRelayHealth, ArenaSurfaceStatus } from '@ui/auction/arena/model'
 

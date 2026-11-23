@@ -68,7 +68,7 @@ import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaPara
 import { resolveEscrowMintUrl } from '@platform/web/chainMint'
 import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { arenaParamsRelays } from '@platform/web/auctions/relay/arenaParamsRelays'
-import type { ArenaBidFunding, ArenaBidFundingTerms } from '@platform/web/auctions/relay/arenaBidFunding'
+import type { ArenaBidFunding, ArenaBidFundingTerms } from '@sdk/commerce/auctions/arena'
 import { arenaEscrowSendOverCoco } from '@platform/web/auctions/relay/arenaEscrowCocoSend'
 import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
 import { cashuStore } from '@platform/web/wallet/cashuStore'

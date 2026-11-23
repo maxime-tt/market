@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { NostrEventLike } from '@sdk/core'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import { makeCreateAdmitEvent } from '@platform/web/auctions/relay/arenaCreateAdmitFixture'
-import { decodeArenaEvent, projectArenaEvents } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
 import { FeaturedAuctionsEditor } from './FeaturedAuctionsEditor'
 import {
 	featuredAuctionOptions,

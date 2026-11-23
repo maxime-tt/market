@@ -18,15 +18,17 @@ import {
 	ARENA_VERDICT_KIND,
 } from '@sdk/commerce/auctions/constants'
 import {
-	createArenaAuctionRead,
 	decodeArenaEvent,
 	followedAuctionViews,
 	projectArenaEvents,
-	type ArenaAuctionRead,
 	type ArenaAuctionView,
+	type ArenaReadHealth,
+} from '@sdk/commerce/auctions/arena'
+import {
+	createArenaAuctionRead,
+	type ArenaAuctionRead,
 	type ArenaRelayOpen,
 	type ArenaRelayOpenOptions,
-	type ArenaReadHealth,
 } from '@platform/web/auctions/relay/arenaAuctionRead'
 import {
 	auctionListStatus,

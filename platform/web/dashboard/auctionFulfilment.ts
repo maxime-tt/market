@@ -8,7 +8,7 @@
  */
 
 import type { AuctionClaimDeliveryDetails } from '@sdk/commerce/auctions/privateAuctionClaimMessage'
-import type { ArenaAuctionView } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 
 /**
  * The highest-anchored verdict, **only when it is a `winner`**. Consistent with

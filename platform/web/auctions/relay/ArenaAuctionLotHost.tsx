@@ -43,9 +43,9 @@ import { arenaParamsRelays } from '@platform/web/auctions/relay/arenaParamsRelay
 import {
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
-	createWebArenaAuctionRead,
 	type ArenaAuctionView,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
+import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import {
 	collectArenaSurfacesRead,
 	toAuctionDetailModel,

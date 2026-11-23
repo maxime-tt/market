@@ -6,8 +6,8 @@
  * and a refunded bid reads refunded rather than locked.
  */
 import { describe, expect, test } from 'bun:test'
-import type { ArenaAuctionView, ArenaBidView } from '@platform/web/auctions/relay/arenaAuctionRead'
-import type { ParsedArenaReceipt } from '@platform/web/auctions/relay/arenaReceiptsRead'
+import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
+import type { ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 import { arenaPurchaseRowFor, arenaPurchaseRows } from './arenaPurchases'
 import { arenaPurchaseStatus } from './arenaPurchaseColumns'
 

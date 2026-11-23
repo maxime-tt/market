@@ -22,10 +22,9 @@ import { getEventHash } from 'nostr-tools/pure'
 import type { Event } from '@sdk/core/nostr-io'
 import type { EventFilter, EventStreamItem, NostrEventLike } from '@sdk/core'
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
+import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
 import {
 	createArenaAuctionRead,
-	decodeArenaEvent,
-	projectArenaEvents,
 	type ArenaAuctionReadInit,
 	type ArenaRelayOpen,
 } from '@platform/web/auctions/relay/arenaAuctionRead'
@@ -57,7 +56,7 @@ import {
 	type ArenaBidFundingTerms,
 	type ArenaEscrowProof,
 	type ArenaWalletSpendSigner,
-} from './arenaBidFunding'
+} from '@sdk/commerce/auctions/arena'
 
 // ---------- Fixtures -------------------------------------------------------
 

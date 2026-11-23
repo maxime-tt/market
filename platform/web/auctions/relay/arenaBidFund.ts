@@ -64,7 +64,7 @@ import {
 	type ArenaBidSplitRow,
 	type ArenaEscrowProof,
 	type ArenaWalletSpendSigner,
-} from '@platform/web/auctions/relay/arenaBidFunding'
+} from '@sdk/commerce/auctions/arena'
 import { lockArenaEscrowWithCoco, type ArenaEscrowSendManager } from '@platform/web/auctions/relay/arenaBidEscrow'
 
 // =========================================================================

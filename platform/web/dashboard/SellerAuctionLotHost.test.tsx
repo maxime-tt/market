@@ -17,7 +17,7 @@ import {
 	ARENA_VERDICT_KIND,
 	ARENA_VERDICT_SCHEMA,
 } from '@sdk/commerce/auctions/constants'
-import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@sdk/commerce/auctions/arena'
 import type { ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import type { ArenaSurfaceStatus } from '@ui/auction/arena/model'
 

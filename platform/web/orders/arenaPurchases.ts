@@ -15,10 +15,10 @@
  * - an outbid bid whose `1443` was read reads **refunded**, not locked;
  * - every unknown is `null` and is rendered in words by the caller.
  */
-import type { ArenaAuctionView, ArenaBidView } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
 import { lotHref } from '@platform/web/auctions/relay/arenaLotRead'
 import { toReceiptModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
-import type { ParsedArenaReceipt } from '@platform/web/auctions/relay/arenaReceiptsRead'
+import type { ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 import type { ArenaReceiptModel } from '@ui/auction/arena/model'
 
 /** What the buyer's relationship to the lot is, from the read alone. */

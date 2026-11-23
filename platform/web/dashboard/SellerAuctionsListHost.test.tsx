@@ -18,7 +18,7 @@ import {
 	projectArenaEvents,
 	type ArenaAuctionSnapshot,
 	type ArenaReadHealth,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
 import { SellerAuctionsListHost, sellerAuctionsSnapshot, sellerListEmptyMessage } from './SellerAuctionsListHost'
 import { sellerAuctionHref } from './sellerAuctionHref'
 

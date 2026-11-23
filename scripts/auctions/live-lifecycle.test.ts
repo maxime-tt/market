@@ -55,14 +55,14 @@ import {
 	ARENA_REFUSED_KIND,
 } from '@sdk/commerce/auctions/constants'
 import { getArenaCreateIssues } from '@sdk/commerce/auctions/auctionPublishValidation'
-import { arenaWalletPubkey, type ArenaWalletSpendSigner } from '@platform/web/auctions/relay/arenaBidFunding'
+import { arenaWalletPubkey, type ArenaWalletSpendSigner } from '@sdk/commerce/auctions/arena'
 import { readArenaParams, type ArenaParamsTerms } from '@platform/web/auctions/relay/arenaParamsRead'
 import { arenaCreateRulesFromParams, publishArenaCreate } from '@platform/web/auctions/relay/arenaAuctionCreate'
 import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
 import { buildArenaBidContent, diagnosePublishedBid, publishArenaBid } from '@platform/web/auctions/relay/arenaBidPublish'
-import { decodeArenaEvent, projectArenaEvents } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
 import { auctionEndsAt, endSourceOf, findAuction, toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
-import { readArenaReceipts, type ArenaReceiptEventLike } from '@platform/web/auctions/relay/arenaReceiptsRead'
+import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import {
 	createArenaReceiptClaims,
 	loadArenaReceiptClaimRecord,

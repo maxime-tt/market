@@ -31,7 +31,7 @@ import {
 	ARENA_VERDICT_SCHEMA,
 } from '@sdk/commerce/auctions/constants'
 import { makeCreateAdmitEvent } from './arenaCreateAdmitFixture'
-import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from './arenaAuctionRead'
+import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@sdk/commerce/auctions/arena'
 import type { ArenaSurfacesReadState } from './auctionSurfacesRead'
 import type { ArenaSurfaceStatus } from '@ui/auction/arena/model'
 

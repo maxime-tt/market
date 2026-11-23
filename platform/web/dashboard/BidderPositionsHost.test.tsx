@@ -16,7 +16,7 @@ import {
 	projectArenaEvents,
 	type ArenaAuctionSnapshot,
 	type ArenaReadHealth,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
 import { makeCreateAdmitEvent } from '@platform/web/auctions/relay/arenaCreateAdmitFixture'
 import { BidderPositionsHost, bidderLotsEmptyMessage, selectBidderLots } from './BidderPositionsHost'
 

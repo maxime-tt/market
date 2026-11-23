@@ -54,7 +54,6 @@ import { createMemoryEventStore } from '@sdk/core/event-store'
 import {
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
-	createWebArenaAuctionRead,
 	followedAuctionViews,
 	projectArenaEvents,
 	unadmittedCreateIds,
@@ -62,7 +61,8 @@ import {
 	type ArenaAuctionSnapshot,
 	type ArenaReadHealth,
 	type ArenaRefusedEvent,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
+import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 
 const LIVE = process.env.AUCTIONS_LIVE === '1'
 const RELAY = process.env.AUCTIONS_LIVE_RELAY ?? 'wss://relay.playday.it'

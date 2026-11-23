@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidFunding.test.ts` — the consolidated
+ * `sdk/commerce/auctions/arena/arenaBidFunding.test.ts` — the consolidated
  * protocol's bid funding payload.
  *
  * Every assertion here is against a **real** primitive, not a re-implementation

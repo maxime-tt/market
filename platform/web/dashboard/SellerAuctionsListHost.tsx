@@ -26,7 +26,7 @@
  * `settled`** — a finished read that carried no lot of yours.
  */
 
-import type { ArenaAuctionSnapshot } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionSnapshot } from '@sdk/commerce/auctions/arena'
 import {
 	arenaListPartialNotice,
 	arenaListSortOptions,

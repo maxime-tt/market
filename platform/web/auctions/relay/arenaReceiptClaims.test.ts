@@ -12,7 +12,7 @@
 import { describe, expect, test } from 'bun:test'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { Proof } from '@cashu/cashu-ts'
-import { arenaWalletPubkey } from '@platform/web/auctions/relay/arenaBidFunding'
+import { arenaWalletPubkey } from '@sdk/commerce/auctions/arena'
 import {
 	ARENA_CLAIM_REFUSAL_ALREADY_CLAIMED,
 	ARENA_CLAIM_REFUSAL_FOREIGN_KEY,
@@ -26,7 +26,7 @@ import {
 	type ArenaReceiptClaimsHost,
 } from './arenaReceiptClaims'
 import { arenaReceiptClaimStateFor } from './arenaReceiptClaimState'
-import type { ArenaReceiptOutput, ParsedArenaReceipt } from './arenaReceiptsRead'
+import type { ArenaReceiptOutput, ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Fixtures — the shapes the live receipts actually carry

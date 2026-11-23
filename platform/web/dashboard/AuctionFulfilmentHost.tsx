@@ -36,7 +36,7 @@ import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { authStore } from '@platform/web/auth/authStore'
 import { useAuctionClaimOrders, usePrivateAuctionClaimForOrder } from '@platform/web/auctions/auctionsQuery'
 import { AuctionClaimDialog } from '@platform/web/auctions/AuctionClaimDialog'
-import type { ArenaAuctionView } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { Button } from '@ui/wrappers/button'
 import { formatClaimAddress, winningVerdictOf, winningBidderOf } from '@platform/web/dashboard/auctionFulfilment'
 

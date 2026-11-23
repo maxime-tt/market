@@ -25,17 +25,19 @@ import {
 import {
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
-	createArenaAuctionRead,
 	decodeArenaEvent,
 	followedAuctionViews,
 	projectArenaEvents,
-	type ArenaAuctionRead,
 	type ArenaAuctionSnapshot,
 	type ArenaAuctionView,
+	type ArenaReadHealth,
+} from '@sdk/commerce/auctions/arena'
+import {
+	createArenaAuctionRead,
+	type ArenaAuctionRead,
 	type ArenaRelayOpen,
 	type ArenaRelayOpenFactory,
 	type ArenaRelayOpenOptions,
-	type ArenaReadHealth,
 } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { makeCreateAdmitEvent } from './arenaCreateAdmitFixture'
 import { nextCreateAcceptanceState } from './arenaAuctionCreate'

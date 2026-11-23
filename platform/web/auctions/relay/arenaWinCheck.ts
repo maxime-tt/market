@@ -10,7 +10,7 @@
  * Pure: no React, no NDK, no relay. Every side effect is an injected port.
  */
 
-import type { ArenaAuctionView } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { arenaWinFactFor, type ArenaWinFact } from '@platform/web/auctions/relay/arenaWinRead'
 import type { AuctionWonPayload } from '@platform/web/notifications'
 

@@ -118,7 +118,7 @@ import {
 } from '@ui/auction/arena/bid-rules'
 import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
 import { arenaAuctionCoordinate } from '@sdk/commerce/auctions/arena'
-import { verifyArenaBidFunding, type ArenaBidFunding, type ArenaBidFundingTerms } from '@platform/web/auctions/relay/arenaBidFunding'
+import { verifyArenaBidFunding, type ArenaBidFunding, type ArenaBidFundingTerms } from '@sdk/commerce/auctions/arena'
 
 const HEX64 = /^[0-9a-f]{64}$/
 

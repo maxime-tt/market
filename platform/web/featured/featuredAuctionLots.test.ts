@@ -18,7 +18,7 @@ import { describe, expect, test } from 'bun:test'
 import type { NostrEventLike } from '@sdk/core'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import { makeCreateAdmitEvent } from '@platform/web/auctions/relay/arenaCreateAdmitFixture'
-import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionEvent } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionEvent } from '@sdk/commerce/auctions/arena'
 import {
 	featuredAuctionCards,
 	featuredAuctionOptions,

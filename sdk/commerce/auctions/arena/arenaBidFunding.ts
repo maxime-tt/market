@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidFunding.ts` — the funding payload a
+ * `sdk/commerce/auctions/arena/arenaBidFunding.ts` — the funding payload a
  * consolidated-protocol 1441 must carry, and the strict parser for it.
  *
  * ## Why this module exists

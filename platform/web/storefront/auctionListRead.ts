@@ -44,7 +44,6 @@ import type { Event } from '@sdk/core/nostr-io'
 import { getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import {
-	createWebArenaAuctionRead,
 	followedAuctionViews,
 	projectArenaEvents,
 	unadmittedCreateIds,
@@ -53,7 +52,8 @@ import {
 	type ArenaAuctionView,
 	type ArenaReadHealth,
 	type ArenaRefusedEvent,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
+import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import type { AuctionListItem, AuctionListStatus } from '@ui/storefront/blocks/AuctionListBlock'
 
 export interface AuctionListSelection {

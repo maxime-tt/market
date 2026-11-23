@@ -24,7 +24,7 @@
  * decides whether money moved, and neither is inferred from a bid sum.
  */
 
-import type { ArenaAuctionSnapshot, ArenaAuctionView } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionSnapshot, ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { auctionEndsAt, auctionPhase } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { sellerAuctionHref } from '@platform/web/dashboard/sellerAuctionHref'
 import { StatusBadge } from '@ui/shared/status-badge'

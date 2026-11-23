@@ -54,7 +54,7 @@ import {
 } from '@sdk/commerce/auctions/constants'
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { KeyChain, Mint, Wallet, schnorrSignDigest, type MintKeys, type MintKeyset, type Proof } from '@cashu/cashu-ts'
-import type { ArenaWalletSpendSigner } from '@platform/web/auctions/relay/arenaBidFunding'
+import type { ArenaWalletSpendSigner } from '@sdk/commerce/auctions/arena'
 import {
 	createArenaReceiptClaims,
 	loadArenaReceiptClaimRecord,
@@ -63,7 +63,7 @@ import {
 	type ArenaReceiptClaims,
 	type ArenaReceiptClaimsHost,
 } from '@platform/web/auctions/relay/arenaReceiptClaims'
-import { readArenaReceipts, type ArenaReceiptEventLike } from '@platform/web/auctions/relay/arenaReceiptsRead'
+import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
 import { fetchEventsWithTimeout, getAppNdk } from '@platform/web/ndkPublishContext'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'

@@ -15,8 +15,8 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createMemoryStorage } from '@sdk/core'
-import type { ArenaAuctionView, ArenaBidView } from '@platform/web/auctions/relay/arenaAuctionRead'
-import type { ParsedArenaVerdict } from '@platform/web/auctions/relay/arenaAnchor'
+import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
+import type { ParsedArenaVerdict } from '@sdk/commerce/auctions/arena'
 import { enqueueAuctionWin } from '@platform/web/notifications/auctionWin'
 import { createAppNotifications, type AppNotifications } from '@platform/web/notifications/instance'
 import type { AuctionWonPayload } from '@platform/web/notifications/types'

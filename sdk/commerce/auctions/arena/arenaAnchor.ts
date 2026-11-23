@@ -24,6 +24,7 @@ import {
 	ARENA_VERDICT_SCHEMA,
 	type ArenaVerdictOutcome,
 } from '@sdk/commerce/auctions/constants'
+import { ARENA_REFUSAL_BAD_CONTENT } from './arenaCreate'
 
 // ---------- Input ----------------------------------------------------------
 
@@ -46,7 +47,6 @@ export const ARENA_REFUSAL_UNANCHORED = 'arena.unanchored' as const
 export const ARENA_REFUSAL_BAD_SCHEMA = 'arena.bad_schema' as const
 export const ARENA_REFUSAL_BAD_HEIGHT = 'arena.bad_height' as const
 export const ARENA_REFUSAL_BAD_HASH = 'arena.bad_hash' as const
-export const ARENA_REFUSAL_BAD_CONTENT = 'arena.bad_content' as const
 export const ARENA_REFUSAL_BAD_KIND = 'arena.bad_kind' as const
 export const ARENA_REFUSAL_BAD_OUTCOME = 'arena.bad_outcome' as const
 

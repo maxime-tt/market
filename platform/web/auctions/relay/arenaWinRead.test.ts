@@ -13,8 +13,8 @@
  * pre-commit scanner (`auctionSurfacesRead.test.ts:10-13`).
  */
 import { describe, expect, test } from 'bun:test'
-import type { ArenaAuctionView, ArenaBidView } from '@platform/web/auctions/relay/arenaAuctionRead'
-import type { ParsedArenaVerdict } from '@platform/web/auctions/relay/arenaAnchor'
+import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
+import type { ParsedArenaVerdict } from '@sdk/commerce/auctions/arena'
 import { arenaWinFactFor } from './arenaWinRead'
 
 const BIDDER = 'bidder-me'

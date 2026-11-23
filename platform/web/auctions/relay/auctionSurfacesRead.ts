@@ -41,7 +41,6 @@ import type { Event } from '@sdk/core/nostr-io'
 import { getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import {
-	createWebArenaAuctionRead,
 	isFollowedAuction,
 	projectArenaEvents,
 	unadmittedCreateIds,
@@ -51,8 +50,9 @@ import {
 	type ArenaReadHealth,
 	type ArenaRefusedEvent,
 	type ArenaVerdictDivergence,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
-import { receiptParamsVersionMismatch, type ParsedArenaReceipt } from '@platform/web/auctions/relay/arenaReceiptsRead'
+} from '@sdk/commerce/auctions/arena'
+import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { receiptParamsVersionMismatch, type ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 import { auctionListStatus, relayCounts } from '@platform/web/storefront/auctionListRead'
 import { arenaChainClock } from '@platform/web/auctions/relay/arenaClock'
 import type {

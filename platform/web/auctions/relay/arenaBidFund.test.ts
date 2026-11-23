@@ -21,7 +21,7 @@ import {
 	buildArenaEscrowLockOptions,
 	verifyArenaBidFunding,
 	type ArenaWalletSpendSigner,
-} from './arenaBidFunding'
+} from '@sdk/commerce/auctions/arena'
 import type { ArenaEscrowSendManager } from './arenaBidEscrow'
 import {
 	ARENA_BID_FUND_REFUSAL_TEXT,

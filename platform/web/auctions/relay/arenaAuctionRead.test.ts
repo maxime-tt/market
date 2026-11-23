@@ -23,11 +23,9 @@ import {
 	ARENA_STATE_COMMITMENT_KIND,
 	ARENA_VERDICT_KIND,
 } from '@sdk/commerce/auctions/constants'
-import { ARENA_REFUSAL_BAD_CONTENT } from '@platform/web/auctions/relay/arenaAnchor'
+import { ARENA_REFUSAL_BAD_CONTENT } from '@sdk/commerce/auctions/arena'
 import { makeCreateAdmitEvent } from './arenaCreateAdmitFixture'
 import {
-	ARENA_READ_DRAIN_CEILING_MS,
-	ARENA_READ_DRAIN_QUIET_MS,
 	ARENA_READ_KINDS,
 	ARENA_REFUSAL_BAD_IDENTITY,
 	ARENA_REFUSAL_IMMUTABLE_CHANGED,
@@ -40,12 +38,17 @@ import {
 	arenaLotCreateEventFilters,
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
-	createArenaAuctionRead,
 	decodeArenaEvent,
+	findImmutableChange,
 	followedAuctionViews,
 	projectArenaEvents,
 	unadmittedCreateIds,
 	type ArenaAuctionEvent,
+} from '@sdk/commerce/auctions/arena'
+import {
+	ARENA_READ_DRAIN_CEILING_MS,
+	ARENA_READ_DRAIN_QUIET_MS,
+	createArenaAuctionRead,
 	type ArenaAuctionRead,
 	type ArenaRelayOpen,
 	type ArenaRelayOpenFactory,
@@ -53,7 +56,6 @@ import {
 	type ArenaReadStreamItem,
 } from './arenaAuctionRead'
 import { auctionListStatus, relayCounts } from '@platform/web/storefront/auctionListRead'
-import { findImmutableChange } from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Fixtures

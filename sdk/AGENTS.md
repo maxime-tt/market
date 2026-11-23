@@ -59,3 +59,13 @@ Reads are **stream-first** (contract rev 2.21/2.22; rationale `notes/ADR-READ-SE
 - **`sdk/` stays rxjs-free**: the platform adapter maps applesauce's RxJS streams to `AsyncIterable`; the
   seam type is `AsyncIterable<EventStreamItem<E>>`. `event-access` (`createEventAccess`) composes the port
   and the read context and owns no transport.
+
+### The arena read seam
+
+The arena read's **parse and projection** — `decodeArenaEvent`, `projectArenaEvents`, the refusal names
+and the view/snapshot types — live in `sdk/commerce/auctions/arena/arenaRead.ts`, beside the create/state
+parsers they build on. The **relay pump** (`createArenaAuctionRead`) and the **web factory**
+(`createWebArenaAuctionRead`) stay in the host (`platform/web/auctions/relay/arenaAuctionRead.ts`): they
+open relay I/O over the platform read context. The seam between the halves is the port
+(`ArenaRelayOpenFactory`) and the `AsyncIterable` of `EventStreamItem` — the pure half never names a
+transport.

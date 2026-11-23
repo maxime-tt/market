@@ -7,3 +7,9 @@
  */
 export * from './arenaCreate'
 export * from './arenaLotState'
+export * from './arenaAnchor'
+export * from './arenaReceiptsRead'
+export * from './arenaCreateAdmitRead'
+export * from './arenaBidAdmitRead'
+export * from './arenaBidFunding'
+export * from './arenaRead'

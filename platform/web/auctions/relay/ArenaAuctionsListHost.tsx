@@ -64,7 +64,7 @@ import {
 	type ArenaAuctionSnapshot,
 	type ArenaAuctionView,
 	type ArenaVerdictDivergence,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
 import { lotHref } from '@platform/web/auctions/relay/arenaLotRead'
 import { auctionEndsAt, toAuctionCardModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { fetchTestLabels, useTestLabelState } from '@platform/web/config/testLabelsBinding'

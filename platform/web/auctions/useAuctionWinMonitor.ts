@@ -47,9 +47,9 @@ import { arenaBidBinding } from '@platform/web/notifications/arenaMonitorRules'
 import {
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
-	createWebArenaAuctionRead,
 	type ArenaAuctionView,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
+} from '@sdk/commerce/auctions/arena'
+import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { collectArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { resolveArenaLot } from '@platform/web/auctions/relay/arenaLotRead'
 import { checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from '@platform/web/auctions/relay/arenaWinCheck'

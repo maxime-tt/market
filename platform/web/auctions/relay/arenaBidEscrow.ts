@@ -22,8 +22,8 @@
  * The app's assembly passes `cashuStore.state.manager`; a test passes a double.
  */
 import type { Proof } from '@cashu/cashu-ts'
-import type { ArenaEscrowProof } from './arenaBidFunding'
-import { buildArenaEscrowLockOptions } from './arenaBidFunding'
+import type { ArenaEscrowProof } from '@sdk/commerce/auctions/arena'
+import { buildArenaEscrowLockOptions } from '@sdk/commerce/auctions/arena'
 
 /**
  * The Coco send surface this module needs. Declared structurally so the SDK

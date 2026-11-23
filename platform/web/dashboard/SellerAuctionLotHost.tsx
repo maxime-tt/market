@@ -27,7 +27,7 @@
  * `bidPanel` slot is left empty, because bidding is not a dashboard action.
  */
 
-import type { ArenaAuctionView } from '@platform/web/auctions/relay/arenaAuctionRead'
+import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { toAuctionDetailModel, toVerdictPanelModel, type ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { resolveArenaLot, type ArenaLotLookup } from '@platform/web/auctions/relay/arenaLotRead'
 import { CatalogueDetailView } from '@ui/auctions/catalogue/catalogue-detail-view'
