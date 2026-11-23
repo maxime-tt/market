@@ -28,7 +28,8 @@
  */
 
 import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import { toAuctionDetailModel, toVerdictPanelModel, type ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
+import type { ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
 import { CatalogueDetailView } from '@ui/auctions/catalogue/catalogue-detail-view'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'

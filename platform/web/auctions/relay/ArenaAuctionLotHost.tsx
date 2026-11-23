@@ -46,10 +46,9 @@ import {
 	type ArenaAuctionView,
 } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
 import {
 	collectArenaSurfacesRead,
-	toAuctionDetailModel,
-	toVerdictPanelModel,
 	type ArenaSurfacesReadState,
 } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'

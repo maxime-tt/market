@@ -25,7 +25,7 @@
  */
 
 import type { ArenaAuctionSnapshot, ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import { auctionEndsAt, auctionPhase } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { auctionEndsAt, auctionPhase } from '@sdk/commerce/auctions/arena'
 import { sellerAuctionHref } from '@platform/web/dashboard/sellerAuctionHref'
 import { StatusBadge } from '@ui/shared/status-badge'
 import { phaseLabel, phaseTone, satsLabel, shortKey } from '@ui/auction/arena/model'

@@ -70,7 +70,7 @@ import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@sdk/commerce/a
 import type { ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
 import { publishArenaBid, type ArenaBidPublisher, type ArenaBidSigner } from '@sdk/commerce/auctions/arena'
 import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
-import { findAuction, toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import {
 	createArenaReceiptClaims,

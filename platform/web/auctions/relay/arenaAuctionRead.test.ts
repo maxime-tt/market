@@ -44,6 +44,8 @@ import {
 	projectArenaEvents,
 	unadmittedCreateIds,
 	type ArenaAuctionEvent,
+	arenaSurfaceRelayCounts,
+	arenaSurfaceStatus,
 } from '@sdk/commerce/auctions/arena'
 import {
 	ARENA_READ_DRAIN_CEILING_MS,
@@ -55,7 +57,6 @@ import {
 	type ArenaRelayOpenOptions,
 	type ArenaReadStreamItem,
 } from './arenaAuctionRead'
-import { auctionListStatus, relayCounts } from '@platform/web/storefront/auctionListRead'
 
 // =========================================================================
 // Fixtures
@@ -867,7 +868,7 @@ describe('resilience', () => {
 		)
 		// Every relay is accounted for, so the read settles and the surface may
 		// state the lot's phase instead of a partial-read sentence.
-		expect(auctionListStatus(caughtUp.health)).toBe('settled')
+		expect(arenaSurfaceStatus(caughtUp.health)).toBe('settled')
 	})
 
 	test('a relay whose connection failed and was not recovered is accounted for', async () => {
@@ -885,7 +886,7 @@ describe('resilience', () => {
 		expect(caughtUp.health.unreachable).toEqual(['wss://never'])
 		expect(caughtUp.health.pending).toEqual([])
 		expect(caughtUp.health.relays.find((r) => r.url === 'wss://never')?.status).toBe('unreachable')
-		expect(auctionListStatus(caughtUp.health)).toBe('settled')
+		expect(arenaSurfaceStatus(caughtUp.health)).toBe('settled')
 	})
 
 	test('a genuinely silent relay inside the deadline still yields incomplete', async () => {
@@ -913,7 +914,7 @@ describe('resilience', () => {
 		expect(caughtUp.health.unreachable).toEqual([])
 		// Connected and silent is the read stopping its wait, not a relay verdict.
 		expect(caughtUp.health.relays.find((r) => r.url === 'wss://mute')?.status).toBe('timeout')
-		expect(auctionListStatus(caughtUp.health)).toBe('incomplete')
+		expect(arenaSurfaceStatus(caughtUp.health)).toBe('incomplete')
 	})
 
 	test('a relay whose socket never opened is unreachable at the deadline, not pending', async () => {
@@ -940,8 +941,8 @@ describe('resilience', () => {
 		expect(caughtUp.health.pending).toEqual([])
 		// The counts stay honest: a relay that never answered is not answered, and
 		// the word is `settled` with the count short of the total.
-		expect(relayCounts(caughtUp.health)).toEqual({ answered: 1, total: 2 })
-		expect(auctionListStatus(caughtUp.health)).toBe('settled')
+		expect(arenaSurfaceRelayCounts(caughtUp.health)).toEqual({ answered: 1, total: 2 })
+		expect(arenaSurfaceStatus(caughtUp.health)).toBe('settled')
 	})
 
 	test('a relay the transport gave up on is still unreachable when its socket is shut', async () => {
@@ -976,7 +977,7 @@ describe('resilience', () => {
 		if (caughtUp?.type !== 'caught-up') throw new Error('no caught-up marker')
 		expect(caughtUp.health.unreachable).toEqual(['wss://never'])
 		expect(caughtUp.health.pending).toEqual([])
-		expect(auctionListStatus(caughtUp.health)).toBe('settled')
+		expect(arenaSurfaceStatus(caughtUp.health)).toBe('settled')
 	})
 
 	test('a transport that cannot speak for a relay leaves it pending, not unreachable', async () => {
@@ -998,8 +999,8 @@ describe('resilience', () => {
 		expect(caughtUp.health.pending).toEqual(['wss://unknown'])
 		expect(caughtUp.health.unreachable).toEqual([])
 		expect(caughtUp.health.relays.find((r) => r.url === 'wss://unknown')?.status).toBe('timeout')
-		expect(relayCounts(caughtUp.health)).toEqual({ answered: 1, total: 2 })
-		expect(auctionListStatus(caughtUp.health)).toBe('incomplete')
+		expect(arenaSurfaceRelayCounts(caughtUp.health)).toEqual({ answered: 1, total: 2 })
+		expect(arenaSurfaceStatus(caughtUp.health)).toBe('incomplete')
 	})
 
 	test('the deadline classification ends nothing early: the pumps are aborted together at the bound', async () => {

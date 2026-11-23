@@ -17,7 +17,7 @@
  */
 import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
 import { lotHref } from '@sdk/commerce/auctions/arena'
-import { toReceiptModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { toReceiptModel } from '@sdk/commerce/auctions/arena'
 import type { ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 import type { ArenaReceiptModel } from '@sdk/commerce/auctions/arena'
 

@@ -23,10 +23,12 @@
  *
  * ## What "honest" means at this seam
  *
- * {@link auctionListStatus} maps the read's health to one of five states and
- * never invents a sixth. `incomplete` is returned while any relay has **not been
- * heard from at all** — a relay that refused the subscription (a `CLOSED` naming
- * a filter error, a refusal `NOTICE`) or that could not be reached has answered
+ * {@link arenaSurfaceStatus} (the sdk rule in
+ * `sdk/commerce/auctions/arena/surfaces.ts`) maps the read's health to one of
+ * five states and never invents a sixth. `incomplete` is returned while any
+ * relay has **not been heard from at all** — a relay that refused the
+ * subscription (a `CLOSED` naming a filter error, a refusal `NOTICE`) or that
+ * could not be reached has answered
  * the question "will you serve this read?" and is a settled fact about that
  * relay, not silence. A read that has not heard from a relay it may still hear
  * from has no verdict about what exists; one that has heard from every relay is
@@ -44,17 +46,19 @@ import type { Event } from '@sdk/core/nostr-io'
 import { getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import {
+	arenaSurfaceRelayCounts,
+	arenaSurfaceStatus,
 	followedAuctionViews,
 	projectArenaEvents,
 	unadmittedCreateIds,
 	type ArenaAuctionEvent,
 	type ArenaAuctionSnapshot,
 	type ArenaAuctionView,
-	type ArenaReadHealth,
 	type ArenaRefusedEvent,
+	type ArenaSurfaceStatus,
 } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
-import type { AuctionListItem, AuctionListStatus } from '@ui/storefront/blocks/AuctionListBlock'
+import type { AuctionListItem } from '@ui/storefront/blocks/AuctionListBlock'
 
 export interface AuctionListSelection {
 	/** `mine` = the page author's auctions; `picked` = the explicit coordinates. */
@@ -74,26 +78,8 @@ export interface AuctionListData {
 	items: AuctionListItem[]
 	/** Requested coordinates the read did not deliver. */
 	missing: string[]
-	status: AuctionListStatus
+	status: ArenaSurfaceStatus
 	relayHealth: { answered: number; total: number }
-}
-
-/**
- * The read's health as the one word the block renders.
- *
- * Order matters: `aborted` outranks everything (the result is partial by
- * construction), then "nobody answered", then any relay still pending.
- */
-export function auctionListStatus(health: ArenaReadHealth): AuctionListStatus {
-	if (health.aborted) return 'incomplete'
-	if (health.noRelaysReachable) return 'no-relays'
-	if (health.pending.length > 0) return 'incomplete'
-	return 'settled'
-}
-
-/** Health → the two numbers the block may state. */
-export function relayCounts(health: ArenaReadHealth): { answered: number; total: number } {
-	return { answered: health.answered.length, total: health.relays.length }
 }
 
 /** One canonical auction view → the block's plain card model. */
@@ -264,7 +250,7 @@ export function earlyAdmissionIds(
 /** The read state the hook publishes; projection happens at render, with a fresh `now`. */
 export interface AuctionListReadState {
 	snapshot: ArenaAuctionSnapshot | null
-	status: AuctionListStatus
+	status: ArenaSurfaceStatus
 	relayHealth: { answered: number; total: number }
 }
 
@@ -326,7 +312,7 @@ export async function collectAuctionListRead(
 					merge(answer.events)
 					refusals.push(...answer.refusals)
 					snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
-					options.onProgress?.({ snapshot, status: 'loading', relayHealth: relayCounts(snapshot.health) })
+					options.onProgress?.({ snapshot, status: 'loading', relayHealth: arenaSurfaceRelayCounts(snapshot.health) })
 				},
 			})
 			.catch(() => {})
@@ -347,7 +333,7 @@ export async function collectAuctionListRead(
 				if (now - lastProgressAt >= PROGRESS_INTERVAL_MS) {
 					lastProgressAt = now
 					snapshot = projectArenaEvents([...byId.values()], snapshot.health, refusals)
-					options.onProgress?.({ snapshot, status: 'loading', relayHealth: relayCounts(snapshot.health) })
+					options.onProgress?.({ snapshot, status: 'loading', relayHealth: arenaSurfaceRelayCounts(snapshot.health) })
 					askEarly()
 				}
 				continue
@@ -385,8 +371,8 @@ export async function collectAuctionListRead(
 
 	return {
 		snapshot,
-		status: auctionListStatus(snapshot.health),
-		relayHealth: relayCounts(snapshot.health),
+		status: arenaSurfaceStatus(snapshot.health),
+		relayHealth: arenaSurfaceRelayCounts(snapshot.health),
 	}
 }
 

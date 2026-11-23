@@ -46,7 +46,7 @@ import {
 	type ArenaAuctionSnapshot,
 	type ArenaVerdictDivergence,
 } from '@sdk/commerce/auctions/arena'
-import { toAuctionCardModel, type ArenaSurfaceContext } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { toAuctionCardModel, type ArenaSurfaceContext } from '@sdk/commerce/auctions/arena'
 import type { ArenaAuctionCardModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /** The read state a featured-auctions surface composes from (`useArenaSurfacesRead`). */

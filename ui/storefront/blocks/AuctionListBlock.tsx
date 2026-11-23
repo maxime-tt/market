@@ -1,5 +1,6 @@
 import { cn } from '@ui/utils/cn'
 import type { ReactNode } from 'react'
+import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useStorefrontContext } from '../StorefrontContext'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { StorefrontEditorHint, StorefrontSection, StorefrontSectionTitle } from './shared'
@@ -78,24 +79,18 @@ export interface AuctionListItem {
 }
 
 /**
- * The state of the read that produced the list.
+ * The props-only view contract: the block plus its data and read state.
  *
- * `loading`  — still running; the items are what arrived so far.
- * `settled`  — every relay has been accounted for (it answered, refused the
- *              subscription, or could not be reached); an empty list is a verdict.
- * `incomplete` — a relay has not been heard from at all, so the read is partial.
- * `no-relays` — nothing answered; this is not "no auctions".
- * `error`    — the read threw, or no host supplied the data.
+ * `status` is sdk's `ArenaSurfaceStatus`: the rule that computes it and its five
+ * words live in `sdk/commerce/auctions/arena/surfaces.ts`, so the arena lot page
+ * and this block state the same read the same way.
  */
-export type AuctionListStatus = 'loading' | 'settled' | 'incomplete' | 'no-relays' | 'error'
-
-/** The props-only view contract: the block plus its data and read state. */
 export interface AuctionListBlockViewProps extends AuctionListBlockProps {
 	/** The auctions read so far; `null` means no data reached the view. */
 	auctions: AuctionListItem[] | null
 	/** Requested coordinates the read did not deliver. Meaning depends on `status`. */
 	missing: string[]
-	status: AuctionListStatus
+	status: ArenaSurfaceStatus
 	/** Relays that answered, out of the relays the read opened. */
 	relayHealth: { answered: number; total: number }
 	/** Host-supplied link target for one auction (the block never invents a route). */
@@ -321,7 +316,7 @@ function MagazineAuctionList({
 	emptyMessage: string
 	items: AuctionListItem[]
 	limit: number
-	status: AuctionListStatus
+	status: ArenaSurfaceStatus
 	now: number
 	auctionHref: (coordinate: string) => string
 	pickedNothing: boolean

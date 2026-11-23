@@ -20,7 +20,7 @@ import { ARENA_AUCTION_BID_KIND, ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce
 import { makeCreateAdmitEvent } from '@sdk/commerce/auctions/arena/arenaCreateAdmitFixture'
 import { testLabelActions } from '@sdk/config/test-labels'
 import type { NostrEventLike } from '@sdk/core'
-import { findAuction, toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import {
 	decodeArenaEvent,
 	projectArenaEvents,

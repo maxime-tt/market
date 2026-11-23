@@ -42,11 +42,11 @@ import {
 	type ArenaBidSigner,
 } from './arenaBidPublish'
 import { OutputData, schnorrSignDigest } from '@cashu/cashu-ts'
-import { toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import {
 	arenaWalletPubkey,
 	buildArenaBidFunding,
 	buildArenaEscrowLockOptions,
+	toAuctionDetailModel,
 	type ArenaBidFunding,
 	type ArenaBidFundingTerms,
 	type ArenaEscrowProof,

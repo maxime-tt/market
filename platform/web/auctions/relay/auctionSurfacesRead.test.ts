@@ -49,14 +49,14 @@ import {
 	auctionCreateDerivedEndsAt,
 	auctionEndsAt,
 	auctionPhase,
-	collectArenaSurfacesRead,
 	divergenceFor,
 	endSourceOf,
 	findAuction,
 	toAuctionCardModel,
 	toAuctionDetailModel,
 	toVerdictPanelModel,
-} from './auctionSurfacesRead'
+} from '@sdk/commerce/auctions/arena'
+import { collectArenaSurfacesRead } from './auctionSurfacesRead'
 
 const SELLER_A = 'seller-alice'
 const BIDDER_ONE = 'bidder-one'

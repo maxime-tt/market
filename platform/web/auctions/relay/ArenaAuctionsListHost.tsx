@@ -66,7 +66,7 @@ import {
 	type ArenaVerdictDivergence,
 } from '@sdk/commerce/auctions/arena'
 import { lotHref } from '@sdk/commerce/auctions/arena'
-import { auctionEndsAt, toAuctionCardModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { auctionEndsAt, toAuctionCardModel } from '@sdk/commerce/auctions/arena'
 import { fetchTestLabels, useTestLabelState } from '@platform/web/config/testLabelsBinding'
 import { filterTestLabeledItems } from '@sdk/config/testLabelFilters'
 import { CatalogueEmpty, CatalogueToolbar, CatalogueView } from '@ui/auctions/catalogue/catalogue-view'

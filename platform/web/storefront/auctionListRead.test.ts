@@ -18,6 +18,7 @@ import {
 	ARENA_VERDICT_KIND,
 } from '@sdk/commerce/auctions/constants'
 import {
+	arenaSurfaceStatus,
 	decodeArenaEvent,
 	followedAuctionViews,
 	projectArenaEvents,
@@ -31,7 +32,6 @@ import {
 	type ArenaRelayOpenOptions,
 } from '@platform/web/auctions/relay/arenaAuctionRead'
 import {
-	auctionListStatus,
 	auctionTickerStats,
 	byPopularity,
 	collectAuctionListRead,
@@ -280,13 +280,13 @@ const ADMIT: ArenaAuctionView['createAdmit'] = {
 // The status mapping — one word, never a guess
 // =========================================================================
 
-describe('auctionListStatus', () => {
+describe('arenaSurfaceStatus', () => {
 	test('every relay answered → settled', () => {
 		const h = health({
 			relays: [{ url: 'wss://a', status: 'ok', events: 1, refusals: 0, eose: true, error: null }],
 			answered: ['wss://a'],
 		})
-		expect(auctionListStatus(h)).toBe('settled')
+		expect(arenaSurfaceStatus(h)).toBe('settled')
 	})
 
 	test('a relay that did not answer → incomplete, not empty', () => {
@@ -298,11 +298,11 @@ describe('auctionListStatus', () => {
 			answered: ['wss://a'],
 			pending: ['wss://b'],
 		})
-		expect(auctionListStatus(h)).toBe('incomplete')
+		expect(arenaSurfaceStatus(h)).toBe('incomplete')
 	})
 
 	test('no relay reachable → its own state, not "no auctions"', () => {
-		expect(auctionListStatus(health({ noRelaysReachable: true }))).toBe('no-relays')
+		expect(arenaSurfaceStatus(health({ noRelaysReachable: true }))).toBe('no-relays')
 	})
 
 	test('an aborted read is incomplete even if every relay had answered', () => {
@@ -311,7 +311,7 @@ describe('auctionListStatus', () => {
 			answered: ['wss://a'],
 			aborted: true,
 		})
-		expect(auctionListStatus(h)).toBe('incomplete')
+		expect(arenaSurfaceStatus(h)).toBe('incomplete')
 	})
 })
 

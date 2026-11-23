@@ -2,7 +2,8 @@ import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { cn } from '@ui/utils/cn'
 import { Fragment, type ReactNode } from 'react'
 import { useStorefrontContext } from '../StorefrontContext'
-import type { AuctionListItem, AuctionListStatus } from './AuctionListBlock'
+import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
+import type { AuctionListItem } from './AuctionListBlock'
 import { StorefrontEditorHint } from './shared'
 import './magazine.css'
 import './zine.css'
@@ -207,7 +208,7 @@ export interface CoverAuctionBlockViewProps extends CoverAuctionBlockProps {
 	item: AuctionListItem | null
 	/** The lot's own summary, used when `deck` is blank. */
 	summary?: string | null
-	status: AuctionListStatus
+	status: ArenaSurfaceStatus
 	now: number
 	auctionHref: (coordinate: string) => string
 	allAuctionsHref?: string

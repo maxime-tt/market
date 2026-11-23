@@ -62,7 +62,7 @@ import { arenaCreateRulesFromParams, publishArenaCreate } from '@sdk/commerce/au
 import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
 import { buildArenaBidContent, diagnosePublishedBid, publishArenaBid } from '@sdk/commerce/auctions/arena'
 import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
-import { auctionEndsAt, endSourceOf, findAuction, toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { auctionEndsAt, endSourceOf, findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import {
 	createArenaReceiptClaims,
