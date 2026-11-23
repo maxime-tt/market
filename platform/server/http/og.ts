@@ -52,19 +52,11 @@ function productPageWithOg(productId: string, indexShell: unknown): Promise<Resp
 			publicOrigin,
 			relayUrl: RELAY_URL,
 			indexShell: indexShell as object,
-			// ADR-0048: the same precedence as the client's resolveInstanceName.
-			siteName: instanceName(),
 			// A listing only on public relays still gets a preview: the same relays browsers read.
 			getProductOgMeta: (relayUrl, productRef) => getProductOgMeta(relayUrl, productRef, publicRelays()),
 		},
 		shellFetcher,
 	) as Promise<Response>
-}
-
-/** The instance name the product page puts in `<title>` (platform/web/config/instanceName.ts). */
-function instanceName(): string {
-	const settings = getAppSettings() as { displayName?: string | null; name?: string | null } | null | undefined
-	return settings?.displayName?.trim() || settings?.name?.trim() || 'Plebeian Market'
 }
 
 /** The public relays `/api/config` gives browsers; empty when config is not loaded yet. */
