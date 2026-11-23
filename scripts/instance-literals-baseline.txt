@@ -17,6 +17,10 @@
 # commits (ADR-0048), whose new platform/server/seo/*, platform/web/ssr/* and
 # sdk/commerce/products/* files carry their own frozen copy and raw-URL
 # fixtures. Measured, not negotiated; the ratchet is tight again.
+# 2026-11-23 (FAQ merge): re-seeded to 114 after rebasing over PR #80
+# (`feat(faq): add key safety, display currency and V4V questions`, 991bd1d72),
+# which added one `Plebeian Market` occurrence to
+# `ui/faq/faq-view.test.tsx` (8 -> 9). Measured, not negotiated.
 platform/server/appSettings.test.ts|plebeian-market|18
 platform/server/appSettings.ts|plebeian-market|2
 platform/server/routes/pageHtml.test.ts|Plebeian Market|1
@@ -63,6 +67,6 @@ sdk/core/relay-policy.test.ts|plebeian.market|8
 sdk/core/relays/relayListPublish.ts|plebeian-market|1
 sdk/core/relays/relayListRead.test.ts|plebeian-market|1
 sdk/core/relays/relayListReadWorkflows.test.ts|plebeian-market|1
-ui/faq/faq-view.test.tsx|Plebeian Market|8
+ui/faq/faq-view.test.tsx|Plebeian Market|9
 ui/faq/faq-view.tsx|plebeian.market|1
 ui/layout/footer.test.tsx|Plebeian Market|5
