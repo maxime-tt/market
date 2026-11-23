@@ -3,7 +3,9 @@
 **Status:** handover for the next session. Items **#0, #1 and #2** of the predecessor
 handover are **done and pushed**. Item **#3** is the next recommended slice.
 
-**Basis:** `upstream/main` = `516a81a22` (fetched 2026-11-23, after this session's pushes).
+**Basis:** `upstream/main` = `538a2f5e1`, the parent of this document's own commit
+(fetched 2026-11-23, after this session's pushes). Expect it to have moved again by the time
+you read this — fetch first (see §5.2).
 Worktrees used and still on disk:
 
 | path | branch / state | what it holds |
@@ -31,9 +33,9 @@ commit them before the checkout is reset.
 | `5ec07c96b` | #2 | B1.4: `arenaParamsRelays`, `arenaWinRead`, `arenaBidEscrow` moved (16 paths) | see §4 |
 
 Upstream merged `#79` (SSR first paint), `#80` (FAQ keys/currency/V4V) and `#81` (profile
-listing images) on top of the guards commits while this session ran; `#81`'s merge was the
-tip at handover time. **The guards commits and all three B1 commits are ancestors of
-`516a81a22`** (`git merge-base --is-ancestor ecd44a27b upstream/main` etc.).
+listing images) on top of the guards commits while this session ran, then `538a2f5e1` moved
+the ADR-0049 plan and handover into `notes/`. **The guards commits and all three B1 commits
+are ancestors of `538a2f5e1`** (`git merge-base --is-ancestor ecd44a27b upstream/main` etc.).
 
 ## 2. The rails `#1` put in place
 
