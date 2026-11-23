@@ -633,6 +633,19 @@ describe('seller listings read', () => {
 		expect(result.listings.map((listing) => listing.id)).toEqual(['live'])
 	})
 
+	test('shows one row per listing address, the newest version', async () => {
+		// Relays keep older versions of an edited listing: the same `d` tag
+		// arrives as several events. The page shows the newest, once.
+		const older = { ...listingEvent('mic', [['image', 'https://img.test/old.jpg']]), id: 'mic-v1' }
+		const newer = { ...listingEvent('mic', [['image', 'https://img.test/new.jpg']]), id: 'mic-v2', created_at: 1_700_000_500 }
+		extraStreamEvents = [older, listingEvent('stickers'), newer, { ...older, id: 'mic-v1-copy' }]
+
+		const result = await fetchSellerListings('b'.repeat(64))
+		expect(result.listings.map((listing) => listing.id)).toEqual(['mic', 'stickers'])
+		expect(result.listings[0]?.eventId).toBe('mic-v2')
+		expect(result.listings[0]?.image).toBe('https://img.test/new.jpg')
+	})
+
 	test('collapses a seller’s family to ONE row, preferring the parent', async () => {
 		extraStreamEvents = familyEvents()
 

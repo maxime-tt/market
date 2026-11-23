@@ -48,7 +48,7 @@ import {
 } from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
 import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/commerce/discovery'
-import { rabbitholeSearch, RabbitHoleError } from './rabbitholeClient'
+import { dedupeByCoordinate, rabbitholeSearch, RabbitHoleError } from './rabbitholeClient'
 
 // Re-exported so existing consumers (`BrowseIndexHost`) keep their imports.
 export type { BrowseProduct, BrowseProductDetail, BrowseSearchResult }
@@ -634,10 +634,14 @@ export async function fetchSellerListings(pubkey: string, limit = 50): Promise<S
 	// A listing its author deleted never surfaces, exactly as in the products
 	// module's own list read.
 	const live = await excludeDeleted(context, events)
+	// One event per listing address, the newest version: relays keep older
+	// versions of an edited listing, and without this the profile showed a
+	// card for every stored version.
+	const latest = dedupeByCoordinate(live)
 	// Collapse each product family to ONE row (preferring the parent) before
 	// mapping — presentation grouping, not a second stock or ranking filter.
 	const listings = collapseProductFamilyEvents(
-		filterBlacklistedEvents(live).filter((event) => isProductListed(event, 'purchasable')),
+		filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'purchasable')),
 	)
 
 	return { listings, eose: caughtUpInfo?.eose ?? [], pending: caughtUpInfo?.pending ?? [] }
