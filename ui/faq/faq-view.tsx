@@ -104,6 +104,22 @@ export function buildFaqSections({ displayName, supportContact, nostrUrl, github
 						</>
 					),
 				},
+				{
+					id: 'key-safety',
+					question: 'Can the site see my private key?',
+					answer: (
+						<>
+							<p className={p}>
+								Not if you sign in with an extension or N-Connect. Your signer keeps the key and only signs what you approve, so the key
+								never reaches {displayName}.
+							</p>
+							<p className={p}>
+								If you paste or generate a key in the <strong>Private key</strong> tab, it is kept in this browser so the app can sign for
+								you. That is fine for a quick try, but keep a key you care about in a signer.
+							</p>
+						</>
+					),
+				},
 			],
 		},
 		{
@@ -128,6 +144,16 @@ export function buildFaqSections({ displayName, supportContact, nostrUrl, github
 							</ul>
 							<p className={p}>Only Bitcoin is accepted — there are no card payments or bank transfers.</p>
 						</>
+					),
+				},
+				{
+					id: 'currency',
+					question: 'Can I see prices in my own currency?',
+					answer: (
+						<p className={p}>
+							Yes. Prices are always in sats, with an approximate amount in another currency underneath. Once signed in, pick the currency
+							you want under <strong>Currency</strong> in your account menu. You still pay in sats; the other amount is a guide only.
+						</p>
 					),
 				},
 				{
@@ -231,6 +257,23 @@ export function buildFaqSections({ displayName, supportContact, nostrUrl, github
 								Sellers can choose to share a percentage of their sales — “Value for Value” (V4V) — to support the marketplace and other
 								people they pick. The seller sets the amount under <strong>Dashboard → Circular Economy</strong>, and it is paid out of the
 								seller’s share, not added to the buyer’s total.
+							</p>
+						</>
+					),
+				},
+				{
+					id: 'v4v',
+					question: 'What is V4V?',
+					answer: (
+						<>
+							<p className={p}>
+								Value for Value. It lets sellers give a share of each sale to the people and projects that keep the marketplace going, such
+								as the platform and anyone else they pick.
+							</p>
+							<p className={p}>
+								You choose the total share and who receives it under <strong>Dashboard → Circular Economy</strong>, and you set it up before
+								your first product goes live. It can be anything from 0% upwards, and you can change it at any time. The share comes out of
+								the seller’s side of the sale, so the buyer pays the same price.
 							</p>
 						</>
 					),

@@ -16,6 +16,16 @@ describe('FaqView', () => {
 		}
 	})
 
+	test('answers key safety, display currency and V4V', () => {
+		const ids = allIds()
+		for (const id of ['key-safety', 'currency', 'v4v']) expect(ids).toContain(id)
+		expect(new Set(ids).size).toBe(ids.length)
+		const markup = renderToStaticMarkup(<FaqView displayName="Plebeian Market" defaultOpen={['key-safety', 'currency', 'v4v']} />)
+		expect(markup).toContain('the key never')
+		expect(markup).toContain('Currency')
+		expect(markup).toContain('Circular Economy')
+	})
+
 	test('uses the instance display name rather than a hard-coded brand', () => {
 		const markup = renderToStaticMarkup(<FaqView displayName="Corner Shop" defaultOpen={['what-is-this']} />)
 		expect(markup).toContain('What is Corner Shop?')
