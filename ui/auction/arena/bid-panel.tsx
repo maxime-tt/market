@@ -4,7 +4,7 @@ import { Input } from '../../primitives/input'
 import { Label } from '../../primitives/label'
 import { StatusBadge } from '../../shared/status-badge'
 import { cn } from '../../utils/cn'
-import { ARENA_BID_ADVISORY, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason } from './bid-rules'
+import { ARENA_BID_ADVISORY, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason } from '@sdk/commerce/auctions/arena'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 
 /**

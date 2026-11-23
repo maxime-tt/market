@@ -31,7 +31,7 @@ import {
 	shortKey,
 } from '@ui/auction/arena/model'
 import type { ArenaAuctionDetailModel, ArenaLotMediaItem, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
-import { arenaRequiredRaise, bidBlockedCopy, type ArenaBidBlockedReason, type ArenaBidCheck } from '@ui/auction/arena/bid-rules'
+import { arenaRequiredRaise, bidBlockedCopy, type ArenaBidBlockedReason, type ArenaBidCheck } from '@sdk/commerce/auctions/arena'
 import { bidButtonLabel, bidFloorLabel, bidSubmissionStepper, submissionLine, type ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
 
 // =========================================================================

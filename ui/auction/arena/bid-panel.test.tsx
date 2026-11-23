@@ -25,7 +25,7 @@ import {
 	type ArenaBidStepper,
 } from './bid-panel'
 import { CatalogueDetailView } from '@ui/auctions/catalogue/catalogue-detail-view'
-import { ARENA_BID_ADVISORY, checkArenaBid, type ArenaBidCheck, type ArenaBidderState } from './bid-rules'
+import { ARENA_BID_ADVISORY, checkArenaBid, type ArenaBidCheck, type ArenaBidderState } from '@sdk/commerce/auctions/arena'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 
 const SELLER = 'seller-alice'

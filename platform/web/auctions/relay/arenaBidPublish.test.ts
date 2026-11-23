@@ -29,7 +29,7 @@ import {
 	type ArenaRelayOpen,
 } from '@platform/web/auctions/relay/arenaAuctionRead'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
-import type { ArenaBidderState } from '@ui/auction/arena/bid-rules'
+import type { ArenaBidderState } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
 import {
 	ARENA_BID_SETTLE_POLL_MS,
