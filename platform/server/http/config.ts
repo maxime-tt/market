@@ -29,37 +29,44 @@ function isHexPubkey(value: unknown): value is string {
 	return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)
 }
 
+/**
+ * The body of `/api/config`. Also embedded in server-rendered pages
+ * (ADR-0048), so their render and the browser's first render use the same
+ * config.
+ */
+export function buildPublicConfig(): PublicAppConfigWithBrowseSearch {
+	const appSettings = getAppSettings()
+	const stage = determineStage()
+	const instance = getInstanceConfig()
+	const config: PublicAppConfigWithBrowseSearch = {
+		schemaVersion: PUBLIC_CONFIG_SCHEMA_VERSION,
+		...instance,
+		// The owner may let the relay monitor pick these (ADR-0035).
+		publicRelays: resolvePublicRelays(instance.publicRelays, appSettings, loadRelayHealthReport()).relays,
+		appRelay: RELAY_URL as string,
+		stage,
+		nip46Relay: NIP46_RELAY_URL,
+		appSettings,
+		appPublicKey: getAppPublicKeyOrThrow(),
+		cvmServerPubkey: resolveCvmServerPubkey(),
+		needsSetup: !appSettings,
+		serverReady: isEventHandlerReady(),
+		appRelayWritesOnly: process.env.APP_RELAY_WRITES_ONLY === 'true',
+		externalZapRelaysEnabled: stage === 'production' || (stage === 'development' && process.env.LOCAL_RELAY_ONLY !== 'true'),
+		// Read from the SERVER's environment: the client cannot see the server's
+		// loopback, so the host resolves the provider and the base it must post to.
+		// Unset resolves to `local` — the pre-existing behaviour.
+		browseSearch: resolveBrowseSearchSettings(),
+		// Bumping it makes every browser drop its saved relay events once (ADR-0031).
+		eventCacheEpoch: process.env.EVENT_CACHE_EPOCH?.trim() || undefined,
+	}
+	return config
+}
+
 export const configRoutes: BunRoutes = {
 	...buildRelayHealthRoutes({ manualRelays: () => getInstanceConfig().publicRelays, appSettings: () => getAppSettings() }),
 	'/api/config': {
-		GET: () => {
-			const appSettings = getAppSettings()
-			const stage = determineStage()
-			const instance = getInstanceConfig()
-			const config: PublicAppConfigWithBrowseSearch = {
-				schemaVersion: PUBLIC_CONFIG_SCHEMA_VERSION,
-				...instance,
-				// The owner may let the relay monitor pick these (ADR-0035).
-				publicRelays: resolvePublicRelays(instance.publicRelays, appSettings, loadRelayHealthReport()).relays,
-				appRelay: RELAY_URL as string,
-				stage,
-				nip46Relay: NIP46_RELAY_URL,
-				appSettings,
-				appPublicKey: getAppPublicKeyOrThrow(),
-				cvmServerPubkey: resolveCvmServerPubkey(),
-				needsSetup: !appSettings,
-				serverReady: isEventHandlerReady(),
-				appRelayWritesOnly: process.env.APP_RELAY_WRITES_ONLY === 'true',
-				externalZapRelaysEnabled: stage === 'production' || (stage === 'development' && process.env.LOCAL_RELAY_ONLY !== 'true'),
-				// Read from the SERVER's environment: the client cannot see the server's
-				// loopback, so the host resolves the provider and the base it must post to.
-				// Unset resolves to `local` — the pre-existing behaviour.
-				browseSearch: resolveBrowseSearchSettings(),
-				// Bumping it makes every browser drop its saved relay events once (ADR-0031).
-				eventCacheEpoch: process.env.EVENT_CACHE_EPOCH?.trim() || undefined,
-			}
-			return Response.json(config)
-		},
+		GET: () => Response.json(buildPublicConfig()),
 	},
 	'/api/setup': {
 		POST: async (request) => {

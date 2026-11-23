@@ -127,8 +127,10 @@
 	}
 }
 .pp-tile {
+	display: block;
 	position: relative;
 	overflow: hidden;
+	text-decoration: none;
 	border-radius: var(--pp-radius);
 	border: 1px solid var(--pp-line);
 	background: var(--pp-card);
@@ -258,7 +260,9 @@
 .pp-crumbs button:hover {
 	color: var(--pp-pink);
 }
-.pp-crumbs__here {
+.pp-crumbs__here,
+.pp-crumbs a.pp-crumbs__here,
+.pp-crumbs a.pp-crumbs__here:hover {
 	color: var(--pp-ink);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -398,7 +402,31 @@
 	color: var(--pp-ink);
 }
 
-/* Underline tabs */
+/* Underline tabs. ADR-0048: CSS picks the layout, so the server's HTML is
+   right at every width: below 1024px the sections stack under their headings;
+   from 1024px the tab bar shows and only the chosen section. */
+.pp-tab-panels {
+	display: flex;
+	flex-direction: column;
+	gap: 2rem;
+}
+@media (max-width: 1023.98px) {
+	.pp-tabs [role='tablist'] {
+		display: none !important;
+	}
+}
+@media (min-width: 1024px) {
+	.pp-tab-panels {
+		display: block;
+	}
+	.pp-tab-panel {
+		margin-top: 1.5rem;
+	}
+	.pp-tab-panel[data-state='inactive'],
+	.pp-tabs .pp-mobile-tab {
+		display: none;
+	}
+}
 .pp-tabs [role='tablist'] {
 	display: flex;
 	width: 100%;

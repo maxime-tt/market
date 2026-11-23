@@ -20,7 +20,13 @@ import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { ZapButtonHost as ZapButton } from '@platform/web/payments/ZapButtonHost'
 import { useBreakpoint } from '@platform/web/app/useBreakpoint'
 import { useEntityPermissions } from '@platform/web/permissions/useEntityPermissions'
-import { DEFAULT_DOCUMENT_TITLE, buildOwnedMetaEmissions, removeOwnedOgMetaTags, truncateForMeta } from '@sdk/commerce/products/ogTags'
+import {
+	DEFAULT_DOCUMENT_TITLE,
+	buildOgProductMeta,
+	buildOwnedMetaEmissions,
+	removeOwnedOgMetaTags,
+	truncateForMeta,
+} from '@sdk/commerce/products/ogTags'
 import { authStore } from '@platform/web/auth/authStore'
 import { cartActions, useCart, type RichShippingInfo } from '@platform/web/cart/cartStore'
 import { ndkActions } from '@platform/web/ndk/ndkStore'
@@ -31,6 +37,7 @@ import { addToFeaturedProducts, removeFromFeaturedProducts } from '@platform/web
 import { useBlacklistSettings } from '@platform/web/config/blacklistBinding'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useInstanceName } from '@platform/web/config/instanceName'
+import { buildProductJsonLd, SEO_JSON_LD_SELECTOR, serializeJsonLd } from '@sdk/commerce/products/seoHtml'
 import { useFeaturedProducts } from '@platform/web/featured/featuredQueries'
 import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { useTestLabelForCoordinate } from '@platform/web/config/testLabelsBinding'
@@ -186,6 +193,31 @@ function useDocumentMeta(config: MetaTagsConfig) {
 }
 
 /**
+ * ADR-0048: the product's JSON-LD, built the same way the server builds it.
+ * Keeps the server's script while the listing loads, rewrites it from the
+ * loaded event (so crawlers that run JavaScript still find it), and removes
+ * it when the route unmounts so it never describes another page.
+ */
+function useProductJsonLd(
+	product: { pubkey: string; content: string; tags: string[][] } | null | undefined,
+	url: string,
+	enabled: boolean,
+) {
+	useEffect(() => () => document.head.querySelectorAll(SEO_JSON_LD_SELECTOR).forEach((el) => el.remove()), [])
+	useEffect(() => {
+		if (!product) return
+		const meta = enabled ? buildOgProductMeta({ pubkey: product.pubkey, content: product.content, tags: product.tags }) : null
+		document.head.querySelectorAll(SEO_JSON_LD_SELECTOR).forEach((el) => el.remove())
+		if (!meta) return
+		const script = document.createElement('script')
+		script.type = 'application/ld+json'
+		script.dataset.seo = 'product'
+		script.textContent = serializeJsonLd(buildProductJsonLd(meta, url, window.location.origin))
+		document.head.appendChild(script)
+	}, [product, url, enabled])
+}
+
+/**
  * `/products/<main-category-slug>/<title-slug>-<code>` (ADR-0047). The code
  * identifies the listing's address; a stale category or title slug is
  * replaced with the canonical one once the listing is found.
@@ -258,7 +290,7 @@ const renderProductShippingSelector = (shippingState: ProductPageShippingState, 
 	}
 }
 
-const getTabContent = (tab: TabProductPage, eventProduct: NDKEvent, isMobileView: boolean, shippingState: ProductPageShippingState) => {
+const getTabContent = (tab: TabProductPage, eventProduct: NDKEvent, shippingState: ProductPageShippingState) => {
 	const wrapContent = (content: ReactNode) => (
 		<div className="bg-surface-raised p-6 border border-border-default rounded-2xl text-text-high">{content}</div>
 	)
@@ -279,7 +311,7 @@ const getTabContent = (tab: TabProductPage, eventProduct: NDKEvent, isMobileView
 				</>,
 			)
 		case TabProductPage.spec:
-			const className = isMobileView ? 'grid gap-4 grid-cols-1' : 'grid gap-4 grid-cols-2'
+			const className = 'grid gap-4 grid-cols-1 lg:grid-cols-2'
 			return wrapContent(
 				<div className={className}>
 					{weightTag && (
@@ -546,6 +578,8 @@ function ProductPage({ productId }: { productId: string }) {
 		siteName: instanceName,
 	})
 
+	useProductJsonLd(product, productUrl, !nsfwGated)
+
 	// Keep this route resilient during relay warmup: don't error-boundary the whole page for transient misses.
 	if (!product && (productQuery.isLoading || productQuery.isFetching)) {
 		return <ProductLoadingState />
@@ -701,23 +735,42 @@ function ProductPage({ productId }: { productId: string }) {
 		<div className="pp-page">
 			<nav className="pp-crumbs" aria-label="Breadcrumb">
 				{!mobileMenuOpen && (
-					<button type="button" onClick={handleBackClick} aria-label="Back to results" className="inline-flex items-center gap-1">
+					// ADR-0048: a real link to /products; a plain click goes back to the results it came from.
+					<Link
+						to="/products"
+						activeOptions={{ exact: true }}
+						onClick={(event) => {
+							if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+							event.preventDefault()
+							handleBackClick()
+						}}
+						className="inline-flex items-center gap-1"
+					>
 						<ArrowLeft className="w-4 h-3" />
 						<span>Products</span>
-					</button>
+					</Link>
 				)}
 				{category && (
 					<>
 						<span aria-hidden="true">/</span>
-						<Link to="/products/$category" params={{ category: categorySlug(category) }}>
+						<Link to="/products/$category" params={{ category: categorySlug(category) }} activeOptions={{ exact: true }}>
 							{category}
 						</Link>
 					</>
 				)}
 				<span aria-hidden="true">/</span>
-				<span className="pp-crumbs__here" aria-current="page">
+				{/* ADR-0048: the current page is a link too, to its clean URL, so the trail a crawler reads is complete. */}
+				<a
+					href={canonicalPath}
+					className="pp-crumbs__here"
+					aria-current="page"
+					onClick={(event) => {
+						if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+						event.preventDefault()
+					}}
+				>
 					{title}
-				</span>
+				</a>
 			</nav>
 
 			<div className="pp-product">
@@ -810,36 +863,34 @@ function ProductPage({ productId }: { productId: string }) {
 				</div>
 			</div>
 
+			{/*
+			 * ADR-0048: one tree at every width, laid out by CSS (`.pp-tabs` in
+			 * products-pages.css): below 1024px every section is stacked under its
+			 * heading; from 1024px the tab bar shows and only the chosen section.
+			 * The server cannot know the width, so its HTML must be right for both.
+			 */}
 			<div className="pp-tabs mt-12">
-				{isMobileOrTablet ? (
-					<div className="flex flex-col gap-8">
+				<Tabs defaultValue={TabProductPage.description} value={currentTab} className="w-full">
+					<TabsList>
+						{Object.values(TabProductPage).map((tab) => (
+							<TabsTrigger key={tab} value={tab} onClick={() => setCurrentTab(tab)} disabled={getIsTabDisabled(tab)}>
+								{tab}
+							</TabsTrigger>
+						))}
+					</TabsList>
+
+					<div className="pp-tab-panels">
 						{Object.values(TabProductPage).map(
 							(tab) =>
 								!getIsTabDisabled(tab) && (
-									<div key={tab}>
+									<TabsContent key={tab} value={tab} forceMount className="pp-tab-panel">
 										<div className="pp-mobile-tab">{tab}</div>
-										{getTabContent(tab, product, true, productShippingState)}
-									</div>
+										{getTabContent(tab, product, productShippingState)}
+									</TabsContent>
 								),
 						)}
 					</div>
-				) : (
-					<Tabs defaultValue={TabProductPage.description} value={currentTab} className="w-full">
-						<TabsList>
-							{Object.values(TabProductPage).map((tab) => (
-								<TabsTrigger key={tab} value={tab} onClick={() => setCurrentTab(tab)} disabled={getIsTabDisabled(tab)}>
-									{tab}
-								</TabsTrigger>
-							))}
-						</TabsList>
-
-						{Object.values(TabProductPage).map((tab) => (
-							<TabsContent key={tab} value={tab} className="mt-6">
-								{getTabContent(tab, product, false, productShippingState)}
-							</TabsContent>
-						))}
-					</Tabs>
-				)}
+				</Tabs>
 			</div>
 
 			{/* More from this seller */}

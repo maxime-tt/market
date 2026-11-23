@@ -404,7 +404,11 @@ describe('ADR-0047 clean product paths', () => {
 		connectDeferreds[0].resolve(relay)
 		const meta = await lookup
 
-		expect(filters).toEqual([{ kinds: [PRODUCT_KIND], '#t': ['Bitcoin'], limit: 500 }])
+		// ADR-0048: after the hit, one more REQ on the same connection: the seller's kind 0.
+		expect(filters).toEqual([
+			{ kinds: [PRODUCT_KIND], '#t': ['Bitcoin'], limit: 500 },
+			{ kinds: [0], authors: [SELLER], limit: 1 },
+		])
 		expect(meta?.canonicalPath).toBe(productPath(wanted))
 		expect(meta?.canonicalPath).toBe(`/products/bitcoin/bitcoin-miner-${code}`)
 		expect(meta?.address).toBe(`30402:${SELLER}:miner-og`)
@@ -419,8 +423,60 @@ describe('ADR-0047 clean product paths', () => {
 		connectDeferreds[0].resolve(relay)
 		const meta = await lookup
 
-		expect(filters.map((filter) => Boolean(filter['#t']))).toEqual([true, false])
+		const productFilters = filters.filter((filter) => (filter.kinds as number[]).includes(PRODUCT_KIND))
+		expect(productFilters.map((filter) => Boolean(filter['#t']))).toEqual([true, false])
 		expect(meta?.canonicalPath).toStartWith('/products/art/painting-')
+	})
+
+	test("ADR-0048: the seller's kind 0 from the app relay rides along with the meta", async () => {
+		const { productCode } = await import('@sdk/commerce/products/productUrls')
+		const wanted = listingEvent('profiled-og', 'Seed Signer', 'Bitcoin', '5'.repeat(64))
+		const profile = {
+			id: '6'.repeat(64),
+			kind: 0,
+			pubkey: SELLER,
+			created_at: 2,
+			sig: 'f'.repeat(128),
+			content: '{"name":"Satoshi"}',
+			tags: [],
+		}
+		const someoneElse = { ...profile, id: '7'.repeat(64), pubkey: 'a'.repeat(64), created_at: 9 }
+		const { relay } = scriptedRelay((filter) => ((filter.kinds as number[]).includes(0) ? [someoneElse, profile] : [wanted]))
+
+		const lookup = getProductOgMeta('wss://relay.example.com', `bitcoin/seed-signer-${productCode(SELLER, 'profiled-og')}`)
+		connectDeferreds[0].resolve(relay)
+		const meta = await lookup
+
+		expect((meta?.sourceEvent as { id?: string } | undefined)?.id).toBe(wanted.id)
+		expect(meta?.sellerProfileEvent).toEqual(profile)
+	})
+
+	test('ADR-0048: a relay that never answers the profile REQ still gives the product, without a profile', async () => {
+		const { productCode } = await import('@sdk/commerce/products/productUrls')
+		const wanted = listingEvent('silent-og', 'Cold Card', 'Bitcoin', '8'.repeat(64))
+		const filters: Array<Record<string, unknown>> = []
+		const relay = {
+			close: closeMock,
+			subscribe: (subFilters: Array<Record<string, unknown>>, opts: { onevent?: (e: unknown) => void; oneose?: () => void }) => {
+				filters.push(subFilters[0])
+				// Products are answered; the kind 0 REQ is left hanging.
+				if ((subFilters[0].kinds as number[]).includes(PRODUCT_KIND))
+					queueMicrotask(() => {
+						opts.onevent?.(wanted)
+						opts.oneose?.()
+					})
+				return { close: () => {} }
+			},
+		} as unknown as Relay
+
+		const started = Date.now()
+		const lookup = getProductOgMeta('wss://relay.example.com', `bitcoin/cold-card-${productCode(SELLER, 'silent-og')}`)
+		connectDeferreds[0].resolve(relay)
+		const meta = await lookup
+
+		expect((meta?.sourceEvent as { id?: string } | undefined)?.id).toBe(wanted.id)
+		expect(meta?.sellerProfileEvent).toBeUndefined()
+		expect(Date.now() - started).toBeLessThan(1_000)
 	})
 
 	test('a legacy event id lookup also carries the clean canonical path', async () => {

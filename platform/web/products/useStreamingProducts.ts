@@ -7,6 +7,8 @@ import { collectTestLabelCoordinates, filterTestLabeledEvents } from '@sdk/confi
 import { fetchTestLabels } from '@platform/web/config/testLabelsBinding'
 import type { NDKEvent, NDKFilter } from '@platform/web/readContext'
 import { useStore } from '@tanstack/react-store'
+import { useQueryClient } from '@tanstack/react-query'
+import { ssrStreamSeedKey } from '@platform/web/ssr/ssrPayload'
 
 interface UseStreamingProductsOptions {
 	/** Maximum number of products to stream */
@@ -51,7 +53,18 @@ export function useStreamingProducts({
 	hidePreorder = false,
 	country = '',
 }: UseStreamingProductsOptions = {}): UseStreamingProductsReturn {
-	const [products, setProducts] = useState<NDKEvent[]>([])
+	const queryClient = useQueryClient()
+	// ADR-0048: a server-rendered page starts from the list the server rendered,
+	// so hydration matches and the list does not empty and refill. The seed only
+	// applies to the default filters it was built with, and only once.
+	const seedRef = useRef<{ tag: string | undefined; events: NDKEvent[] } | null | undefined>(undefined)
+	if (seedRef.current === undefined) {
+		const events = queryClient.getQueryData<NDKEvent[]>(ssrStreamSeedKey(tag))
+		const defaults = !includeHidden && !showOutOfStock && !hidePreorder && !country
+		seedRef.current = events?.length && defaults ? { tag, events: events.slice(0, limit) } : null
+		if (seedRef.current) queryClient.removeQueries({ queryKey: ssrStreamSeedKey(tag), exact: true })
+	}
+	const [products, setProducts] = useState<NDKEvent[]>(() => seedRef.current?.events ?? [])
 	const [isStreaming, setIsStreaming] = useState(true)
 	const isConnected = useStore(ndkStore, (s) => s.isConnected)
 	const showTestListings = useStore(testLabelStore, (s) => s.showTestListings)
@@ -130,7 +143,15 @@ export function useStreamingProducts({
 				if (nonLabeled.length === 0) continue
 
 				setProducts((prev) => {
-					const updated = [...prev, ...nonLabeled]
+					// One entry per listing, newest version: a streamed event can
+					// replace the server's seed copy of the same listing (ADR-0048).
+					const byKey = new Map<string, NDKEvent>()
+					for (const event of [...prev, ...nonLabeled]) {
+						const key = event.deduplicationKey()
+						const existing = byKey.get(key)
+						if (!existing || (event.created_at ?? 0) >= (existing.created_at ?? 0)) byKey.set(key, event)
+					}
+					const updated = [...byKey.values()]
 					updated.sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
 					return updated.slice(0, limit)
 				})
@@ -166,8 +187,12 @@ export function useStreamingProducts({
 			return
 		}
 
-		// Reset state when filter changes
-		setProducts([])
+		// Reset state when filter changes. A server seed for these filters stays:
+		// the stream adds to it and replaces newer versions instead.
+		const seed = seedRef.current
+		const keepSeed = !!seed && seed.tag === tag && !showOutOfStock && !hidePreorder && !country
+		if (!keepSeed) seedRef.current = null
+		setProducts(keepSeed ? seed.events : [])
 		seenIds.current.clear()
 		pendingBufferRef.current = []
 		if (flushTimerRef.current) {

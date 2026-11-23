@@ -141,7 +141,9 @@ function CarouselContent({ className, ...props }: React.ComponentProps<"div">) {
     >
       <div
         className={cn(
-          "flex",
+          // The transform Embla sets on mount, from the first paint: the track is
+          // on its own layer before and after hydration, so it paints the same (ADR-0048).
+          "flex [transform:translate3d(0,0,0)]",
           orientation === "horizontal" ? "-ml-4" : "-mt-4 flex-col",
           className
         )}

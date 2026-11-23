@@ -213,8 +213,9 @@ describe('renderProductPageHtml', () => {
 		expect(html).toContain('<meta property="og:type" content="product" />')
 		expect(html).toContain('<meta property="og:title" content="Test Product" />')
 		expect(html).toContain('<meta property="og:image" content="https://cdn.satellite.earth/first.png" />')
-		// The rest of the shell is preserved.
+		// The rest of the shell is preserved; the root stays empty for the server's React render (ADR-0048).
 		expect(html).toContain('<div id="root"></div>')
+		expect(html).toContain('<title>Plebeian Market</title>')
 	})
 
 	test('null meta (NSFW, miss, or timeout) serves the shell untouched', () => {
@@ -480,5 +481,74 @@ describe('ADR-0047 canonical product URLs', () => {
 		expect(html).toContain('<meta property="og:url" content="https://market.example/products/bitcoin/a-abcdefgh" />')
 		expect(html).toContain('<link rel="canonical" href="https://market.example/products/bitcoin/a-abcdefgh" />')
 		expect(html).not.toContain('f'.repeat(64))
+	})
+})
+
+describe('serveProductPageWithOg renderBody (ADR-0048: the app renders the page)', () => {
+	const SHELL =
+		'<html><head><title>Plebeian Market</title></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>'
+	const ctx = (
+		renderBody?: (
+			meta: NonNullable<ReturnType<typeof buildOgProductMeta>>,
+			ref: string,
+		) => Promise<{ rootHtml: string; bodyEndHtml: string } | null>,
+	) => ({
+		shellOrigin: 'http://localhost:34567',
+		publicOrigin: 'https://market.example',
+		relayUrl: 'ws://x',
+		indexShell: new Response('INDEX'),
+		getProductOgMeta: async () => buildOgProductMeta(productEvent()),
+		renderBody,
+	})
+	const fetchShell = async () => ({ ok: true, text: async () => SHELL })
+	const body = {
+		rootHtml: '<main><a href="/products">Products</a></main>',
+		bodyEndHtml: '<script type="application/json" id="__AR_SSR__">{}</script>',
+	}
+
+	test('the render goes into #root, its payload before </body>, next to the meta', async () => {
+		const refs: string[] = []
+		const res = await serveProductPageWithOg(
+			'bitcoin/test-product-abcd1234',
+			ctx(async (_meta, ref) => {
+				refs.push(ref)
+				return body
+			}),
+			fetchShell,
+		)
+		const html = await res.text()
+		expect(refs).toEqual(['bitcoin/test-product-abcd1234'])
+		expect(html).toContain('<meta property="og:title" content="Test Product" />')
+		expect(html).toContain('<div id="root"><main><a href="/products">Products</a></main></div>')
+		expect(html.indexOf('__AR_SSR__')).toBeGreaterThan(html.indexOf('/app.js'))
+		expect(html.indexOf('__AR_SSR__')).toBeLessThan(html.lastIndexOf('</body>'))
+	})
+
+	test('a render that throws or gives nothing: the meta and an empty #root', async () => {
+		for (const renderBody of [async () => null, async () => Promise.reject(new Error('render exploded'))]) {
+			const res = await serveProductPageWithOg('bitcoin/test-product-abcd1234', ctx(renderBody), fetchShell)
+			expect(res.status).toBe(200)
+			const html = await res.text()
+			expect(html).toContain('<meta property="og:title" content="Test Product" />')
+			expect(html).toContain('<div id="root"></div>')
+			expect(html).not.toContain('__AR_SSR__')
+		}
+	})
+
+	test('no meta (miss, NSFW, timeout): no render is asked for', async () => {
+		let asked = 0
+		const res = await serveProductPageWithOg(
+			'bitcoin/test-product-abcd1234',
+			{
+				...ctx(async () => {
+					asked++
+					return body
+				}),
+				getProductOgMeta: async () => null,
+			},
+			fetchShell,
+		)
+		expect(await res.text()).toBe(SHELL)
+		expect(asked).toBe(0)
 	})
 })

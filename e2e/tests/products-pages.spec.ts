@@ -35,12 +35,12 @@ test.describe('products browse and product page', () => {
 		await bitcoin.click()
 		// ADR-0047: a category has its own path.
 		await expect(page).toHaveURL(/\/products\/bitcoin$/)
-		await expect(bitcoin).toHaveAttribute('aria-pressed', 'true')
+		await expect(bitcoin).toHaveAttribute('aria-current', 'page')
 		await expect(page.getByRole('heading', { name: 'Bitcoin', exact: true })).toBeVisible()
 		await expect(shirt).toHaveCount(0)
 		await expect(page.locator('[data-testid="product-card"]').filter({ hasText: 'Bitcoin Hardware Wallet' })).toBeVisible()
 
-		await page.getByRole('button', { name: 'Show all' }).click()
+		await page.getByRole('link', { name: 'Show all' }).click()
 		await expect(page).toHaveURL(/\/products$/)
 		await expect(page.getByRole('heading', { name: 'Newest listings' })).toBeVisible()
 		await expect(shirt).toBeVisible()
@@ -49,7 +49,7 @@ test.describe('products browse and product page', () => {
 	test('old category links move to the category path (ADR-0047)', async ({ page }) => {
 		await page.goto('/products?tag=Bitcoin')
 		await expect(page).toHaveURL(/\/products\/bitcoin$/)
-		await expect(page.getByTestId('category-tile-bitcoin')).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
+		await expect(page.getByTestId('category-tile-bitcoin')).toHaveAttribute('aria-current', 'page', { timeout: 15_000 })
 
 		await page.goto('/products?tag=Food%20%26%20Drink')
 		await expect(page).toHaveURL(/\/products\/food-and-drink$/)
@@ -63,7 +63,7 @@ test.describe('products browse and product page', () => {
 
 		await expect(page.getByRole('heading', { name: 'Bitcoin Hardware Wallet', level: 1 })).toBeVisible({ timeout: 15_000 })
 		const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
-		await expect(crumbs.getByRole('link', { name: 'Bitcoin' })).toBeVisible()
+		await expect(crumbs.getByRole('link', { name: 'Bitcoin', exact: true })).toBeVisible()
 		await expect(page.getByTestId('product-buy-pills')).toContainText('in stock')
 		await expect(page.getByTestId('price-display').first()).toContainText('50,000')
 		await expect(page.getByText('Sold by:')).toBeVisible()
@@ -76,7 +76,7 @@ test.describe('products browse and product page', () => {
 		await expect(page).toHaveURL(/\/products\/bitcoin\/bitcoin-hardware-wallet-[0-9a-hjkmnp-tv-z]{8}$/)
 
 		// The breadcrumb's category goes back to the filtered list.
-		await crumbs.getByRole('link', { name: 'Bitcoin' }).click()
+		await crumbs.getByRole('link', { name: 'Bitcoin', exact: true }).click()
 		await expect(page).toHaveURL(/\/products\/bitcoin$/)
 	})
 

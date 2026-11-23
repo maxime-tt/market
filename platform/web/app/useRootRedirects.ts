@@ -23,7 +23,9 @@ export function useRootRedirects() {
 	const location = useLocation()
 	const { amIAdmin, isLoading: isLoadingAdmin } = useAmIAdmin(config?.appPublicKey)
 
-	const { pathname } = window.location
+	// The router's location, not `window.location`: the same value in the
+	// browser, and it also exists when the server renders the app (ADR-0048).
+	const { pathname } = location
 	const isSetupPage = location.pathname === '/setup'
 	const isAdminRoute = pathname.startsWith('/dashboard/app-settings')
 

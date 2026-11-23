@@ -67,8 +67,9 @@ async function main() {
 		content: JSON.stringify({
 			name: 'Test Market',
 			displayName: 'Test Market',
-			picture: 'https://example.invalid/test-market-logo.svg',
-			banner: 'https://example.invalid/test-market-banner.png',
+			// Local assets, so screenshots show a real logo, not a broken image.
+			picture: '/images/logo.svg',
+			banner: '/images/market-background.jpg',
 			ownerPk: TEST_APP_PUBLIC_KEY,
 			allowRegister: true,
 			defaultCurrency: 'USD',
