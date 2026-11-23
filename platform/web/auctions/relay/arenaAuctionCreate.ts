@@ -61,7 +61,7 @@ import { getEventHash } from 'nostr-tools/pure'
 import type { Event } from '@sdk/core/nostr-io'
 import type { ArenaV4vSplitRow } from '@sdk/commerce/auctions/auctionPublishValidation'
 import type { ArenaCreateRules } from '@sdk/commerce/auctions/auctionPublishValidation'
-import type { ArenaParamsTerms } from '@platform/web/auctions/relay/arenaParamsRead'
+import type { ArenaParamsTerms } from '@sdk/commerce/auctions/arena'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import {
 	auctionFormToCreateInput,

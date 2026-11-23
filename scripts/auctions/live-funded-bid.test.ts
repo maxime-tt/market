@@ -63,7 +63,8 @@ import {
 	parseArenaEscrowLock,
 	type ArenaWalletSpendSigner,
 } from '@sdk/commerce/auctions/arena'
-import { readArenaParams, type ArenaParamsTerms } from '@platform/web/auctions/relay/arenaParamsRead'
+import { readArenaParams } from '@platform/web/auctions/relay/arenaParamsRead'
+import type { ArenaParamsTerms } from '@sdk/commerce/auctions/arena'
 import { publishArenaCreate } from '@platform/web/auctions/relay/arenaAuctionCreate'
 import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
 import type { ArenaEscrowSendManager } from '@platform/web/auctions/relay/arenaBidEscrow'
@@ -75,7 +76,7 @@ import {
 	createArenaReceiptClaims,
 	loadArenaReceiptClaimRecord,
 	saveArenaReceiptClaimRecord,
-} from '@platform/web/auctions/relay/arenaReceiptClaims'
+} from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Live configuration (opt-in)

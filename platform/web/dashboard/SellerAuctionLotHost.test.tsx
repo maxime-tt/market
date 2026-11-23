@@ -36,11 +36,11 @@ mock.module('@platform/web/profiles/userCardHosts', () => ({
 
 // Imported after the mocks above (a static import is hoisted past `mock.module`).
 let SellerAuctionLotHost: (typeof import('./SellerAuctionLotHost'))['SellerAuctionLotHost']
-let resolveArenaLot: (typeof import('@platform/web/auctions/relay/arenaLotRead'))['resolveArenaLot']
+let resolveArenaLot: (typeof import('@sdk/commerce/auctions/arena'))['resolveArenaLot']
 let sellerAuctionHref: (typeof import('./sellerAuctionHref'))['sellerAuctionHref']
 beforeAll(async () => {
 	;({ SellerAuctionLotHost } = await import('./SellerAuctionLotHost'))
-	;({ resolveArenaLot } = await import('@platform/web/auctions/relay/arenaLotRead'))
+	;({ resolveArenaLot } = await import('@sdk/commerce/auctions/arena'))
 	;({ sellerAuctionHref } = await import('./sellerAuctionHref'))
 })
 

@@ -25,7 +25,7 @@ import {
 	planArenaReceiptClaims,
 } from './arenaReceiptClaims'
 import type { ArenaReceiptClaimRecord, ArenaReceiptClaimRefusalName } from './arenaReceiptClaims'
-import type { ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
+import type { ParsedArenaReceipt } from './arenaReceiptsRead'
 
 /**
  * What the wins surface says and offers for one receipt.

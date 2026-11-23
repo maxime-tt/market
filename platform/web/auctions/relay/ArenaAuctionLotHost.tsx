@@ -60,7 +60,7 @@ import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBid
 import { arenaChainAdvancing } from '@platform/web/auctions/relay/arenaBidPublish'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { AuctionFulfilmentHost } from '@platform/web/dashboard/AuctionFulfilmentHost'
-import { lotHref, resolveArenaLot, type ArenaLotLookup } from '@platform/web/auctions/relay/arenaLotRead'
+import { lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
 import { LiveChatPanel } from '@platform/web/messaging/LiveChatPanel'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'

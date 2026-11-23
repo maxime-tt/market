@@ -62,7 +62,7 @@ import {
 	type ArenaReceiptClaimRun,
 	type ArenaReceiptClaims,
 	type ArenaReceiptClaimsHost,
-} from '@platform/web/auctions/relay/arenaReceiptClaims'
+} from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
 import { fetchEventsWithTimeout, getAppNdk } from '@platform/web/ndkPublishContext'

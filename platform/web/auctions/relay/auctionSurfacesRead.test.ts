@@ -41,7 +41,7 @@ import {
 } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { makeCreateAdmitEvent } from './arenaCreateAdmitFixture'
 import { nextCreateAcceptanceState } from './arenaAuctionCreate'
-import { resolveArenaLot } from './arenaLotRead'
+import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
 import { createAcceptanceStepper } from '@ui/auction/arena/create-stepper'
 import {
 	arenaSurfaceRelayCounts,

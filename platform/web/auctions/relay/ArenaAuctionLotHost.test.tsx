@@ -86,11 +86,11 @@ mock.module('@platform/web/messaging/LiveChatPanel', () => ({ LiveChatPanel: () 
 
 // Imported after the mocks above (a static import is hoisted past `mock.module`).
 let ArenaAuctionLotHost: (typeof import('./ArenaAuctionLotHost'))['ArenaAuctionLotHost']
-let resolveArenaLot: (typeof import('./arenaLotRead'))['resolveArenaLot']
-let lotHref: (typeof import('./arenaLotRead'))['lotHref']
+let resolveArenaLot: (typeof import('@sdk/commerce/auctions/arena'))['resolveArenaLot']
+let lotHref: (typeof import('@sdk/commerce/auctions/arena'))['lotHref']
 beforeAll(async () => {
 	;({ ArenaAuctionLotHost } = await import('./ArenaAuctionLotHost'))
-	;({ resolveArenaLot, lotHref } = await import('./arenaLotRead'))
+	;({ resolveArenaLot, lotHref } = await import('@sdk/commerce/auctions/arena'))
 })
 
 const SELLER_A = 'seller-alice'

@@ -30,11 +30,11 @@ import {
 	ArenaParamsError,
 	isVerifiedArenaParamsEvent,
 	parseArenaParamsEvent,
-	readArenaParams,
 	selectNewestArenaParams,
 	type ArenaParamsEventLike,
 	type ArenaParamsRefusalName,
-} from './arenaParamsRead'
+} from '@sdk/commerce/auctions/arena'
+import { readArenaParams } from './arenaParamsRead'
 
 // ---------- The real fixtures ---------------------------------------------
 

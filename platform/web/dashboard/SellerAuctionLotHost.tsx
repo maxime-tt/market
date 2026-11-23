@@ -29,7 +29,7 @@
 
 import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { toAuctionDetailModel, toVerdictPanelModel, type ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
-import { resolveArenaLot, type ArenaLotLookup } from '@platform/web/auctions/relay/arenaLotRead'
+import { resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
 import { CatalogueDetailView } from '@ui/auctions/catalogue/catalogue-detail-view'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
 import { chainClockLabel, shortKey, type ArenaRelayHealth, type ArenaSurfaceStatus } from '@ui/auction/arena/model'

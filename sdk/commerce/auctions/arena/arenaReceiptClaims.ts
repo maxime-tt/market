@@ -61,7 +61,7 @@ import { Amount, getEncodedToken, type Proof } from '@cashu/cashu-ts'
 import { auctionP2pkPubkeysMatch, getAuctionP2pkLockPubkeyFromSecret } from '@sdk/commerce/auctions/auctionP2pk'
 import { receiveTokenWithPrivkey, type AuctionFundsMintAccess, type AuctionFundsWallet } from '@sdk/commerce/payments/wallet/auctionFunds'
 import { loadUserData, saveUserData } from '@sdk/commerce/payments/wallet/storage'
-import { receiptMoveKey, type ArenaReceiptOutput, type ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
+import { receiptMoveKey, type ArenaReceiptOutput, type ParsedArenaReceipt } from './arenaReceiptsRead'
 
 // =========================================================================
 // Named refusals — names, not sentences, so a caller and a test can tell one

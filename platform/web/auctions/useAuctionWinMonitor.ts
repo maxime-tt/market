@@ -51,7 +51,7 @@ import {
 } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { collectArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
-import { resolveArenaLot } from '@platform/web/auctions/relay/arenaLotRead'
+import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
 import { checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from '@platform/web/auctions/relay/arenaWinCheck'
 
 const POLL_INTERVAL_MS = 20_000

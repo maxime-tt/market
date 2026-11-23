@@ -16,7 +16,7 @@
  * - every unknown is `null` and is rendered in words by the caller.
  */
 import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
-import { lotHref } from '@platform/web/auctions/relay/arenaLotRead'
+import { lotHref } from '@sdk/commerce/auctions/arena'
 import { toReceiptModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import type { ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 import type { ArenaReceiptModel } from '@ui/auction/arena/model'

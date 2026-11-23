@@ -27,7 +27,7 @@ import { appNotifications, auctionWonPayloadOf, useAppNotifications } from '@pla
 import type { AuctionWonPayload } from '@platform/web/notifications'
 import { authStore } from '@platform/web/auth/authStore'
 import { useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
-import { resolveArenaLot } from '@platform/web/auctions/relay/arenaLotRead'
+import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
 import { shouldUseNonBlockingAuctionWinPrompt } from '@sdk/commerce/auctions/winPrompt'
 import { formatSats } from '@sdk/commerce/payments/display'
 

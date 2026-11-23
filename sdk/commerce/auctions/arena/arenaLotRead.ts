@@ -27,7 +27,7 @@
  * Pure: no React, no relay, no store. It reads the already-projected snapshot.
  */
 
-import type { ArenaAuctionSnapshot, ArenaAuctionView } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionSnapshot, ArenaAuctionView } from './arenaRead'
 
 export type ArenaLotLookup =
 	/** Exactly one seller published this `d`; the route renders it. */

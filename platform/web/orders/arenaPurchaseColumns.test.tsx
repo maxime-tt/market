@@ -13,7 +13,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ArenaClaimCellView, arenaPurchaseColumns, type ArenaClaimCellViewProps } from './arenaPurchaseColumns'
-import type { ArenaReceiptClaimState } from '@platform/web/auctions/relay/arenaReceiptClaimState'
+import type { ArenaReceiptClaimState } from '@sdk/commerce/auctions/arena'
 
 const CLAIMABLE: ArenaReceiptClaimState = { kind: 'claimable', amountSats: 96, moveKey: 'b\u0000refund', keysetId: 'ks' }
 

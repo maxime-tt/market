@@ -56,7 +56,8 @@ import {
 } from '@sdk/commerce/auctions/constants'
 import { getArenaCreateIssues } from '@sdk/commerce/auctions/auctionPublishValidation'
 import { arenaWalletPubkey, type ArenaWalletSpendSigner } from '@sdk/commerce/auctions/arena'
-import { readArenaParams, type ArenaParamsTerms } from '@platform/web/auctions/relay/arenaParamsRead'
+import { readArenaParams } from '@platform/web/auctions/relay/arenaParamsRead'
+import type { ArenaParamsTerms } from '@sdk/commerce/auctions/arena'
 import { arenaCreateRulesFromParams, publishArenaCreate } from '@platform/web/auctions/relay/arenaAuctionCreate'
 import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
 import { buildArenaBidContent, diagnosePublishedBid, publishArenaBid } from '@platform/web/auctions/relay/arenaBidPublish'
@@ -67,7 +68,7 @@ import {
 	createArenaReceiptClaims,
 	loadArenaReceiptClaimRecord,
 	saveArenaReceiptClaimRecord,
-} from '@platform/web/auctions/relay/arenaReceiptClaims'
+} from '@sdk/commerce/auctions/arena'
 import { parseArenaRefusalEvent } from '@sdk/commerce/auctions/arena'
 import {
 	buildAuctionClaimPublicMarkerTags,

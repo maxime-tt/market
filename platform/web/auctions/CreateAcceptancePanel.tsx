@@ -36,7 +36,7 @@ import {
 	type ArenaCreatePublishedFacts,
 } from '@ui/auction/arena/create-stepper'
 import { useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
-import { resolveArenaLot } from '@platform/web/auctions/relay/arenaLotRead'
+import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
 import { CREATE_ACCEPTANCE_POLL_MS, nextCreateAcceptanceState } from '@platform/web/auctions/relay/arenaAuctionCreate'
 
 /** One published create, as the publish path reported it, plus the address of its lot. */

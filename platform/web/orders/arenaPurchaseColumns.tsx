@@ -22,8 +22,12 @@ import { StatusBadge, type StatusTone } from '@ui/shared/status-badge'
 import { Button } from '@ui/primitives/button'
 import { authStore } from '@platform/web/auth/authStore'
 import { cashuStore, walletOps } from '@platform/web/wallet/walletOps'
-import { loadArenaReceiptClaimRecord, type ArenaReceiptClaimRefusalName } from '@platform/web/auctions/relay/arenaReceiptClaims'
-import { arenaReceiptClaimStateFor, type ArenaReceiptClaimState } from '@platform/web/auctions/relay/arenaReceiptClaimState'
+import {
+	arenaReceiptClaimStateFor,
+	loadArenaReceiptClaimRecord,
+	type ArenaReceiptClaimRefusalName,
+	type ArenaReceiptClaimState,
+} from '@sdk/commerce/auctions/arena'
 
 /** The outcome word and tone for a row: a verdict claim, or money that moved. */
 export function arenaPurchaseStatus(row: ArenaPurchaseRow): { word: string; detail: string; tone: StatusTone } {
