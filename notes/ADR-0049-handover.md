@@ -12,7 +12,9 @@ in full — they are the authority, and this handover does not replace them.
 - **ADR-0049**, the decision record:
   `docs/adr/ADR-0049-three-experiences-behind-one-navigation.md`
 - **The implementation plan**, six work items with verification steps:
-  `docs/adr/ADR-0049-implementation-plan.md`
+  `notes/ADR-0049-implementation-plan.md`. It sits in `notes/` beside the other
+  working notes rather than in `docs/adr/`, because `docs/adr/` is the registry
+  of decision records and the registry is enforced.
 - `docs/adr/README.md`, the ADR registry. ADR-0049 is numbered `0049` and is in
   the index. Do not renumber it. The registry is the single source of truth for
   ADR numbers and a CI check enforces it.
