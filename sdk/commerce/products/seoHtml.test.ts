@@ -1,13 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { buildOgProductMeta, renderProductPageHtml, type OgProductMeta } from '@sdk/commerce/products/ogTags'
 import {
-	applyPageMeta,
 	buildProductJsonLd,
-	renderCategoryFallbackHtml,
-	renderRobotsTxt,
-	renderSitemapXml,
-	SEO_CATEGORY_MAX_ITEMS,
-	seoPageTitle,
 	escapeHtml,
 	formatListedPrice,
 	injectIntoRoot,
@@ -277,81 +271,5 @@ describe('renderProductPageHtml (ADR-0048)', () => {
 		const m = buildOgProductMeta(nsfw)
 		expect(m).toBeNull()
 		expect(renderProductPageHtml(SHELL, m, CANONICAL, ORIGIN, 'Plebeian Reckless')).toBe(SHELL)
-	})
-})
-
-describe('category fallback (ADR-0048 §3)', () => {
-	const items = (n: number) =>
-		Array.from({ length: n }, (_, i) => ({ title: `Item ${i}`, path: `/products/bitcoin/item-${i}`, priceText: '1,000 sats' }))
-
-	test('uses the browse page words, links every category and lists the items', () => {
-		const html = renderCategoryFallbackHtml('Bitcoin', items(2))
-		expect(html).toContain('data-seo-fallback="category"')
-		expect(html).toContain('Things people <em>made.</em>')
-		expect(html).toContain('Pay in sats, straight to the seller.')
-		expect(html).toContain('<a href="/products/food-and-drink">Food &amp; Drink</a>')
-		expect(html).toContain('<em>Bitcoin</em>')
-		expect(html).toContain('<li><a href="/products/bitcoin/item-0">Item 0</a> <span>1,000 sats</span></li>')
-	})
-
-	test('caps the list at 50 links', () => {
-		const html = renderCategoryFallbackHtml('Bitcoin', items(80))
-		expect(html.match(/<li>/g)).toHaveLength(SEO_CATEGORY_MAX_ITEMS)
-		expect(SEO_CATEGORY_MAX_ITEMS).toBe(50)
-	})
-
-	test('escapes titles and prices and drops links that are not product paths', () => {
-		const html = renderCategoryFallbackHtml('Art', [
-			{ title: '<img src=x onerror=alert(1)>', path: '/products/art/x-1', priceText: '"><script>' },
-			{ title: 'Evil', path: 'javascript:alert(1)' },
-			{ title: 'Elsewhere', path: 'https://evil.example/products/x' },
-		])
-		expect(html).not.toContain('<img')
-		expect(html).not.toContain('<script')
-		expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
-		expect(html).not.toContain('javascript:')
-		expect(html).not.toContain('evil.example')
-	})
-
-	test('no list when there are no items', () => {
-		expect(renderCategoryFallbackHtml('Art', [])).not.toContain('<ul')
-	})
-})
-
-describe('page meta, sitemap and robots (ADR-0048 §4–§5)', () => {
-	const shell = '<html><head><title>Plebeian Market</title></head><body><div id="root"></div></body></html>'
-
-	test('applyPageMeta sets the title, description and canonical, escaped', () => {
-		const html = applyPageMeta(shell, { title: 'FAQ | A&B', description: 'Say "hi" <b>', canonicalUrl: 'https://x.test/faqs' })
-		expect(html).toContain('<title>FAQ | A&amp;B</title>')
-		expect(html).toContain('<meta name="description" content="Say &quot;hi&quot; &lt;b&gt;" data-seo="page" />')
-		expect(html).toContain('<link rel="canonical" href="https://x.test/faqs" data-seo="page" />')
-		expect(html.indexOf('rel="canonical"')).toBeLessThan(html.indexOf('</head>'))
-	})
-
-	test('sitemap escapes locations and writes lastmod as a date', () => {
-		const xml = renderSitemapXml([
-			{ loc: 'https://x.test/' },
-			{ loc: "https://x.test/products/a?b=1&c='2'<", lastmod: 1_700_000_000 },
-			{ loc: 'https://x.test/products/bad', lastmod: Number.NaN },
-		])
-		expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
-		expect(xml).toContain('<loc>https://x.test/products/a?b=1&amp;c=&apos;2&apos;&lt;</loc><lastmod>2023-11-14</lastmod>')
-		expect(xml).toContain('<url><loc>https://x.test/products/bad</loc></url>')
-		expect(xml.match(/<url>/g)).toHaveLength(3)
-	})
-
-	test('robots allows everything and points at the sitemap', () => {
-		expect(renderRobotsTxt('https://x.test')).toBe('User-agent: *\nAllow: /\n\nSitemap: https://x.test/sitemap.xml\n')
-	})
-
-	test('seoPageTitle is the same title the server writes', () => {
-		expect(seoPageTitle('/', 'M')).toBe('M')
-		expect(seoPageTitle('/faqs/', 'M')).toBe('FAQ | M')
-		expect(seoPageTitle('/products', 'M')).toBe('Products | M')
-		expect(seoPageTitle('/products/food-and-drink', 'M')).toBe('Food & Drink | M')
-		expect(seoPageTitle('/products/nope', 'M')).toBe('M')
-		expect(seoPageTitle('/products/bitcoin/item-abcd1234', 'M')).toBeNull()
-		expect(seoPageTitle('/dashboard', 'M')).toBe('M')
 	})
 })

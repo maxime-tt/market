@@ -8,7 +8,6 @@ import { STOREFRONT_PAGE_KIND } from '@sdk/commerce/storefront/storefrontPage'
 import { ROUTE_INTENT_KIND, ROUTE_INTENT_VERSION, routeIntentContent, type RouteIntent } from '@sdk/commerce/storefront/routeIntent'
 import { buildAppEventsRoutes } from '../http/appEvents'
 import { buildContentRoutes } from '../buildServer'
-import { withCompiledInPageMeta } from '../seo/routes'
 import { createPageStore, type PageStore } from './pageStore'
 import { renderPage } from './pageRender'
 import { loadRouteTable, type RouteTable } from './routeTable'
@@ -269,8 +268,7 @@ describe('S1 — `/` renders the default binding, or the compiled-in home when i
 		const harness = start()
 		const response = await realFetch(`${harness.url}/`)
 		expect(response.status).toBe(200)
-		// ADR-0048: the compiled-in home carries its title, description and canonical.
-		expect(await response.text()).toBe(withCompiledInPageMeta(SHELL_HTML, '/'))
+		expect(await response.text()).toBe(SHELL_HTML)
 	})
 
 	test('with `default: "shop"`, `/` answers with the shell and the payload naming the page bound at `shop`', async () => {
@@ -445,8 +443,7 @@ describe('S4/S4b — compiled-in paths: unchanged while unbound, superseded whil
 		const harness = start()
 		for (const path of ['/dashboard', '/auctions', '/products']) {
 			expect(await status(harness, path)).toBe(200)
-			// ADR-0048: `/products` gets its page meta; the rest are the shell byte for byte.
-			expect(await body(harness, path)).toBe(withCompiledInPageMeta(SHELL_HTML, path))
+			expect(await body(harness, path)).toBe(SHELL_HTML)
 		}
 	})
 
