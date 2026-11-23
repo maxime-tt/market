@@ -42,7 +42,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Store } from '@tanstack/react-store'
 import type { Event } from '@sdk/core/nostr-io'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
-import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
+import type { ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 
 // =============================================================================
 // Minimal DOM shim — `react-dom/client` needs a DOM to render into.

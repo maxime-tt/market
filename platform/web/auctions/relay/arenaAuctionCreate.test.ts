@@ -19,7 +19,7 @@ import type { NostrEventLike } from '@sdk/core'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import type { ArenaCreateValidationInput } from '@sdk/commerce/auctions/auctionPublishValidation'
 import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import type { ArenaCreateAcceptanceState } from '@ui/auction/arena/create-stepper'
+import type { ArenaCreateAcceptanceState } from '@sdk/commerce/auctions/arena'
 import {
 	ArenaCreateRefusalError,
 	buildArenaCreateDraft,

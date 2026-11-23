@@ -116,7 +116,7 @@ import {
 	type ArenaBidBlockedReason,
 	type ArenaBidderState,
 } from '@sdk/commerce/auctions/arena'
-import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
+import type { ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 import { arenaAuctionCoordinate } from '@sdk/commerce/auctions/arena'
 import { verifyArenaBidFunding, type ArenaBidFunding, type ArenaBidFundingTerms } from '@sdk/commerce/auctions/arena'
 

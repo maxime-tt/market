@@ -10,7 +10,8 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CreateAcceptanceStepper, createAcceptanceStepper, type ArenaCreateAcceptanceState } from './create-stepper'
+import { CreateAcceptanceStepper, createAcceptanceStepper } from './create-stepper'
+import type { ArenaCreateAcceptanceState } from '@sdk/commerce/auctions/arena'
 
 const FACTS = {
 	eventId: 'create-1',

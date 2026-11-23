@@ -30,7 +30,7 @@ import {
 } from '@platform/web/auctions/relay/arenaAuctionRead'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidderState } from '@sdk/commerce/auctions/arena'
-import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
+import type { ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 import {
 	ARENA_BID_SETTLE_POLL_MS,
 	ARENA_CHAIN_STALLED_AFTER_SEC,

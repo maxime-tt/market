@@ -75,7 +75,7 @@ import type { ArenaAuctionMode, AuctionFormData } from '@sdk/commerce/auctions/a
 import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { arenaAuctionCoordinate } from '@sdk/commerce/auctions/arena'
 // Type-only: erased at runtime, so this path stays free of any `ui/` code.
-import type { ArenaCreateAcceptanceState } from '@ui/auction/arena/create-stepper'
+import type { ArenaCreateAcceptanceState } from '@sdk/commerce/auctions/arena'
 
 // Re-exported so a caller of this path imports the refusal and its names from one place.
 export { ArenaCreateRefusalError }

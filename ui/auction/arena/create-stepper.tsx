@@ -37,44 +37,8 @@
  * Props-only: no relay, no signer, no promise (`ui/AGENTS.md`).
  */
 
+import type { ArenaCreateAcceptanceState, ArenaCreatePublishedFacts } from '@sdk/commerce/auctions/arena'
 import { createRefusalLabel } from './model'
-
-// =========================================================================
-// State
-// =========================================================================
-
-/** What the publish path reported, and every later state carries through. */
-export interface ArenaCreatePublishedFacts {
-	/** The signed create's event id. */
-	eventId: string
-	/** `1440:<seller>:<d>` — the coordinate the chain accepts. */
-	coordinate: string
-	/** The relays that ACKed the signed event. Storage, not acceptance. */
-	acceptedBy: string[]
-	/** How many relays were offered the event. */
-	totalRelays: number
-}
-
-/**
- * One create submission, from the relay ACKs to the chain's word.
- *
- * `published` is **still reading** (≥1 relay has the event and the chain has
- * said nothing yet); `accepted` and `refused` are the chain's own facts. There
- * is no earlier phase on purpose: the app's own publish work is the form's
- * pending button, and a publish that reached no relay has nothing to step
- * through — the form reports that failure where the seller can fix it and retry.
- */
-export type ArenaCreateAcceptanceState =
-	/**
-	 * ≥1 relay ACKed the signed event and **the read has not yet delivered the
-	 * chain's word** — neither a create-admission nor a refusal. This is a waiting
-	 * state: the step says "still reading", and it never reads as accepted.
-	 */
-	| ({ phase: 'published' } & ArenaCreatePublishedFacts)
-	/** The chain's `arena.createadmit.v1` fact names this lot's coordinate. */
-	| ({ phase: 'accepted'; acceptedHeight: number } & ArenaCreatePublishedFacts)
-	/** The chain published a kind-1450 refusal of this create. `reason` is verbatim. */
-	| ({ phase: 'refused'; reason: string } & ArenaCreatePublishedFacts)
 
 // =========================================================================
 // The stepper
