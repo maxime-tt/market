@@ -26,7 +26,7 @@ import {
 } from './bid-panel'
 import { CatalogueDetailView } from '@ui/auctions/catalogue/catalogue-detail-view'
 import { ARENA_BID_ADVISORY, checkArenaBid, type ArenaBidCheck, type ArenaBidderState } from './bid-rules'
-import type { ArenaAuctionDetailModel } from './model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 
 const SELLER = 'seller-alice'
 const BIDDER = 'bidder-bob'

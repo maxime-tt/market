@@ -55,7 +55,8 @@ import {
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
 import { ArenaLotView } from '@ui/auctions/arena-lot/arena-lot-view'
 import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
-import { chainClockLabel, shortKey, type ArenaRelayHealth, type ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import { chainClockLabel, shortKey } from '@ui/auction/arena/model'
+import type { ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBidHost'
 import { arenaChainAdvancing } from '@platform/web/auctions/relay/arenaBidPublish'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
@@ -318,7 +319,7 @@ function ArenaLotAmbiguous({
 }: {
 	candidates: ArenaAuctionView[]
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 }) {
 	return (
 		<div data-slot="arena-lot-ambiguous" data-state={status} className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">

@@ -33,7 +33,7 @@ import {
 } from '@ui/auction/auction-detail-views'
 import { ArenaLotView, type ArenaLotBidProps } from '@ui/auctions/arena-lot/arena-lot-view'
 import { arenaRequiredRaise } from '@ui/auction/arena/bid-rules'
-import type { ArenaAuctionDetailModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import type { WidgetLibrary } from '../libraries'
 
 /**

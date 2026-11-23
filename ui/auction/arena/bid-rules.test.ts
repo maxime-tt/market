@@ -24,7 +24,7 @@ import {
 	type ArenaBidCheckInput,
 	type ArenaBidderState,
 } from './bid-rules'
-import type { ArenaAuctionDetailModel } from './model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 
 const SELLER = 'seller-alice'
 const BIDDER = 'bidder-bob'

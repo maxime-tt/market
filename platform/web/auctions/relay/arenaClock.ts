@@ -36,7 +36,7 @@
  * Pure: no network, no React, no clock of its own — the wall clock is an input.
  */
 
-import type { ArenaChainClockModel } from '@ui/auction/arena/model'
+import type { ArenaChainClockModel } from '@sdk/commerce/auctions/arena'
 
 /**
  * The staleness threshold, in seconds.

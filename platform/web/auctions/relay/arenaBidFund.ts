@@ -52,7 +52,7 @@
  * does not publish, it does not refund, and it never invents a key or a mint
  * url: a missing one is a named refusal, never a guess.
  */
-import type { ArenaAuctionDetailModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import {
 	arenaBidLocktimeFloor,
 	arenaDenominationSplit,

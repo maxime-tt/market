@@ -107,7 +107,7 @@
 import { getEventHash } from 'nostr-tools/pure'
 import type { Event, NostrIo } from '@sdk/core/nostr-io'
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
-import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import {
 	arenaBidBlock,
 	checkArenaBid,

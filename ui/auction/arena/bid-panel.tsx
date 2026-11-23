@@ -5,7 +5,7 @@ import { Label } from '../../primitives/label'
 import { StatusBadge } from '../../shared/status-badge'
 import { cn } from '../../utils/cn'
 import { ARENA_BID_ADVISORY, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason } from './bid-rules'
-import type { ArenaAuctionDetailModel } from './model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 
 /**
  * The 1440-series **bid panel** — the entry surface inside the auction detail

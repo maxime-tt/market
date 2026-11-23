@@ -35,7 +35,7 @@ import {
 } from '@platform/web/auctions/relay/ArenaAuctionsListHost'
 import { CatalogueCards } from '@ui/auctions/catalogue/catalogue-view'
 import { AuctionFiltersView } from '@ui/auction/auction-list-views'
-import type { ArenaRelayHealth, ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import type { ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { Button } from '@ui/wrappers/button'
 import { sellerAuctionHref } from '@platform/web/dashboard/sellerAuctionHref'
 
@@ -107,7 +107,7 @@ export interface SellerAuctionsListHostProps {
 	/** The read's snapshot, or `null` while nothing has been projected yet. */
 	snapshot: ArenaAuctionSnapshot | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds, supplied by the route so the projection is deterministic. */
 	now: number
 	/** The signed-in seller whose lots this list shows. */

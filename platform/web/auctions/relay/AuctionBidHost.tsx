@@ -83,7 +83,7 @@ import {
 	submissionFromError,
 	type ArenaBidderState,
 } from '@platform/web/auctions/relay/arenaBidPublish'
-import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /**
  * A submission that failed **after** the escrow was locked says so.

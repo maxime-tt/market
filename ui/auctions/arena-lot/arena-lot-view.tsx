@@ -29,11 +29,8 @@ import {
 	refundReceiptLabel,
 	settleReceiptLabel,
 	shortKey,
-	type ArenaAuctionDetailModel,
-	type ArenaLotMediaItem,
-	type ArenaRelayHealth,
-	type ArenaSurfaceStatus,
 } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel, ArenaLotMediaItem, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { arenaRequiredRaise, bidBlockedCopy, type ArenaBidBlockedReason, type ArenaBidCheck } from '@ui/auction/arena/bid-rules'
 import { bidButtonLabel, bidFloorLabel, bidSubmissionStepper, submissionLine, type ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
 
@@ -61,7 +58,7 @@ export interface ArenaLotBidProps {
 export interface ArenaLotViewProps {
 	model: ArenaAuctionDetailModel | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds; the route's one ticking clock. */
 	now: number
 	/** Host-rendered chain clock words, or `null`. */

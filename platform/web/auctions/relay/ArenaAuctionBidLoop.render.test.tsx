@@ -41,7 +41,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Store } from '@tanstack/react-store'
 import type { Event } from '@sdk/core/nostr-io'
-import type { ArenaAuctionDetailModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
 
 // =============================================================================

@@ -28,7 +28,7 @@ import {
 	type ArenaAuctionReadInit,
 	type ArenaRelayOpen,
 } from '@platform/web/auctions/relay/arenaAuctionRead'
-import type { ArenaAuctionDetailModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidderState } from '@ui/auction/arena/bid-rules'
 import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
 import {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ArenaAuctionDetailModel, ArenaReceiptModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel, ArenaReceiptModel } from '@sdk/commerce/auctions/arena'
 import { CatalogueDetailView, CatalogueLivePip, type CatalogueDetailViewProps } from './catalogue-detail-view'
 
 /**

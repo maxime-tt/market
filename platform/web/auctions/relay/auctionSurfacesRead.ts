@@ -66,12 +66,12 @@ import type {
 	ArenaCreateRefusalModel,
 	ArenaEndSource,
 	ArenaReceiptModel,
-	ArenaRelayHealth,
+	ArenaRelayCounts,
 	ArenaSurfaceStatus,
 	ArenaVerdictPanelModel,
 	ArenaVerdictRelayDivergence,
 	ArenaVerdictRow,
-} from '@ui/auction/arena/model'
+} from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Read state
@@ -89,7 +89,7 @@ export function arenaSurfaceStatus(health: ArenaReadHealth): ArenaSurfaceStatus 
 }
 
 /** Health → the two numbers a surface may state. */
-export function arenaSurfaceRelayCounts(health: ArenaReadHealth): ArenaRelayHealth {
+export function arenaSurfaceRelayCounts(health: ArenaReadHealth): ArenaRelayCounts {
 	return relayCounts(health)
 }
 
@@ -421,7 +421,7 @@ export function findAuction(snapshot: ArenaAuctionSnapshot, coordinate: string):
 export interface ArenaSurfacesReadState {
 	snapshot: ArenaAuctionSnapshot | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/**
 	 * The **chain clock** as of this read, projected from the 1447 commitments —
 	 * "chain time as of height N, M s ago", or `null`/`unknown` when none arrived.

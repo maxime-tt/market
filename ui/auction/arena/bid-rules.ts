@@ -33,7 +33,7 @@
  * none may be added without a rate source, which a bid must never guess at.
  */
 
-import type { ArenaAuctionDetailModel, ArenaAuctionPhase } from './model'
+import type { ArenaAuctionDetailModel, ArenaAuctionPhase } from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Who the bidder is, as far as the surface can tell

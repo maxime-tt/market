@@ -1,15 +1,8 @@
 import './catalogue-theme.css'
 import type { ReactNode } from 'react'
 import { catalogueCssVars, type CatalogueMode } from './catalogue-preset'
-import {
-	bidCountLabel,
-	priceLine,
-	ARENA_UNKNOWN_END_LABEL,
-	phaseLabel,
-	type ArenaAuctionCardModel,
-	type ArenaRelayHealth,
-	type ArenaSurfaceStatus,
-} from '@ui/auction/arena/model'
+import { bidCountLabel, priceLine, ARENA_UNKNOWN_END_LABEL, phaseLabel } from '@ui/auction/arena/model'
+import type { ArenaAuctionCardModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /**
  * The Catalogue list, Layout A — the pplx baseline's light editorial grid.
@@ -44,7 +37,7 @@ export interface CatalogueViewProps {
 	cards: readonly ArenaAuctionCardModel[]
 	/** The read's five-word state, so a count never reads as a finished verdict. */
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds, supplied by the host so the countdown never runs off the browser clock. */
 	now: number
 	/** Host-resolved link target for one lot. */
@@ -150,7 +143,7 @@ export interface CatalogueCardsProps {
 	cards: readonly ArenaAuctionCardModel[]
 	/** The read's five-word state. */
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds, supplied by the host. */
 	now: number
 	/** Host-resolved link target for one lot. */
