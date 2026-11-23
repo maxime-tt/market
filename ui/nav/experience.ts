@@ -31,7 +31,9 @@ export const SELLER_PREFIX = '/dashboard'
 export const ADMIN_PREFIX = '/admin'
 
 /** The onboarding route is the door into the seller experience. */
-const SELLER_DOOR_PREFIX = '/dashboard/onboarding'
+export const SELLER_DOOR_PATH = '/dashboard/onboarding'
+
+const SELLER_DOOR_PREFIX = SELLER_DOOR_PATH
 
 /**
  * Prefix match on a segment boundary: the prefix itself (with or without its

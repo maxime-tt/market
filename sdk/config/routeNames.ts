@@ -49,6 +49,7 @@ export const RESERVED_NAMES: readonly string[] = [
 	'notifications',
 	'preferences',
 	'purchases',
+	'wallet',
 	'settings',
 	'support',
 	'help',
@@ -88,7 +89,8 @@ export const RESERVED_NAMES: readonly string[] = [
  * one-segment paths, `/new` is nested under the dashboard route and is not a
  * top-level segment, leaving 8; `/faqs` (the footer's FAQ page) was added
  * later, making these 9. ADR-0049 added the buyer's own screens — `/bids`,
- * `/messages`, `/notifications`, `/preferences` and `/purchases` — for 14.
+ * `/messages`, `/notifications`, `/preferences` and `/purchases` — and the
+ * full-screen `/wallet`, for 15.
  *
  * Increment 2 replaces this hand-kept list with a generated artefact and a
  * drift test (`sdk/config/compiledInSegments.ts`). Until then the split logic
@@ -109,6 +111,7 @@ export const COMPILED_IN_NAMES: readonly string[] = [
 	'products',
 	'purchases',
 	'setup',
+	'wallet',
 ]
 
 /**

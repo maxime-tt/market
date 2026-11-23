@@ -27,7 +27,7 @@ import {
 	showsPageTitle,
 	type NavBackTarget,
 } from '@ui/nav/model'
-import type { Experience } from '@ui/nav/experience'
+import { isSellerDoor, type Experience } from '@ui/nav/experience'
 import { useIsNavWide } from '@platform/web/layout/navBreakpoint'
 import { NavPanelHost } from '@platform/web/layout/NavPanelHost'
 import { cn } from '@ui/utils/cn'
@@ -36,9 +36,7 @@ import { useStore } from '@tanstack/react-store'
 import { uiStore, uiActions } from '@platform/web/app/uiStore'
 import { authStore } from '@platform/web/auth/authStore'
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
-import React, { useState } from 'react'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { AppearanceControl } from '@ui/admin-theme/appearance-control'
+import React from 'react'
 import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
 import { useAdminPortalTheme } from '@platform/web/admin-theme/useAdminPortalTheme'
 import { StorefrontSignInPrompt } from '@ui/storefront/StorefrontSignInPrompt'
@@ -60,13 +58,25 @@ function LoginPrompt({ pathname }: { pathname: string }) {
 	// "build your page" link knows why they are being asked to sign in.
 	if (isEditorWorkspaceRoute(pathname)) return <StorefrontSignInPrompt onSignIn={handleLoginClick} />
 
+	// ADR-0049 §3.7: a signed-out visitor stays on the seller path and sees the
+	// gate instead of being bounced to the onboarding door. The card says why the
+	// workspace needs a key and offers the two ways out: sign in, or browse.
 	return (
-		<div className="flex justify-center items-center h-full">
-			<div className="flex flex-col items-center space-y-4">
-				<p className="text-muted-foreground text-lg">Please log in to view</p>
-				<Button variant="default" onClick={handleLoginClick}>
-					Login
-				</Button>
+		<div className="flex h-full min-h-[60vh] items-center justify-center p-6" data-testid="seller-gate">
+			<div className="flex w-full max-w-md flex-col items-center gap-4 rounded-lg border border-border bg-background/70 p-6 text-center">
+				<div className="flex flex-col gap-2">
+					<p className="text-xs font-semibold uppercase tracking-widest text-primary">Seller workspace</p>
+					<h2 className="font-heading text-2xl font-semibold text-foreground">Sign in to sell</h2>
+					<p className="text-sm text-muted-foreground">The seller workspace needs a Nostr key. You can browse the market without one.</p>
+				</div>
+				<div className="flex flex-col items-center gap-2">
+					<Button size="lg" onClick={handleLoginClick} data-testid="seller-sign-in">
+						Sign in to sell
+					</Button>
+					<Link to="/" data-testid="seller-gate-browse" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+						Go to browse
+					</Link>
+				</div>
 			</div>
 		</div>
 	)
@@ -93,14 +103,6 @@ export function ConsoleChrome({ experience, title }: ConsoleChromeProps) {
 		active?.scrollIntoView({ block: 'nearest' })
 	}, [location.pathname])
 
-	// Simple emoji detection - match common emoji patterns at start
-	const emojiRegex =
-		/^([\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|[\uD83C][\uDF00-\uDFFF]|[\uD83D][\uDC00-\uDE4F]|[\uD83D][\uDE80-\uDEFF])\s*/
-	const dashboardTitleWithoutEmoji = dashboardTitle.replace(emojiRegex, '')
-	const dashboardEmoji = dashboardTitle.match(
-		/^([\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|[\uD83C][\uDF00-\uDFFF]|[\uD83D][\uDC00-\uDE4F]|[\uD83D][\uDE80-\uDEFF])/,
-	)?.[1]
-
 	// Back control comes from the model's rules, not a per-path table.
 	const backTarget = resolveBackTarget(location.pathname)
 	const needsBackButton = !!backTarget && !isCompact
@@ -109,13 +111,26 @@ export function ConsoleChrome({ experience, title }: ConsoleChromeProps) {
 	// columns and the live preview get the whole width. The menu stays one
 	// click away and folds again whenever the route changes.
 	const workspace = !isCompact && isEditorWorkspaceRoute(location.pathname)
-	const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
+	/**
+	 * The onboarding door (ADR-0049 item 1) is where a person becomes a seller, so
+	 * the seller workspace is not theirs yet: every panel row points at a path the
+	 * gate will bounce out of, and the panel is a wall of links that cannot work.
+	 * The door is a focused page, so it draws no panel. This keys off the path, not
+	 * the role — the chrome does not depend on a capability.
+	 */
+	const onSellerDoor = isSellerDoor(location.pathname)
+	// The fold flag lives in the shared UI state, because the one bar owns the
+	// control (ADR-0049 §3). The console only reads it, and folds the panel back
+	// on every route change so an editor always starts wide.
+	const { workspaceMenuOpen } = useStore(uiStore)
 	React.useEffect(() => {
-		setWorkspaceMenuOpen(false)
+		uiActions.setWorkspaceMenuOpen(false)
 	}, [location.pathname])
 	const showDesktopMenu = !workspace || workspaceMenuOpen
-	// The console theme (ADR-0022): this admin's own style, colour and mode.
-	const { appearance, resolvedMode, setAppearance } = useAdminAppearance()
+	// The console theme (ADR-0022): this admin's own style, colour and mode. The
+	// appearance control itself now lives in the one bar (ADR-0049 §3), so the
+	// chrome only reads the theme here and keeps the scope on its own root.
+	const { appearance, resolvedMode } = useAdminAppearance()
 	// Pop-ups opened from the console wear it too (the header's keep the public theme).
 	useAdminPortalTheme(appearance, resolvedMode)
 
@@ -145,60 +160,6 @@ export function ConsoleChrome({ experience, title }: ConsoleChromeProps) {
 			data-admin-mode={resolvedMode}
 			data-testid="admin-console"
 		>
-			{/* Header - compact. The panel is the bar's overlay below `xl`, so the
-			    content always shows and this names the page. */}
-			<div className="admin-titlebar-mobile lg:hidden top-[var(--app-bar-h,117px)] z-10 sticky">
-				<h1 className="arena-dash-title relative flex justify-center items-center gap-2 p-4 font-heading text-center">
-					{/* Title */}
-					<span className="flex justify-center items-center gap-2 px-8 sm:px-12 md:px-16 w-full min-w-0 text-3xl truncate">
-						<>
-							{dashboardEmoji && <span className="text-2xl">{dashboardEmoji}</span>}
-							<span className="flex-1 min-w-0 text-center truncate">{dashboardTitleWithoutEmoji}</span>
-						</>
-					</span>
-
-					<AppearanceControl
-						value={appearance}
-						resolvedMode={resolvedMode}
-						onChange={setAppearance}
-						compact
-						className="top-1/2 right-2 sm:right-3 md:right-4 z-20 absolute -translate-y-1/2"
-					/>
-				</h1>
-			</div>
-
-			<div className="hidden lg:block">
-				<h1 className="arena-dash-title relative flex justify-center lg:justify-start items-center gap-2 px-6 py-3 font-heading text-center">
-					{/* The builders hide their own page title, so the bar names the page
-					    instead of reading the console label over a website editor. */}
-					{workspace && dashboardTitleWithoutEmoji ? (
-						<span className="flex items-baseline gap-2" data-testid="dashboard-workspace-title">
-							<span className="opacity-60">{title}</span>
-							<span aria-hidden className="opacity-40">
-								/
-							</span>
-							<span>{dashboardTitleWithoutEmoji}</span>
-						</span>
-					) : (
-						title
-					)}
-					<AppearanceControl value={appearance} resolvedMode={resolvedMode} onChange={setAppearance} className="ml-auto" />
-					{workspace && (
-						<button
-							type="button"
-							onClick={() => setWorkspaceMenuOpen((open) => !open)}
-							aria-expanded={workspaceMenuOpen}
-							aria-controls="dashboard-menu"
-							className="inline-flex items-center gap-2 px-3 py-1.5 border border-white/25 hover:border-white/60 rounded-md text-sm transition-colors arena-dash-toggle"
-							data-testid="dashboard-menu-toggle"
-						>
-							{workspaceMenuOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
-							<span>{workspaceMenuOpen ? 'Hide menu' : 'Show menu'}</span>
-						</button>
-					)}
-				</h1>
-			</div>
-
 			{/* Main container - responsive layout */}
 			<div
 				className={cn(
@@ -212,7 +173,7 @@ export function ConsoleChrome({ experience, title }: ConsoleChromeProps) {
 					 * before (workspace fold included). Below `xl` the same panel is
 					 * the bar's overlay (`MobileMenu`), so nothing is drawn here.
 					 */}
-					{!isCompact && showDesktopMenu && (
+					{!isCompact && showDesktopMenu && !onSellerDoor && (
 						<aside
 							ref={menuRef}
 							id="dashboard-menu"

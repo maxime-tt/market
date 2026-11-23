@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
 	ADMIN_NAV,
-	BROWSE_NAV,
 	DASHBOARD_NAV,
 	SELLER_NAV,
 	findNavEmoji,
@@ -14,7 +13,6 @@ import {
 	resolveBadgeCount,
 	resolveNavView,
 	showsPageTitle,
-	DASHBOARD_FOOTER_LINKS,
 	isNavSectionOpen,
 	navSectionsFor,
 	resolveNavTabs,
@@ -39,7 +37,8 @@ type ExpectedRow = readonly [path: string, emoji: string, title: string, shown: 
  */
 const SELLER_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/dashboard/sales/sales', '💰', 'Sales', true],
-	['/messages', '✉️', 'Messages', true],
+	['/dashboard/messages', '✉️', 'Messages', true],
+	['/dashboard/notifications', '🔔', 'Notifications', true],
 	['/dashboard/sales/circular-economy', '♻️', 'Circular Economy', true],
 	['/dashboard/products/products', '📦', 'Products', true],
 	['/dashboard/products/auctions', '🔨', 'Auctions', true],
@@ -47,14 +46,15 @@ const SELLER_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/dashboard/products/shipping-options', '📫', 'Shipping Options', true],
 	['/dashboard/products/migration-tool', '🔄', 'Migration Tool', false],
 	['/dashboard/account/profile', '👤', 'Profile', true],
-	['/dashboard/account/making-payments', '💳', 'Payments', true],
-	['/dashboard/account/receiving-payments', '💸', 'Receive Payments', false],
+	['/dashboard/account/receiving-payments', '💸', 'Receive Payments', true],
 	['/dashboard/account/vanity-url', '✨', 'Your address', true],
 	['/dashboard/account/nostr-address', '📧', 'Nostr Address', false],
 	['/dashboard/account/invites', '🔗', 'Invites', true],
 	['/dashboard/account/causes', '📣', 'Causes', false],
+	['/dashboard/preferences', '⚙️', 'Preferences', true],
+	['/dashboard/profile', '👤', 'Profile', false],
 	['/dashboard/account/profile-page', '🎨', 'My page', true],
-	['/dashboard/about', 'ℹ️', 'About', false],
+	['/dashboard/about', 'ℹ️', 'About', true],
 ]
 
 /** The buyer's items, now in the browse experience (ADR-0049 item 5). */
@@ -63,6 +63,7 @@ const BROWSE_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/bids', '🧾', 'Bids', true],
 	['/notifications', '🔔', 'Notifications', true],
 	['/preferences', '⚙️', 'Preferences', true],
+	['/wallet', '💳', 'Wallet', true],
 ]
 
 /** The admin-only surface, now under its own `/admin` prefix. */
@@ -77,7 +78,7 @@ const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/featured-items', '⭐', 'Featured Items', true],
 ]
 
-const EXPECTED: ReadonlyArray<ExpectedRow> = [...SELLER_EXPECTED, ...BROWSE_EXPECTED, ...ADMIN_EXPECTED]
+const EXPECTED: ReadonlyArray<ExpectedRow> = [...SELLER_EXPECTED, ...ADMIN_EXPECTED]
 const allItems = DASHBOARD_NAV.flatMap((section) => section.items)
 
 const rowsOf = (model: readonly NavSection[]) =>
@@ -89,12 +90,18 @@ describe('SELLER_NAV shape', () => {
 	})
 
 	test('section order and headings', () => {
-		expect(SELLER_NAV.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'INFO'])
+		expect(SELLER_NAV.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'OTHER'])
 	})
 
 	test('contains no buyer or admin-only item', () => {
+		// The new `/dashboard/messages`, `/dashboard/notifications`,
+		// `/dashboard/preferences` and `/dashboard/profile` paths are the seller's
+		// own twins, distinct strings from the browse `/messages`,
+		// `/notifications`, `/preferences`; `/wallet` stays a buyer path and must
+		// not appear in the seller model.
 		const buyerPaths = new Set(BROWSE_EXPECTED.map(([path]) => path))
 		const adminPaths = new Set(ADMIN_EXPECTED.map(([path]) => path))
+		expect(buyerPaths.has('/wallet')).toBe(true)
 		for (const entry of SELLER_NAV.flatMap((section) => section.items)) {
 			expect(buyerPaths.has(entry.path)).toBe(false)
 			expect(adminPaths.has(entry.path)).toBe(false)
@@ -106,29 +113,6 @@ describe('SELLER_NAV shape', () => {
 		const website = SELLER_NAV.find((section) => section.title === 'WEBSITE')
 		expect(website?.adminOnly).toBeFalsy()
 		expect(website?.items.map((entry) => [entry.title, !!entry.adminOnly])).toEqual([['My page', false]])
-	})
-})
-
-describe('BROWSE_NAV shape', () => {
-	test('keeps every buyer route, with its emoji, title and sidebar visibility', () => {
-		expect(rowsOf(BROWSE_NAV)).toEqual(BROWSE_EXPECTED.map((row) => [...row]))
-	})
-
-	test('section order and headings', () => {
-		expect(BROWSE_NAV.map((section) => section.title)).toEqual(['YOU'])
-	})
-
-	test('keeps buyer badges on the items that had them', () => {
-		const purchases = BROWSE_NAV.flatMap((section) => section.items).find((entry) => entry.path === '/purchases')
-		const bids = BROWSE_NAV.flatMap((section) => section.items).find((entry) => entry.path === '/bids')
-		expect(purchases?.badgeKeys).toEqual(['unseenPurchases'])
-		expect(bids?.badgeKeys).toEqual(['unseenBidUpdates'])
-	})
-
-	test('the notifications screen is a browse destination, not an orphan (ADR-0049 item 6)', () => {
-		expect(findNavItem(BROWSE_NAV, '/notifications')?.title).toBe('Notifications')
-		expect(findNavItem(BROWSE_NAV, '/notifications')?.badgeKeys).toBeUndefined()
-		expect(findNavEmoji(BROWSE_NAV, '/notifications')).toBe('🔔')
 	})
 })
 
@@ -153,20 +137,19 @@ describe('ADMIN_NAV shape', () => {
 })
 
 describe('DASHBOARD_NAV metadata union', () => {
-	test('concatenates the three audience models', () => {
+	test('concatenates the seller and admin models', () => {
 		expect(DASHBOARD_NAV.map((section) => section.title)).toEqual([
 			...SELLER_NAV.map((section) => section.title),
-			...BROWSE_NAV.map((section) => section.title),
 			...ADMIN_NAV.map((section) => section.title),
 		])
 		expect(rowsOf(DASHBOARD_NAV)).toEqual(EXPECTED.map((row) => [...row]))
 	})
 
-	test('a seller sees 20 rows or fewer, an admin 24 or fewer', () => {
+	test('a seller sees 20 rows or fewer, an admin 26 or fewer', () => {
 		const rows = (isAdmin: boolean) =>
 			resolveNavView(DASHBOARD_NAV, '/dashboard', {}, { isAdmin }).reduce((total, section) => total + section.items.length, 0)
 		expect(rows(false)).toBeLessThanOrEqual(20)
-		expect(rows(true)).toBeLessThanOrEqual(24)
+		expect(rows(true)).toBeLessThanOrEqual(26)
 	})
 
 	test('has no duplicate paths', () => {
@@ -181,15 +164,22 @@ describe('DASHBOARD_NAV metadata union', () => {
 })
 
 describe('navSectionsFor', () => {
-	test('browse renders the buyer model', () => {
-		expect(navSectionsFor('browse')).toBe(BROWSE_NAV)
+	test('browse renders no panel model — its destinations come from navItems', () => {
+		expect(navSectionsFor('browse')).toEqual([])
 	})
 
-	test('seller and admin render the seller plus admin model', () => {
-		const combined = [...SELLER_NAV, ...ADMIN_NAV]
-		expect(navSectionsFor('seller')).toEqual(combined)
-		expect(navSectionsFor('admin')).toEqual(combined)
-		expect(navSectionsFor('seller')).toBe(navSectionsFor('admin'))
+	// The admin surface is its own experience, not a folded-in section of the
+	// seller's: a seller who is not an admin sees the seller's rows and reaches
+	// the admin console through its own prefix and gate (ADR-0049 §1, §2).
+	test('each experience renders its own model', () => {
+		expect(navSectionsFor('seller')).toBe(SELLER_NAV)
+		expect(navSectionsFor('admin')).toBe(ADMIN_NAV)
+		expect(navSectionsFor('seller')).not.toBe(navSectionsFor('admin'))
+	})
+
+	test('the seller model carries no admin rows', () => {
+		const sellerPaths = navSectionsFor('seller').flatMap((section) => section.items.map((entry) => entry.path))
+		expect(sellerPaths.some((path) => path.startsWith('/admin'))).toBe(false)
 	})
 })
 
@@ -201,7 +191,7 @@ describe('navConfigFor', () => {
 	})
 
 	test('sections come from navSectionsFor', () => {
-		expect(navConfigFor('browse').sections).toBe(BROWSE_NAV)
+		expect(navConfigFor('browse').sections).toEqual([])
 		expect(navConfigFor('seller').sections).toBe(navSectionsFor('seller'))
 		expect(navConfigFor('admin').sections).toBe(navSectionsFor('admin'))
 	})
@@ -214,9 +204,8 @@ describe('merged pages and folding (ADR-0041)', () => {
 			.filter((entry) => entry.active)
 			.map((entry) => entry.title)
 
-	test('Payments stays lit on either tab, and so does Your address', () => {
-		expect(activeTitles('/dashboard/account/making-payments')).toEqual(['Payments'])
-		expect(activeTitles('/dashboard/account/receiving-payments')).toEqual(['Payments'])
+	test('Receive Payments is its own item, and Your address stays lit on both halves', () => {
+		expect(activeTitles('/dashboard/account/receiving-payments')).toEqual(['Receive Payments'])
 		expect(activeTitles('/dashboard/account/vanity-url')).toEqual(['Your address'])
 		expect(activeTitles('/dashboard/account/nostr-address')).toEqual(['Your address'])
 	})
@@ -227,14 +216,13 @@ describe('merged pages and folding (ADR-0041)', () => {
 		expect(activeTitles('/admin/pages')).toEqual(['Pages'])
 	})
 
-	test('Migration Tool and About keep their routes but leave the sidebar', () => {
+	test('Migration Tool keeps its route but leaves the sidebar; About is an OTHER row now', () => {
 		const titles = resolveNavView(DASHBOARD_NAV, '/dashboard', {}, { isAdmin: true }).flatMap((section) =>
 			section.items.map((entry) => entry.title),
 		)
 		expect(titles).not.toContain('Migration Tool')
-		expect(titles).not.toContain('About')
+		expect(titles).toContain('About')
 		expect(findNavItem(DASHBOARD_NAV, '/dashboard/products/migration-tool')?.fullBleed).toBe(true)
-		expect(DASHBOARD_FOOTER_LINKS.map((link) => link.path)).toEqual(['/dashboard/about'])
 		expect(resolveBackTarget('/dashboard/products/migration-tool')).toEqual({
 			kind: 'route',
 			path: '/dashboard/products/products',
@@ -242,11 +230,10 @@ describe('merged pages and folding (ADR-0041)', () => {
 		})
 	})
 
-	test('tabs show on both halves of a merged page and nowhere else', () => {
-		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/receiving-payments')).toEqual([
-			{ path: '/dashboard/account/making-payments', title: 'Make payments', active: false },
-			{ path: '/dashboard/account/receiving-payments', title: 'Receive payments', active: true },
-		])
+	test('tabs show on a merged page and nowhere else', () => {
+		// Receive Payments is a lone item now: no tabs of its own to draw.
+		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/receiving-payments')).toBeNull()
+		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/vanity-url')?.map((tab) => tab.active)).toEqual([true, false])
 		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/nostr-address')?.map((tab) => tab.active)).toEqual([false, true])
 		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/sales/sales')).toBeNull()
 	})
@@ -316,13 +303,13 @@ const adminItemsOf = (view: readonly NavSectionView[]) =>
 describe('resolveNavView', () => {
 	test('hides admin-only sections and items from non-admins and drops empty sections', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: false })
-		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'YOU'])
+		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'OTHER'])
 		expect(view.flatMap((section) => section.items).some((entry) => entry.adminOnly)).toBe(false)
 	})
 
-	test('shows every section with visible items to admins (INFO now lives in the footer)', () => {
+	test('shows every section with visible items to admins', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: true })
-		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'YOU', 'SITE', 'APP SETTINGS'])
+		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'OTHER', 'SITE', 'APP SETTINGS'])
 	})
 
 	test('shows every section while the admin check is still loading', () => {
@@ -330,42 +317,21 @@ describe('resolveNavView', () => {
 		expect(view.map((section) => section.title)).toContain('APP SETTINGS')
 	})
 
-	test('keeps unavailable admin items locked when asked', () => {
-		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: false, keepUnavailable: true })
-		const adminItems = adminItemsOf(view)
-		expect(adminItems).toHaveLength(7)
-		expect(adminItems.every((entry) => entry.lockedReason === 'Admin only')).toBe(true)
-		expect(adminItems.every((entry) => !entry.active)).toBe(true)
+	test('drops the admin rows for a viewer who is not an admin', () => {
+		// No locked rows: the admin model is not this experience's (ADR-0049 §2).
+		const view = resolveNavView(ADMIN_NAV, '/dashboard', noCounts, { isAdmin: false })
+		expect(view.flatMap((section) => section.items)).toEqual([])
 	})
 
-	test('keeps a section made only of locked items as the explanation', () => {
-		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: false, keepUnavailable: true })
-		const settings = view.find((section) => section.title === 'APP SETTINGS')
-		expect(settings?.items).toHaveLength(5)
-		expect(settings?.items.every((entry) => entry.lockedReason === 'Admin only')).toBe(true)
-	})
-
-	test('locked items never become active', () => {
-		const view = resolveNavView(DASHBOARD_NAV, '/admin/team', noCounts, {
-			isAdmin: false,
-			keepUnavailable: true,
-		})
+	test('drops a gated row without lighting anything else', () => {
+		const view = resolveNavView(ADMIN_NAV, '/admin/team', noCounts, { isAdmin: false })
 		expect(view.flatMap((section) => section.items).filter((entry) => entry.active)).toEqual([])
 	})
 
-	test('admins see the same admin items as plain items with no lockedReason', () => {
-		const view = resolveNavView(navSectionsFor('seller'), '/dashboard', noCounts, { isAdmin: true, keepUnavailable: true })
-		const adminItems = adminItemsOf(view)
-		expect(adminItems).toHaveLength(7)
-		expect(adminItems.every((entry) => entry.lockedReason === undefined)).toBe(true)
-	})
-
-	test('a seller who is not an admin sees the admin surface locked', () => {
-		const view = resolveNavView(navSectionsFor('seller'), '/dashboard', noCounts, { isAdmin: false, keepUnavailable: true })
-		expect(view.map((section) => section.title)).toContain('SITE')
-		expect(view.map((section) => section.title)).toContain('APP SETTINGS')
-		const team = view.flatMap((section) => section.items).find((entry) => entry.path === '/admin/team')
-		expect(team?.lockedReason).toBe('Admin only')
+	test('an admin sees every admin row, active where it matches', () => {
+		const view = resolveNavView(ADMIN_NAV, '/admin/team', noCounts, { isAdmin: true })
+		const active = view.flatMap((section) => section.items).filter((entry) => entry.active)
+		expect(active.map((entry) => entry.path)).toEqual(['/admin/team'])
 	})
 
 	test('marks exactly the owning item active for a detail route', () => {
@@ -388,7 +354,13 @@ describe('resolveNavView', () => {
 
 describe('findNavItem / findNavEmoji', () => {
 	test('finds the owning item for a nested route', () => {
-		expect(findNavItem(DASHBOARD_NAV, '/messages/npub1abc')?.title).toBe('Messages')
+		expect(findNavItem(DASHBOARD_NAV, '/dashboard/messages/npub1abc')?.title).toBe('Messages')
+	})
+
+	test('answers for the seller profile twin so the layout can gate its chrome', () => {
+		expect(findNavItem(DASHBOARD_NAV, '/dashboard/profile/npub1abc')?.path).toBe('/dashboard/profile')
+		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/profile/npub1abc')).toBe(true)
+		expect(showsPageTitle(DASHBOARD_NAV, '/dashboard/profile/npub1abc')).toBe(false)
 	})
 
 	test('returns undefined for a route no item owns', () => {
@@ -397,7 +369,7 @@ describe('findNavItem / findNavEmoji', () => {
 	})
 
 	test('returns the emoji without parsing the title', () => {
-		expect(findNavEmoji(DASHBOARD_NAV, '/bids')).toBe('🧾')
+		expect(findNavEmoji(DASHBOARD_NAV, '/dashboard/products/auctions')).toBe('🔨')
 		expect(findNavEmoji(DASHBOARD_NAV, '/dashboard')).toBeNull()
 	})
 })
@@ -420,6 +392,7 @@ describe('resolveBackTarget', () => {
 		expect(resolveBackTarget('/dashboard/products/products')).toBeNull()
 		expect(resolveBackTarget('/dashboard/products/auctions')).toBeNull()
 		expect(resolveBackTarget('/messages')).toBeNull()
+		expect(resolveBackTarget('/dashboard/messages')).toBeNull()
 	})
 
 	test('routes collection and auction details to their parents', () => {
@@ -436,6 +409,11 @@ describe('resolveBackTarget', () => {
 		expect(resolveBackTarget('/messages/npub1abc')).toEqual({
 			kind: 'route',
 			path: '/messages',
+			label: '✉️ Messages',
+		})
+		expect(resolveBackTarget('/dashboard/messages/npub1abc')).toEqual({
+			kind: 'route',
+			path: '/dashboard/messages',
 			label: '✉️ Messages',
 		})
 	})

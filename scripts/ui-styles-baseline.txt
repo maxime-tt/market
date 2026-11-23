@@ -11,7 +11,6 @@
 # Re-seed with: scripts/check-ui-styles.sh --update
 platform/web/routes/_dashboard-layout.tsx|raw-palette|11
 platform/web/routes/_dashboard-layout/dashboard/about.tsx|raw-palette|2
-platform/web/routes/_dashboard-layout/dashboard/account/making-payments.tsx|raw-palette|15
 platform/web/routes/_dashboard-layout/dashboard/account/nostr-address.tsx|raw-palette|12
 platform/web/routes/_dashboard-layout/dashboard/account/preferences.tsx|raw-palette|3
 platform/web/routes/_dashboard-layout/dashboard/account/profile.tsx|raw-palette|8

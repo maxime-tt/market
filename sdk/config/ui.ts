@@ -65,6 +65,15 @@ export interface UIState {
 	 * below `xl`. Off by default.
 	 */
 	mobileMenuOpen: boolean
+	/**
+	 * Whether the console's inline panel is folded away (ADR-0049 §4). The page
+	 * builders fold it so the editor columns and the live preview get the whole
+	 * width; the bar's Show/Hide menu control toggles it. It lives here rather
+	 * than in the console chrome because the one bar owns that control, and the
+	 * bar is the frame's, above the console. Off by default, and folded again on
+	 * every route change.
+	 */
+	workspaceMenuOpen: boolean
 	navigation: NavigationState
 	selectedCurrency: SupportedCurrency
 	conversationPubkey: string | null // Track which conversation to open
@@ -106,6 +115,7 @@ const initialState: UIState = {
 	dashboardTitle: 'DASHBOARD',
 	dashboardHeaderAction: null,
 	mobileMenuOpen: false,
+	workspaceMenuOpen: false,
 	navigation: {
 		productSourcePath: null,
 		originalResultsPath: null,
@@ -283,6 +293,24 @@ export const uiActions = {
 			...state,
 			mobileMenuOpen: !state.mobileMenuOpen,
 			activeElement: state.mobileMenuOpen ? undefined : 'mobile-menu',
+		}))
+	},
+
+	/**
+	 * The console panel fold (ADR-0049 §4). The bar's control toggles it and the
+	 * route change folds it back, so an editor always starts wide.
+	 */
+	toggleWorkspaceMenu: () => {
+		uiState.set((state) => ({
+			...state,
+			workspaceMenuOpen: !state.workspaceMenuOpen,
+		}))
+	},
+
+	setWorkspaceMenuOpen: (open: boolean) => {
+		uiState.set((state) => ({
+			...state,
+			workspaceMenuOpen: open,
 		}))
 	},
 

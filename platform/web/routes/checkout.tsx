@@ -102,7 +102,7 @@ function RouteComponent() {
 	}
 
 	const nwcSettingsLink = (
-		<Link to="/dashboard/account/making-payments" className="text-primary hover:underline">
+		<Link to="/wallet" className="text-primary hover:underline">
 			settings
 		</Link>
 	)

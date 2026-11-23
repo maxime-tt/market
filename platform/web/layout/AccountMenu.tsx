@@ -36,11 +36,11 @@ import {
 	Bell,
 	Coins,
 	LayoutDashboard,
-	Link2,
 	Loader2,
 	LogOut,
 	MessagesSquare,
 	PackageCheck,
+	Receipt,
 	ShoppingBag,
 	SlidersHorizontal,
 	User,
@@ -316,13 +316,13 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								</Link>
 							</DropdownMenuItem>
 
-							{/* Invite links (ADR-0042): the Invites page holds the link, its QR code and copy buttons. */}
-							<DropdownMenuItem asChild className={ITEM_CLASS}>
-								<Link to="/dashboard/account/invites" data-testid="invite-link-button">
-									<Link2 className={ICON_CLASS} aria-hidden />
-									<span>Share your invite link</span>
-								</Link>
-							</DropdownMenuItem>
+							{/*
+							 * Invites and causes are the seller's own pages (ADR-0042): they
+							 * live in the seller experience's ACCOUNT section, beside the
+							 * rest of the workspace, and they are not buyer entries. A buyer
+							 * reaches this menu without the seller flag, so a link from here
+							 * would only bounce them to the onboarding door.
+							 */}
 
 							<DropdownMenuItem
 								data-testid="wallet-button"
@@ -352,6 +352,15 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								<Link to="/purchases" data-testid="purchases-button">
 									<PackageCheck className={ICON_CLASS} aria-hidden />
 									<span>Your Purchases</span>
+								</Link>
+							</DropdownMenuItem>
+
+							{/* Bids: the other personal screen that left the browse panel
+							    (ADR-0049 §3, §6); the account menu is now its only home. */}
+							<DropdownMenuItem asChild className={ITEM_CLASS}>
+								<Link to="/bids" data-testid="bids-button">
+									<Receipt className={ICON_CLASS} aria-hidden />
+									<span>Bids</span>
 								</Link>
 							</DropdownMenuItem>
 
@@ -464,6 +473,14 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 				<Suspense fallback={null}>
 					<CocoWalletPanelHost />
 				</Suspense>
+				<Link
+					to="/wallet"
+					data-testid="wallet-connect-nwc"
+					onClick={() => setWalletOpen(false)}
+					className="mt-4 flex w-full items-center justify-center rounded-md border border-border-default px-3 py-2 text-sm font-medium text-text-high hover:bg-fill-ink hover:text-on-fill-ink"
+				>
+					Connect NWC
+				</Link>
 			</PopoverContent>
 		</Popover>
 	)

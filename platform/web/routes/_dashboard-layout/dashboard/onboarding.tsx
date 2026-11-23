@@ -170,6 +170,20 @@ function OnboardingComponent() {
 							</div>
 						</li>
 					</ol>
+					{/*
+					 * The way out of the door without listing anything. It sets the
+					 * SAME flag as the other branch, so it is what unlocks the seller
+					 * navigation: until the flag exists the panel stays hidden and a
+					 * seller path redirects back here (ADR-0049 item 1). Someone
+					 * arriving to set up payments or a page should not have to publish
+					 * a product first.
+					 */}
+					<div className="mt-6 flex flex-col gap-2 border-t pt-4">
+						<Button variant="outline" onClick={() => becomeSeller('/dashboard')} disabled={isSubmitting}>
+							Skip for now
+						</Button>
+						<p className="text-xs text-muted-foreground">You can list a product at any time from the dashboard.</p>
+					</div>
 				</CardContent>
 			</Card>
 		</div>

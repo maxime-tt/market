@@ -32,7 +32,7 @@ import type { WidgetLibrary } from '../libraries'
  */
 
 const settingsLink = (
-	<a href="/dashboard/account/making-payments" className="text-primary hover:underline">
+	<a href="/wallet" className="text-primary hover:underline">
 		settings
 	</a>
 )

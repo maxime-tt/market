@@ -55,6 +55,13 @@ export interface AppBarViewProps {
 	navFitMinWidth?: number
 	/** Extra classes for the bar root. */
 	className?: string
+	/**
+	 * Extra data-attributes for the bar root. The console experiences use this to
+	 * put their theme scope on the bar itself (ADR-0049 §3): a wrapper element
+	 * would make the bar's `sticky top-0` stop sticking, because the wrapper's
+	 * height is the bar's height and there is nothing left to stick within.
+	 */
+	rootData?: Record<string, string | undefined>
 	ref?: Ref<HTMLElement>
 }
 
@@ -121,7 +128,7 @@ export function navFitEstimateCss(minWidth: number): string {
  * once in `platform/web/layout/navBreakpoint.ts` (`NAV_WIDE_QUERY`) and every
  * `xl:` class here is that same threshold. No second number decides compactness.
  */
-export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, accountSlot, navFitMinWidth, className, ref }) => {
+export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, accountSlot, navFitMinWidth, className, rootData, ref }) => {
 	// From `xl` the list sits inline only when it fits whole (see use-nav-fit.ts);
 	// otherwise `data-nav-fits="false"` hands it to the host's menu button.
 	const estimated = navFitMinWidth !== undefined && navFitMinWidth > 0
@@ -131,6 +138,7 @@ export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, a
 			ref={ref}
 			data-slot="app-bar"
 			data-testid="widget-app-bar"
+			{...rootData}
 			data-nav-fits={fits === undefined ? undefined : fits ? 'true' : 'false'}
 			data-nav-estimate={estimated ? '' : undefined}
 			style={estimated ? { containerType: 'inline-size', containerName: 'app-bar' } : undefined}

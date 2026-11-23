@@ -20,6 +20,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as appSettingsQueryModule from '@platform/web/app-settings/appSettingsQuery'
+import * as navBreakpointModule from '@platform/web/layout/navBreakpoint'
 import * as sellerQueryModule from '@platform/web/seller/sellerQuery'
 import { uiActions } from '@platform/web/app/uiStore'
 import { SearchPresenceContext } from '@ui/browse/search-presence'
@@ -40,6 +41,9 @@ let bindings: NavBinding[] = []
 let amIAdmin = false
 let amISeller = false
 
+/** Whether the viewport is wide enough for the inline console panel; each case may set it. */
+let navWide = false
+
 // Registered before `./AppBar` is imported below, so the host pulls in the
 // stubs rather than the browser-bound originals.
 mock.module('@platform/web/config/publicConfigQuery', () => ({ useConfigQuery: () => ({ data: configData }) }))
@@ -50,6 +54,7 @@ mock.module('@platform/web/app-settings/appSettingsQuery', () => ({
 	useAmIAdmin: () => ({ amIAdmin, amIOwner: false, isLoading: false, adminSettings: undefined, currentUserPubkey: '' }),
 }))
 mock.module('@platform/web/seller/sellerQuery', () => ({ ...sellerQueryModule, useAmISeller: () => ({ amISeller, isLoading: false }) }))
+mock.module('@platform/web/layout/navBreakpoint', () => ({ ...navBreakpointModule, useIsNavWide: () => navWide }))
 
 afterAll(() => {
 	mock.restore()
@@ -79,6 +84,7 @@ async function renderBar(path = '/', pageSearchFieldCount = 0): Promise<string> 
 		createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/wallet', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/about', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: [path] }) })
@@ -105,6 +111,7 @@ beforeEach(() => {
 	bindings = []
 	amIAdmin = false
 	amISeller = false
+	navWide = false
 })
 
 describe('AppBar identity', () => {
@@ -247,6 +254,7 @@ describe('AppBar account slot', () => {
 
 		expect(markup).toContain('data-slot="account-slot"')
 		expect(markup).toContain('data-testid="account-menu-trigger"')
+		expect(markup).not.toContain('data-testid="go-to-browse"')
 	})
 })
 
@@ -261,34 +269,123 @@ describe('AppBar by experience', () => {
 
 	test('the seller experience renders neither the nav list nor the search', async () => {
 		amISeller = true
+		navWide = true
 		const markup = await renderBar('/dashboard')
 
 		expect(markup).not.toContain('data-slot="app-bar-nav"')
 		expect(markup).not.toContain('data-testid="widget-search-field"')
 		expect(markup).not.toContain('data-slot="search-slot"')
-		// The brand, the account cluster and the panel trigger all stay.
+		// The brand, the exit to browse and the panel trigger all stay; the
+		// account menu belongs to browse only.
 		expect(markup).toContain('data-testid="home-link"')
-		expect(markup).toContain('data-testid="account-menu-trigger"')
+		expect(markup).not.toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('data-testid="go-to-browse"')
 		expect(markup).toContain('data-testid="mobile-menu-button"')
 	})
 
 	test('the admin experience renders neither the nav list nor the search', async () => {
 		amISeller = true
 		amIAdmin = true
+		navWide = true
 		const markup = await renderBar('/admin/team')
 
 		expect(markup).not.toContain('data-slot="app-bar-nav"')
 		expect(markup).not.toContain('data-testid="widget-search-field"')
+		expect(markup).not.toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('data-testid="go-to-browse"')
 		expect(markup).toContain('data-testid="mobile-menu-button"')
 	})
 
-	test('a seller path without the capability falls back to the browse bar', async () => {
-		// ADR-0049 §2: the route decides the experience, the role gates the door;
-		// a prefixed path without its role renders browse until the gate redirects.
+	// One bar, not two (ADR-0049 §3): the console's identity and its controls
+	// ride in this bar, so the console draws no title bar of its own. Without
+	// this the bar is the browse bar with the list hidden, and the console's
+	// own chrome is a second surface under it.
+	test('the console experiences carry their own identity and controls in the one bar', async () => {
+		amISeller = true
+		navWide = true
+		const seller = await renderBar('/dashboard')
+		expect(seller).toContain('data-testid="console-bar-title"')
+		expect(seller).toContain('Dashboard')
+		expect(seller).toContain('data-slot="admin-appearance"')
+
+		amIAdmin = true
+		const admin = await renderBar('/admin/team')
+		expect(admin).toContain('data-testid="console-bar-title"')
+		expect(admin).toContain('Admin')
+	})
+
+	// Below `xl` the console's panel is the bar's overlay, so its appearance
+	// control and its exit to browse move into that panel — one place at a time,
+	// never both (ADR-0049 §3).
+	test('below xl the console bar leaves its controls to the compact panel', async () => {
+		amISeller = true
+		navWide = false
 		const markup = await renderBar('/dashboard')
 
-		expect(markup).toContain('data-slot="app-bar-nav"')
-		expect(markup).toContain('data-testid="widget-search-field"')
+		expect(markup).not.toContain('data-slot="admin-appearance"')
+		expect(markup).not.toContain('data-testid="go-to-browse"')
+		// The trigger is still there, because below xl it is the only way to the panel.
+		expect(markup).toContain('data-testid="mobile-menu-button"')
+	})
+
+	test('the browse bar carries no console identity', async () => {
+		const markup = await renderBar('/products')
+		expect(markup).not.toContain('data-testid="console-bar-title"')
+		expect(markup).not.toContain('data-slot="admin-appearance"')
+	})
+
+	// In the console the wordmark is the way home, so it must not send a seller
+	// out to the public storefront (ADR-0049 §3).
+	test('the console wordmark points at the console home, not the public home', async () => {
+		amISeller = true
+		const seller = await renderBar('/dashboard/account/profile-page')
+		expect(seller).toContain('href="/dashboard"')
+		expect(seller).toContain('— Dashboard')
+
+		amIAdmin = true
+		const admin = await renderBar('/admin/team')
+		expect(admin).toContain('href="/admin"')
+
+		const browse = await renderBar('/products')
+		expect(browse).toContain('href="/"')
+		expect(browse).toContain('— Browse')
+	})
+
+	// The console label is the breadcrumb's first crumb: clickable everywhere
+	// except the page it points at.
+	test('the console crumb is a link away from home, and plain text on it', async () => {
+		amISeller = true
+		const away = await renderBar('/dashboard/account/profile-page')
+		expect(away).toContain('data-testid="console-bar-crumb"')
+
+		const home = await renderBar('/dashboard')
+		expect(home).not.toContain('data-testid="console-bar-crumb"')
+		expect(home).toContain('Dashboard')
+	})
+
+	// This is the case that produced the reported bug: the dashboard rendered the
+	// browse bar — Products / Auctions / Community and a product search — with no
+	// console identity and no appearance control, because the bar asked the gated
+	// resolution and a missing capability answered "browse". The path decides the
+	// chrome; the role only decides whether the gate lets you stay.
+	test('a seller path renders the console bar even without the capability', async () => {
+		// amISeller stays false: the onboarding door and a not-yet-read flag both
+		// land here, and neither may re-skin the bar.
+		navWide = true
+		const markup = await renderBar('/dashboard')
+
+		expect(markup).not.toContain('data-slot="app-bar-nav"')
+		expect(markup).not.toContain('data-testid="widget-search-field"')
+		expect(markup).toContain('data-testid="console-bar-title"')
+		expect(markup).toContain('data-slot="admin-appearance"')
+	})
+
+	test('the onboarding door renders the console bar without the role', async () => {
+		const markup = await renderBar('/dashboard/onboarding')
+
+		expect(markup).not.toContain('data-slot="app-bar-nav"')
+		expect(markup).not.toContain('data-testid="widget-search-field"')
+		expect(markup).toContain('data-testid="console-bar-title"')
 	})
 })
 
@@ -303,6 +400,15 @@ describe('AppBar and the mobile menu', () => {
 		expect(markup).not.toContain('currency-dropdown-button')
 	})
 
+	test('hides the trigger at wide widths for browse, unless the measured list does not fit', async () => {
+		const markup = await renderBar('/products')
+
+		// The class string is what the markup exposes: the trigger is compact-only
+		// (`xl:hidden`), shown again above `xl` only when `data-nav-fits=false`.
+		expect(markup).toContain('xl:hidden')
+		expect(markup).toContain('xl:group-data-[nav-fits=false]/appbar:inline-flex')
+	})
+
 	test('opens the shared panel — the overlay carries the panel, not a second list', async () => {
 		uiActions.openMobileMenu()
 		try {
@@ -311,9 +417,29 @@ describe('AppBar and the mobile menu', () => {
 			expect(markup).toContain('data-slot="mobile-menu-nav"')
 			// One panel implementation, mounted here at its compact depth.
 			expect(markup.split('data-slot="sidebar-nav"').length - 1).toBe(1)
-			expect(markup).toContain('Your Purchases')
+			// The browse panel is the bar's destination list (ADR-0049 §3).
+			expect(markup).toContain('>Browse<')
 			// The bar's own list is a different surface, still drawn in browse.
 			expect(markup).toContain('data-slot="app-bar-nav"')
+		} finally {
+			uiActions.closeMobileMenu()
+		}
+	})
+
+	test('a console panel with no OTHER section in its model still gets one Other section with sign-out', async () => {
+		// The admin model is only SITE + APP SETTINGS: no OTHER. The host appends
+		// a trailing Other section so the admin keeps a sign-out row, and there is
+		// still exactly one Other heading.
+		amISeller = true
+		amIAdmin = true
+		navWide = false
+		uiActions.openMobileMenu()
+		try {
+			const markup = await renderBar('/admin/team')
+
+			expect(markup).toContain('data-slot="mobile-menu-nav"')
+			expect(markup).toContain('data-testid="sidebar-sign-out"')
+			expect(markup.split('>Other<').length - 1).toBe(1)
 		} finally {
 			uiActions.closeMobileMenu()
 		}

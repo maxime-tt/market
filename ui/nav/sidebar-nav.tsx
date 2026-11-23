@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, Lock } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { cn } from '../utils/cn'
 import { isNavSectionOpen, type NavItemWithBadge, type NavSectionView } from './model'
 
@@ -52,8 +52,8 @@ export interface SidebarNavProps {
 	collapsed?: ReadonlySet<string>
 	/** Called when a heading is pressed; the host stores the folded set. */
 	onToggleSection?: (title: string) => void
-	/** Small links under the sections (e.g. About). */
-	footer?: ReactNode
+	/** Content below the sections (the console's compact controls). */
+	actions?: ReactNode
 }
 
 /** Highest badge value rendered verbatim before switching to `99+`. */
@@ -68,7 +68,7 @@ function NavItemContent({ item, icon }: { item: NavItemWithBadge; icon?: ReactNo
 					<span>{item.title}</span>
 				</span>
 			) : (
-				<span>{`${item.emoji} ${item.title}`}</span>
+				<span>{item.emoji ? `${item.emoji} ${item.title}` : item.title}</span>
 			)}
 			{item.badgeCount > 0 && (
 				<span className="inline-flex justify-center items-center bg-fill-accent ml-2 px-2 rounded-full min-w-[1.25rem] h-[18px] leading-none font-bold text-on-fill-accent text-xs">
@@ -92,7 +92,7 @@ export function SidebarNav({
 	renderIcon,
 	collapsed,
 	onToggleSection,
-	footer,
+	actions,
 }: SidebarNavProps) {
 	const foldable = !!collapsed && !!onToggleSection
 	return (
@@ -128,39 +128,23 @@ export function SidebarNav({
 						{open && (
 							<nav id={listId} className="space-y-2 p-[calc(var(--gap)*1rem)] text-xl lg:p-0 lg:text-base">
 								{section.items.map((item) =>
-									item.lockedReason ? (
-										<span
-											key={item.path}
-											className="flex items-center gap-2 p-[calc(var(--gap)*1rem)] lg:px-[calc(var(--gap)*1.5rem)] lg:py-[calc(var(--gap)*0.5rem)] text-text-mid opacity-60 cursor-not-allowed"
-											aria-disabled="true"
-											title={item.lockedReason}
-											data-slot="sidebar-nav-locked"
-											data-testid={`sidebar-nav-locked-${item.path}`}
-										>
-											<Lock className="size-3.5 shrink-0" aria-hidden="true" />
-											<span className="flex-1">
-												<NavItemContent item={item} icon={renderIcon?.(item)} />
-											</span>
-											<span className="sr-only">{item.lockedReason}</span>
-										</span>
-									) : (
-										renderLink({
-											item,
-											active: item.active,
-											className: SIDEBAR_NAV_LINK_CLASS,
-											onNavigate: () => onNavigate?.(),
-											children: <NavItemContent item={item} icon={renderIcon?.(item)} />,
-										})
-									),
+									renderLink({
+										item,
+										active: item.active,
+										className: SIDEBAR_NAV_LINK_CLASS,
+										onNavigate: () => onNavigate?.(),
+										children: <NavItemContent item={item} icon={renderIcon?.(item)} />,
+									}),
 								)}
+								{section.actions}
 							</nav>
 						)}
 					</div>
 				)
 			})}
-			{footer && (
-				<div className="px-4 pt-2 pb-3 text-xs" data-slot="sidebar-nav-footer">
-					{footer}
+			{actions && (
+				<div className="space-y-2 p-[calc(var(--gap)*1rem)] text-xl lg:p-0 lg:text-base" data-slot="sidebar-nav-actions">
+					{actions}
 				</div>
 			)}
 		</div>

@@ -1,3 +1,11 @@
+/**
+ * The NWC wallet add/edit/delete surface, at screen depth.
+ *
+ * Lifted from the deleted `/dashboard/account/making-payments` screen without changing its behaviour: the
+ * local `walletStore` list plus the Nostr-stored wallets, the add form, the per-wallet edit collapsible,
+ * the delete confirmation and the balance query. Only the screen chrome (the route, the dashboard title
+ * and the page heading) stayed behind; the route owns those.
+ */
 import { Button } from '@ui/wrappers/button'
 import { LoadingState } from '@ui/shared/loading-state'
 import { ConfirmDialog } from '@ui/shared/confirm-dialog'
@@ -6,31 +14,22 @@ import { Checkbox } from '@ui/primitives/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@ui/primitives/collapsible'
 import { Input } from '@ui/primitives/input'
 import { Label } from '@ui/primitives/label'
-import { PageHeader } from '@ui/layout/page-header'
-import { ndkActions } from '@platform/web/ndk/ndkStore'
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { uiStore } from '@platform/web/app/uiStore'
 import { parseNwcUri, useWallets, walletActions, type Wallet } from '@platform/web/config/walletStore'
-import { useNwcWalletBalanceQuery, useUserNwcWalletsQuery, type UserNwcWallet } from '@platform/web/wallet/walletQuery'
+import { useNwcWalletBalanceQuery, useUserNwcWalletsQuery, type NwcBalance, type UserNwcWallet } from '@platform/web/wallet/walletQuery'
 import { walletKeys } from '@sdk/core/query/queryKeyFactory'
 import { useSaveUserNwcWalletsMutation } from '@platform/web/wallet/walletPublish'
-import { createFileRoute } from '@tanstack/react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { ChevronDownIcon, EyeIcon, EyeOffIcon, PlusIcon, RefreshCwIcon, ScanIcon, TrashIcon, WalletIcon } from 'lucide-react'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
-import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/account/making-payments')({
-	component: MakingPaymentsComponent,
-})
-
-function MakingPaymentsComponent() {
+export function NwcWalletsView() {
 	// Local store state and actions
 	const { wallets: localWallets, isLoading: localLoading, isInitialized } = useWallets()
 	const queryClient = useQueryClient()
-	useDashboardTitle('Making Payments')
 
 	// Auto-animate for smooth list transitions
 	const [animationParent] = useAutoAnimate()
@@ -41,7 +40,7 @@ function MakingPaymentsComponent() {
 	const signer = getActiveSignerCapability()
 
 	// TanStack Query for Nostr wallets - moved up to ensure consistent hook calls
-	const { data: nostrWallets, isLoading: nostrLoading, refetch: refetchNostrWallets } = useUserNwcWalletsQuery(userPubkey)
+	const { data: nostrWallets, isLoading: nostrLoading } = useUserNwcWalletsQuery(userPubkey)
 	const saveNostrWalletsMutation = useSaveUserNwcWalletsMutation()
 
 	// Form state for adding/editing a new wallet - moved up to ensure consistent hook calls
@@ -244,32 +243,19 @@ function MakingPaymentsComponent() {
 
 	// Main View (List Wallets)
 	return (
-		<div>
-			<PageHeader>
-				<h1 className="text-2xl font-bold">Making Payments</h1>
-				{combinedWallets.length > 0 && (
+		<div data-testid="nwc-wallets-view">
+			{combinedWallets.length > 0 && (
+				<div className="mb-4 flex justify-end">
 					<Button
 						onClick={handleAddWalletClick}
 						className="bg-neutral-800 hover:bg-neutral-700 text-white flex items-center gap-2 px-4 py-2 text-sm font-semibold"
 					>
 						<PlusIcon className="h-4 w-4 mr-2" /> Add Wallet
 					</Button>
-				)}
-			</PageHeader>
+				</div>
+			)}
 
-			{/* Mobile Add Wallet Button - full width, no padding */}
-			<div className="lg:hidden">
-				{combinedWallets.length > 0 && (
-					<Button
-						onClick={handleAddWalletClick}
-						className="w-full bg-neutral-800 hover:bg-neutral-700 text-white flex items-center justify-center gap-2 py-3 text-base font-semibold rounded-none border-b border-neutral-600"
-					>
-						<PlusIcon className="h-4 w-4 mr-2" /> Add Wallet
-					</Button>
-				)}
-			</div>
-
-			<div className="space-y-6 p-4 lg:p-6">
+			<div className="space-y-6">
 				{/* Add Wallet Form - shows at top when opened */}
 				{isAddingWallet && (
 					<AddWalletForm
@@ -407,7 +393,7 @@ function WalletListItemWithBalance(props: Omit<WalletListItemProps, 'balanceQuer
 
 interface WalletListItemProps {
 	wallet: Wallet
-	balanceQuery: ReturnType<typeof useNwcWalletBalanceQuery>
+	balanceQuery: UseQueryResult<NwcBalance | null, Error>
 	isOpen: boolean
 	onToggleOpen: () => void
 	onCancelEdit: () => void

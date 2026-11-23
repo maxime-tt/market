@@ -31,27 +31,35 @@ test.describe('dashboard menu', () => {
 	})
 
 	test('merged pages show tabs and keep one menu row lit', async ({ merchantPage: page }) => {
-		await page.goto('/dashboard/account/making-payments')
+		await page.goto('/dashboard/account/vanity-url')
 		const sidebar = page.locator('[data-slot="sidebar-nav"]')
-		await expect(page.getByTestId('nav-tab-making-payments')).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
-		await page.getByTestId('nav-tab-receiving-payments').click()
-		await expect(page).toHaveURL(/\/dashboard\/account\/receiving-payments/)
-		await expect(sidebar.locator('[data-status="active"]')).toHaveText(/Payments/)
-		await expect(sidebar.getByRole('link', { name: /Receive Payments/ })).toHaveCount(0)
-
-		await page.goto('/dashboard/account/nostr-address')
-		await expect(page.getByTestId('nav-tab-nostr-address')).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
+		await expect(page.getByTestId('nav-tab-vanity-url')).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
+		await page.getByTestId('nav-tab-nostr-address').click()
+		await expect(page).toHaveURL(/\/dashboard\/account\/nostr-address/)
 		await expect(sidebar.locator('[data-status="active"]')).toHaveText(/Your address/)
+		await expect(sidebar.getByRole('link', { name: /Nostr Address/ })).toHaveCount(0)
+
+		await page.goto('/dashboard/account/vanity-url')
+		await expect(page.getByTestId('nav-tab-vanity-url')).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
+		await expect(sidebar.locator('[data-status="active"]')).toHaveText(/Your address/)
+
+		// The payments pair no longer draws a tab row: Receive Payments is the single visible item.
+		await page.goto('/dashboard/account/receiving-payments')
+		await expect(page.locator('[data-slot="nav-tabs"]')).toHaveCount(0)
 	})
 
-	test('About is a footer link and the migration tool is a Products button', async ({ merchantPage: page }) => {
+	test('About is an Other row and the migration tool is a Products button', async ({ merchantPage: page }) => {
 		await page.goto('/dashboard/products/products')
 		const sidebar = page.locator('[data-slot="sidebar-nav"]')
 		await expect(page.getByTestId('products-migration-tool')).toBeVisible({ timeout: 20_000 })
 		await expect(sidebar.getByRole('link', { name: /Migration Tool/ })).toHaveCount(0)
+		// About is not a section of its own (there is no INFO heading).
 		await expect(page.getByRole('heading', { name: 'INFO' })).toHaveCount(0)
 
-		await page.getByTestId('sidebar-nav-footer-link').click()
+		// About is an ordinary row of the OTHER section now (ADR-0049 §3).
+		const about = sidebar.getByRole('link', { name: /About/ })
+		await expect(about).toBeVisible()
+		await about.click()
 		await expect(page).toHaveURL(/\/dashboard\/about/)
 		await page.goto('/dashboard/products/products')
 		await page.getByTestId('products-migration-tool').click()

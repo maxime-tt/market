@@ -43,7 +43,7 @@ afterAll(() => {
 const { MobileMenu } = await import('./MobileMenu')
 
 /** Every route the browse panel links to, so the panel's links all resolve. */
-const PANEL_ROUTES = ['/purchases', '/bids', '/notifications', '/preferences', '/dashboard/about'] as const
+const PANEL_ROUTES = ['/products', '/auctions', '/community', '/nostr'] as const
 
 async function renderMenu(): Promise<string> {
 	const rootRoute = createRootRoute({ component: () => createElement(MobileMenu, { experience: 'browse' }) })
@@ -84,8 +84,22 @@ describe('MobileMenu', () => {
 		expect(markup).toContain('data-slot="mobile-menu-nav"')
 		// The shared panel, not a list of its own.
 		expect(markup).toContain('data-slot="sidebar-nav"')
-		expect(markup).toContain('Your Purchases')
-		expect(markup).toContain('data-testid="sidebar-nav-footer-link"')
+		// The browse panel is the bar's destination list (ADR-0049 §3), not the
+		// old buyer model: the same entries, in the same order.
+		expect(markup).toContain('>Browse<')
+		expect(markup).toContain('href="/products"')
+		expect(markup).toContain('href="/auctions"')
+		expect(markup).toContain('href="/community"')
+	})
+
+	test('the overlay scrolls, and starts below the measured bar height', async () => {
+		uiActions.openMobileMenu()
+		const markup = await renderMenu()
+
+		// A tall panel must be reachable: the overlay scrolls, and its top is the
+		// bar's published height, not a fixed offset that drifts.
+		expect(markup).toContain('overflow-y-auto')
+		expect(markup).toContain('top-[var(--app-bar-h,4rem)]')
 	})
 
 	test('on a wide viewport the flag drives the inline panel, not this overlay', async () => {

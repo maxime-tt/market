@@ -14,10 +14,23 @@ export interface ConversationItemData {
 	isUnread?: boolean
 }
 
-export const conversationHref = (pubkey: string) => `/messages/${pubkey}`
+/**
+ * The conversation-row href for a given route prefix. `detailBase` is where the
+ * detail route is mounted: `/messages` in browse, `/dashboard/messages` in the
+ * seller console (ADR-0049 §5).
+ */
+export const conversationHrefFor = (pubkey: string, detailBase = '/messages') => `${detailBase}/${pubkey}`
+
+/** Browse detail href. Kept for existing callers; equivalent to `conversationHrefFor(pubkey)`. */
+export const conversationHref = (pubkey: string) => conversationHrefFor(pubkey)
 
 interface ConversationListItemHostProps {
 	conversation: ConversationItemData
+	/**
+	 * Route prefix the row links into. Browse uses `/messages` (the default);
+	 * the seller console passes `/dashboard/messages` (ADR-0049 §5).
+	 */
+	detailBase?: string
 }
 
 /**
@@ -27,11 +40,11 @@ interface ConversationListItemHostProps {
  * reusable `UserCardHost`. Replaces the retiring
  * `src/components/messages/ConversationListItem.tsx`.
  */
-export function ConversationListItemHost({ conversation }: ConversationListItemHostProps) {
+export function ConversationListItemHost({ conversation, detailBase = '/messages' }: ConversationListItemHostProps) {
 	const { pubkey, lastMessageAt, lastMessageSnippet } = conversation
 	const breakpoint = useBreakpoint()
 	const ledgerCounts = useStore(appNotificationsBinding.store, (snapshot) => snapshot.ledger.counts)
-	const href = conversationHref(pubkey)
+	const href = conversationHrefFor(pubkey, detailBase)
 	const isActive = useRouterState({ select: (state) => state.location.pathname === href })
 
 	return (

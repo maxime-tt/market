@@ -70,14 +70,17 @@ export function MobileMenu({ experience }: MobileMenuProps) {
 			{mobileMenuOpen && (
 				<div
 					id={MOBILE_MENU_ID}
-					className={cn('fixed top-16 left-0 right-0 bottom-0 z-40 bg-black/90')}
+					className={cn('fixed top-[var(--app-bar-h,4rem)] left-0 right-0 bottom-0 z-40 overflow-y-auto overscroll-contain bg-black/90')}
 					onClick={() => uiActions.closeMobileMenu()}
 				>
 					{/* Dots Pattern Overlay */}
 					<Pattern pattern="dots" className="opacity-30" />
 
 					{/* Menu Content — the shared panel at its compact depth */}
-					<div className="flex flex-col items-center justify-center h-full relative z-10" onClick={(e) => e.stopPropagation()}>
+					<div
+						className="relative z-10 flex min-h-full flex-col items-center justify-center gap-6 px-4 py-8"
+						onClick={(e) => e.stopPropagation()}
+					>
 						<nav data-slot="mobile-menu-nav" className="flex flex-col items-stretch gap-4 w-full max-w-sm">
 							<NavPanelHost experience={experience} />
 						</nav>

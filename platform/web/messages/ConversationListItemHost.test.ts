@@ -1,8 +1,18 @@
 import { describe, expect, test } from 'bun:test'
-import { conversationHref } from './ConversationListItemHost'
+import { conversationHref, conversationHrefFor } from './ConversationListItemHost'
 
 describe('conversationHref', () => {
 	test('builds the messages detail route for a pubkey', () => {
 		expect(conversationHref('abc')).toBe('/messages/abc')
+	})
+})
+
+describe('conversationHrefFor', () => {
+	test('defaults to the browse messages prefix', () => {
+		expect(conversationHrefFor('abc')).toBe('/messages/abc')
+	})
+
+	test('uses the seller console prefix when given one', () => {
+		expect(conversationHrefFor('abc', '/dashboard/messages')).toBe('/dashboard/messages/abc')
 	})
 })

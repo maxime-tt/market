@@ -142,57 +142,60 @@ test.describe('Receiving Payments Configuration', () => {
 
 test.describe('NWC Wallet Management', () => {
 	test('empty state shows add wallet prompt', async ({ buyerPage }) => {
-		await safeGoto(buyerPage, '/dashboard/account/making-payments')
+		await safeGoto(buyerPage, '/wallet')
 
 		// Wait for auth — the heading only shows when authenticated
-		await expect(buyerPage.getByRole('heading', { name: /making payments/i })).toBeVisible({ timeout: 15_000 })
+		await expect(buyerPage.getByRole('heading', { name: /^wallet$/i })).toBeVisible({ timeout: 15_000 })
 
-		// Should show empty state with prompt to add wallet
-		await expect(buyerPage.getByText(/no wallets configured/i)).toBeVisible({ timeout: 10_000 })
+		// The NWC section shows the empty state with a prompt to add a wallet
+		const nwcSection = buyerPage.getByTestId('nwc-wallets-view')
+		await expect(nwcSection.getByText(/no wallets configured/i)).toBeVisible({ timeout: 10_000 })
 
-		// Add Wallet button should be visible
-		await expect(buyerPage.getByRole('button', { name: /add wallet/i })).toBeVisible()
+		// Add Wallet button should be visible in the NWC section
+		await expect(nwcSection.getByRole('button', { name: /add wallet/i })).toBeVisible()
 	})
 
 	test('can add NWC wallet via manual fields', async ({ buyerPage }) => {
-		await safeGoto(buyerPage, '/dashboard/account/making-payments')
+		await safeGoto(buyerPage, '/wallet')
 
 		// Wait for auth
-		await expect(buyerPage.getByRole('heading', { name: /making payments/i })).toBeVisible({ timeout: 15_000 })
+		await expect(buyerPage.getByRole('heading', { name: /^wallet$/i })).toBeVisible({ timeout: 15_000 })
+
+		const nwcSection = buyerPage.getByTestId('nwc-wallets-view')
 
 		// Click "Add Wallet" to open the form
-		await buyerPage
+		await nwcSection
 			.getByRole('button', { name: /add wallet/i })
 			.first()
 			.click()
 
 		// The add-wallet form should appear
-		await expect(buyerPage.getByText(/add nostr wallet connect/i)).toBeVisible({ timeout: 5_000 })
+		await expect(nwcSection.getByText(/add nostr wallet connect/i)).toBeVisible({ timeout: 5_000 })
 
 		// Fill the manual fields (using exact label text from the form)
 		const testPubkey = 'a'.repeat(64)
 		const testRelay = 'wss://relay.test.example'
 		const testSecret = 'b'.repeat(64)
 
-		await buyerPage.getByLabel(/wallet connect pubkey/i).fill(testPubkey)
-		await buyerPage.getByLabel(/wallet connect relays/i).fill(testRelay)
-		await buyerPage.getByLabel(/wallet connect secret/i).fill(testSecret)
+		await nwcSection.getByLabel(/wallet connect pubkey/i).fill(testPubkey)
+		await nwcSection.getByLabel(/wallet connect relays/i).fill(testRelay)
+		await nwcSection.getByLabel(/wallet connect secret/i).fill(testSecret)
 
 		// Click "Save Wallet"
-		await buyerPage.getByRole('button', { name: /save wallet/i }).click()
+		await nwcSection.getByRole('button', { name: /save wallet/i }).click()
 
 		// The form should close and show the wallet card with "Stored locally"
-		await expect(buyerPage.getByText(/stored locally/i)).toBeVisible({ timeout: 5_000 })
+		await expect(nwcSection.getByText(/stored locally/i)).toBeVisible({ timeout: 5_000 })
 	})
 
 	test('can delete an NWC wallet after explicit confirmation', async ({ buyerPage }) => {
-		// Navigate to the making-payments page first, then inject wallet via localStorage.
+		// Navigate to the wallet page first, then inject wallet via localStorage.
 		// This avoids the "Execution context destroyed" race condition from evaluate()
 		// running while the SPA router is still hydrating on the home page.
-		await safeGoto(buyerPage, '/dashboard/account/making-payments')
+		await safeGoto(buyerPage, '/wallet')
 
 		// Wait for auth — the heading only shows when authenticated
-		await expect(buyerPage.getByRole('heading', { name: /making payments/i })).toBeVisible({ timeout: 15_000 })
+		await expect(buyerPage.getByRole('heading', { name: /^wallet$/i })).toBeVisible({ timeout: 15_000 })
 
 		// Now inject the test wallet into localStorage and reload
 		await buyerPage.evaluate(() => {
@@ -210,17 +213,19 @@ test.describe('NWC Wallet Management', () => {
 		})
 
 		// Reload so the app picks up the injected wallet
-		await safeGoto(buyerPage, '/dashboard/account/making-payments')
+		await safeGoto(buyerPage, '/wallet')
 
 		// Wait for auth
-		await expect(buyerPage.getByRole('heading', { name: /making payments/i })).toBeVisible({ timeout: 15_000 })
+		await expect(buyerPage.getByRole('heading', { name: /^wallet$/i })).toBeVisible({ timeout: 15_000 })
+
+		const nwcSection = buyerPage.getByTestId('nwc-wallets-view')
 
 		// The pre-seeded wallet should be visible
-		await expect(buyerPage.getByText('Test Wallet To Delete')).toBeVisible({ timeout: 10_000 })
+		await expect(nwcSection.getByText('Test Wallet To Delete')).toBeVisible({ timeout: 10_000 })
 
 		// Click the delete button (trash icon with aria-label="Delete wallet").
 		// This must NOT delete immediately — it opens a confirmation dialog.
-		await buyerPage
+		await nwcSection
 			.getByRole('button', { name: /delete wallet/i })
 			.first()
 			.click()

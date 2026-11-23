@@ -1,7 +1,8 @@
 import { configStore } from '@platform/web/config/appConfigStore'
+import { authStore } from '@platform/web/auth/authStore'
 import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { useAmISeller } from '@platform/web/seller/sellerQuery'
-import { experienceForPath, isSellerDoor } from '@ui/nav/experience'
+import { experienceForPath, isSellerDoor, SELLER_DOOR_PATH } from '@ui/nav/experience'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useEffect } from 'react'
@@ -26,6 +27,7 @@ import { useEffect } from 'react'
  */
 export function useRootRedirects() {
 	const config = useStore(configStore, (s) => s.config)
+	const { isAuthenticated } = useStore(authStore)
 	const navigate = useNavigate()
 	const location = useLocation()
 	const { amIAdmin, isLoading: isLoadingAdmin } = useAmIAdmin(config?.appPublicKey)
@@ -48,7 +50,19 @@ export function useRootRedirects() {
 
 	useEffect(() => {
 		if (isLoadingAdmin || isLoadingSeller) return
-		if (experience === 'admin' && !amIAdmin) navigate({ to: '/' })
-		else if (experience === 'seller' && !amISeller && !door) navigate({ to: '/' })
-	}, [experience, door, amIAdmin, amISeller, isLoadingAdmin, isLoadingSeller, navigate])
+		if (experience === 'admin' && !amIAdmin) {
+			navigate({ to: '/' })
+		} else if (experience === 'seller' && !door && !isAuthenticated) {
+			// ADR-0049 §3.7: a signed-out visitor stays put and the console renders
+			// its sign-in gate. Bouncing to the onboarding door would ask someone
+			// with no key to become a seller before they can even read the page.
+		} else if (experience === 'seller' && !amISeller && !door) {
+			// A signed-in seller path without the flag goes to the door, not home
+			// (ADR-0049 item 1). Home is a dead end: the person asked to be
+			// somewhere in the workspace, and the only thing that makes that
+			// reachable is onboarding. The door is a route, so the panel stays
+			// hidden until the flag exists.
+			navigate({ to: SELLER_DOOR_PATH })
+		}
+	}, [experience, door, isAuthenticated, amIAdmin, amISeller, isLoadingAdmin, isLoadingSeller, navigate])
 }

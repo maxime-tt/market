@@ -32,12 +32,14 @@
  *   the route decides which experience the path belongs to and the role gates
  *   the door (`ui/nav/experience.ts`), and `navConfigFor` says whether this
  *   experience carries the product search. Only browse does: the seller and
- *   admin experiences show the brand and the account cluster and nothing else,
- *   because a product search and Products / Auctions / Community do not apply
- *   in a workspace.
+ *   admin experiences show the brand, the appearance control and the explicit
+ *   "Go to browse" exit, because a product search and Products / Auctions /
+ *   Community do not apply in a workspace.
  * - **Account** is the one auth-aware menu (`platform/web/layout/AccountMenu.tsx`):
  *   a sign-in action when signed out; profile, wallet, dashboard, cart, the
- *   currency submenu and sign-out when signed in.
+ *   currency submenu and sign-out when signed in. It belongs to browse only; a
+ *   console keeps identity and sign-out in its panel and offers "Go to browse"
+ *   in the bar instead.
  * - **Small screens** reach the same navigation through `MobileMenu`, the
  *   compact depth of the one shared panel (`platform/web/layout/NavPanelHost.tsx`),
  *   opened by the bar's own trigger. The trigger rides in the account cluster
@@ -57,22 +59,25 @@ import { useStore } from '@tanstack/react-store'
 import { Menu, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FC } from 'react'
 import { uiActions, uiStore } from '@platform/web/app/uiStore'
-import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { useInstanceName } from '@platform/web/config/instanceName'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { AccountMenu } from '@platform/web/layout/AccountMenu'
 import { MOBILE_MENU_ID, MobileMenu } from '@platform/web/layout/MobileMenu'
+import { useIsNavWide } from '@platform/web/layout/navBreakpoint'
 import { navItems } from '@platform/web/layout/navItems'
 import { SearchPreview } from '@platform/web/layout/SearchPreview'
 import { useRouteTable } from '@platform/web/routes-authoring/routeTableQuery'
-import { useAmISeller } from '@platform/web/seller/sellerQuery'
 import { usesArenaChrome } from '@platform/web/layout/appChrome'
 import { ssrAppBarKey, type SsrAppBarFit } from '@platform/web/ssr/ssrPayload'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppBarView } from '@ui/appbar/app-bar-view'
 import { usePageSearchFieldCount } from '@ui/browse/search-presence'
 import { navConfigFor } from '@ui/nav/config'
-import { resolveExperience } from '@ui/nav/experience'
+import { experienceForPath } from '@ui/nav/experience'
+import { isEditorWorkspaceRoute } from '@ui/nav/model'
+import { AppearanceControl } from '@ui/admin-theme/appearance-control'
+import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@ui/utils/cn'
 
 // ---------------------------------------------------------------------------
@@ -107,15 +112,54 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 	const location = useLocation()
 
 	/**
-	 * Which experience this path renders in (ADR-0049 §2: the route decides, the
-	 * role gates). `navConfigFor` then says whether this experience's bar carries
-	 * the product search — browse only; the seller and admin experiences get the
-	 * brand and the account cluster, no nav list and no search.
+	 * Which experience this path renders in (ADR-0049 §2: **the route decides the
+	 * experience, the role gates the door**).
+	 *
+	 * The decision here is the PATH's alone, and that split is the point. Asking
+	 * the gated resolution (`resolveExperience`) would make the chrome depend on a
+	 * capability: a console path viewed without its role — the onboarding door, a
+	 * seller whose flag has not been read yet, a non-seller mid-redirect — would
+	 * render the browse bar, so the dashboard would show Products / Auctions /
+	 * Community and a product search with no console identity and no appearance
+	 * control. The gate is a separate concern and lives in `useRootRedirects`:
+	 * a path you may not enter gets you redirected, it does not re-skin the bar
+	 * on the way out.
+	 *
+	 * `navConfigFor` then says whether this experience's bar carries the product
+	 * search — browse only; the seller and admin experiences get the brand and
+	 * the account cluster, no nav list and no search.
 	 */
-	const { amIAdmin } = useAmIAdmin(config?.appPublicKey)
-	const { amISeller } = useAmISeller(config?.appPublicKey)
-	const experience = resolveExperience(location.pathname, { isSeller: amISeller, isAdmin: amIAdmin })
+	const experience = experienceForPath(location.pathname)
 	const navConfig = navConfigFor(experience)
+	/**
+	 * The console experiences (ADR-0049 §3). There is one bar and it carries the
+	 * console's identity and controls, so the console does not draw a second
+	 * navigation surface under it: the label and page title that used to be the
+	 * console's own title bar are rendered here, beside the brand.
+	 */
+	const isConsole = experience !== 'browse'
+	const { dashboardTitle } = useStore(uiStore)
+	const consoleTitle = experience === 'admin' ? 'Admin' : 'Dashboard'
+	/** Where the console's own crumb points: that experience's home. */
+	const consoleHomePath = experience === 'admin' ? '/admin' : '/dashboard'
+	const isConsoleHome = location.pathname === consoleHomePath
+	const workspace = isConsole && isEditorWorkspaceRoute(location.pathname)
+	const { workspaceMenuOpen } = useStore(uiStore)
+	/** The page title without its leading emoji, which the console carried as data. */
+	const dashboardTitleWithoutEmoji = dashboardTitle.replace(
+		/^([\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|[\uD83C][\uDF00-\uDFFF]|[\uD83D][\uDC00-\uDE4F]|[\uD83D][\uDE80-\uDEFF])\s*/,
+		'',
+	)
+	// The console's own appearance control (ADR-0022). It sits in the one bar
+	// now rather than a console title bar, so the bar wears the console theme.
+	const { appearance, resolvedMode, setAppearance } = useAdminAppearance()
+	/**
+	 * Whether the viewport is wide enough for the inline console panel. Below
+	 * `xl` the console's panel is the bar's overlay, so its appearance control
+	 * and its exit to browse move into that panel; at and above `xl` they stay
+	 * here in the bar. One place at a time, never both (ADR-0049 §3).
+	 */
+	const isNavWide = useIsNavWide()
 
 	/**
 	 * How many page-level search fields are mounted. The bar's own field is only
@@ -148,20 +192,63 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 	const submitSearch = () => navigate({ to: '/', search: { q: query } })
 
 	const brand = (
-		<Link
-			to="/"
-			data-testid="home-link"
-			data-slot="wordmark-link"
-			aria-label={`${instanceName} — Browse`}
-			className="inline-flex min-w-0 max-w-full items-center gap-2 truncate font-display text-[20px] leading-tight tracking-[-0.01em] font-bold text-fill-ink hover:text-fill-ink-hover transition-colors cursor-pointer"
-		>
-			{/* The instance's own logo, sized to sit inside the bar's `min-h-16`
-			    height. The text stays and remains the visible title. */}
-			{config?.picture && <img src={config.picture} alt={config.displayName || config.name} className="h-8 w-8 shrink-0 object-contain" />}
-			{/* The name ellipsises rather than shearing when an operator's instance
-			    name outgrows the brand lane. */}
-			<span className="truncate">{instanceName}</span>
-		</Link>
+		<>
+			<Link
+				to={isConsole ? '/dashboard' : '/'}
+				data-testid="home-link"
+				data-slot="wordmark-link"
+				aria-label={isConsole ? `${instanceName} — Dashboard` : `${instanceName} — Browse`}
+				className="inline-flex min-w-0 max-w-full items-center gap-2 truncate font-display text-[20px] leading-tight tracking-[-0.01em] font-bold text-fill-ink hover:text-fill-ink-hover transition-colors cursor-pointer"
+			>
+				{/* The instance's own logo, sized to sit inside the bar's `min-h-16`
+				    height. The text stays and remains the visible title. */}
+				{config?.picture && (
+					<img src={config.picture} alt={config.displayName || config.name} className="h-8 w-8 shrink-0 object-contain" />
+				)}
+				{/* The name ellipsises rather than shearing when an operator's instance
+				    name outgrows the brand lane. */}
+				<span className="truncate">{instanceName}</span>
+			</Link>
+			{/*
+			 * The console's identity, beside the brand (ADR-0049 §3). One bar
+			 * carries it, so the console draws no title bar of its own — and it
+			 * rides the brand lane rather than the nav lane, because a `<nav>`
+			 * holding a page title would be a navigation landmark with nothing
+			 * to navigate. The builders hide their page title, so the label
+			 * names the page instead of reading over a website editor.
+			 */}
+			{isConsole && (
+				<span className="flex min-w-0 items-baseline gap-2" data-testid="console-bar-title">
+					{/*
+					 * The console label is the breadcrumb's first crumb, so it is
+					 * clickable: from a builder page it takes you back to the
+					 * dashboard home. On the home itself it is plain text, because a
+					 * link to where you already are is noise.
+					 */}
+					{isConsoleHome ? (
+						<span className="shrink-0 text-sm font-medium text-text-mid">{consoleTitle}</span>
+					) : (
+						<Link
+							to={`${consoleHomePath}`}
+							className="shrink-0 cursor-pointer text-sm font-medium text-text-mid transition-colors hover:text-text-high"
+							data-testid="console-bar-crumb"
+						>
+							{consoleTitle}
+						</Link>
+					)}
+					{workspace && dashboardTitleWithoutEmoji ? (
+						<>
+							<span aria-hidden className="text-text-mid opacity-40">
+								/
+							</span>
+							<span className="truncate font-heading text-base font-bold text-text-high" data-testid="dashboard-workspace-title">
+								{dashboardTitleWithoutEmoji}
+							</span>
+						</>
+					) : null}
+				</span>
+			)}
+		</>
 	)
 
 	const entries = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings)
@@ -217,7 +304,29 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 	return (
 		<>
 			<AppBarView
-				className={className}
+				className={cn(
+					className,
+					/*
+					 * The console experiences put their theme scope on the bar itself
+					 * (ADR-0049 §3). The bar is outside `.admin-console` — it is the
+					 * frame's, and the console renders below it — so without this the
+					 * bar keeps the public tokens: the public font, the public
+					 * background, and an appearance control whose every rule is written
+					 * `.admin-console .admin-chip`. `.admin-portal` is the class the
+					 * theme already uses for a console surface that is not the console
+					 * subtree: the same tokens and no layout.
+					 */
+					isConsole && 'admin-portal',
+				)}
+				rootData={
+					isConsole
+						? {
+								'data-admin-style': appearance.style,
+								'data-admin-color': appearance.color,
+								'data-admin-mode': resolvedMode,
+							}
+						: undefined
+				}
 				brand={brand}
 				navItems={nav}
 				navFitMinWidth={navFitMinWidth}
@@ -233,11 +342,49 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 				accountSlot={
 					<div className="flex items-center gap-2">
 						{/*
+						 * The console's controls ride in the one bar (ADR-0049 §3),
+						 * so the console draws no title bar of its own. The
+						 * appearance control is the admin-console one (ADR-0022),
+						 * and the fold control exists only where the console has an
+						 * inline panel to fold: the page builders.
+						 */}
+						{isConsole && isNavWide && <AppearanceControl value={appearance} resolvedMode={resolvedMode} onChange={setAppearance} />}
+						{/*
+						 * The explicit exit from the workspace (ADR-0049 §3). The console
+						 * bar carries no account menu: identity and sign-out live in the
+						 * panel, and this pill is the one way back to the browse
+						 * experience. It is deliberately its own bordered control so it
+						 * cannot be mistaken for a console action.
+						 */}
+						{isConsole && isNavWide && (
+							<Link
+								to="/"
+								data-testid="go-to-browse"
+								aria-label="Go to browse experience"
+								className="inline-flex items-center gap-2 rounded-md border border-border-default px-3 py-1.5 text-sm transition-colors hover:border-border-strong"
+							>
+								Go to browse
+							</Link>
+						)}
+						{workspace && (
+							<button
+								type="button"
+								onClick={() => uiActions.toggleWorkspaceMenu()}
+								aria-expanded={workspaceMenuOpen}
+								aria-controls="dashboard-menu"
+								className="inline-flex items-center gap-2 rounded-md border border-border-default px-3 py-1.5 text-sm transition-colors hover:border-border-strong"
+								data-testid="dashboard-menu-toggle"
+							>
+								{workspaceMenuOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+								<span>{workspaceMenuOpen ? 'Hide menu' : 'Show menu'}</span>
+							</button>
+						)}
+						{/*
 						 * The one "the nav panel is open" flag (ADR-0049 §4). Below `xl` the
 						 * overlay carries the panel; from `xl` the same flag drives the inline
-						 * panel. Browse shows the trigger at every width so it can toggle the
-						 * wide panel; the seller and admin experiences keep it below `xl` only,
-						 * where their inline panel is not drawn.
+						 * panel. The trigger is compact-only: `xl:hidden`, and shown again
+						 * above `xl` only when the measured nav list does not fit
+						 * (`data-nav-fits=false`) — for every experience, browse included.
 						 */}
 						<button
 							type="button"
@@ -249,12 +396,13 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 							onClick={() => uiActions.toggleMobileMenu()}
 							className={cn(
 								'inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-high transition-colors hover:bg-fill-ink hover:text-on-fill-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-								!navConfig.search && 'xl:hidden xl:group-data-[nav-fits=false]/appbar:inline-flex',
+								'xl:hidden xl:group-data-[nav-fits=false]/appbar:inline-flex',
 							)}
 						>
 							{mobileMenuOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
 						</button>
-						<AccountMenu />
+						{/* Browse keeps the one auth-aware menu; a console bar does not. */}
+						{!isConsole && <AccountMenu />}
 					</div>
 				}
 			/>

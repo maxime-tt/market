@@ -53,7 +53,7 @@ const ROUTES: Array<[path: string, name: string]> = [
 	['/dashboard/account/vanity-url', 'vanity-url'],
 	['/dashboard/account/nostr-address', 'nostr-address'],
 	['/dashboard/account/profile', 'profile'],
-	['/dashboard/account/making-payments', 'making-payments'],
+	['/wallet', 'wallet'],
 	['/admin/blacklists', 'blacklists'],
 	['/admin/featured-items', 'featured-items'],
 	['/admin/app-miscelleneous', 'app-miscelleneous'],

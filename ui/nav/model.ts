@@ -21,6 +21,7 @@
  * which no route or nav item defines.
  */
 
+import type { ReactNode } from 'react'
 import type { Experience } from './experience'
 
 /** A notification counter the host can supply for a nav item's badge. */
@@ -64,6 +65,12 @@ export interface NavItem {
 	alsoActiveOn?: readonly string[]
 	/** Sibling pages shown as tabs above the content when any of them is open. */
 	tabs?: readonly NavTab[]
+	/**
+	 * How the panel must render this entry — a router `Link`, or a
+	 * document-load anchor for an operator's pinned path, which has no route
+	 * object. Absent means `'route'`.
+	 */
+	kind?: 'route' | 'pinned'
 }
 
 /** A tab in a merged page: its route and visible label. */
@@ -89,14 +96,17 @@ export interface NavSection {
 export interface NavItemWithBadge extends NavItem {
 	badgeCount: number
 	active: boolean
-	/** Non-null when the viewer cannot open this item; the string is the reason. */
-	lockedReason?: string
 }
 
 /** A section with resolved items; empty sections are dropped by the projection. */
 export interface NavSectionView {
 	title: string
 	items: NavItemWithBadge[]
+	/**
+	 * Extra rows appended inside this section's `<nav>`, after its items, so an
+	 * appended row inherits the section's padding and font size (ADR-0049 §3).
+	 */
+	actions?: ReactNode
 }
 
 /** Where a back control should go. */
@@ -122,11 +132,6 @@ const item = (path: string, emoji: string, title: string, extra: Omit<NavItem, '
 	...extra,
 })
 
-const PAYMENT_TABS: readonly NavTab[] = [
-	{ path: '/dashboard/account/making-payments', title: 'Make payments' },
-	{ path: '/dashboard/account/receiving-payments', title: 'Receive payments' },
-]
-
 const ADDRESS_TABS: readonly NavTab[] = [
 	{ path: '/dashboard/account/vanity-url', title: 'Web address' },
 	{ path: '/dashboard/account/nostr-address', title: 'Nostr address' },
@@ -145,22 +150,23 @@ export const SITE_HOMEPAGE_PATH = '/admin/pages/home'
  *
  * Paired pages show as one item with tabs, and rarely used pages keep their
  * routes but leave the sidebar (`hiddenInSidebar`): Migration Tool is a button
- * on Products and About is a small link under the menu. No buyer or admin-only
- * item belongs here.
+ * on Products. About is an ordinary row in the OTHER section (ADR-0049 §3). No
+ * buyer or admin-only item belongs here.
  */
 export const SELLER_NAV: readonly NavSection[] = [
 	{
 		title: 'SALES',
 		items: [
 			item('/dashboard/sales/sales', '💰', 'Sales', { badgeKeys: ['unseenOrders'], fullBleed: true, hidesPageTitle: true }),
-			// Messages is a shared buyer/seller screen (ADR-0049 §5): it lives in
-			// the browse experience and the seller panel links to it rather than
-			// owning a second copy.
-			item('/messages', '✉️', 'Messages', {
+			// Messages and Notifications are shared buyer/seller screens (ADR-0049
+			// §5): the seller panel links to its own `/dashboard/*` twins, and the
+			// browse experience renders its own copies of the same screens.
+			item('/dashboard/messages', '✉️', 'Messages', {
 				badgeKeys: ['unseenMessages'],
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
+			item('/dashboard/notifications', '🔔', 'Notifications', { fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/sales/circular-economy', '♻️', 'Circular Economy', { fullBleed: true, hidesPageTitle: true }),
 		],
 	},
@@ -193,18 +199,7 @@ export const SELLER_NAV: readonly NavSection[] = [
 		title: 'ACCOUNT',
 		items: [
 			item('/dashboard/account/profile', '👤', 'Profile', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/account/making-payments', '💳', 'Payments', {
-				fullBleed: true,
-				hidesPageTitle: true,
-				alsoActiveOn: ['/dashboard/account/receiving-payments'],
-				tabs: PAYMENT_TABS,
-			}),
-			item('/dashboard/account/receiving-payments', '💸', 'Receive Payments', {
-				fullBleed: true,
-				hidesPageTitle: true,
-				hiddenInSidebar: true,
-				tabs: PAYMENT_TABS,
-			}),
+			item('/dashboard/account/receiving-payments', '💸', 'Receive Payments', { fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/account/vanity-url', '✨', 'Your address', {
 				alsoActiveOn: ['/dashboard/account/nostr-address'],
 				tabs: ADDRESS_TABS,
@@ -213,6 +208,12 @@ export const SELLER_NAV: readonly NavSection[] = [
 			// Invite links, causes and the web of influence (ADR-0042).
 			item('/dashboard/account/invites', '🔗', 'Invites', { alsoActiveOn: ['/dashboard/account/causes'], tabs: INVITE_TABS }),
 			item('/dashboard/account/causes', '📣', 'Causes', { hiddenInSidebar: true, tabs: INVITE_TABS }),
+			item('/dashboard/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
+			// Page-twin metadata for the seller's own copy of the public profile
+			// screen (ADR-0049 §5): it exists only so `findNavItem`,
+			// `isFullBleedRoute` and `showsPageTitle` answer for
+			// `/dashboard/profile/<npub>`. It never renders in the sidebar.
+			item('/dashboard/profile', '👤', 'Profile', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true }),
 		],
 	},
 	{
@@ -224,33 +225,11 @@ export const SELLER_NAV: readonly NavSection[] = [
 		items: [item('/dashboard/account/profile-page', '🎨', 'My page', { fullBleed: true, hidesPageTitle: true })],
 	},
 	{
-		// Shown as a small link under the menu, not as a section. It stays in the
-		// seller model so DASHBOARD_NAV keeps its metadata until item 5 moves it.
-		title: 'INFO',
-		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true })],
-	},
-]
-
-/**
- * The buyer's items (ADR-0049 §6). They live in the browse experience, reached
- * from the account menu as well as the browse panel. Preferences absorbed the
- * old Network screen, so there is one preferences item and one screen.
- */
-export const BROWSE_NAV: readonly NavSection[] = [
-	{
-		title: 'YOU',
-		items: [
-			item('/purchases', '🛍️', 'Your Purchases', {
-				badgeKeys: ['unseenPurchases'],
-				fullBleed: true,
-				hidesPageTitle: true,
-			}),
-			item('/bids', '🧾', 'Bids', { badgeKeys: ['unseenBidUpdates'], fullBleed: true, hidesPageTitle: true }),
-			// The notifications screen (ADR-0049 item 6): a destination, not an orphan. Its panel
-			// lives in the account menu; the item surfaces the ledger the sidebar badges already read.
-			item('/notifications', '🔔', 'Notifications', { fullBleed: true, hidesPageTitle: true }),
-			item('/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
-		],
+		// The seller's "Other" rows (ADR-0049 §3): About, and the sign-out row
+		// the host appends through the section's `actions` slot. It stays in the
+		// seller model so DASHBOARD_NAV keeps its metadata.
+		title: 'OTHER',
+		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true })],
 	},
 ]
 
@@ -307,23 +286,26 @@ export const ADMIN_NAV: readonly NavSection[] = [
  * The metadata union: every route the layout's lookups must still see (back
  * rules, titles, full-bleed, tabs). Render one audience's model instead.
  */
-export const DASHBOARD_NAV: readonly NavSection[] = [...SELLER_NAV, ...BROWSE_NAV, ...ADMIN_NAV]
+export const DASHBOARD_NAV: readonly NavSection[] = [...SELLER_NAV, ...ADMIN_NAV]
 
 /**
- * The seller and admin configurations share the same sections on purpose: the
- * admin surface is part of the seller's configuration so a seller who is not an
- * admin sees it and *why* it is out of reach, instead of it vanishing silently.
+ * The model an experience's navigation renders.
+ *
+ * Each experience renders **its own** sections. The admin surface is not folded
+ * into the seller's: the two are separate experiences, and an experience the
+ * viewer's role cannot enter is reached as its own gated place rather than shown
+ * greyed out inside the seller's panel (ADR-0049 §1, §2). `ADMIN_NAV` is
+ * therefore returned for the admin experience only — a seller who is not an
+ * admin sees the seller's sections, and the admin console is behind its own
+ * prefix and its own gate. Browse returns **no model**: its panel is the same
+ * destination list as the bar (`platform/web/layout/navItems.ts`), not a
+ * dashboard model (ADR-0049 §3).
  */
-const SELLER_AND_ADMIN_NAV: readonly NavSection[] = [...SELLER_NAV, ...ADMIN_NAV]
-
-/** The model an experience's navigation renders. */
 export function navSectionsFor(experience: Experience): readonly NavSection[] {
-	if (experience === 'browse') return BROWSE_NAV
-	return SELLER_AND_ADMIN_NAV
+	if (experience === 'browse') return []
+	if (experience === 'admin') return ADMIN_NAV
+	return SELLER_NAV
 }
-
-/** The small links under the sidebar's sections. */
-export const DASHBOARD_FOOTER_LINKS: readonly NavTab[] = [{ path: '/dashboard/about', title: 'About' }]
 
 /**
  * Back-navigation rules, in match order. `notExact` keeps a section root from
@@ -373,6 +355,12 @@ export const DASHBOARD_BACK_RULES: readonly NavBackRule[] = [
 		parentPath: '/messages',
 		label: '✉️ Messages',
 	},
+	{
+		prefix: '/dashboard/messages/',
+		notExact: '/dashboard/messages',
+		parentPath: '/dashboard/messages',
+		label: '✉️ Messages',
+	},
 ]
 
 /** Joins an item's emoji and label into the single visible string renderers show. */
@@ -396,37 +384,35 @@ export function resolveBadgeCount(item: Pick<NavItem, 'badgeKeys'>, counts: NavB
 	return item.badgeKeys.reduce((total, key) => total + (counts[key] ?? 0), 0)
 }
 
-/** The reason shown for an item the viewer's role cannot open. */
-const ADMIN_LOCK_REASON = 'Admin only'
-
 /**
  * Filters the model for the viewer and resolves badges and active state.
  *
  * `isAdminLoading` reproduces the original behaviour of showing every section
  * while the admin check is still in flight, so the sidebar does not flicker.
  *
- * `keepUnavailable` keeps role-gated items that the viewer cannot open and
- * marks them with `lockedReason`, so the sidebar can explain their absence.
- * It defaults to `false`, preserving the original drop behaviour for callers
- * that have nowhere to render the explanation.
+ * Role-gated rows are **dropped**, not shown locked. A role that cannot open a
+ * row is a role whose experience does not render that model at all
+ * (`navSectionsFor`), and an experience the viewer cannot enter is reached
+ * through its own prefix and its own gate — not as a disabled row inside
+ * another experience's panel (ADR-0049 §1, §2).
  */
 export function resolveNavView(
 	model: readonly NavSection[],
 	pathname: string,
 	counts: NavBadgeCounts,
-	options: { isAdmin: boolean; isAdminLoading?: boolean; keepUnavailable?: boolean },
+	options: { isAdmin: boolean; isAdminLoading?: boolean },
 ): NavSectionView[] {
-	const { isAdmin, isAdminLoading = false, keepUnavailable = false } = options
+	const { isAdmin, isAdminLoading = false } = options
 
 	// Only the most specific match is active, so "Site homepage" and "Pages"
-	// are not both lit on the home page's editor. Locked rows never become active.
+	// are not both lit on the home page's editor.
 	let activePath: string | null = null
 	let best = -1
 	for (const section of model) {
-		if (!(isAdminLoading || !section.adminOnly || isAdmin || keepUnavailable)) continue
+		if (!(isAdminLoading || !section.adminOnly || isAdmin)) continue
 		for (const entry of section.items) {
-			const locked = !isAdminLoading && !isAdmin && (!!entry.adminOnly || !!section.adminOnly)
-			if (entry.hiddenInSidebar || locked) continue
+			const reachable = isAdminLoading || isAdmin || !entry.adminOnly
+			if (entry.hiddenInSidebar || !reachable) continue
 			const length = navItemMatchLength(pathname, entry)
 			if (length > best) {
 				best = length
@@ -436,23 +422,19 @@ export function resolveNavView(
 	}
 
 	return model
-		.filter((section) => isAdminLoading || !section.adminOnly || isAdmin || keepUnavailable)
+		.filter((section) => isAdminLoading || !section.adminOnly || isAdmin)
 		.map((section) => ({
 			title: section.title,
 			items: section.items
 				.filter((entry) => {
-					const locked = !isAdminLoading && !isAdmin && (!!entry.adminOnly || !!section.adminOnly)
-					return !entry.hiddenInSidebar && (!locked || keepUnavailable)
+					const reachable = isAdminLoading || isAdmin || !entry.adminOnly
+					return !entry.hiddenInSidebar && reachable
 				})
-				.map((entry) => {
-					const locked = !isAdminLoading && !isAdmin && (!!entry.adminOnly || !!section.adminOnly)
-					return {
-						...entry,
-						badgeCount: resolveBadgeCount(entry, counts),
-						active: !locked && best >= 0 && entry.path === activePath,
-						...(locked ? { lockedReason: ADMIN_LOCK_REASON } : {}),
-					}
-				}),
+				.map((entry) => ({
+					...entry,
+					badgeCount: resolveBadgeCount(entry, counts),
+					active: best >= 0 && entry.path === activePath,
+				})),
 		}))
 		.filter((section) => section.items.length > 0)
 }
@@ -469,10 +451,13 @@ export function navItemMatchLength(pathname: string, entry: Pick<NavItem, 'path'
 /**
  * The tabs to show above the content for `pathname`, or `null` when the
  * route is not part of a merged page.
+ *
+ * A merged page draws a tab row only when it has two or more tabs: a lone
+ * tab is a link back to the page you are already on, so the row is noise.
  */
 export function resolveNavTabs(model: readonly NavSection[], pathname: string): NavTabView[] | null {
 	const owner = findNavItem(model, pathname)
-	if (!owner?.tabs?.length) return null
+	if (!owner?.tabs || owner.tabs.length < 2) return null
 	return owner.tabs.map((tab) => ({ ...tab, active: isNavItemActive(pathname, tab.path) }))
 }
 

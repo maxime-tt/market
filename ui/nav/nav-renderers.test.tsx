@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { BackButton } from './back-button'
-import type { NavItemWithBadge, NavSectionView } from './model'
-import { SIDEBAR_NAV_LINK_CLASS, SidebarNav, type NavLinkRenderArgs } from './sidebar-nav'
+import { resolveNavTabs, type NavItemWithBadge, type NavSection, type NavSectionView } from './model'
+import { NavTabs, SIDEBAR_NAV_LINK_CLASS, SidebarNav, type NavLinkRenderArgs } from './sidebar-nav'
 
 /**
  * The unit suite has no DOM renderer, so markup is asserted through
@@ -61,6 +61,36 @@ describe('SidebarNav', () => {
 		expect(markup).toContain('💰 Sales')
 	})
 
+	test('renders the title alone, with no leading space, when an item has no emoji', () => {
+		// Browse's destination entries carry no emoji: the label must not become " Products".
+		const { renderLink } = linkStub()
+		const markup = renderToStaticMarkup(
+			createElement(SidebarNav, { sections: [section([navItem({ emoji: '', title: 'Products' })])], renderLink }),
+		)
+		expect(markup).toContain('<span>Products</span>')
+	})
+
+	test('renders a section’s actions inside that section’s nav, after its items', () => {
+		// The host appends rows (e.g. Sign out) through this slot so they inherit
+		// the section's padding and font size.
+		const { renderLink } = linkStub()
+		const markup = renderToStaticMarkup(
+			createElement(SidebarNav, {
+				sections: [
+					{
+						...section([navItem()], 'OTHER'),
+						actions: createElement('button', { type: 'button', 'data-testid': 'section-action' }, 'Sign out'),
+					},
+				],
+				renderLink,
+			}),
+		)
+		const navStart = markup.indexOf('<nav')
+		const actionAt = markup.indexOf('data-testid="section-action"')
+		expect(actionAt).toBeGreaterThan(navStart)
+		expect(actionAt).toBeLessThan(markup.indexOf('</nav>'))
+	})
+
 	test('hands the host the resolved link class and active state', () => {
 		const { calls, renderLink } = linkStub()
 		renderToStaticMarkup(
@@ -81,22 +111,16 @@ describe('SidebarNav', () => {
 		expect(markup).toContain('data-status="active"')
 	})
 
-	test('renders a locked row without a link and exposes its reason', () => {
+	test('renders no locked row: a role-gated row is dropped, not disabled', () => {
 		const { calls, renderLink } = linkStub()
-		const locked = navItem({
-			path: '/admin/team',
-			title: 'Team',
-			emoji: '👥',
-			lockedReason: 'Admin only',
-		})
-		const markup = renderToStaticMarkup(createElement(SidebarNav, { sections: [section([locked], 'SITE')], renderLink }))
-		expect(calls).toHaveLength(0)
-		expect(markup).toContain('data-slot="sidebar-nav-locked"')
-		expect(markup).toContain('data-testid="sidebar-nav-locked-/admin/team"')
-		expect(markup).toContain('aria-disabled="true"')
-		expect(markup).toContain('title="Admin only"')
-		expect(markup).toContain('Admin only')
-		expect(markup).not.toContain('<a ')
+		// The admin model renders only in the admin experience, so a gated row
+		// never reaches another experience's panel (ADR-0049 §1, §2). Nothing in
+		// the renderer can draw a disabled row.
+		const item = navItem({ path: '/admin/team', title: 'Team', emoji: '👥' })
+		const markup = renderToStaticMarkup(createElement(SidebarNav, { sections: [section([item], 'SITE')], renderLink }))
+		expect(calls).toHaveLength(1)
+		expect(markup).not.toContain('sidebar-nav-locked')
+		expect(markup).not.toContain('aria-disabled')
 	})
 
 	test('calls onNavigate when the host activates a link', () => {
@@ -145,6 +169,46 @@ describe('SidebarNav', () => {
 		// Structural guarantee: this module's only imports are react types, cn and
 		// the model. If a router import were added the boundary suite would fail.
 		expect(SIDEBAR_NAV_LINK_CLASS).toContain('data-[status=active]')
+	})
+})
+
+/** Renders the tab row the way the console does: only when the resolver returns one. */
+const TabRow = ({ model, pathname }: { model: readonly NavSection[]; pathname: string }) => {
+	const tabs = resolveNavTabs(model, pathname)
+	if (!tabs) return null
+	return createElement(NavTabs, {
+		tabs,
+		renderLink: ({ path, className, active, children }) =>
+			createElement('a', { key: path, href: path, className, 'aria-current': active ? 'page' : undefined }, children),
+	})
+}
+
+/** A model whose items each own the same `tabs`, mirroring how the real model declares a merged page. */
+const tabbedModel = (tabs: readonly { path: string; title: string }[]): readonly NavSection[] => [
+	{ title: 'ACCOUNT', items: tabs.map((tab) => ({ path: tab.path, title: tab.title, emoji: '💸', tabs })) },
+]
+
+describe('resolveNavTabs / NavTabs', () => {
+	test('a single-entry tabs array draws no tab row', () => {
+		const model = tabbedModel([{ path: '/dashboard/account/receiving-payments', title: 'Receive payments' }])
+		expect(resolveNavTabs(model, '/dashboard/account/receiving-payments')).toBeNull()
+		const markup = renderToStaticMarkup(createElement(TabRow, { model, pathname: '/dashboard/account/receiving-payments' }))
+		expect(markup).toBe('')
+		expect(markup).not.toContain('nav-tabs')
+	})
+
+	test('two tabs resolve and draw the row with the active half marked', () => {
+		const model = tabbedModel([
+			{ path: '/dashboard/account/vanity-url', title: 'Web address' },
+			{ path: '/dashboard/account/nostr-address', title: 'Nostr address' },
+		])
+		expect(resolveNavTabs(model, '/dashboard/account/nostr-address')).toEqual([
+			{ path: '/dashboard/account/vanity-url', title: 'Web address', active: false },
+			{ path: '/dashboard/account/nostr-address', title: 'Nostr address', active: true },
+		])
+		const markup = renderToStaticMarkup(createElement(TabRow, { model, pathname: '/dashboard/account/nostr-address' }))
+		expect(markup).toContain('data-slot="nav-tabs"')
+		expect(markup).toContain('aria-current="page"')
 	})
 })
 
