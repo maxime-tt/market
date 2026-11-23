@@ -1,0 +1,9 @@
+# T9 kind-constant baseline (scripts/check-kind-constants.sh).
+# Scope: production .ts/.tsx under platform/, ui/, contextvm/, scripts/. Format: path|line|name=value.
+# A production file declaring its own exported numeric event-kind constant is a
+# T9 violation (one constant per kind, declared under sdk/ and imported
+# everywhere else). These rows are the frozen migration record at the wave that
+# introduced the guard; they may only shrink.
+platform/web/nip89.ts|27|PRODUCT_KIND=30402
+platform/web/nip89.ts|28|COLLECTION_KIND=30405
+platform/web/notifications/productNotificationScopes.ts|8|PRODUCT_KIND=30402

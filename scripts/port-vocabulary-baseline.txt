@@ -1,0 +1,7 @@
+# T1 port-vocabulary baseline (scripts/check-port-vocabulary.sh).
+# Scope: production .ts/.tsx under platform/, ui/, contextvm/, scripts/, sdk/,
+# excluding sdk/core/nostr-io/** (the seam that owns these names). Format: path|line|declaration.
+# Redeclaring the nostr-io seam's own contract names (NostrIo, NostrIoOptions,
+# PoolPort) outside the seam is a T1 violation. This row is the frozen migration
+# record at the wave that introduced the guard; it may only shrink.
+platform/web/applesauceIo.ts|97|export interface NostrIo

@@ -1,0 +1,32 @@
+name: Modularization Guards
+
+# The T1/T2/T9 modularization rails: the nostr-io port vocabulary, the sdk
+# transport seam, and the single kind-constant vocabulary. Each guard ratchets
+# its own baseline under scripts/ and fails only when its count grows.
+# (check-instance-literals.sh is covered by ci-instance-literals-guard.yml and
+# check-ndk-direction.sh by ci-ndk-guard.yml — not duplicated here.)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - auctions
+      - 'feature/**'
+      - 'chore/**'
+      - 'fix/**'
+  pull_request:
+    branches: [main, master, auctions]
+  workflow_dispatch:
+
+jobs:
+  modularization:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check sdk transport seam
+        run: bash scripts/check-sdk-transport.sh
+      - name: Check kind constants
+        run: bash scripts/check-kind-constants.sh
+      - name: Check port vocabulary
+        run: bash scripts/check-port-vocabulary.sh

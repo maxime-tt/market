@@ -8,6 +8,8 @@ import {
 import { normalizeRelayUrl } from '@sdk/config/relayHealth'
 import { getMainRelay, getWriteRelays, ndkStore } from '@platform/web/ndk/ndkStore'
 import { createNostrIo, relayPoolAdapter, type Event, type NostrIo, type PoolPort, type RelayPolicy } from '@sdk/core/nostr-io'
+import { createPoolRelayPort } from '@sdk/core/ports/poolRelayPort'
+import type { NostrRelayPort } from '@sdk/core/ports/nostrRelay'
 import { createEventReadContext, createStoreStream, type EventReadContext, type EventStorePort } from '@sdk/core/event-store'
 
 /** Same relay choice as the app's applesauce adapter: configured relays to read, write relays to publish. */
@@ -24,6 +26,14 @@ function getWebPoolPort(): PoolPort {
 /** The SDK nostr-io seam for the web host. Do not call `close()`: it would close the app's shared pool. */
 export function createWebNostrIo(): NostrIo {
 	return createNostrIo({ pool: getWebPoolPort(), policy: webRelayPolicy })
+}
+
+/**
+ * The host's `NostrRelayPort` over the app's shared applesauce pool. Callers must never
+ * close it: the pool is shared with the rest of the app.
+ */
+export function createWebRelayPort(options: { deadlineMs?: number } = {}): NostrRelayPort<Event> {
+	return createPoolRelayPort(getWebPoolPort(), options)
 }
 
 export interface WebRelayReadOptions {

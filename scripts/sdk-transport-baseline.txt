@@ -1,0 +1,9 @@
+# T2/A4 sdk-transport baseline (scripts/check-sdk-transport.sh).
+# Scope: production .ts/.tsx under sdk/, excluding sdk/core/nostr-io/** (the seam
+# that owns the transport) and any **/evidence/** tree. Format: path|line|pattern.
+# A raw relay transport (new SimplePool / new RelayPool / new NDK( /
+# Relay.connect( / nostr-tools/pool / applesauce-relay) constructed or imported
+# outside the seam is a T2/A4 violation. The baseline is EMPTY at the wave that
+# introduced the guard: every transport site under sdk/ already lives in the
+# nostr-io seam, and this file is the ratchet that keeps it that way. It has no
+# rows and must not gain one.

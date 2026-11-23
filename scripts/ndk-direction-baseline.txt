@@ -73,7 +73,12 @@ platform/web test 1 ratchet
 # kit's one src NDK literal, so the src ratchet rows are re-seeded to the guard's measurement at this
 # commit; the fall also absorbs the merged lanes' un-lowered falls the guard had been reporting
 # informationally at the 6568249c base.
-platform/server production 14 bridge
+# 2026-11-23 (A5 server lane): re-seeded to the guard's measurement after the five
+# platform/server relay-I/O sites (NDKService, EventHandler, http/config, websocket,
+# ogMeta) gained declared ledger rows. The measurable undeclared count fell 8 -> 6
+# (raw 9, declared 3); this row is lowered to 6. platform/server/ndk.ts imports no
+# sdk/ capability, so it stays undeclared by design (see ndk-bridge-ledger.txt).
+platform/server production 6 bridge
 # 2026-10-30 (J-c, d7-s2/B5): the `src production 22 ratchet` and `src test 18 ratchet`
 # rows dropped with the src/ deletion (a ratchet row whose tree is gone hard-fails;
 # dropping is the documented fix).

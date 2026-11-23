@@ -1,8 +1,17 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
 import { getPublicKey } from 'nostr-tools/pure'
+import type { Event } from 'nostr-tools'
 import { PlebianCurrencyClient } from '@sdk/commerce/payments/ctxcnClient'
+import type { NostrRelayPort } from '@sdk/core/ports/nostrRelay'
 import { getCurrencyServerRelays, PUBLIC_CVM_RELAYS } from '@sdk/config/constants'
 import { resolveCvmServerPubkey } from '@platform/server/runtime'
+
+/** No live relay and no network: the integration test only exercises wiring + client construction. */
+const stubRelay: NostrRelayPort<Event> = {
+	fetchEvents: async () => [],
+	subscribe: () => () => {},
+	publish: async () => ({ acceptedRelays: [] }),
+}
 
 const RELAY_URL = process.env.RELAY_URL || process.env.APP_RELAY_URL || 'ws://localhost:10547'
 const SERVER_PUBKEY = (() => {
@@ -27,6 +36,7 @@ describe('PlebianCurrencyClient integration', () => {
 			privateKey: crypto.getRandomValues(new Uint8Array(32)),
 			relays: RELAYS,
 			serverPubkey: SERVER_PUBKEY,
+			relay: stubRelay,
 		})
 	})
 
@@ -49,6 +59,7 @@ describe('PlebianCurrencyClient integration', () => {
 				privateKey: crypto.getRandomValues(new Uint8Array(32)),
 				relays: RELAYS,
 				serverPubkey: SERVER_PUBKEY,
+				relay: stubRelay,
 			})
 		}).not.toThrow()
 		expect(client).toBeDefined()

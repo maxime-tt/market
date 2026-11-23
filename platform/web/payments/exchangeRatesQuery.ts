@@ -5,8 +5,9 @@
  * The precedence/error contract (`readBtcExchangeRatesWorkflow`) and the rate parsers live
  * framework-free in `sdk/commerce/payments/exchangeRates`; this file owns the HTTP fetch, the ContextVM
  * client singleton and its cache, the react-query options and hooks. The ContextVM client itself
- * (`PlebianCurrencyClient`, `nostr-tools` + `SimplePool`) moved to
+ * (`PlebianCurrencyClient`, `nostr-tools`) moved to
  * `sdk/commerce/payments/ctxcnClient.ts` in the same slice; `src/lib/ctxcn-client.ts` is a shim over it.
+ * The client's relay transport is the app's shared pool, injected via `createWebRelayPort`.
  * Config constants come from `@sdk/config/constants`; the app-relay URL from
  * `@platform/web/readContext`, so this binding has no `platform -> src` import. Query keys are
  * literal-identical to the pre-drain values.
@@ -26,6 +27,7 @@ import {
 } from '@sdk/commerce/payments/exchangeRates'
 import { currencyKeys } from '@sdk/core/query/queryKeyFactory'
 import { getAppRelayUrl } from '@platform/web/readContext'
+import { createWebRelayPort } from '@platform/web/sdkNostrIo'
 
 export type SupportedCurrency = (typeof CURRENCIES)[number]
 
@@ -67,6 +69,7 @@ async function getCurrencyClient(): Promise<PlebianCurrencyClient> {
 				privateKey,
 				relays,
 				serverPubkey: configStore.get().config.cvmServerPubkey,
+				relay: createWebRelayPort(),
 			})
 
 			currencyClient = client

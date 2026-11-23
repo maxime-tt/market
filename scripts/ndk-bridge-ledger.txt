@@ -88,3 +88,16 @@ platform/web/orders/orderPublish.ts|d7-s2-ndk-web|sdk/commerce/orders|the order 
 platform/web/profiles/profileQuery.ts|d7-s2-ndk-web|sdk/core/profile|the profile read query fetches NDKUser/NDKUserProfile through the platform NDK store and injects the sdk profile read/validation capability via @sdk/core/profile|client-NDK-removal (ADR-0002; post-Wave-J)
 platform/web/products/productPublish.ts|d7-s2-ndk-web|sdk/commerce/products|the product publish host names the NDKTag type and injects the sdk product listing capabilities via @sdk/commerce/products|client-NDK-removal (ADR-0002; post-Wave-J)
 platform/web/messaging/messagesQuery.ts|d7-s2-ndk-web|sdk/commerce/messaging|the message query wraps NDKEvent/NDKUser and injects the sdk messaging content capability (messageContent) via @sdk/commerce/messaging|client-NDK-removal (ADR-0002; post-Wave-J)
+
+# --- A5 server lane (2026-11-23): the server relay-I/O sites named in the plan (A5). Each names a
+# transport — the NDK client, or nostr-tools' raw `Relay` — and injects a verified NDK-free sdk/
+# capability, so each is declared the day it lands (declare-as-you-touch).
+# `platform/server/appSettings.ts` is already declared above (b3-relocate) and is left alone.
+# `platform/server/ndk.ts` imports only `./runtime` and no sdk/ capability, so it CANNOT carry a
+# ledger row without a fabricated target — it stays undeclared and rides the server bridge ratchet
+# until the server lane retires it.
+platform/server/NDKService.ts|A5-server|sdk/core/nostr/naddr.ts|the server NDK service owns the issuer's NDK client (new NDK(...) + connect + admin/editor subscriptions) and injects the sdk naddr codec (naddrFromAddress) for the roster reads|client-NDK-removal (ADR-0002; post-Wave-J)
+platform/server/EventHandler.ts|A5-server|sdk/config/constants.ts|the server event handler wires the NDK-backed managers and injects the sdk shared ZAP_RELAYS constant (plus the sdk NostrEventLike type)|client-NDK-removal (ADR-0002; post-Wave-J)
+platform/server/http/config.ts|A5-server|sdk/core/publicConfig.ts|the server config route opens a raw nostr-tools Relay connection to publish the bootstrapped setup events and injects the sdk public-config schema version (PUBLIC_CONFIG_SCHEMA_VERSION)|client-NDK-removal (ADR-0002; post-Wave-J)
+platform/server/websocket.ts|A5-server|sdk/config/schemas/app.ts|the server websocket handler opens a raw nostr-tools Relay connection to re-publish the resigned event and injects the sdk app-settings schema (AppSettingsSchema)|client-NDK-removal (ADR-0002; post-Wave-J)
+platform/server/ogMeta.ts|A5-server|sdk/commerce/products/ogTags.ts|the server OG-meta route opens a raw nostr-tools Relay connection to read product events and injects the sdk product OG-tag capability (buildOgProductMeta)|client-NDK-removal (ADR-0002; post-Wave-J)

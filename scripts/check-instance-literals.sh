@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ADR-018 instance-literal footprint guard, modelled on check-ndk-footprint.sh.
 #
-# Fails when the count of Plebeian-specific literals under platform/ and sdk/
-# increases
+# Fails when the count of Plebeian-specific literals under platform/, sdk/ and
+# ui/ increases
 # beyond the committed baseline. Existing occurrences are a ratcheting
 # migration baseline, not an endorsement — some are legitimate (frozen
 # software identity, shipped tier-3 defaults, tests), but new ones should be
@@ -27,10 +27,11 @@ for token in "${TOKENS[@]}"; do
 		if [[ "$count" -gt 0 ]]; then
 			printf '%s|%s|%s\n' "$file" "$token" "$count"
 		fi
-	# `sdk/` is in scope: the framework-free layer owns instance defaults and
-	# protocol identifiers too, so leaving it unscanned made the guard blind to
-	# the layer that now holds most of them.
-	done < <(find "$ROOT/platform" "$ROOT/sdk" -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.html' \) -print | sed "s#^$ROOT/##" | sort)
+	# `sdk/` and `ui/` are in scope (plan G1): the framework-free layer owns
+	# instance defaults and protocol identifiers, and the ui/ package ships the
+	# user-facing instance copy (faq/footer), so leaving either unscanned made
+	# the guard blind to files that hold instance literals.
+	done < <(find "$ROOT/platform" "$ROOT/sdk" "$ROOT/ui" -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.html' \) -print | sed "s#^$ROOT/##" | sort)
 done | sort > "$CURRENT"
 
 CURRENT_TOTAL="$(awk -F'|' '{sum += $3} END {print sum + 0}' "$CURRENT")"
@@ -41,7 +42,7 @@ echo "Instance-literal footprint: $CURRENT_TOTAL occurrence(s) (baseline: $BASEL
 if [[ "$CURRENT_TOTAL" -gt "$BASELINE_TOTAL" ]]; then
 	echo ""
 	echo "::error::ADR-018 instance-literal footprint increased from $BASELINE_TOTAL to $CURRENT_TOTAL."
-	echo "New Plebeian-specific literals under platform/ and sdk/ are blocked. Read the value from"
+	echo "New Plebeian-specific literals under platform/, sdk/ and ui/ are blocked. Read the value from"
 	echo "the resolved instance config (platform/web/config/appConfigStore.ts) instead. New"
 	echo "frozen software-identity literals (see ADR-018) belong in the baseline with"
 	echo "an inline comment explaining why they're frozen."

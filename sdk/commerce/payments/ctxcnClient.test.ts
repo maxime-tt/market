@@ -1,5 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach, mock, spyOn } from 'bun:test'
 import { getPublicKey, finalizeEvent, nip44 } from 'nostr-tools'
+import type { Event } from 'nostr-tools'
+import { PlebianCurrencyClient } from '@sdk/commerce/payments/ctxcnClient'
+import type { NostrRelayPort } from '@sdk/core/ports/nostrRelay'
 
 const originalWarn = console.warn
 const originalError = console.error
@@ -153,4 +156,80 @@ describe('PlebianCurrencyClient unit tests', () => {
 		expect(parsed.error).toBeDefined()
 		expect(parsed.error.message).toBe('Invalid request')
 	})
+
+	test('injected relay port is the only relay path (full round trip)', async () => {
+		const serverPriv = crypto.getRandomValues(new Uint8Array(32))
+		const serverPubkey = getPublicKey(serverPriv)
+		const clientPriv = crypto.getRandomValues(new Uint8Array(32))
+		const clientPubkey = getPublicKey(clientPriv)
+		const relays = ['wss://relay.example']
+
+		const subscribeCalls: Array<{ filters: unknown; relayUrls: readonly string[] }> = []
+		const publishCalls: Array<{ event: Event; relayUrls: readonly string[] }> = []
+		const captured: { onEvent: ((event: Event) => void) | null } = { onEvent: null }
+		let unsubscribeCalls = 0
+
+		const relay: NostrRelayPort<Event> = {
+			fetchEvents: async () => [],
+			subscribe: (filters, onEvent, relayUrls) => {
+				subscribeCalls.push({ filters, relayUrls })
+				captured.onEvent = onEvent
+				return () => {
+					unsubscribeCalls += 1
+				}
+			},
+			publish: async (event, relayUrls) => {
+				publishCalls.push({ event, relayUrls })
+
+				// Decrypt the request gift wrap the client just published.
+				const requestKey = nip44.v2.utils.getConversationKey(serverPriv, event.pubkey)
+				const innerRequest = JSON.parse(nip44.v2.decrypt(event.content, requestKey)) as Event
+				const request = JSON.parse(innerRequest.content) as { id: string }
+
+				// Build the JSON-RPC response and wrap it the way the client expects.
+				const response = {
+					jsonrpc: '2.0',
+					id: request.id,
+					result: { structuredContent: { rates: { USD: 100000 } } },
+				}
+				const responseTemplate = {
+					pubkey: serverPubkey,
+					kind: 25910,
+					tags: [['p', clientPubkey]],
+					content: JSON.stringify(response),
+					created_at: Math.floor(Date.now() / 1000),
+				}
+				const responseInner = finalizeEvent(responseTemplate, serverPriv)
+				const wrapPriv = crypto.getRandomValues(new Uint8Array(32))
+				const responseKey = nip44.v2.utils.getConversationKey(wrapPriv, clientPubkey)
+				const wrapTemplate = {
+					kind: 1059,
+					content: nip44.v2.encrypt(JSON.stringify(responseInner), responseKey),
+					tags: [['p', clientPubkey]],
+					created_at: Math.floor(Date.now() / 1000),
+					pubkey: getPublicKey(wrapPriv),
+				}
+				const responseWrap = finalizeEvent(wrapTemplate, wrapPriv)
+				if (captured.onEvent) captured.onEvent(responseWrap)
+
+				return { acceptedRelays: relayUrls }
+			},
+		}
+
+		const client = new PlebianCurrencyClient({ privateKey: clientPriv, relays, serverPubkey, relay })
+		const result = await client.callTool({ name: 'get_btc_price', arguments: {} })
+
+		expect(result).toEqual({ rates: { USD: 100000 } })
+
+		expect(subscribeCalls).toHaveLength(1)
+		expect(subscribeCalls[0]!.relayUrls).toEqual(relays)
+		expect(subscribeCalls[0]!.filters).toEqual({ kinds: [1059], '#p': [clientPubkey], limit: 20 })
+
+		expect(publishCalls).toHaveLength(1)
+		expect(publishCalls[0]!.event.kind).toBe(1059)
+		expect(publishCalls[0]!.relayUrls).toEqual(relays)
+
+		client.close()
+		expect(unsubscribeCalls).toBe(1)
+	}, 10000)
 })

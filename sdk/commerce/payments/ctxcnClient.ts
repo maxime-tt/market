@@ -1,5 +1,6 @@
-import { finalizeEvent, getPublicKey, nip44, SimplePool } from 'nostr-tools'
+import { finalizeEvent, getPublicKey, nip44 } from 'nostr-tools'
 import type { Event } from 'nostr-tools'
+import type { NostrRelayPort } from '../../core/ports/nostrRelay'
 
 const CTXVM_MESSAGES_KIND = 25910
 const GIFT_WRAP_KIND = 1059
@@ -26,18 +27,18 @@ function uuidv4(): string {
 export class PlebianCurrencyClient {
 	private privateKey: Uint8Array
 	private publicKey: string
-	private pool: SimplePool
+	private relay: NostrRelayPort<Event>
 	private relays: string[]
 	private serverPubkey: string
 	private pendingRequests: Map<string, PendingRequest> = new Map()
-	private activeSubs: any[] = []
+	private activeSubs: Array<() => void> = []
 
-	constructor(options: { privateKey: Uint8Array; relays: string[]; serverPubkey: string }) {
+	constructor(options: { privateKey: Uint8Array; relays: string[]; serverPubkey: string; relay: NostrRelayPort<Event> }) {
 		this.privateKey = options.privateKey
 		this.publicKey = getPublicKey(options.privateKey)
 		this.relays = options.relays
 		this.serverPubkey = options.serverPubkey
-		this.pool = new SimplePool()
+		this.relay = options.relay
 	}
 
 	async callTool(params: { name: string; arguments: Record<string, any> }): Promise<any> {
@@ -90,13 +91,11 @@ export class PlebianCurrencyClient {
 			relays: this.relays,
 		})
 
-		const sub = this.pool.subscribeMany(this.relays, { kinds: [GIFT_WRAP_KIND], '#p': [this.publicKey], limit: 20 } as any, {
-			onevent: (event: Event) => {
-				this.handleGiftWrapResponse(event)
-			},
-		})
+		const unsubscribe = this.relay.subscribe({ kinds: [GIFT_WRAP_KIND], '#p': [this.publicKey], limit: 20 }, (event) => {
+			void this.handleGiftWrapResponse(event)
+		}, this.relays)
 
-		this.activeSubs.push(sub)
+		this.activeSubs.push(unsubscribe)
 	}
 
 	private async handleGiftWrapResponse(event: Event): Promise<void> {
@@ -174,9 +173,7 @@ export class PlebianCurrencyClient {
 
 		const signedGiftWrap = finalizeEvent(giftWrap, giftWrapPrivateKey)
 
-		const publishPromises = this.relays.map((relay) => Promise.resolve(this.pool.publish([relay], signedGiftWrap)).catch(() => {}))
-
-		await Promise.allSettled(publishPromises)
+		await this.relay.publish(signedGiftWrap, this.relays)
 
 		console.info('ContextVM request published', {
 			requestId: mcpMessage.id,
@@ -194,13 +191,13 @@ export class PlebianCurrencyClient {
 		})
 		this.pendingRequests.clear()
 
-		for (const sub of this.activeSubs) {
+		for (const unsubscribe of this.activeSubs) {
 			try {
-				sub.close()
+				unsubscribe()
 			} catch {}
 		}
 		this.activeSubs = []
 
-		this.pool.close(this.relays)
+		// The relay port is the host's shared pool, not owned by this client.
 	}
 }
