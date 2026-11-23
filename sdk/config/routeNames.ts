@@ -41,6 +41,14 @@ export const RESERVED_NAMES: readonly string[] = [
 	'search',
 	'collection',
 	'collections',
+	// The buyer's own screens, in the browse experience (ADR-0049 §1/§6). The
+	// app owns these one-segment URLs, so no operator may bind them as a page
+	// address.
+	'bids',
+	'messages',
+	'notifications',
+	'preferences',
+	'purchases',
 	'settings',
 	'support',
 	'help',
@@ -79,7 +87,8 @@ export const RESERVED_NAMES: readonly string[] = [
  * `platform/web/routeTree.gen.ts` at the time of writing: of the 9 static
  * one-segment paths, `/new` is nested under the dashboard route and is not a
  * top-level segment, leaving 8; `/faqs` (the footer's FAQ page) was added
- * later, making these 9.
+ * later, making these 9. ADR-0049 added the buyer's own screens — `/bids`,
+ * `/messages`, `/notifications`, `/preferences` and `/purchases` — for 14.
  *
  * Increment 2 replaces this hand-kept list with a generated artefact and a
  * drift test (`sdk/config/compiledInSegments.ts`). Until then the split logic
@@ -87,13 +96,18 @@ export const RESERVED_NAMES: readonly string[] = [
  */
 export const COMPILED_IN_NAMES: readonly string[] = [
 	'auctions',
+	'bids',
 	'checkout',
 	'community',
 	'dashboard',
 	'faqs',
+	'messages',
 	'nostr',
+	'notifications',
 	'posts',
+	'preferences',
 	'products',
+	'purchases',
 	'setup',
 ]
 
