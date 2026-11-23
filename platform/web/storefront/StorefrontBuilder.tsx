@@ -117,7 +117,10 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	// A page named `home` by an operator key is what `/` renders
 	// (instanceHomePage.ts); it needs no route binding.
 	const isHomePage = dTag === HOME_PAGE_D_TAG
-	const puckConfig = useMemo(() => storefrontCmsConfigFor({ isHomePage }), [isHomePage])
+	// Every block group is offered on every page: the drawer no longer hides
+	// Magazine and Zine off the home page, so the config does not depend on the
+	// page being edited.
+	const puckConfig = useMemo(() => storefrontCmsConfigFor(), [])
 
 	// The claimed name (if any) is bought on separate dashboard pages today — see
 	// ADR-019 — but the builder is where an author actually needs to know it: it

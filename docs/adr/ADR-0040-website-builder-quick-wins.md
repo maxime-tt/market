@@ -85,9 +85,19 @@ flow works, but a few things get in the way:
    still stores a plain URL, so the schema doesn't change.
 7. **Block drawer.** The groups are now ordered Identity, Products, Content,
    Auctions, Browse, Layout, then Magazine and Zine.
-   `storefrontCmsConfigFor({ isHomePage })` hides Magazine and Zine on pages
-   other than the home page. Their components are still registered, so
-   existing blocks still render and edit.
+   > **Amended.** This item originally read: `storefrontCmsConfigFor({ isHomePage })`
+   > hides Magazine and Zine on pages other than the home page, with their
+   > components still registered so existing blocks render and edit. That
+   > restriction is **withdrawn**. Nothing outside the drawer ever enforced it —
+   > the schema accepts these blocks on any page and `StorefrontBlockView`
+   > renders them on any page — so its only effect was to hide capability from
+   > the author. Worse, it keyed off `dTag === 'home'`, so it also hid the home
+   > page's own furniture from the home page's own editor, the one page that
+   > needs it. `storefrontCmsConfigFor` now returns the full registry for every
+   > page, and the drawer shows all eight groups everywhere. The original
+   > complaint that motivated the rule — Magazine and Zine pushed Identity and
+   > Products down the drawer — is real and remains open; the fix for it is
+   > drawer information architecture, not hiding blocks.
 8. **Public by default (changes ADR-0030 behaviour).** A page that has never
    been published starts Public, whether it's the home page or not. A page
    that was published keeps its saved `enabled` value. Private is still one

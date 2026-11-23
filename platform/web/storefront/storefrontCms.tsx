@@ -158,9 +158,9 @@ function ThemeColourField({ readOnly }: { readOnly?: boolean }) {
 type RootRenderProps = { children?: React.ReactNode } & Partial<StorefrontRootProps> & Record<string, unknown>
 
 export const storefrontCmsConfig: Config = {
-	// Most-used first: who you are, what you sell, then words and pictures. The
-	// Magazine and Zine groups are home-page furniture; `storefrontCmsConfigFor`
-	// hides them on other pages (ADR-0040).
+	// Most-used first: who you are, what you sell, then words and pictures,
+	// with the Magazine and Zine groups last. Every group is offered on every
+	// page; nothing here is hidden per-page.
 	categories: {
 		identity: { title: 'Identity', components: ['ProfileHeader', 'Hero'] },
 		commerce: { title: 'Products', components: ['ProductGrid', 'FeaturedProduct', 'ProductRow'] },
@@ -851,23 +851,26 @@ export const storefrontCmsConfig: Config = {
  * schema accepts. If the two drift, this stops being assignable.
  */
 /**
- * The registry as one page's editor should see it. Magazine and Zine blocks
- * are the home page's furniture (ADR-0028, ADR-0029) and only crowded the
- * drawer for a seller building their own page, so the drawer offers them on
- * the home page only. Their components stay registered everywhere: a page that
- * already holds one still renders and edits it.
+ * The registry as one page's editor should see it.
+ *
+ * Every group is offered on every page, including Magazine and Zine.
+ *
+ * Why this stopped taking `isHomePage`: the drawer used to hide those two
+ * groups off the home page, because they were home-page furniture and crowded
+ * the drawer (ADR-0040). The restriction was never enforced anywhere else — the
+ * schema accepts these blocks on any page, `StorefrontBlockView` renders them
+ * on any page, and a hand-authored page event carrying a Ticker draws fine. So
+ * the only effect was to hide capability from the author, and because the rule
+ * keyed off `dTag === 'home'` it hid the home page's own furniture from the home
+ * page's own editor, which is the one page that needs it.
+ *
+ * A block the instance can render is a block the author may place.
+ *
+ * `storefrontCmsConfig` itself is still the registry; this stays a function so
+ * there is one place to hang any future per-page decision.
  */
-export function storefrontCmsConfigFor({ isHomePage }: { isHomePage: boolean }): Config {
-	if (isHomePage) return storefrontCmsConfig
-	const categories = storefrontCmsConfig.categories ?? {}
-	return {
-		...storefrontCmsConfig,
-		categories: {
-			...categories,
-			magazine: { ...categories.magazine, visible: false },
-			zine: { ...categories.zine, visible: false },
-		},
-	}
+export function storefrontCmsConfigFor(_selection?: { isHomePage?: boolean }): Config {
+	return storefrontCmsConfig
 }
 
 export const STOREFRONT_COMPONENT_KEYS = Object.keys(storefrontCmsConfig.components) as StorefrontBlockType[]

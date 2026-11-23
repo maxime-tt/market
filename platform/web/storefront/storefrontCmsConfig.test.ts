@@ -6,14 +6,26 @@ describe('storefrontCmsConfigFor (ADR-0040)', () => {
 		expect(Object.keys(storefrontCmsConfig.categories ?? {}).slice(0, 3)).toEqual(['identity', 'commerce', 'content'])
 	})
 
-	test('Magazine and Zine groups are offered on the home page only', () => {
+	// The drawer used to hide these two groups off the home page (ADR-0040) and
+	// the rule keyed off `dTag === 'home'`, which hid them on the home page too —
+	// the bug this pins shut. Nothing else in the system enforced the
+	// restriction, so it only hid capability.
+	test('Magazine and Zine groups are offered on every page', () => {
 		const home = storefrontCmsConfigFor({ isHomePage: true }).categories ?? {}
 		const own = storefrontCmsConfigFor({ isHomePage: false }).categories ?? {}
-		expect(home.magazine?.visible).not.toBe(false)
-		expect(home.zine?.visible).not.toBe(false)
-		expect(own.magazine?.visible).toBe(false)
-		expect(own.zine?.visible).toBe(false)
-		expect(own.identity?.visible).not.toBe(false)
+		for (const groups of [home, own]) {
+			expect(groups.magazine?.visible).not.toBe(false)
+			expect(groups.zine?.visible).not.toBe(false)
+			expect(groups.identity?.visible).not.toBe(false)
+		}
+	})
+
+	test('no group is hidden on any page', () => {
+		const own = storefrontCmsConfigFor({ isHomePage: false }).categories ?? {}
+		const hidden = Object.entries(own)
+			.filter(([, group]) => group?.visible === false)
+			.map(([key]) => key)
+		expect(hidden).toEqual([])
 	})
 
 	test('hidden groups keep their components registered, so existing blocks still render', () => {
