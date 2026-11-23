@@ -18,8 +18,10 @@ Proposed
 - `ui/nav/sidebar-nav.tsx`: `SidebarNav`, today the dashboard's own sidebar
 - `platform/web/routes/_dashboard-layout.tsx`: the dashboard layout and its `isMobile` breakpoint
 - ADR-0022 (admin console theme), ADR-0025 (every public page in the arena chrome), ADR-0041 (dashboard menu tidy and page settings), ADR-0046 (page addresses live on pages)
-- `notes/ADR-0049-implementation-plan.md`: the six ordered work items and their verification steps
-- `notes/ADR-0049-handover.md`: the brief for the implementing session
+
+Working documents for this decision — the implementation plan and the handover
+for the implementing session — are held outside the repository, on the machine
+that runs those sessions. `docs/adr/` carries decision records and nothing else.
 
 ## Context
 
