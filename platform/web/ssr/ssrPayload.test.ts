@@ -10,6 +10,7 @@ import {
 	ssrPayloadScript,
 	ssrStreamSeedKey,
 	ssrTilesKey,
+	ssrAppBarKey,
 	SSR_PAYLOAD_ID,
 	type SsrPayload,
 	type SsrRawEvent,
@@ -83,7 +84,7 @@ describe('seedQueryClient', () => {
 		expect(seeded.user).toBeNull()
 	})
 
-	test("a profile that is not the seller's kind 0 is not seeded", () => {
+	test("without the seller's kind 0 the seller resolves to no profile (the card shows the npub), stale so the browser still looks", () => {
 		const product = raw(30402, 'About')
 		const qc = new QueryClient()
 		seedQueryClient(qc, {
@@ -92,8 +93,19 @@ describe('seedQueryClient', () => {
 			config,
 			product: { code: 'c', event: product, sellerProfile: { ...raw(0, '{}'), pubkey: 'c'.repeat(64) } },
 		})
-		seedQueryClient(qc, { v: 1, path: '/p', config, product: { code: 'c', event: product, sellerProfile: raw(1, '{}') } })
-		expect(qc.getQueryData(profileKeys.details(PK))).toBeUndefined()
+		expect(qc.getQueryData(profileKeys.details(PK)) as unknown).toEqual({ profile: null, user: null })
+		expect(qc.getQueryState(profileKeys.details(PK))?.dataUpdatedAt).toBe(0)
 		expect(qc.getQueryData(profileKeys.details('c'.repeat(64)))).toBeUndefined()
+
+		const other = new QueryClient()
+		seedQueryClient(other, { v: 1, path: '/p', config, product: { code: 'c', event: product, sellerProfile: raw(1, '{}') } })
+		expect(other.getQueryData(profileKeys.details(PK)) as unknown).toEqual({ profile: null, user: null })
+	})
+
+	test('the app bar estimate is seeded under its key', () => {
+		const qc = new QueryClient()
+		const appBar = { brand: 'Plebeian Reckless', hasLogo: true, labels: ['Products', 'Auctions', 'Community'], minWidth: 1377 }
+		seedQueryClient(qc, { v: 1, path: '/p', config, appBar })
+		expect(qc.getQueryData(ssrAppBarKey) as unknown).toEqual(appBar)
 	})
 })

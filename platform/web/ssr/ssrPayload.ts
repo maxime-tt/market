@@ -46,6 +46,19 @@ export interface SsrPayload {
 	stream?: { tag: string | undefined; events: SsrRawEvent[] }
 	/** The product a clean product URL resolved to. */
 	product?: { code: string; event: SsrRawEvent; sellerProfile?: SsrRawEvent }
+	/**
+	 * The app bar's nav-fit estimate (`@ui/appbar/nav-fit-estimate`), made by
+	 * the renderer for the brand and labels it rendered. The bar uses it only
+	 * while it still shows those (see `platform/web/layout/AppBar.tsx`).
+	 */
+	appBar?: SsrAppBarFit
+}
+
+export interface SsrAppBarFit {
+	brand: string
+	hasLogo: boolean
+	labels: string[]
+	minWidth: number
 }
 
 export interface SsrCategoryTile {
@@ -63,6 +76,9 @@ export const ssrTilesKey = ['ssr', 'tiles'] as const
 /** Query key for the server's seed of `useStreamingProducts` (read once, at mount). */
 export const ssrStreamSeedKey = (tag: string | undefined) => ['ssr', 'stream-seed', tag ?? ''] as const
 
+/** Query key for the server's app bar estimate (read once, at mount). */
+export const ssrAppBarKey = ['ssr', 'app-bar'] as const
+
 function toEvent(raw: SsrRawEvent) {
 	return eventFromSsrPayload(raw)
 }
@@ -74,6 +90,7 @@ function toEvent(raw: SsrRawEvent) {
  */
 export function seedQueryClient(queryClient: QueryClient, payload: SsrPayload, updatedAt = Date.now()): void {
 	queryClient.setQueryData(configKeys.all, payload.config, { updatedAt })
+	if (payload.appBar) queryClient.setQueryData(ssrAppBarKey, payload.appBar, { updatedAt })
 	if (payload.tiles) queryClient.setQueryData(ssrTilesKey, payload.tiles, { updatedAt })
 	if (payload.stream) queryClient.setQueryData(ssrStreamSeedKey(payload.stream.tag), payload.stream.events.map(toEvent), { updatedAt })
 	if (payload.product) {
@@ -85,6 +102,12 @@ export function seedQueryClient(queryClient: QueryClient, payload: SsrPayload, u
 			// `useProfile`'s shape ({ profile, user }); with no `user` the card
 			// encodes the npub from the pubkey, as it does after a client read.
 			queryClient.setQueryData(profileKeys.details(event.pubkey), { profile: profileFromSsrPayload(profile), user: null }, { updatedAt })
+		} else {
+			// No kind 0 within the server's budget: the card shows the npub, as it
+			// does when a client read finds none, rather than "Loading…". Seeded
+			// as stale (updatedAt 0), so the browser still looks for the profile
+			// once mounted and the name replaces the npub if one turns up.
+			queryClient.setQueryData(profileKeys.details(event.pubkey), { profile: null, user: null }, { updatedAt: 0 })
 		}
 	}
 }

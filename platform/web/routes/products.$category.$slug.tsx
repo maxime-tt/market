@@ -848,7 +848,7 @@ function ProductPage({ productId }: { productId: string }) {
 						notice={<TestListingNotice coordinate={productCoords} itemLabel="Product" />}
 					/>
 
-					<SocialInteractions event={product} onCommentButtonPressed={handleNavigateToComments} />
+					<SocialInteractions event={product} onCommentButtonPressed={handleNavigateToComments} reserveListsRow />
 
 					<hr className="pp-divider" />
 

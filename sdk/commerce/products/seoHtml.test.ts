@@ -248,6 +248,21 @@ describe('applyServerRenderedBody (ADR-0048)', () => {
 		expect(payload).toBeLessThan(html.lastIndexOf('</body>'))
 	})
 
+	test('head tags go in <head> before its first <link> or <script>, so the shell scripts see them', () => {
+		const shell =
+			'<html><head><meta charset="UTF-8" /><title>T</title><script>x()</script><link rel="icon" href="/i" /></head><body><div id="root"></div></body></html>'
+		const tags = '<link rel="stylesheet" href="/fonts.css" />'
+		const html = applyServerRenderedBody(shell, { ...body, headHtml: tags })
+		expect(html.indexOf(tags)).toBeGreaterThan(html.indexOf('<title>'))
+		expect(html.indexOf(tags)).toBeLessThan(html.indexOf('<script>x()'))
+		expect(html.split(tags).length).toBe(2)
+	})
+
+	test('without head tags the head is untouched', () => {
+		const html = applyServerRenderedBody(SHELL, body)
+		expect(html.slice(0, html.indexOf('</head>'))).toBe(SHELL.slice(0, SHELL.indexOf('</head>')))
+	})
+
 	test('a shell without an empty #root is left alone (no payload without its markup)', () => {
 		const filled = SHELL.replace('<div id="root"></div>', '<div id="root"><p>x</p></div>')
 		expect(applyServerRenderedBody(filled, body)).toBe(filled)

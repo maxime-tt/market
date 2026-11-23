@@ -10,6 +10,9 @@ import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { buildOgProductMeta, type OgTagSourceEvent } from '@sdk/commerce/products/ogTags'
 import { categoryPath, productPath } from '@sdk/commerce/products/productUrls'
 import { buildCategoryBreadcrumbJsonLd, buildProductJsonLd } from '@sdk/commerce/products/seoHtml'
+import { nip19 } from 'nostr-tools'
+import { estimateNavFitMinWidth } from '@ui/appbar/nav-fit-estimate'
+import { ABOVE_THE_FOLD_FONTS, fontHeadHtml } from './fontHead'
 import type { RenderedAppPage } from './renderAppPage'
 import { SSR_PAYLOAD_ID, type SsrRawEvent } from './ssrPayload'
 
@@ -26,6 +29,7 @@ const rendered = JSON.parse(run.stdout.toString()) as {
 	events: Record<'wallet' | 'miner' | 'painting', SsrRawEvent>
 	product: RenderedAppPage
 	category: RenderedAppPage
+	live: RenderedAppPage
 }
 const { sellerPk } = rendered
 const { wallet, miner, painting } = rendered.events
@@ -143,5 +147,49 @@ describe('server HTML of a category page (ADR-0048)', () => {
 		expect(json.products).toBeUndefined()
 		expect(json.tiles.find((t: { name: string }) => t.name === 'Bitcoin').count).toBe(2)
 		expect(json.stream.events).toHaveLength(2)
+	})
+})
+
+describe('server first paint matches the hydrated page (ADR-0048)', () => {
+	test('the head links the bundled fonts and preloads the above-the-fold faces', () => {
+		for (const page of [rendered.product, rendered.category]) {
+			expect(page.headHtml).toBe(fontHeadHtml())
+			expect(page.headHtml).toContain('<link rel="stylesheet" href="/fonts.css"')
+			for (const href of ABOVE_THE_FOLD_FONTS) expect(page.headHtml).toContain(`href="${href}" as="font" type="font/woff2" crossorigin`)
+		}
+	})
+
+	test('the bar carries the nav-fit estimate for the instance name, and keeps its links as <a href>s', () => {
+		const bar = (html: string) => html.slice(html.indexOf('data-slot="app-bar"'), html.indexOf('</header>'))
+		const estimate = (brand: string) => estimateNavFitMinWidth({ brand, hasLogo: true, labels: ['Products', 'Auctions', 'Community'] })
+		expect(bar(rendered.product.rootHtml)).toContain(`max-width: ${estimate('Test Market') - 0.02}px`)
+		expect(bar(rendered.live.rootHtml)).toContain(`max-width: ${estimate('Plebeian Reckless') - 0.02}px`)
+		expect(bar(rendered.live.rootHtml)).toContain('data-nav-estimate')
+		expect(bar(rendered.live.rootHtml)).toContain('data-slot="app-bar-menu-button"')
+		// The full name, not cut by the list (the estimate hands the list to the menu instead).
+		expect(rendered.live.rootHtml).toContain('Plebeian Reckless')
+		for (const path of ['/products', '/auctions', '/community']) expect(hrefs(bar(rendered.live.rootHtml))).toContain(path)
+	})
+
+	test('the payload carries the estimate, so the browser seeds it', () => {
+		const json = JSON.parse(
+			rendered.live.payloadScript.slice(rendered.live.payloadScript.indexOf('>') + 1, rendered.live.payloadScript.lastIndexOf('</script>')),
+		)
+		expect(json.appBar).toEqual({
+			brand: 'Plebeian Reckless',
+			hasLogo: true,
+			labels: ['Products', 'Auctions', 'Community'],
+			minWidth: estimateNavFitMinWidth({ brand: 'Plebeian Reckless', hasLogo: true, labels: ['Products', 'Auctions', 'Community'] }),
+		})
+	})
+
+	test('a seller with no kind 0 shows the shortened npub, not "Loading…"', () => {
+		const npub = nip19.npubEncode(sellerPk)
+		expect(rendered.live.rootHtml).not.toContain('Loading…')
+		expect(rendered.live.rootHtml).toContain(`${npub.slice(0, 9)}..${npub.slice(-6)}`)
+	})
+
+	test('the hero reserves the ≈ fiat line while the rates load', () => {
+		expect(rendered.product.rootHtml).toMatch(/<p class="pp-price-hero__fiat" aria-hidden="true"><span class="inline-block animate-pulse/)
 	})
 })

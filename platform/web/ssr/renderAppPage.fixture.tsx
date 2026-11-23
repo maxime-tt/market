@@ -83,5 +83,13 @@ const category = await renderAppPage({
 	stream: { tag: 'Bitcoin', events: [miner, wallet] },
 } satisfies SsrPayload)
 
-process.stdout.write(JSON.stringify({ sellerPk, events: { wallet, miner, painting }, product, category }))
+// The live instance's name, and a seller with no kind 0 on the app relay.
+const live = await renderAppPage({
+	v: 1,
+	path: productPath(wallet),
+	config: { ...config, name: 'Plebeian Reckless', displayName: 'Plebeian Reckless' },
+	product: { code: productCode(sellerPk, 'wallet'), event: wallet },
+})
+
+process.stdout.write(JSON.stringify({ sellerPk, events: { wallet, miner, painting }, product, category, live }))
 process.exit(0)

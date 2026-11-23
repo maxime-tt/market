@@ -24,6 +24,9 @@ import { ShowTestListingsToggleHost } from '@platform/web/config/testListingsTog
  * ADR-0047: the selected category lives in the path (`/products/<slug>`), not
  * in `?tag=`. `categorySlug` is that path segment.
  */
+/** How long a server-rendered page's tiles stand in for the page's own read (the server's cache is 5 minutes). */
+export const SSR_TILES_MAX_AGE_MS = 10 * 60 * 1000
+
 /** The category tiles for a list of listings: a count and the first picture per category. */
 export function buildCategoryTiles(products: readonly NostrEventLike[]): CategoryTile[] {
 	const byName = new Map<string, CategoryTile>(PRODUCT_CATEGORIES.map((name) => [name, { name, count: 0 }]))
@@ -52,15 +55,20 @@ export function ProductsBrowsePage({ categorySlug: slug }: { categorySlug?: stri
 	})
 	const products = productsQuery.data
 	const { isAuthenticated } = useStore(authStore)
-	// ADR-0048: a server-rendered page starts from the tiles the server rendered,
-	// until this page's own read answers.
+	// ADR-0048: a server-rendered page keeps the tiles the server rendered. The
+	// server counts one full scan of the relays the browser reads; this page's
+	// own read is whatever the relays sent first, so its counts (and with them
+	// the tiles' order) differ from run to run, and swapping them in would move
+	// every tile after the first paint. A snapshot older than
+	// `SSR_TILES_MAX_AGE_MS` (a tab left open, then navigated) gives way to the
+	// page's own read.
 	const queryClient = useQueryClient()
-	const [seedTiles] = useState(() => queryClient.getQueryData<CategoryTile[]>(ssrTilesKey))
+	const [seedTiles] = useState(() => {
+		const state = queryClient.getQueryState<CategoryTile[]>(ssrTilesKey)
+		return state?.data && Date.now() - state.dataUpdatedAt < SSR_TILES_MAX_AGE_MS ? state.data : undefined
+	})
 
-	const tiles = useMemo<CategoryTile[]>(
-		() => (products === undefined && seedTiles ? seedTiles : buildCategoryTiles(products ?? [])),
-		[products, seedTiles],
-	)
+	const tiles = useMemo<CategoryTile[]>(() => seedTiles ?? buildCategoryTiles(products ?? []), [products, seedTiles])
 
 	const handleSelect = (selected: string | undefined) => {
 		if (!selected) navigate({ to: '/products' })

@@ -141,6 +141,49 @@ the first response:
 The JSON-LD `BreadcrumbList` has the same items as the visible breadcrumb.
 Clicks still go through the router.
 
+### 6a. The first paint matches the hydrated page
+
+The first live run (#78) showed four places where the server's first paint
+differed from the hydrated page. Each one now has a rule:
+
+- **Fonts in `<head>`.** The shell adds `/fonts.css` from an inline script
+  (so Bun does not inline the faces as base64), which a page painted from
+  server HTML cannot wait for. A server-rendered response carries
+  `<link rel="stylesheet" href="/fonts.css">` and preloads for Instrument
+  Serif 400, Plus Jakarta Sans and JetBrains Mono 500/700 in its head
+  (`platform/web/ssr/fontHead.ts`, put in by `applyServerRenderedBody`
+  before the head's first `<link>` or `<script>`). The inline script skips
+  the link when it is already there.
+- **The header's nav fit.** `use-nav-fit.ts` decides after mount whether the
+  brand and the whole nav list fit the left lane, so the server cannot
+  measure it. The server computes the same rule from text metrics of the
+  bundled fonts (`ui/appbar/nav-fit-estimate.ts`; the advances are generated
+  in Chromium by `scripts/gen-appbar-text-metrics.ts`): the smallest bar
+  width at which the instance name, logo and labels fit. "Plebeian Reckless"
+  needs a 1425px header, so at 1320px the hydrated page shows the menu
+  button. `AppBarView` turns the width into a container query, which hides
+  the list and shows the menu button below it until the bar has measured.
+  The links stay in the markup either way (and the menu has the same
+  list), so crawlers still get `<a href>`s. The payload carries the estimate.
+  The browser uses it only while the name, logo and labels are still the
+  same, and it measures only after `document.fonts.ready`.
+- **A seller without a kind 0** resolves to "no profile" in the seed, so the
+  card shows the shortened npub on the server, as the browser would, instead
+  of "Loading…". The seed is stale, so the browser still looks for one.
+- **Reserved heights.** The hero's ≈ fiat skeleton sits inside the fiat
+  line's own element, so the line has the same height before and after the
+  rates arrive. The server has no exchange rate of its own: rates come from
+  ContextVM. The product page keeps one row, one chip tall, for the zaps and
+  reactions lists.
+- **Category tiles.** The server counts one full scan. The page's own read
+  is whatever the relays send first, and its counts, and so the tiles'
+  order, vary from run to run. A server-rendered page keeps the server's
+  tiles for up to 10 minutes and does not swap them in after hydration.
+
+The e2e instance is called "Test Market", which fits at 1320px, so the
+earlier pixel diffs could not show the header mismatch. The tests now
+include a render with the live instance name.
+
 ### 7. JSON-LD, sitemap, robots.txt and titles (kept from #75 and #76)
 
 - Product pages get a schema.org `Product` with an `Offer` and a
@@ -198,6 +241,11 @@ not part of this change.
   renders in its own `bun` process, because other test files replace app
   stores with `mock.module`.
 - `platform/web/ssr/ssrPayload.test.ts`: serialisation, reading and seeding.
+- `ui/appbar/nav-fit-estimate.test.ts`: the estimate against Chromium
+  measurements of the live bar (1425px for "Plebeian Reckless", 1287px for
+  "Test Market"). `ui/appbar/app-bar-view.test.tsx`: the container rule.
+  `renderAppPage.test.tsx` also checks the font head, the estimate for
+  the live name, the npub fallback and the reserved fiat line.
 - `platform/server/seo/*.test.ts`: the browse scan, sitemap, routes and the
   render deadline.
 - `platform/server/ogMeta.test.ts`, `sdk/commerce/products/*.test.ts`: the

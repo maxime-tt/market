@@ -47,6 +47,8 @@ export interface OgProductMeta {
 export interface ServerRenderedBody {
 	rootHtml: string
 	bodyEndHtml: string
+	/** Tags the rendered page needs in `<head>` before its first paint (the bundled fonts), put before `</head>`. */
+	headHtml?: string
 }
 
 /**
@@ -259,12 +261,29 @@ function htmlPage(html: string): Response {
 	return new Response(html, { headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-cache' } })
 }
 
-/** Put a server render into a shell: the markup into the empty `#root`, the script before `</body>`. */
+/**
+ * Put a server render into a shell: the markup into the empty `#root`, the
+ * script before `</body>` and any head tags early in `<head>` (see below).
+ */
 export function applyServerRenderedBody(html: string, body: ServerRenderedBody): string {
 	const filled = injectIntoRoot(html, body.rootHtml)
 	if (filled === html) return html
 	const close = filled.lastIndexOf('</body>')
-	return close === -1 ? `${filled}${body.bodyEndHtml}` : `${filled.slice(0, close)}${body.bodyEndHtml}\n\t${filled.slice(close)}`
+	const withScript =
+		close === -1 ? `${filled}${body.bodyEndHtml}` : `${filled.slice(0, close)}${body.bodyEndHtml}\n\t${filled.slice(close)}`
+	return body.headHtml ? insertEarlyInHead(withScript, body.headHtml) : withScript
+}
+
+/**
+ * Before the head's first `<link>` or `<script>` (after the charset, viewport
+ * and title), so the tags are seen before any script in the shell runs.
+ */
+function insertEarlyInHead(html: string, tags: string): string {
+	const headEnd = html.indexOf('</head>')
+	if (headEnd === -1) return html
+	const firstTag = /<(link|script)\b/i.exec(html.slice(0, headEnd))
+	const at = firstTag ? firstTag.index : headEnd
+	return `${html.slice(0, at)}${tags.trimStart()}\t\t${html.slice(at)}`
 }
 
 /** Minimal shape of a kind 30402 product event needed to derive preview meta. */

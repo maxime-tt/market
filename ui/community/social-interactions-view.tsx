@@ -18,6 +18,13 @@ export interface SocialInteractionsViewProps {
 	reactionsList: ReactNode
 	/** Render both lists side by side instead of stacked. */
 	combineZapsAndReactions?: boolean
+	/**
+	 * Keep one row for both lists, at least one chip tall, even while they are
+	 * empty or still loading (implies `combineZapsAndReactions`). For a page
+	 * rendered on the server (ADR-0048): the lists only fill in after the
+	 * browser's reads, and the content below must not move when they do.
+	 */
+	reserveListsRow?: boolean
 	/** Hide the share button (the legacy prop; the comment icon variant is chosen by the host). */
 	hideShareButton?: boolean
 	/** Extra comment-button content, e.g. the reply icon — forwarded inside the comment slot. */
@@ -33,6 +40,7 @@ export function SocialInteractionsView({
 	zapsList,
 	reactionsList,
 	combineZapsAndReactions = false,
+	reserveListsRow = false,
 	hideShareButton = false,
 	commentIcon,
 	className,
@@ -46,8 +54,8 @@ export function SocialInteractionsView({
 				{commentButton}
 				{!hideShareButton && shareButton}
 			</div>
-			{combineZapsAndReactions ? (
-				<div className="flex flex-wrap gap-2">
+			{combineZapsAndReactions || reserveListsRow ? (
+				<div className={'flex flex-wrap gap-2' + (reserveListsRow ? ' min-h-8' : '')} data-slot="social-lists">
 					{zapsList}
 					{reactionsList}
 				</div>

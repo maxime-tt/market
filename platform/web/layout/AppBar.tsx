@@ -55,6 +55,9 @@ import { MOBILE_MENU_ID, MobileMenu } from '@platform/web/layout/MobileMenu'
 import { navItems } from '@platform/web/layout/navItems'
 import { SearchPreview } from '@platform/web/layout/SearchPreview'
 import { useRouteTable } from '@platform/web/routes-authoring/routeTableQuery'
+import { usesArenaChrome } from '@platform/web/layout/appChrome'
+import { ssrAppBarKey, type SsrAppBarFit } from '@platform/web/ssr/ssrPayload'
+import { useQueryClient } from '@tanstack/react-query'
 import { AppBarView } from '@ui/appbar/app-bar-view'
 import { usePageSearchFieldCount } from '@ui/browse/search-presence'
 
@@ -135,7 +138,26 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 		</Link>
 	)
 
-	const nav = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings).map((entry) =>
+	const entries = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings)
+
+	/**
+	 * ADR-0048: on a page the server rendered, its nav-fit estimate, so the
+	 * first paint already has the list or the menu button the measurement
+	 * will choose. Used only for what it was made for: the Arena wordmark,
+	 * the same name, logo and labels. Anything else measures as before.
+	 */
+	const queryClient = useQueryClient()
+	const [serverFit] = useState(() => queryClient.getQueryData<SsrAppBarFit>(ssrAppBarKey))
+	const navFitMinWidth =
+		serverFit &&
+		usesArenaChrome(location.pathname) &&
+		serverFit.brand === instanceName &&
+		serverFit.hasLogo === Boolean(config?.picture) &&
+		serverFit.labels.join('\n') === entries.map((entry) => entry.label).join('\n')
+			? serverFit.minWidth
+			: undefined
+
+	const nav = entries.map((entry) =>
 		entry.kind === 'route' ? (
 			<Link
 				key={entry.to}
@@ -165,6 +187,7 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 				className={className}
 				brand={brand}
 				navItems={nav}
+				navFitMinWidth={navFitMinWidth}
 				searchSlot={
 					/*
 					 * Only when no page field is mounted. The bar's own field opts out
@@ -186,6 +209,7 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 						<button
 							type="button"
 							data-testid="mobile-menu-button"
+							data-slot="app-bar-menu-button"
 							aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
 							aria-expanded={mobileMenuOpen}
 							aria-controls={MOBILE_MENU_ID}

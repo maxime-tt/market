@@ -28,7 +28,7 @@ export interface ServerSsrPayload {
 	product?: { code: string; event: RelayEvent; sellerProfile?: RelayEvent }
 }
 
-export type ServerRenderAppPage = (payload: ServerSsrPayload) => Promise<{ rootHtml: string; payloadScript: string }>
+export type ServerRenderAppPage = (payload: ServerSsrPayload) => Promise<{ rootHtml: string; payloadScript: string; headHtml?: string }>
 
 let renderer: ServerRenderAppPage | null = null
 
@@ -56,7 +56,7 @@ export async function renderPageBody(payload: ServerSsrPayload, deadlineMs = SSR
 			console.warn(`ssr: render of ${payload.path} missed its ${deadlineMs} ms deadline, serving the shell`)
 			return null
 		}
-		return { rootHtml: result.rootHtml, bodyEndHtml: result.payloadScript }
+		return { rootHtml: result.rootHtml, bodyEndHtml: result.payloadScript, headHtml: result.headHtml }
 	} catch (error) {
 		console.warn(`ssr: render of ${payload.path} failed, serving the shell:`, error instanceof Error ? error.message : String(error))
 		return null
