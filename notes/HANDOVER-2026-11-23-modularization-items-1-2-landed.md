@@ -89,27 +89,18 @@ out.
 
 **Deliberately left in the host:** the relay pump `createArenaAuctionRead`, the web factory
 `createWebArenaAuctionRead`, `ownRelayFirst` and the drain constants (all in the now
-1 021-line `arenaAuctionRead.ts`), the host read factory `arenaParamsRead.ts` (92 lines), and
-`arenaCreateAdmitFixture.ts`.
+1 021-line `arenaAuctionRead.ts`) and the host read factory `arenaParamsRead.ts` (92 lines).
+(`arenaCreateAdmitFixture.ts` was listed here too, but step 4 moved it — see §10.)
 
-**Blocked, not skipped — 5 modules + 17 host files / 8 965 lines remain.** These import arena
-**view-model types** from `@ui/auction/arena/*`, which `sdk/` may not import:
-
-| module | `@ui/auction/arena/*` import | kind |
-|---|---|---|
-| `arenaClock.ts` | `ArenaChainClockModel` (`model`) | type |
-| `auctionSurfacesRead.ts` | 15 types from `model` | type |
-| `arenaBidPublish.ts` | `model`, `bid-panel` types **and runtime values** from `bid-rules` | mixed |
-| `arenaAuctionCreate.ts` | `ArenaCreateAcceptanceState` (`create-stepper`) | type |
-| `arenaBidFund.ts` | `ArenaAuctionDetailModel` (`model`) | type |
-| `arenaWinCheck.ts` | (via `arenaWinRead`, now in `sdk/`) plus `@platform/web/notifications` | mixed |
-
-**The unblocking decision:** `ui/auction/arena/model.ts` is 828 lines and imports only
-`StatusTone` from `ui/shared/status-badge`. Moving those view-model *types* into `sdk/`
-(or splitting types from components inside `ui/`) is the one design call that unlocks the rest
-of B1. The predecessor handover does not make it. Note `arenaBidPublish` needs **runtime
-functions** re-homed (`checkArenaBid`, `arenaBidBlock`, `bidBlockedCopy` from
-`ui/auction/arena/bid-rules`), not just types — that one is bigger than a type move.
+**This was blocked when this document was written; it was finished the same day — see §10.**
+The blocker was that five arena modules imported arena **view-model types** from
+`@ui/auction/arena/*`, which `sdk/` may not import (`arenaClock`, `auctionSurfacesRead`,
+`arenaBidPublish`, `arenaAuctionCreate`, `arenaBidFund`, plus `arenaWinCheck`, which had a
+different blocker: `AuctionWonPayload` from `@platform/web/notifications`). The design call that
+unlocked them — where the view-model *types*, the screen copy and the tones each live — was made
+by the owner and recorded, with the review corrections that came out of it, in
+`notes/DECISION-2026-11-23-arena-view-models-and-theme-split.md` §1 and §7. Read §7 before
+re-litigating any of the layering; §10 below is the short version.
 
 ## 5. Findings worth carrying forward
 
@@ -170,7 +161,7 @@ The predecessor's §4 order, with #0/#1/#2 struck:
 | **6** | **C1 + C2 — tokens to `ui/theme`, instance values to `platform/`** | |
 | **7** | **A1/A3 — delete the duplicate `NostrIo`, converge the read adapters** | `check-port-vocabulary.sh` already ratchets it |
 | **8** | **B3–B9 domain extraction** | do it after the B1 remainder proves the pattern |
-| **9** | **B1 remainder** — re-home the arena view-model types, then move the five blocked modules | see §4 |
+| ~~9~~ | ~~**B1 remainder** — re-home the arena view-model types, then move the five blocked modules~~ | **done the same day — see §10** |
 
 ## 7. Verification commands
 
@@ -207,7 +198,7 @@ bunx tsc --noEmit -p tsconfig.platform.json 2>&1 | grep -c "error TS"   # 51
 | 5 | 30408 retirement scope | retire the family, keep the arena; classify the 52 files first. |
 | 6 | arena seed/verdict source | build a fixture or fake verdict source; no live chain for e2e. |
 | 7 | canonical remote | **resolved**: `PlebeianApp/Reckless.git` is canonical; the operator confirmed the rename 2026-11-23. The local `AGENTS.md` "Canonical Remote" section now names it — but that section is an **uncommitted local edit** and upstream `AGENTS.md` has no such section, so it is local-only doctrine. |
-| 8 | **new** — arena view-model types | do `ui/auction/arena/model.ts`'s types (and `bid-rules`' runtime functions) move to `sdk/`? This gates the B1 remainder (§4, §6 item 9). |
+| 8 | **new** — arena view-model types | **settled**: the shapes moved to `sdk/commerce/auctions/arena/view.ts`; the screen copy, the display formatters and the tones stayed in `ui/auction/arena/model.ts`. The owner restated the layering (sdk = logic and the shapes logic produces; ui = anything on a screen; platform = configuration and values) and the decision doc records the review that came out of it (§7 there). |
 
 ## 9. Non-goals (unchanged)
 
@@ -216,3 +207,43 @@ bunx tsc --noEmit -p tsconfig.platform.json 2>&1 | grep -c "error TS"   # 51
 - Do not burn down the `platform/web/routes` raw-palette debt.
 - Do not delete the 30408 cluster before the arena fixture exists.
 - Do not merge the `apps/rename-platform` line forward.
+
+---
+
+## 10. Addendum — B1 finished the same day (2026-11-23)
+
+The owner's ruling (`notes/DECISION-2026-11-23-arena-view-models-and-theme-split.md` — **untracked**,
+local) unblocked §4's list. Its §7 records the review corrections that came out of this work; read it
+before re-litigating the layering. Six commits on `PlebeianApp/Reckless.git` `main`:
+
+| commit | step | what it did |
+|---|---|---|
+| `89a5b24eb` | 2, corrected | the arena view **shapes** → `sdk/.../view.ts` (21 types + `sellerRemainderBps`); the **screen copy, the display formatters and the tones stay** in `ui/auction/arena/model.ts` (828 → 359 lines). Corrects the decision's step 2, which moved the copy into sdk. Collision resolved: the display summary is `ArenaRelayCounts`, the per-relay record keeps `ArenaRelayHealth`. |
+| `08b24f855` | 1 | `bid-rules.ts` → `sdk/.../bidRules.ts`. It follows step 2 (it imports the shapes). Six importers — three more than the decision listed: `bid-panel.tsx` and its test used the relative form, and `widget-book/libraries/auction.tsx` was missing from the list. |
+| `92b4592aa` | 3 | `ArenaBidSubmissionState`, `ArenaCreateAcceptanceState`, `ArenaCreatePublishedFacts` → `sdk/.../submission.ts`; the steppers, the copy and `ARENA_CREATE_STEP_KEYS` stay with their components. |
+| `b2451bbf6` | 4, pass A | `arenaClock`, `arenaBidPublish`, `arenaAuctionCreate`, `arenaBidFund` (+ tests) → sdk. `arenaCreateAdmitFixture` moved too (the moved test must not reach back into `@platform/`), and `ArenaCreateContent` → `ArenaCreateWireContent` (a different shape from `arenaCreate.ts`'s). One duplicate test and a dead helper were removed from the moved bid-publish test — the fake-seam-to-caught-up coverage is asserted in `arenaAuctionRead.test.ts`. |
+| `1738ded38` | 4, pass B | the surface builders → `sdk/.../surfaces.ts` (415 lines); the host file keeps the hook half (571 → 201). The status rule was folded into `arenaSurfaceStatus`/`arenaSurfaceRelayCounts`, and the ui `AuctionListStatus` (byte-identical union) was **deleted** in favour of the sdk `ArenaSurfaceStatus` — one rule, one shape. |
+| `05c5164a8` | 5 | `AuctionWonPayload` → `sdk/.../win.ts`; `arenaWinCheck` and `arenaEscrowCocoSend` (+ tests) → sdk; an sdk→platform edge in `auctionWon.test.ts` removed. `arenaEscrowCocoSend` only became portable when `arenaBidEscrow` moved (B1.4). |
+
+**End state:** `sdk/commerce/auctions/arena/` is 44 files / 16 590 lines and no production file there
+imports `@ui/`, `@platform/` or react. `platform/web/auctions/relay/` keeps 13 files / 7 945 lines:
+`arenaAuctionRead.ts` (the pump), `arenaParamsRead.ts` (the host read factory), `auctionSurfacesRead.ts`
+(the hook half), their tests, `ownRelayFirst.test.ts`, and the React hosts. `ui/auction/arena/` keeps
+`model.ts` (359 lines of copy, formatters and tones) by design.
+`contextvm/tools/live-activity-worker.ts` already consumes the sdk barrel — the reuse B1 was for.
+
+**Verified on the pushed tip:** seven rails green (`check-sdk-transport` 0 rows, `check-port-vocabulary`
+1 row, `check-kind-constants` 3 rows, `check-instance-literals` 114); `bun test --isolate
+sdk/commerce/auctions/arena/ sdk/boundary.test.ts` → 387 pass; `tsc` 47 sdk / 50 platform (one
+pre-existing fixture error was fixed while moving its test).
+
+**Known remainders, deliberate:**
+
+1. `sdk/commerce/auctions/arena/arenaWinCheck.test.ts` still imports the platform notification runtime
+   (`@platform/web/notifications/{auctionWin,instance}`) for its one real-queue case. Test-only, exempted
+   by `sdk/boundary.test.ts`, unchanged in intent; inverting `enqueueAuctionWin` into a port would clear it.
+2. The decision doc's §7.7 findings are still open and are **not** B1's: `sdk/commerce/auctions/countdownLabels.ts`
+   formats user-visible copy in sdk, and `SettlementTone`/`SettlementIconKey` in `settlementDescriptor.ts` are
+   a presentation vocabulary nothing outside that file consumes.
+3. The decision doc itself is untracked (like its predecessors) — copy it into `notes/` if the rulings should
+   outlive the checkout. This document is tracked.
