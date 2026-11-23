@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaAuctionCreate.test.ts` — the 1440 create path.
+ * `sdk/commerce/auctions/arena/arenaAuctionCreate.test.ts` — the 1440 create path.
  *
  * No network, no mint, no relay: the signer is a real `finalizeEvent` over a fixed secret
  * key, and the publisher is a double that records what it was handed. Two kinds of proof:
@@ -25,7 +25,7 @@ import {
 	buildArenaCreateDraft,
 	nextCreateAcceptanceState,
 	publishArenaCreate,
-	type ArenaCreateContent,
+	type ArenaCreateWireContent,
 	type ArenaCreatePublisher,
 	type ArenaCreateSigner,
 } from './arenaAuctionCreate'
@@ -222,7 +222,7 @@ describe('the create content and tags', () => {
 describe('an edit', () => {
 	const ROOT_ID = 'ab'.repeat(32)
 
-	function rootContent(): ArenaCreateContent {
+	function rootContent(): ArenaCreateWireContent {
 		return build().content
 	}
 

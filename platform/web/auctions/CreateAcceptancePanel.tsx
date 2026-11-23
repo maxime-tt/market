@@ -16,7 +16,7 @@
  * The lot's own read (`useArenaLotRead`: `arenaLotFilters`, lot-scoped, the same
  * shell the lot page uses), reopened while the chain has said nothing
  * ({@link CREATE_ACCEPTANCE_POLL_MS}). The transition is the pure
- * `nextCreateAcceptanceState` (`relay/arenaAuctionCreate.ts`), so "still reading"
+ * `nextCreateAcceptanceState` (`sdk/commerce/auctions/arena/arenaAuctionCreate.ts`), so "still reading"
  * is a fact about the read and never a guess: an absent fact is never rendered
  * as accepted, and never as refused. Both of the chain's words are readable on
  * that read: an acceptance arrives among the kind-1449 facts the base REQ asks
@@ -36,7 +36,7 @@ import {
 import { useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
 import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
 import type { ArenaCreateAcceptanceState, ArenaCreatePublishedFacts } from '@sdk/commerce/auctions/arena'
-import { CREATE_ACCEPTANCE_POLL_MS, nextCreateAcceptanceState } from '@platform/web/auctions/relay/arenaAuctionCreate'
+import { CREATE_ACCEPTANCE_POLL_MS, nextCreateAcceptanceState } from '@sdk/commerce/auctions/arena'
 
 /** One published create, as the publish path reported it, plus the address of its lot. */
 export interface PublishedAuctionCreate extends ArenaCreatePublishedFacts {

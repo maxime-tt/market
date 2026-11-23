@@ -2,7 +2,7 @@
  * platform/web/auctions/auctionPublish.ts — the auction publish bindings that leave `src/publish/`.
  *
  * This module is the auction publish composition root. The **listing** is a kind-1440 arena
- * create on the settled protocol (`relay/arenaAuctionCreate.ts`): the CMS form's fields go
+ * create on the settled protocol (`sdk/commerce/auctions/arena/arenaAuctionCreate.ts`): the CMS form's fields go
  * through one validator, the create is signed by the seller and offered to the relays the
  * arena read reads, and the event it returns is visible to the storefront's auction block,
  * which lists 1440s through `relay/arenaAuctionRead.ts`. The retired kind-30408 tag listing
@@ -34,11 +34,11 @@ import { toast } from 'sonner'
 import { v4 as uuidv4 } from 'uuid'
 import { auctionFormToCreateInput } from '@sdk/commerce/auctions/auctionPublishValidation'
 import type { AuctionFormData } from '@sdk/commerce/auctions/auctionForm'
-import type { ArenaCreatePublishResult } from '@platform/web/auctions/relay/arenaAuctionCreate'
+import type { ArenaCreatePublishResult } from '@sdk/commerce/auctions/arena'
 import type { ArenaCreateRules } from '@sdk/commerce/auctions/auctionPublishValidation'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
-import { arenaCreateRulesFromParams } from '@platform/web/auctions/relay/arenaAuctionCreate'
-import { publishArenaCreate } from '@platform/web/auctions/relay/arenaAuctionCreate'
+import { arenaCreateRulesFromParams } from '@sdk/commerce/auctions/arena'
+import { publishArenaCreate } from '@sdk/commerce/auctions/arena'
 import {
 	publishAuctionClaimMarkerToPrivateRelays,
 	publishRequired,

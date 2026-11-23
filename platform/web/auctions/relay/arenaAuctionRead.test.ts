@@ -24,7 +24,7 @@ import {
 	ARENA_VERDICT_KIND,
 } from '@sdk/commerce/auctions/constants'
 import { ARENA_REFUSAL_BAD_CONTENT } from '@sdk/commerce/auctions/arena'
-import { makeCreateAdmitEvent } from './arenaCreateAdmitFixture'
+import { makeCreateAdmitEvent } from '@sdk/commerce/auctions/arena/arenaCreateAdmitFixture'
 import {
 	ARENA_READ_KINDS,
 	ARENA_REFUSAL_BAD_IDENTITY,

@@ -54,7 +54,7 @@ import {
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { receiptParamsVersionMismatch, type ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
 import { auctionListStatus, relayCounts } from '@platform/web/storefront/auctionListRead'
-import { arenaChainClock } from '@platform/web/auctions/relay/arenaClock'
+import { arenaChainClock } from '@sdk/commerce/auctions/arena'
 import type {
 	ArenaAuctionBidModel,
 	ArenaAuctionCardModel,

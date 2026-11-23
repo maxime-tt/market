@@ -19,11 +19,11 @@
  *
  * `ArenaBidSubmissionState` / `bidSubmissionStepper`
  * (`ui/auction/arena/bid-panel.tsx`) plus its pure transition helper
- * `nextPublishedBidState` (`platform/web/auctions/relay/arenaBidPublish.ts`):
+ * `nextPublishedBidState` (`sdk/commerce/auctions/arena/arenaBidPublish.ts`):
  * a discriminated union of states, a derivation that maps one state to the
  * steps to render, and a presenter that only shows what the derivation
- * concluded. The transition helper lives on the platform side, next to the
- * publish path (`relay/arenaAuctionCreate.ts` `nextCreateAcceptanceState`),
+ * concluded. The transition helper lives in the sdk, next to the
+ * publish path (`arenaAuctionCreate.ts` `nextCreateAcceptanceState`),
  * for the same reason the bid's does.
  *
  * ## Each step rests on its own fact

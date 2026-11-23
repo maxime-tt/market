@@ -2,8 +2,8 @@
  * `submission.ts` — the arena 1440-series **submission state shapes**: what a
  * surface may say about a bid or a create it has just published, as the publish
  * path reports it. These unions are the data the relay publish path produces
- * (`platform/web/auctions/relay/arenaBidPublish.ts`,
- * `platform/web/auctions/relay/arenaAuctionCreate.ts`) and the data the ui
+ * (`sdk/commerce/auctions/arena/arenaBidPublish.ts`,
+ * `sdk/commerce/auctions/arena/arenaAuctionCreate.ts`) and the data the ui
  * steppers render, so they are declared once here for both sides instead of
  * each re-declaring them. The pure derivations that step a state and the
  * user-visible copy that renders it stay in the ui components

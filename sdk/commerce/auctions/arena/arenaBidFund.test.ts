@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidFund.test.ts` — the funding assembly seam.
+ * `sdk/commerce/auctions/arena/arenaBidFund.test.ts` — the funding assembly seam.
  *
  * No network, no mint, no relay. Three doubles stand in for the outside world:
  * the config, the wallet (signer + manager) and the escrow send. The escrow

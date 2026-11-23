@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidPublish.test.ts` — the 1441 publish path.
+ * `sdk/commerce/auctions/arena/arenaBidPublish.test.ts` — the 1441 publish path.
  *
  * No network. Two kinds of proof here:
  *
@@ -20,14 +20,9 @@
 import { describe, expect, test } from 'bun:test'
 import { getEventHash } from 'nostr-tools/pure'
 import type { Event } from '@sdk/core/nostr-io'
-import type { EventFilter, EventStreamItem, NostrEventLike } from '@sdk/core'
+import type { NostrEventLike } from '@sdk/core'
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
 import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
-import {
-	createArenaAuctionRead,
-	type ArenaAuctionReadInit,
-	type ArenaRelayOpen,
-} from '@platform/web/auctions/relay/arenaAuctionRead'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidderState } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
@@ -47,7 +42,7 @@ import {
 	type ArenaBidSigner,
 } from './arenaBidPublish'
 import { OutputData, schnorrSignDigest } from '@cashu/cashu-ts'
-import { toAuctionDetailModel } from './auctionSurfacesRead'
+import { toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import {
 	arenaWalletPubkey,
 	buildArenaBidFunding,
@@ -516,21 +511,6 @@ describe('publishArenaBid — the publish path re-checks even when the button wa
 // ---------- Round-trip through the REAL gate ------------------------------
 
 describe('round-trip: a published 1441 is what the read adapter binds', () => {
-	/** Drive the real read over one fake relay that serves the given events. */
-	async function readBack(events: NostrEventLike[]) {
-		const openRelay: ArenaRelayOpen = (
-			_filters: readonly EventFilter[],
-			_options: ArenaAuctionReadInit extends never ? never : { signal?: AbortSignal },
-		) =>
-			(async function* () {
-				for (const event of events) yield { type: 'event', event } as EventStreamItem<NostrEventLike>
-				yield { type: 'caught-up', info: { eose: [RELAY_A], pending: [], complete: true } } as EventStreamItem<NostrEventLike>
-			})()
-		const read = createArenaAuctionRead({ relays: [RELAY_A], openRelay: () => openRelay, deadlineMs: 50 })
-		const result = await read.snapshot()
-		return result
-	}
-
 	/** Decode through the real gate; a fixture that fails it would silently test nothing. */
 	function gated(event: NostrEventLike, relay = RELAY_A) {
 		const result = decodeArenaEvent(event, relay)
@@ -634,35 +614,6 @@ describe('round-trip: a published 1441 is what the read adapter binds', () => {
 		expect(nextPublishedBidState({ previous: state!, model: before, readStatus: 'settled', chainAdvancing: true, escrowLocktime: null, now: NOW }).phase).toBe(
 			'unpublished',
 		)
-	})
-})
-
-// ---------- Read-back over a live relay stream (still local) --------------
-
-describe('readBack — fixtures used by the round-trip', () => {
-	test('the fake relay seam drives the real read to caught-up', async () => {
-		const read = createArenaAuctionRead({
-			relays: [RELAY_A],
-			openRelay: () =>
-				async function* () {
-					yield {
-						type: 'event',
-						event: {
-							id: 'cf'.repeat(32),
-							pubkey: SELLER,
-							created_at: 1000,
-							kind: 1440,
-							tags: [['d', 'lot-1']],
-							content: JSON.stringify({ auction_id: 'lot-1', starting_bid: 1000 }),
-						},
-					} as EventStreamItem<NostrEventLike>
-					yield { type: 'caught-up', info: { eose: [RELAY_A], pending: [], complete: true } } as EventStreamItem<NostrEventLike>
-				},
-			deadlineMs: 50,
-		})
-		const snapshot = await read.snapshot()
-		expect(snapshot.auctions).toHaveLength(1)
-		expect(snapshot.health.answered).toEqual([RELAY_A])
 	})
 })
 

@@ -70,7 +70,7 @@ import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidFunding, ArenaBidFundingTerms, ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 import { arenaEscrowSendOverCoco } from '@platform/web/auctions/relay/arenaEscrowCocoSend'
-import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
+import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
 import { cashuStore } from '@platform/web/wallet/cashuStore'
 import { walletOps } from '@platform/web/wallet/walletOps'
 import { ArenaBidPanel } from '@ui/auction/arena/bid-panel'
@@ -82,7 +82,7 @@ import {
 	publishArenaBid,
 	submissionFromError,
 	type ArenaBidderState,
-} from '@platform/web/auctions/relay/arenaBidPublish'
+} from '@sdk/commerce/auctions/arena'
 import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /**

@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidPublish.ts` — the 1441 (arena bid)
+ * `sdk/commerce/auctions/arena/arenaBidPublish.ts` — the 1441 (arena bid)
  * publish path.
  *
  * ## What this is
@@ -11,14 +11,15 @@
  * publication in this module — those are the other slices on the frozen kind
  * map (`1443` refund, `1444` settle, `1445` verdict, `1446` funding abort).
  *
- * ## Why it is on the platform side
+ * ## Why it is a pure sdk module
  *
  * `ui/AGENTS.md:18-28` — `ui/` may not import `@platform/…` or `nostr-tools`;
  * `ui/AGENTS.md:120` — no data fetching, no publishing in `ui/`;
  * `ui/AGENTS.md:38-41` — "Data adapters … are invoked by the platform/assembler
  * and passed down as props." The bid panel receives its `check` and its
- * `submission` state as props; this module produces both, and holds the only
- * code in the feature that signs or publishes.
+ * `submission` state as props; this module produces both through injected ports,
+ * so it holds no key and opens no socket. The host supplies the signer, the
+ * publisher and the relay set.
  *
  * ## The wire shape, and where each field comes from
  *
@@ -107,18 +108,11 @@
 import { getEventHash } from 'nostr-tools/pure'
 import type { Event, NostrIo } from '@sdk/core/nostr-io'
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
-import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
-import {
-	arenaBidBlock,
-	checkArenaBid,
-	bidBlockedCopy,
-	type ArenaBidCheck,
-	type ArenaBidBlockedReason,
-	type ArenaBidderState,
-} from '@sdk/commerce/auctions/arena'
-import type { ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
-import { arenaAuctionCoordinate } from '@sdk/commerce/auctions/arena'
-import { verifyArenaBidFunding, type ArenaBidFunding, type ArenaBidFundingTerms } from '@sdk/commerce/auctions/arena'
+import { arenaAuctionCoordinate } from './arenaCreate'
+import { verifyArenaBidFunding, type ArenaBidFunding, type ArenaBidFundingTerms } from './arenaBidFunding'
+import { arenaBidBlock, checkArenaBid, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason, type ArenaBidderState } from './bidRules'
+import type { ArenaBidSubmissionState } from './submission'
+import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from './view'
 
 const HEX64 = /^[0-9a-f]{64}$/
 

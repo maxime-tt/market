@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidFund.ts` — assembling a funded 1441.
+ * `sdk/commerce/auctions/arena/arenaBidFund.ts` — assembling a funded 1441.
  *
  * ## What this module is
  *
@@ -52,7 +52,7 @@
  * does not publish, it does not refund, and it never invents a key or a mint
  * url: a missing one is a named refusal, never a guess.
  */
-import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
+import { lockArenaEscrowWithCoco, type ArenaEscrowSendManager } from './arenaBidEscrow'
 import {
 	arenaBidLocktimeFloor,
 	arenaDenominationSplit,
@@ -64,8 +64,8 @@ import {
 	type ArenaBidSplitRow,
 	type ArenaEscrowProof,
 	type ArenaWalletSpendSigner,
-} from '@sdk/commerce/auctions/arena'
-import { lockArenaEscrowWithCoco, type ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
+} from './arenaBidFunding'
+import type { ArenaAuctionDetailModel } from './view'
 
 // =========================================================================
 // Ports

@@ -58,7 +58,7 @@ import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profi
 import { chainClockLabel, shortKey } from '@ui/auction/arena/model'
 import type { ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBidHost'
-import { arenaChainAdvancing } from '@platform/web/auctions/relay/arenaBidPublish'
+import { arenaChainAdvancing } from '@sdk/commerce/auctions/arena'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { AuctionFulfilmentHost } from '@platform/web/dashboard/AuctionFulfilmentHost'
 import { lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
