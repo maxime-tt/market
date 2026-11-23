@@ -96,12 +96,12 @@ export const nav: WidgetLibrary = {
 			name: 'BackButtonResolvedTarget',
 			render: () => {
 				// The host resolves the label from the model, never from the path.
-				const target = resolveBackTarget('/dashboard/sales/messages')
+				const target = resolveBackTarget('/messages/npub1abc')
 				return (
 					<div className="rounded-md border border-dashed p-3">
 						<BackButton label={target?.label ?? 'Back'} onClick={() => {}} />
 						<p className="mt-2 text-xs text-text-mid">
-							resolveBackTarget('/dashboard/sales/messages') → {target ? `${target.kind}: ${target.label}` : 'null'}
+							resolveBackTarget('/messages/npub1abc') → {target ? `${target.kind}: ${target.label}` : 'null'}
 						</p>
 					</div>
 				)

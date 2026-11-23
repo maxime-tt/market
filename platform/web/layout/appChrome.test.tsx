@@ -165,4 +165,11 @@ describe('usesArenaChrome', () => {
 			expect(usesArenaChrome(path)).toBe(false)
 		}
 	})
+
+	test('the admin prefix is not arena chrome', () => {
+		// ADR-0049 decision 2: the admin experience is not browse.
+		for (const path of ['/admin', '/admin/x']) {
+			expect(usesArenaChrome(path)).toBe(false)
+		}
+	})
 })

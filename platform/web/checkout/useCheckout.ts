@@ -743,7 +743,7 @@ export function useCheckout() {
 		if (currentStep === 'complete') {
 			cartActions.clear()
 		}
-		navigate({ to: '/dashboard/account/your-purchases' })
+		navigate({ to: '/purchases' })
 	}
 
 	const goBackToPreviousStep = () => {

@@ -46,7 +46,7 @@ import type { RouteIntent } from '@sdk/commerce/storefront/routeIntent'
  * the document only reaches a relay when the author presses Publish there. That
  * is why a page created and abandoned is never live.
  *
- * Gating mirrors `/dashboard/app-settings/routes`: `useAmIAdmin`, the same query
+ * Gating mirrors `/admin/routes`: `useAmIAdmin`, the same query
  * the dashboard nav already keys on. The server still decides — an editor who
  * reached the endpoint would be accepted by the ingest's ACL, and a non-admin is
  * refused there regardless of what this page shows.
@@ -139,7 +139,7 @@ export function PagePickerField({
 }
 
 /**
- * `/dashboard/app-settings/pages` — the author's pages, and the one action that
+ * `/admin/pages` — the author's pages, and the one action that
  * makes another: name it.
  */
 export function PagesPage({ suggestedName }: { suggestedName?: string }) {
@@ -196,7 +196,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 
 	const openPage = useCallback(
 		(target: string) => {
-			void navigate({ to: '/dashboard/app-settings/pages/$d', params: { d: target } })
+			void navigate({ to: '/admin/pages/$d', params: { d: target } })
 		},
 		[navigate],
 	)
@@ -283,7 +283,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 
 				<p className="text-text-mid text-xs">
 					A page&rsquo;s name is its address and cannot be changed later.{' '}
-					<Link to="/dashboard/app-settings/routes" className="underline" data-testid="pages-all-addresses">
+					<Link to="/admin/routes" className="underline" data-testid="pages-all-addresses">
 						All addresses
 					</Link>
 				</p>
@@ -292,7 +292,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 	)
 }
 
-/** `/dashboard/app-settings/pages/$d` — the same editor, at this page's address. */
+/** `/admin/pages/$d` — the same editor, at this page's address. */
 export function PageEditorPage({ d }: { d: string }) {
 	useDashboardTitle(`Page: ${d}`)
 

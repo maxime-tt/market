@@ -2,7 +2,7 @@
  * `roles.test.ts` — the role parsers, predicates and projections.
  *
  * Roles are security-relevant in both directions: `isAdmin === false` locks a real admin out of
- * `/dashboard/app-settings`, and `=== true` grants publish rights. Every grant and every refusal is
+ * `/admin/*`, and `=== true` grants publish rights. Every grant and every refusal is
  * asserted explicitly, and the fail-closed table pins the exact-match pubkey comparison (a
  * differently-cased hex pubkey is *not* an admin — see `roles.md`, "Role precedence and fail-closed").
  */

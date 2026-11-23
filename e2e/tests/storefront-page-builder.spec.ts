@@ -217,7 +217,7 @@ test.describe('storefront page builder', () => {
 
 		// The editor at `/pages/$d` reads, drafts and publishes at exactly that
 		// address — the seam this spec exists to pin.
-		await merchantPage.goto(`/dashboard/app-settings/pages/${d}`)
+		await merchantPage.goto(`/admin/pages/${d}`)
 		await expect(merchantPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 		await expect(merchantPage.getByText(marker)).toBeVisible({ timeout: 20_000 })
 

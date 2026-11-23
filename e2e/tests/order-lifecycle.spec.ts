@@ -209,7 +209,7 @@ test.describe('Order Lifecycle', () => {
 		await expect(merchantPage.getByText('Shipped', { exact: true })).toBeVisible({ timeout: 15_000 })
 
 		// ─── 6. Buyer marks order as received ─────────────────────────
-		await buyerPage.goto('/dashboard/account/your-purchases')
+		await buyerPage.goto('/purchases')
 		await expect(buyerPage.getByRole('heading', { name: 'Your Purchases' })).toBeVisible({ timeout: 15_000 })
 
 		// Click the first (most recent) order link

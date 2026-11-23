@@ -57,6 +57,13 @@ export interface UIState {
 	dialogCallbacks?: Partial<Record<DialogType, any>>
 	dashboardTitle: string
 	dashboardHeaderAction: DashboardHeaderAction | null
+	/**
+	 * Whether the navigation panel is open (ADR-0049 §4). One flag at two
+	 * depths: on a compact viewport it is the `MobileMenu` overlay, on a wide
+	 * viewport it is the inline panel. The bar's trigger toggles it — in the
+	 * browse experience at every width, in the seller and admin experiences
+	 * below `xl`. Off by default.
+	 */
 	mobileMenuOpen: boolean
 	navigation: NavigationState
 	selectedCurrency: SupportedCurrency

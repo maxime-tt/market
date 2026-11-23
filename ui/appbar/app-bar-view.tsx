@@ -116,6 +116,10 @@ export function navFitEstimateCss(minWidth: number): string {
  * shrink to nothing or have the list drawn over it. Where it does appear it wraps
  * inside its lane rather than clipping, and the left track clips (rather than
  * painting over the field) if an operator's instance name ever outgrows it.
+ *
+ * `xl` is 1280px, the single navigation breakpoint (ADR-0049 §7): it is named
+ * once in `platform/web/layout/navBreakpoint.ts` (`NAV_WIDE_QUERY`) and every
+ * `xl:` class here is that same threshold. No second number decides compactness.
  */
 export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, accountSlot, navFitMinWidth, className, ref }) => {
 	// From `xl` the list sits inline only when it fits whole (see use-nav-fit.ts);

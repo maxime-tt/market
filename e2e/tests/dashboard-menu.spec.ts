@@ -20,11 +20,14 @@ test.describe('dashboard menu', () => {
 		await page.reload()
 		await expect(page.getByTestId('sidebar-nav-toggle-products')).toHaveAttribute('aria-expanded', 'false')
 
-		// The section holding the current page cannot fold.
+		// The section holding the current page cannot fold: PRODUCTS stays folded
+		// until a route inside it opens it again.
 		await expect(page.getByTestId('sidebar-nav-toggle-sales')).toHaveAttribute('aria-expanded', 'true')
-		await page.goto('/dashboard/products/bids')
+		await page.goto('/dashboard/products/products')
 		await expect(page.getByTestId('sidebar-nav-toggle-products')).toHaveAttribute('aria-expanded', 'true')
-		await expect(sidebar.getByRole('link', { name: /Bids/ })).toBeVisible()
+		// Bids (placed) is a browse concern since ADR-0049 item 5: the seller's
+		// lots carry bids received, so the seller panel has no Bids row.
+		await expect(sidebar.getByRole('link', { name: /Bids/ })).toHaveCount(0)
 	})
 
 	test('merged pages show tabs and keep one menu row lit', async ({ merchantPage: page }) => {

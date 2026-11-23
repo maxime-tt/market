@@ -9,7 +9,7 @@ test.use({ scenario: 'merchant' })
 
 /**
  * Navigate to an admin-gated route, handling the async admin check.
- * The root route guard in __root.tsx redirects non-admins from /dashboard/app-settings/*.
+ * The root route guard in __root.tsx redirects non-admins from /admin/*.
  * Since the admin check is async (NDK query), the first navigation attempt may be
  * interrupted by a redirect. This helper retries navigation to work around the race.
  */
@@ -81,7 +81,7 @@ const compactNpub = (pubkey: string) => {
 
 test.describe('App Settings', () => {
 	test('admin can navigate to app settings page', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/app-miscelleneous')
+		await gotoAdminRoute(merchantPage, '/admin/app-miscelleneous')
 
 		// devUser1 is admin but NOT owner, so should see permission denied message
 		await expect(merchantPage.getByText("You don't have permission to manage these settings.")).toBeVisible({
@@ -91,8 +91,8 @@ test.describe('App Settings', () => {
 
 	test('non-admin is redirected away from app settings', async ({ buyerPage }) => {
 		// The root route guard redirects non-admins — goto may be interrupted
-		await buyerPage.goto('/dashboard/app-settings/app-miscelleneous', { waitUntil: 'commit' }).catch(() => {})
-		await expect(buyerPage).not.toHaveURL(/app-settings/, { timeout: 10_000 })
+		await buyerPage.goto('/admin/app-miscelleneous', { waitUntil: 'commit' }).catch(() => {})
+		await expect(buyerPage).not.toHaveURL(/\/admin\//, { timeout: 10_000 })
 	})
 })
 
@@ -104,7 +104,7 @@ test.beforeEach(async () => {
 
 test.describe('Featured Items', () => {
 	test('admin can view featured items page with tabs', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expectPageHeading(merchantPage, 'Featured Items')
 
 		// Verify all three tabs exist
@@ -114,7 +114,7 @@ test.describe('Featured Items', () => {
 	})
 
 	test('can add a product to featured list by coordinate', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expectPageHeading(merchantPage, 'Featured Items')
 
 		const dTag = `e2e-featured-${Date.now()}`
@@ -138,12 +138,12 @@ test.describe('Featured Items', () => {
 		}
 
 		// Confirm persisted state after a fresh page load.
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expect(productIdText).toBeVisible({ timeout: 15_000 })
 	})
 
 	test('can remove a product from featured list', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expectPageHeading(merchantPage, 'Featured Items')
 
 		// Add a uniquely identifiable coordinate so the remove assertion targets the exact row
@@ -155,7 +155,7 @@ test.describe('Featured Items', () => {
 	})
 
 	test('collections tab shows empty state', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expectPageHeading(merchantPage, 'Featured Items')
 
 		// Switch to Collections tab
@@ -165,7 +165,7 @@ test.describe('Featured Items', () => {
 	})
 
 	test('can add a user to featured list by hex pubkey', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expectPageHeading(merchantPage, 'Featured Items')
 
 		// Switch to Users tab and wait for it to become active
@@ -182,7 +182,7 @@ test.describe('Featured Items', () => {
 	})
 
 	test('permissions section shows admin role', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/featured-items')
+		await gotoAdminRoute(merchantPage, '/admin/featured-items')
 		await expectPageHeading(merchantPage, 'Featured Items')
 
 		// Scroll to the bottom to find the permissions card
@@ -194,8 +194,8 @@ test.describe('Featured Items', () => {
 
 	test('non-admin user is redirected away from featured items', async ({ buyerPage }) => {
 		// The root route guard redirects non-admins — goto may be interrupted
-		await buyerPage.goto('/dashboard/app-settings/featured-items', { waitUntil: 'commit' }).catch(() => {})
-		await expect(buyerPage).not.toHaveURL(/app-settings/, { timeout: 10_000 })
+		await buyerPage.goto('/admin/featured-items', { waitUntil: 'commit' }).catch(() => {})
+		await expect(buyerPage).not.toHaveURL(/\/admin\//, { timeout: 10_000 })
 	})
 })
 
@@ -207,7 +207,7 @@ test.beforeEach(async () => {
 
 test.describe('Blacklists', () => {
 	test('admin can view blacklists page with tabs', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/blacklists')
+		await gotoAdminRoute(merchantPage, '/admin/blacklists')
 		await expectPageHeading(merchantPage, 'Blacklists')
 
 		// Verify all three tabs exist
@@ -217,7 +217,7 @@ test.describe('Blacklists', () => {
 	})
 
 	test('can add a user to blacklist by hex pubkey', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/blacklists')
+		await gotoAdminRoute(merchantPage, '/admin/blacklists')
 		await expectPageHeading(merchantPage, 'Blacklists')
 
 		await fillAndAdd(merchantPage, 'newUser', devUser2.pk)
@@ -227,7 +227,7 @@ test.describe('Blacklists', () => {
 	})
 
 	test('can remove a user from blacklist', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/blacklists')
+		await gotoAdminRoute(merchantPage, '/admin/blacklists')
 		await expectPageHeading(merchantPage, 'Blacklists')
 		await fillAndAdd(merchantPage, 'newUser', devUser3.pk)
 
@@ -237,7 +237,7 @@ test.describe('Blacklists', () => {
 	})
 
 	test('can add a product to blacklist by coordinate', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/blacklists')
+		await gotoAdminRoute(merchantPage, '/admin/blacklists')
 		await expectPageHeading(merchantPage, 'Blacklists')
 
 		// Switch to Products tab
@@ -253,7 +253,7 @@ test.describe('Blacklists', () => {
 	})
 
 	test('collections tab shows empty state', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/blacklists')
+		await gotoAdminRoute(merchantPage, '/admin/blacklists')
 		await expectPageHeading(merchantPage, 'Blacklists')
 
 		// Switch to Collections tab
@@ -263,7 +263,7 @@ test.describe('Blacklists', () => {
 	})
 
 	test('permissions section shows admin role', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/blacklists')
+		await gotoAdminRoute(merchantPage, '/admin/blacklists')
 		await expectPageHeading(merchantPage, 'Blacklists')
 
 		// Scroll to the bottom to find the permissions card
@@ -275,7 +275,7 @@ test.describe('Blacklists', () => {
 
 	test('non-admin user is redirected away from blacklists', async ({ buyerPage }) => {
 		// The root route guard redirects non-admins — goto may be interrupted
-		await buyerPage.goto('/dashboard/app-settings/blacklists', { waitUntil: 'commit' }).catch(() => {})
-		await expect(buyerPage).not.toHaveURL(/app-settings/, { timeout: 10_000 })
+		await buyerPage.goto('/admin/blacklists', { waitUntil: 'commit' }).catch(() => {})
+		await expect(buyerPage).not.toHaveURL(/\/admin\//, { timeout: 10_000 })
 	})
 })

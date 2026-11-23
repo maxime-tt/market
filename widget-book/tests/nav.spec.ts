@@ -94,6 +94,6 @@ test('resolves the back target from the model, not the path', async ({ page }) =
 	await page.goto('/?library=nav')
 
 	const resolved = page.getByTestId('widget-BackButtonResolvedTarget')
-	await expect(resolved).toContainText("resolveBackTarget('/dashboard/sales/messages')")
+	await expect(resolved).toContainText("resolveBackTarget('/messages/npub1abc')")
 	await expect(resolved.getByRole('button')).toBeVisible()
 })

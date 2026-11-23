@@ -93,7 +93,7 @@ function DashboardInnerComponent() {
 							</Button>
 						</Link>
 
-						<Link to="/dashboard/sales/messages">
+						<Link to="/messages">
 							<Button variant="outline" className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal">
 								<div className="flex items-center gap-3">
 									<DashboardIconTile icon={MessagesSquare} />
@@ -196,9 +196,22 @@ function DashboardInnerComponent() {
 				<Card className="border-primary">
 					<CardHeader>
 						<CardTitle>Getting Started</CardTitle>
-						<CardDescription>Welcome to your marketplace dashboard! Here's how to get started:</CardDescription>
+						<CardDescription>Set up your store, then list your first product.</CardDescription>
 					</CardHeader>
-					<CardContent>
+					<CardContent className="space-y-6">
+						<EmptyState
+							icon={<PackagePlus />}
+							title="You have no listings yet"
+							description="Create your first product to start selling on this marketplace."
+							action={
+								<Link to="/dashboard/products/products/new">
+									<Button variant="default">Create your first product</Button>
+								</Link>
+							}
+						/>
+						<div className="pt-2 border-t">
+							<p className="pt-4 font-semibold">Set up your store</p>
+						</div>
 						<ol className="space-y-4">
 							<li className="flex items-start gap-3">
 								<span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm font-bold flex-shrink-0">
@@ -238,20 +251,6 @@ function DashboardInnerComponent() {
 									<Link to="/dashboard/products/shipping-options">
 										<Button variant="link" className="p-0 h-auto">
 											Configure Shipping →
-										</Button>
-									</Link>
-								</div>
-							</li>
-							<li className="flex items-start gap-3">
-								<span className="flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm font-bold flex-shrink-0">
-									4
-								</span>
-								<div>
-									<div className="font-semibold">Create your first product</div>
-									<p className="text-sm text-muted-foreground">List an item with photos, description, and pricing</p>
-									<Link to="/dashboard/products/products/new">
-										<Button variant="link" className="p-0 h-auto">
-											Create Product →
 										</Button>
 									</Link>
 								</div>

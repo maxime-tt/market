@@ -10,9 +10,15 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as PurchasesRouteImport } from './routes/purchases'
+import { Route as PreferencesRouteImport } from './routes/preferences'
+import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as FaqsRouteImport } from './routes/faqs'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as BidsRouteImport } from './routes/bids'
 import { Route as DashboardLayoutRouteImport } from './routes/_dashboard-layout'
+import { Route as AdminLayoutRouteImport } from './routes/_admin-layout'
 import { Route as VanityNameRouteImport } from './routes/$vanityName'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
@@ -23,13 +29,22 @@ import { Route as AuctionsIndexRouteImport } from './routes/auctions.index'
 import { Route as SearchProductsRouteImport } from './routes/search.products'
 import { Route as ProfileProfileIdRouteImport } from './routes/profile.$profileId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
+import { Route as MessagesPubkeyRouteImport } from './routes/messages.$pubkey'
 import { Route as JoinSplatRouteImport } from './routes/join.$'
 import { Route as CollectionCollectionIdRouteImport } from './routes/collection.$collectionId'
 import { Route as AuctionsAuctionIdRouteImport } from './routes/auctions.$auctionId'
 import { Route as ProductsCategoryIndexRouteImport } from './routes/products.$category.index'
 import { Route as DashboardLayoutDashboardIndexRouteImport } from './routes/_dashboard-layout/dashboard/index'
 import { Route as ProductsCategorySlugRouteImport } from './routes/products.$category.$slug'
+import { Route as DashboardLayoutDashboardOnboardingRouteImport } from './routes/_dashboard-layout/dashboard/onboarding'
 import { Route as DashboardLayoutDashboardAboutRouteImport } from './routes/_dashboard-layout/dashboard/about'
+import { Route as AdminLayoutAdminTeamRouteImport } from './routes/_admin-layout/admin/team'
+import { Route as AdminLayoutAdminRoutesRouteImport } from './routes/_admin-layout/admin/routes'
+import { Route as AdminLayoutAdminRelaysRouteImport } from './routes/_admin-layout/admin/relays'
+import { Route as AdminLayoutAdminPagesRouteImport } from './routes/_admin-layout/admin/pages'
+import { Route as AdminLayoutAdminFeaturedItemsRouteImport } from './routes/_admin-layout/admin/featured-items'
+import { Route as AdminLayoutAdminBlacklistsRouteImport } from './routes/_admin-layout/admin/blacklists'
+import { Route as AdminLayoutAdminAppMiscelleneousRouteImport } from './routes/_admin-layout/admin/app-miscelleneous'
 import { Route as DashboardLayoutDashboardSalesSalesRouteImport } from './routes/_dashboard-layout/dashboard/sales/sales'
 import { Route as DashboardLayoutDashboardSalesMessagesRouteImport } from './routes/_dashboard-layout/dashboard/sales/messages'
 import { Route as DashboardLayoutDashboardSalesCircularEconomyRouteImport } from './routes/_dashboard-layout/dashboard/sales/circular-economy'
@@ -58,6 +73,9 @@ import { Route as DashboardLayoutDashboardAccountNetworkRouteImport } from './ro
 import { Route as DashboardLayoutDashboardAccountMakingPaymentsRouteImport } from './routes/_dashboard-layout/dashboard/account/making-payments'
 import { Route as DashboardLayoutDashboardAccountInvitesRouteImport } from './routes/_dashboard-layout/dashboard/account/invites'
 import { Route as DashboardLayoutDashboardAccountCausesRouteImport } from './routes/_dashboard-layout/dashboard/account/causes'
+import { Route as AdminLayoutAdminRoutesNewRouteImport } from './routes/_admin-layout/admin/routes.new'
+import { Route as AdminLayoutAdminRoutesPathRouteImport } from './routes/_admin-layout/admin/routes.$path'
+import { Route as AdminLayoutAdminPagesDRouteImport } from './routes/_admin-layout/admin/pages.$d'
 import { Route as DashboardLayoutDashboardSalesMessagesPubkeyRouteImport } from './routes/_dashboard-layout/dashboard/sales/messages/$pubkey'
 import { Route as DashboardLayoutDashboardProductsProductsNewRouteImport } from './routes/_dashboard-layout/dashboard/products/products/new'
 import { Route as DashboardLayoutDashboardProductsProductsProductIdRouteImport } from './routes/_dashboard-layout/dashboard/products/products/$productId'
@@ -73,6 +91,26 @@ const SetupRoute = SetupRouteImport.update({
 	path: '/setup',
 	getParentRoute: () => rootRouteImport,
 } as any)
+const PurchasesRoute = PurchasesRouteImport.update({
+	id: '/purchases',
+	path: '/purchases',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const PreferencesRoute = PreferencesRouteImport.update({
+	id: '/preferences',
+	path: '/preferences',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+	id: '/notifications',
+	path: '/notifications',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const MessagesRoute = MessagesRouteImport.update({
+	id: '/messages',
+	path: '/messages',
+	getParentRoute: () => rootRouteImport,
+} as any)
 const FaqsRoute = FaqsRouteImport.update({
 	id: '/faqs',
 	path: '/faqs',
@@ -83,8 +121,17 @@ const CheckoutRoute = CheckoutRouteImport.update({
 	path: '/checkout',
 	getParentRoute: () => rootRouteImport,
 } as any)
+const BidsRoute = BidsRouteImport.update({
+	id: '/bids',
+	path: '/bids',
+	getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardLayoutRoute = DashboardLayoutRouteImport.update({
 	id: '/_dashboard-layout',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const AdminLayoutRoute = AdminLayoutRouteImport.update({
+	id: '/_admin-layout',
 	getParentRoute: () => rootRouteImport,
 } as any)
 const VanityNameRoute = VanityNameRouteImport.update({
@@ -137,6 +184,11 @@ const PostsPostIdRoute = PostsPostIdRouteImport.update({
 	path: '/posts/$postId',
 	getParentRoute: () => rootRouteImport,
 } as any)
+const MessagesPubkeyRoute = MessagesPubkeyRouteImport.update({
+	id: '/$pubkey',
+	path: '/$pubkey',
+	getParentRoute: () => MessagesRoute,
+} as any)
 const JoinSplatRoute = JoinSplatRouteImport.update({
 	id: '/join/$',
 	path: '/join/$',
@@ -167,10 +219,50 @@ const ProductsCategorySlugRoute = ProductsCategorySlugRouteImport.update({
 	path: '/products/$category/$slug',
 	getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardLayoutDashboardOnboardingRoute = DashboardLayoutDashboardOnboardingRouteImport.update({
+	id: '/dashboard/onboarding',
+	path: '/dashboard/onboarding',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
 const DashboardLayoutDashboardAboutRoute = DashboardLayoutDashboardAboutRouteImport.update({
 	id: '/dashboard/about',
 	path: '/dashboard/about',
 	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const AdminLayoutAdminTeamRoute = AdminLayoutAdminTeamRouteImport.update({
+	id: '/admin/team',
+	path: '/admin/team',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminRoutesRoute = AdminLayoutAdminRoutesRouteImport.update({
+	id: '/admin/routes',
+	path: '/admin/routes',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminRelaysRoute = AdminLayoutAdminRelaysRouteImport.update({
+	id: '/admin/relays',
+	path: '/admin/relays',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminPagesRoute = AdminLayoutAdminPagesRouteImport.update({
+	id: '/admin/pages',
+	path: '/admin/pages',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminFeaturedItemsRoute = AdminLayoutAdminFeaturedItemsRouteImport.update({
+	id: '/admin/featured-items',
+	path: '/admin/featured-items',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminBlacklistsRoute = AdminLayoutAdminBlacklistsRouteImport.update({
+	id: '/admin/blacklists',
+	path: '/admin/blacklists',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminAppMiscelleneousRoute = AdminLayoutAdminAppMiscelleneousRouteImport.update({
+	id: '/admin/app-miscelleneous',
+	path: '/admin/app-miscelleneous',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const DashboardLayoutDashboardSalesSalesRoute = DashboardLayoutDashboardSalesSalesRouteImport.update({
 	id: '/dashboard/sales/sales',
@@ -312,6 +404,21 @@ const DashboardLayoutDashboardAccountCausesRoute = DashboardLayoutDashboardAccou
 	path: '/dashboard/account/causes',
 	getParentRoute: () => DashboardLayoutRoute,
 } as any)
+const AdminLayoutAdminRoutesNewRoute = AdminLayoutAdminRoutesNewRouteImport.update({
+	id: '/new',
+	path: '/new',
+	getParentRoute: () => AdminLayoutAdminRoutesRoute,
+} as any)
+const AdminLayoutAdminRoutesPathRoute = AdminLayoutAdminRoutesPathRouteImport.update({
+	id: '/$path',
+	path: '/$path',
+	getParentRoute: () => AdminLayoutAdminRoutesRoute,
+} as any)
+const AdminLayoutAdminPagesDRoute = AdminLayoutAdminPagesDRouteImport.update({
+	id: '/$d',
+	path: '/$d',
+	getParentRoute: () => AdminLayoutAdminPagesRoute,
+} as any)
 const DashboardLayoutDashboardSalesMessagesPubkeyRoute = DashboardLayoutDashboardSalesMessagesPubkeyRouteImport.update({
 	id: '/$pubkey',
 	path: '/$pubkey',
@@ -362,12 +469,18 @@ const DashboardLayoutDashboardAppSettingsPagesDRoute = DashboardLayoutDashboardA
 export interface FileRoutesByFullPath {
 	'/': typeof IndexRoute
 	'/$vanityName': typeof VanityNameRoute
+	'/bids': typeof BidsRoute
 	'/checkout': typeof CheckoutRoute
 	'/faqs': typeof FaqsRoute
+	'/messages': typeof MessagesRouteWithChildren
+	'/notifications': typeof NotificationsRoute
+	'/preferences': typeof PreferencesRoute
+	'/purchases': typeof PurchasesRoute
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
+	'/messages/$pubkey': typeof MessagesPubkeyRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
 	'/search/products': typeof SearchProductsRoute
@@ -376,10 +489,21 @@ export interface FileRoutesByFullPath {
 	'/nostr/': typeof NostrIndexRoute
 	'/posts/': typeof PostsIndexRoute
 	'/products/': typeof ProductsIndexRoute
+	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
+	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
+	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/admin/team': typeof AdminLayoutAdminTeamRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
 	'/products/$category/$slug': typeof ProductsCategorySlugRoute
 	'/dashboard/': typeof DashboardLayoutDashboardIndexRoute
 	'/products/$category/': typeof ProductsCategoryIndexRoute
+	'/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
+	'/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
+	'/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
 	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
 	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
@@ -421,12 +545,18 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
 	'/': typeof IndexRoute
 	'/$vanityName': typeof VanityNameRoute
+	'/bids': typeof BidsRoute
 	'/checkout': typeof CheckoutRoute
 	'/faqs': typeof FaqsRoute
+	'/messages': typeof MessagesRouteWithChildren
+	'/notifications': typeof NotificationsRoute
+	'/preferences': typeof PreferencesRoute
+	'/purchases': typeof PurchasesRoute
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
+	'/messages/$pubkey': typeof MessagesPubkeyRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
 	'/search/products': typeof SearchProductsRoute
@@ -435,10 +565,21 @@ export interface FileRoutesByTo {
 	'/nostr': typeof NostrIndexRoute
 	'/posts': typeof PostsIndexRoute
 	'/products': typeof ProductsIndexRoute
+	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
+	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
+	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/admin/team': typeof AdminLayoutAdminTeamRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
 	'/products/$category/$slug': typeof ProductsCategorySlugRoute
 	'/dashboard': typeof DashboardLayoutDashboardIndexRoute
 	'/products/$category': typeof ProductsCategoryIndexRoute
+	'/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
+	'/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
+	'/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
 	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
 	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
@@ -481,13 +622,20 @@ export interface FileRoutesById {
 	__root__: typeof rootRouteImport
 	'/': typeof IndexRoute
 	'/$vanityName': typeof VanityNameRoute
+	'/_admin-layout': typeof AdminLayoutRouteWithChildren
 	'/_dashboard-layout': typeof DashboardLayoutRouteWithChildren
+	'/bids': typeof BidsRoute
 	'/checkout': typeof CheckoutRoute
 	'/faqs': typeof FaqsRoute
+	'/messages': typeof MessagesRouteWithChildren
+	'/notifications': typeof NotificationsRoute
+	'/preferences': typeof PreferencesRoute
+	'/purchases': typeof PurchasesRoute
 	'/setup': typeof SetupRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
+	'/messages/$pubkey': typeof MessagesPubkeyRoute
 	'/posts/$postId': typeof PostsPostIdRoute
 	'/profile/$profileId': typeof ProfileProfileIdRoute
 	'/search/products': typeof SearchProductsRoute
@@ -496,10 +644,21 @@ export interface FileRoutesById {
 	'/nostr/': typeof NostrIndexRoute
 	'/posts/': typeof PostsIndexRoute
 	'/products/': typeof ProductsIndexRoute
+	'/_admin-layout/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
+	'/_admin-layout/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/_admin-layout/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/_admin-layout/admin/relays': typeof AdminLayoutAdminRelaysRoute
+	'/_admin-layout/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/_admin-layout/admin/team': typeof AdminLayoutAdminTeamRoute
 	'/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/_dashboard-layout/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
 	'/products/$category/$slug': typeof ProductsCategorySlugRoute
 	'/_dashboard-layout/dashboard/': typeof DashboardLayoutDashboardIndexRoute
 	'/products/$category/': typeof ProductsCategoryIndexRoute
+	'/_admin-layout/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
+	'/_admin-layout/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
+	'/_admin-layout/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
 	'/_dashboard-layout/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
 	'/_dashboard-layout/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
 	'/_dashboard-layout/dashboard/account/making-payments': typeof DashboardLayoutDashboardAccountMakingPaymentsRoute
@@ -543,12 +702,18 @@ export interface FileRouteTypes {
 	fullPaths:
 		| '/'
 		| '/$vanityName'
+		| '/bids'
 		| '/checkout'
 		| '/faqs'
+		| '/messages'
+		| '/notifications'
+		| '/preferences'
+		| '/purchases'
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
+		| '/messages/$pubkey'
 		| '/posts/$postId'
 		| '/profile/$profileId'
 		| '/search/products'
@@ -557,10 +722,21 @@ export interface FileRouteTypes {
 		| '/nostr/'
 		| '/posts/'
 		| '/products/'
+		| '/admin/app-miscelleneous'
+		| '/admin/blacklists'
+		| '/admin/featured-items'
+		| '/admin/pages'
+		| '/admin/relays'
+		| '/admin/routes'
+		| '/admin/team'
 		| '/dashboard/about'
+		| '/dashboard/onboarding'
 		| '/products/$category/$slug'
 		| '/dashboard/'
 		| '/products/$category/'
+		| '/admin/pages/$d'
+		| '/admin/routes/$path'
+		| '/admin/routes/new'
 		| '/dashboard/account/causes'
 		| '/dashboard/account/invites'
 		| '/dashboard/account/making-payments'
@@ -602,12 +778,18 @@ export interface FileRouteTypes {
 	to:
 		| '/'
 		| '/$vanityName'
+		| '/bids'
 		| '/checkout'
 		| '/faqs'
+		| '/messages'
+		| '/notifications'
+		| '/preferences'
+		| '/purchases'
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
+		| '/messages/$pubkey'
 		| '/posts/$postId'
 		| '/profile/$profileId'
 		| '/search/products'
@@ -616,10 +798,21 @@ export interface FileRouteTypes {
 		| '/nostr'
 		| '/posts'
 		| '/products'
+		| '/admin/app-miscelleneous'
+		| '/admin/blacklists'
+		| '/admin/featured-items'
+		| '/admin/pages'
+		| '/admin/relays'
+		| '/admin/routes'
+		| '/admin/team'
 		| '/dashboard/about'
+		| '/dashboard/onboarding'
 		| '/products/$category/$slug'
 		| '/dashboard'
 		| '/products/$category'
+		| '/admin/pages/$d'
+		| '/admin/routes/$path'
+		| '/admin/routes/new'
 		| '/dashboard/account/causes'
 		| '/dashboard/account/invites'
 		| '/dashboard/account/making-payments'
@@ -661,13 +854,20 @@ export interface FileRouteTypes {
 		| '__root__'
 		| '/'
 		| '/$vanityName'
+		| '/_admin-layout'
 		| '/_dashboard-layout'
+		| '/bids'
 		| '/checkout'
 		| '/faqs'
+		| '/messages'
+		| '/notifications'
+		| '/preferences'
+		| '/purchases'
 		| '/setup'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
+		| '/messages/$pubkey'
 		| '/posts/$postId'
 		| '/profile/$profileId'
 		| '/search/products'
@@ -676,10 +876,21 @@ export interface FileRouteTypes {
 		| '/nostr/'
 		| '/posts/'
 		| '/products/'
+		| '/_admin-layout/admin/app-miscelleneous'
+		| '/_admin-layout/admin/blacklists'
+		| '/_admin-layout/admin/featured-items'
+		| '/_admin-layout/admin/pages'
+		| '/_admin-layout/admin/relays'
+		| '/_admin-layout/admin/routes'
+		| '/_admin-layout/admin/team'
 		| '/_dashboard-layout/dashboard/about'
+		| '/_dashboard-layout/dashboard/onboarding'
 		| '/products/$category/$slug'
 		| '/_dashboard-layout/dashboard/'
 		| '/products/$category/'
+		| '/_admin-layout/admin/pages/$d'
+		| '/_admin-layout/admin/routes/$path'
+		| '/_admin-layout/admin/routes/new'
 		| '/_dashboard-layout/dashboard/account/causes'
 		| '/_dashboard-layout/dashboard/account/invites'
 		| '/_dashboard-layout/dashboard/account/making-payments'
@@ -722,9 +933,15 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
 	IndexRoute: typeof IndexRoute
 	VanityNameRoute: typeof VanityNameRoute
+	AdminLayoutRoute: typeof AdminLayoutRouteWithChildren
 	DashboardLayoutRoute: typeof DashboardLayoutRouteWithChildren
+	BidsRoute: typeof BidsRoute
 	CheckoutRoute: typeof CheckoutRoute
 	FaqsRoute: typeof FaqsRoute
+	MessagesRoute: typeof MessagesRouteWithChildren
+	NotificationsRoute: typeof NotificationsRoute
+	PreferencesRoute: typeof PreferencesRoute
+	PurchasesRoute: typeof PurchasesRoute
 	SetupRoute: typeof SetupRoute
 	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
@@ -750,6 +967,34 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof SetupRouteImport
 			parentRoute: typeof rootRouteImport
 		}
+		'/purchases': {
+			id: '/purchases'
+			path: '/purchases'
+			fullPath: '/purchases'
+			preLoaderRoute: typeof PurchasesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/preferences': {
+			id: '/preferences'
+			path: '/preferences'
+			fullPath: '/preferences'
+			preLoaderRoute: typeof PreferencesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/notifications': {
+			id: '/notifications'
+			path: '/notifications'
+			fullPath: '/notifications'
+			preLoaderRoute: typeof NotificationsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/messages': {
+			id: '/messages'
+			path: '/messages'
+			fullPath: '/messages'
+			preLoaderRoute: typeof MessagesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
 		'/faqs': {
 			id: '/faqs'
 			path: '/faqs'
@@ -764,11 +1009,25 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof CheckoutRouteImport
 			parentRoute: typeof rootRouteImport
 		}
+		'/bids': {
+			id: '/bids'
+			path: '/bids'
+			fullPath: '/bids'
+			preLoaderRoute: typeof BidsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
 		'/_dashboard-layout': {
 			id: '/_dashboard-layout'
 			path: ''
 			fullPath: '/'
 			preLoaderRoute: typeof DashboardLayoutRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/_admin-layout': {
+			id: '/_admin-layout'
+			path: ''
+			fullPath: '/'
+			preLoaderRoute: typeof AdminLayoutRouteImport
 			parentRoute: typeof rootRouteImport
 		}
 		'/$vanityName': {
@@ -841,6 +1100,13 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof PostsPostIdRouteImport
 			parentRoute: typeof rootRouteImport
 		}
+		'/messages/$pubkey': {
+			id: '/messages/$pubkey'
+			path: '/$pubkey'
+			fullPath: '/messages/$pubkey'
+			preLoaderRoute: typeof MessagesPubkeyRouteImport
+			parentRoute: typeof MessagesRoute
+		}
 		'/join/$': {
 			id: '/join/$'
 			path: '/join/$'
@@ -883,12 +1149,68 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof ProductsCategorySlugRouteImport
 			parentRoute: typeof rootRouteImport
 		}
+		'/_dashboard-layout/dashboard/onboarding': {
+			id: '/_dashboard-layout/dashboard/onboarding'
+			path: '/dashboard/onboarding'
+			fullPath: '/dashboard/onboarding'
+			preLoaderRoute: typeof DashboardLayoutDashboardOnboardingRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
 		'/_dashboard-layout/dashboard/about': {
 			id: '/_dashboard-layout/dashboard/about'
 			path: '/dashboard/about'
 			fullPath: '/dashboard/about'
 			preLoaderRoute: typeof DashboardLayoutDashboardAboutRouteImport
 			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_admin-layout/admin/team': {
+			id: '/_admin-layout/admin/team'
+			path: '/admin/team'
+			fullPath: '/admin/team'
+			preLoaderRoute: typeof AdminLayoutAdminTeamRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/routes': {
+			id: '/_admin-layout/admin/routes'
+			path: '/admin/routes'
+			fullPath: '/admin/routes'
+			preLoaderRoute: typeof AdminLayoutAdminRoutesRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/relays': {
+			id: '/_admin-layout/admin/relays'
+			path: '/admin/relays'
+			fullPath: '/admin/relays'
+			preLoaderRoute: typeof AdminLayoutAdminRelaysRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/pages': {
+			id: '/_admin-layout/admin/pages'
+			path: '/admin/pages'
+			fullPath: '/admin/pages'
+			preLoaderRoute: typeof AdminLayoutAdminPagesRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/featured-items': {
+			id: '/_admin-layout/admin/featured-items'
+			path: '/admin/featured-items'
+			fullPath: '/admin/featured-items'
+			preLoaderRoute: typeof AdminLayoutAdminFeaturedItemsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/blacklists': {
+			id: '/_admin-layout/admin/blacklists'
+			path: '/admin/blacklists'
+			fullPath: '/admin/blacklists'
+			preLoaderRoute: typeof AdminLayoutAdminBlacklistsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/app-miscelleneous': {
+			id: '/_admin-layout/admin/app-miscelleneous'
+			path: '/admin/app-miscelleneous'
+			fullPath: '/admin/app-miscelleneous'
+			preLoaderRoute: typeof AdminLayoutAdminAppMiscelleneousRouteImport
+			parentRoute: typeof AdminLayoutRoute
 		}
 		'/_dashboard-layout/dashboard/sales/sales': {
 			id: '/_dashboard-layout/dashboard/sales/sales'
@@ -1086,6 +1408,27 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof DashboardLayoutDashboardAccountCausesRouteImport
 			parentRoute: typeof DashboardLayoutRoute
 		}
+		'/_admin-layout/admin/routes/new': {
+			id: '/_admin-layout/admin/routes/new'
+			path: '/new'
+			fullPath: '/admin/routes/new'
+			preLoaderRoute: typeof AdminLayoutAdminRoutesNewRouteImport
+			parentRoute: typeof AdminLayoutAdminRoutesRoute
+		}
+		'/_admin-layout/admin/routes/$path': {
+			id: '/_admin-layout/admin/routes/$path'
+			path: '/$path'
+			fullPath: '/admin/routes/$path'
+			preLoaderRoute: typeof AdminLayoutAdminRoutesPathRouteImport
+			parentRoute: typeof AdminLayoutAdminRoutesRoute
+		}
+		'/_admin-layout/admin/pages/$d': {
+			id: '/_admin-layout/admin/pages/$d'
+			path: '/$d'
+			fullPath: '/admin/pages/$d'
+			preLoaderRoute: typeof AdminLayoutAdminPagesDRouteImport
+			parentRoute: typeof AdminLayoutAdminPagesRoute
+		}
 		'/_dashboard-layout/dashboard/sales/messages/$pubkey': {
 			id: '/_dashboard-layout/dashboard/sales/messages/$pubkey'
 			path: '/$pubkey'
@@ -1151,6 +1494,50 @@ declare module '@tanstack/react-router' {
 		}
 	}
 }
+
+interface AdminLayoutAdminPagesRouteChildren {
+	AdminLayoutAdminPagesDRoute: typeof AdminLayoutAdminPagesDRoute
+}
+
+const AdminLayoutAdminPagesRouteChildren: AdminLayoutAdminPagesRouteChildren = {
+	AdminLayoutAdminPagesDRoute: AdminLayoutAdminPagesDRoute,
+}
+
+const AdminLayoutAdminPagesRouteWithChildren = AdminLayoutAdminPagesRoute._addFileChildren(AdminLayoutAdminPagesRouteChildren)
+
+interface AdminLayoutAdminRoutesRouteChildren {
+	AdminLayoutAdminRoutesPathRoute: typeof AdminLayoutAdminRoutesPathRoute
+	AdminLayoutAdminRoutesNewRoute: typeof AdminLayoutAdminRoutesNewRoute
+}
+
+const AdminLayoutAdminRoutesRouteChildren: AdminLayoutAdminRoutesRouteChildren = {
+	AdminLayoutAdminRoutesPathRoute: AdminLayoutAdminRoutesPathRoute,
+	AdminLayoutAdminRoutesNewRoute: AdminLayoutAdminRoutesNewRoute,
+}
+
+const AdminLayoutAdminRoutesRouteWithChildren = AdminLayoutAdminRoutesRoute._addFileChildren(AdminLayoutAdminRoutesRouteChildren)
+
+interface AdminLayoutRouteChildren {
+	AdminLayoutAdminAppMiscelleneousRoute: typeof AdminLayoutAdminAppMiscelleneousRoute
+	AdminLayoutAdminBlacklistsRoute: typeof AdminLayoutAdminBlacklistsRoute
+	AdminLayoutAdminFeaturedItemsRoute: typeof AdminLayoutAdminFeaturedItemsRoute
+	AdminLayoutAdminPagesRoute: typeof AdminLayoutAdminPagesRouteWithChildren
+	AdminLayoutAdminRelaysRoute: typeof AdminLayoutAdminRelaysRoute
+	AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
+	AdminLayoutAdminTeamRoute: typeof AdminLayoutAdminTeamRoute
+}
+
+const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
+	AdminLayoutAdminAppMiscelleneousRoute: AdminLayoutAdminAppMiscelleneousRoute,
+	AdminLayoutAdminBlacklistsRoute: AdminLayoutAdminBlacklistsRoute,
+	AdminLayoutAdminFeaturedItemsRoute: AdminLayoutAdminFeaturedItemsRoute,
+	AdminLayoutAdminPagesRoute: AdminLayoutAdminPagesRouteWithChildren,
+	AdminLayoutAdminRelaysRoute: AdminLayoutAdminRelaysRoute,
+	AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
+	AdminLayoutAdminTeamRoute: AdminLayoutAdminTeamRoute,
+}
+
+const AdminLayoutRouteWithChildren = AdminLayoutRoute._addFileChildren(AdminLayoutRouteChildren)
 
 interface DashboardLayoutDashboardAppSettingsPagesRouteChildren {
 	DashboardLayoutDashboardAppSettingsPagesDRoute: typeof DashboardLayoutDashboardAppSettingsPagesDRoute
@@ -1232,6 +1619,7 @@ const DashboardLayoutDashboardSalesMessagesRouteWithChildren = DashboardLayoutDa
 
 interface DashboardLayoutRouteChildren {
 	DashboardLayoutDashboardAboutRoute: typeof DashboardLayoutDashboardAboutRoute
+	DashboardLayoutDashboardOnboardingRoute: typeof DashboardLayoutDashboardOnboardingRoute
 	DashboardLayoutDashboardIndexRoute: typeof DashboardLayoutDashboardIndexRoute
 	DashboardLayoutDashboardAccountCausesRoute: typeof DashboardLayoutDashboardAccountCausesRoute
 	DashboardLayoutDashboardAccountInvitesRoute: typeof DashboardLayoutDashboardAccountInvitesRoute
@@ -1265,6 +1653,7 @@ interface DashboardLayoutRouteChildren {
 
 const DashboardLayoutRouteChildren: DashboardLayoutRouteChildren = {
 	DashboardLayoutDashboardAboutRoute: DashboardLayoutDashboardAboutRoute,
+	DashboardLayoutDashboardOnboardingRoute: DashboardLayoutDashboardOnboardingRoute,
 	DashboardLayoutDashboardIndexRoute: DashboardLayoutDashboardIndexRoute,
 	DashboardLayoutDashboardAccountCausesRoute: DashboardLayoutDashboardAccountCausesRoute,
 	DashboardLayoutDashboardAccountInvitesRoute: DashboardLayoutDashboardAccountInvitesRoute,
@@ -1298,12 +1687,28 @@ const DashboardLayoutRouteChildren: DashboardLayoutRouteChildren = {
 
 const DashboardLayoutRouteWithChildren = DashboardLayoutRoute._addFileChildren(DashboardLayoutRouteChildren)
 
+interface MessagesRouteChildren {
+	MessagesPubkeyRoute: typeof MessagesPubkeyRoute
+}
+
+const MessagesRouteChildren: MessagesRouteChildren = {
+	MessagesPubkeyRoute: MessagesPubkeyRoute,
+}
+
+const MessagesRouteWithChildren = MessagesRoute._addFileChildren(MessagesRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
 	IndexRoute: IndexRoute,
 	VanityNameRoute: VanityNameRoute,
+	AdminLayoutRoute: AdminLayoutRouteWithChildren,
 	DashboardLayoutRoute: DashboardLayoutRouteWithChildren,
+	BidsRoute: BidsRoute,
 	CheckoutRoute: CheckoutRoute,
 	FaqsRoute: FaqsRoute,
+	MessagesRoute: MessagesRouteWithChildren,
+	NotificationsRoute: NotificationsRoute,
+	PreferencesRoute: PreferencesRoute,
+	PurchasesRoute: PurchasesRoute,
 	SetupRoute: SetupRoute,
 	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,

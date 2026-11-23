@@ -21,6 +21,8 @@
  * which no route or nav item defines.
  */
 
+import type { Experience } from './experience'
+
 /** A notification counter the host can supply for a nav item's badge. */
 export type NavBadgeKey =
 	| 'unseenOrders'
@@ -87,6 +89,8 @@ export interface NavSection {
 export interface NavItemWithBadge extends NavItem {
 	badgeCount: number
 	active: boolean
+	/** Non-null when the viewer cannot open this item; the string is the reason. */
+	lockedReason?: string
 }
 
 /** A section with resolved items; empty sections are dropped by the projection. */
@@ -134,22 +138,25 @@ const INVITE_TABS: readonly NavTab[] = [
 ]
 
 /** The site's own home page in the page editor (`HOME_PAGE_D_TAG`). */
-export const SITE_HOMEPAGE_PATH = '/dashboard/app-settings/pages/home'
+export const SITE_HOMEPAGE_PATH = '/admin/pages/home'
 
 /**
- * The dashboard's sections, in render order (ADR-0041).
+ * The seller's sections, in render order (ADR-0041).
  *
- * Paired pages show as one item with tabs, the page builders sit together
- * under WEBSITE, and rarely used pages keep their routes but leave the
- * sidebar (`hiddenInSidebar`): Migration Tool is a button on Products and
- * About is a small link under the menu.
+ * Paired pages show as one item with tabs, and rarely used pages keep their
+ * routes but leave the sidebar (`hiddenInSidebar`): Migration Tool is a button
+ * on Products and About is a small link under the menu. No buyer or admin-only
+ * item belongs here.
  */
-export const DASHBOARD_NAV: readonly NavSection[] = [
+export const SELLER_NAV: readonly NavSection[] = [
 	{
 		title: 'SALES',
 		items: [
 			item('/dashboard/sales/sales', '💰', 'Sales', { badgeKeys: ['unseenOrders'], fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/sales/messages', '✉️', 'Messages', {
+			// Messages is a shared buyer/seller screen (ADR-0049 §5): it lives in
+			// the browse experience and the seller panel links to it rather than
+			// owning a second copy.
+			item('/messages', '✉️', 'Messages', {
 				badgeKeys: ['unseenMessages'],
 				fullBleed: true,
 				hidesPageTitle: true,
@@ -176,7 +183,6 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/products/bids', '🧾', 'Bids', { badgeKeys: ['unseenBidUpdates'], fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/products/collections', '🗂️', 'Collections', { fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/products/shipping-options', '📫', 'Shipping Options', { fullBleed: true, hidesPageTitle: true }),
 			// Reached from the Products page's "Import from another market" button.
@@ -207,36 +213,67 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 			// Invite links, causes and the web of influence (ADR-0042).
 			item('/dashboard/account/invites', '🔗', 'Invites', { alsoActiveOn: ['/dashboard/account/causes'], tabs: INVITE_TABS }),
 			item('/dashboard/account/causes', '📣', 'Causes', { hiddenInSidebar: true, tabs: INVITE_TABS }),
-			item('/dashboard/account/your-purchases', '🛍️', 'Your Purchases', {
+		],
+	},
+	{
+		// The storefront page builder (CMS port, ADR-0006 use case 1). Full-bleed
+		// like the other editors: the Puck chrome owns the panel edge to edge.
+		// `isNavItemActive`'s trailing-slash boundary keeps this item distinct
+		// from the plain `/dashboard/account/profile` item.
+		title: 'WEBSITE',
+		items: [item('/dashboard/account/profile-page', '🎨', 'My page', { fullBleed: true, hidesPageTitle: true })],
+	},
+	{
+		// Shown as a small link under the menu, not as a section. It stays in the
+		// seller model so DASHBOARD_NAV keeps its metadata until item 5 moves it.
+		title: 'INFO',
+		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true })],
+	},
+]
+
+/**
+ * The buyer's items (ADR-0049 §6). They live in the browse experience, reached
+ * from the account menu as well as the browse panel. Preferences absorbed the
+ * old Network screen, so there is one preferences item and one screen.
+ */
+export const BROWSE_NAV: readonly NavSection[] = [
+	{
+		title: 'YOU',
+		items: [
+			item('/purchases', '🛍️', 'Your Purchases', {
 				badgeKeys: ['unseenPurchases'],
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/account/network', '🌐', 'Network', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/account/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
+			item('/bids', '🧾', 'Bids', { badgeKeys: ['unseenBidUpdates'], fullBleed: true, hidesPageTitle: true }),
+			// The notifications screen (ADR-0049 item 6): a destination, not an orphan. Its panel
+			// lives in the account menu; the item surfaces the ledger the sidebar badges already read.
+			item('/notifications', '🔔', 'Notifications', { fullBleed: true, hidesPageTitle: true }),
+			item('/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
 		],
 	},
+]
+
+/**
+ * The admin-only surface (ADR-0049 §3). Every item is admin-only, and the
+ * APP SETTINGS section is admin-only as well. SITE stays a plain section so
+ * its individual items carry the lock and can explain themselves.
+ */
+export const ADMIN_NAV: readonly NavSection[] = [
 	{
-		// Everything that makes a web page, together. Sellers see their own page;
-		// admins also get the site's homepage and its other pages. Each page in
-		// Pages sets its own address and menu entry (ADR-0046), so the full
-		// Routes table keeps its route but leaves the sidebar.
-		title: 'WEBSITE',
+		// Each page in Pages sets its own address and menu entry (ADR-0046), so
+		// the full Routes table keeps its route but leaves the sidebar.
+		title: 'SITE',
 		items: [
-			// The storefront page builder (CMS port, ADR-0006 use case 1). Full-bleed
-			// like the other editors: the Puck chrome owns the panel edge to edge.
-			// `isNavItemActive`'s trailing-slash boundary keeps this item distinct
-			// from the plain `/dashboard/account/profile` item.
-			item('/dashboard/account/profile-page', '🎨', 'My page', { fullBleed: true, hidesPageTitle: true }),
 			item(SITE_HOMEPAGE_PATH, '🏠', 'Site homepage', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/app-settings/pages', '📄', 'Pages', {
+			item('/admin/pages', '📄', 'Pages', {
 				adminOnly: true,
 				fullBleed: true,
 				hidesPageTitle: true,
-				alsoActiveOn: ['/dashboard/app-settings/routes'],
+				alsoActiveOn: ['/admin/routes'],
 			}),
 			// Reached from the "All addresses" link at the foot of Pages (ADR-0046).
-			item('/dashboard/app-settings/routes', '🧭', 'Routes', {
+			item('/admin/routes', '🧭', 'Routes', {
 				adminOnly: true,
 				fullBleed: true,
 				hidesPageTitle: true,
@@ -248,28 +285,42 @@ export const DASHBOARD_NAV: readonly NavSection[] = [
 		title: 'APP SETTINGS',
 		adminOnly: true,
 		items: [
-			item('/dashboard/app-settings/app-miscelleneous', '⚙️', 'App Miscellaneous', {
+			item('/admin/app-miscelleneous', '⚙️', 'App Miscellaneous', {
 				adminOnly: true,
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/app-settings/team', '👥', 'Team', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/admin/team', '👥', 'Team', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			// Measured relay performance and how public read relays are picked (ADR-0035).
-			item('/dashboard/app-settings/relays', '📡', 'Relays', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/app-settings/blacklists', '🚫', 'Blacklists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/app-settings/featured-items', '⭐', 'Featured Items', {
+			item('/admin/relays', '📡', 'Relays', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/admin/blacklists', '🚫', 'Blacklists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/admin/featured-items', '⭐', 'Featured Items', {
 				adminOnly: true,
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
 		],
 	},
-	{
-		// Shown as a small link under the menu, not as a section.
-		title: 'INFO',
-		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true })],
-	},
 ]
+
+/**
+ * The metadata union: every route the layout's lookups must still see (back
+ * rules, titles, full-bleed, tabs). Render one audience's model instead.
+ */
+export const DASHBOARD_NAV: readonly NavSection[] = [...SELLER_NAV, ...BROWSE_NAV, ...ADMIN_NAV]
+
+/**
+ * The seller and admin configurations share the same sections on purpose: the
+ * admin surface is part of the seller's configuration so a seller who is not an
+ * admin sees it and *why* it is out of reach, instead of it vanishing silently.
+ */
+const SELLER_AND_ADMIN_NAV: readonly NavSection[] = [...SELLER_NAV, ...ADMIN_NAV]
+
+/** The model an experience's navigation renders. */
+export function navSectionsFor(experience: Experience): readonly NavSection[] {
+	if (experience === 'browse') return BROWSE_NAV
+	return SELLER_AND_ADMIN_NAV
+}
 
 /** The small links under the sidebar's sections. */
 export const DASHBOARD_FOOTER_LINKS: readonly NavTab[] = [{ path: '/dashboard/about', title: 'About' }]
@@ -317,9 +368,9 @@ export const DASHBOARD_BACK_RULES: readonly NavBackRule[] = [
 	},
 	{ prefix: '/dashboard/orders/', notExact: '/dashboard/orders', parentPath: null, label: 'Orders' },
 	{
-		prefix: '/dashboard/sales/messages/',
-		notExact: '/dashboard/sales/messages',
-		parentPath: '/dashboard/sales/messages',
+		prefix: '/messages/',
+		notExact: '/messages',
+		parentPath: '/messages',
 		label: '✉️ Messages',
 	},
 ]
@@ -345,29 +396,37 @@ export function resolveBadgeCount(item: Pick<NavItem, 'badgeKeys'>, counts: NavB
 	return item.badgeKeys.reduce((total, key) => total + (counts[key] ?? 0), 0)
 }
 
+/** The reason shown for an item the viewer's role cannot open. */
+const ADMIN_LOCK_REASON = 'Admin only'
+
 /**
  * Filters the model for the viewer and resolves badges and active state.
  *
  * `isAdminLoading` reproduces the original behaviour of showing every section
  * while the admin check is still in flight, so the sidebar does not flicker.
+ *
+ * `keepUnavailable` keeps role-gated items that the viewer cannot open and
+ * marks them with `lockedReason`, so the sidebar can explain their absence.
+ * It defaults to `false`, preserving the original drop behaviour for callers
+ * that have nowhere to render the explanation.
  */
 export function resolveNavView(
 	model: readonly NavSection[],
 	pathname: string,
 	counts: NavBadgeCounts,
-	options: { isAdmin: boolean; isAdminLoading?: boolean },
+	options: { isAdmin: boolean; isAdminLoading?: boolean; keepUnavailable?: boolean },
 ): NavSectionView[] {
-	const { isAdmin, isAdminLoading = false } = options
-	const visible = (entry: NavItem) => !entry.hiddenInSidebar && (isAdminLoading || !entry.adminOnly || isAdmin)
+	const { isAdmin, isAdminLoading = false, keepUnavailable = false } = options
 
 	// Only the most specific match is active, so "Site homepage" and "Pages"
-	// are not both lit on the home page's editor.
+	// are not both lit on the home page's editor. Locked rows never become active.
 	let activePath: string | null = null
 	let best = -1
 	for (const section of model) {
-		if (!(isAdminLoading || !section.adminOnly || isAdmin)) continue
+		if (!(isAdminLoading || !section.adminOnly || isAdmin || keepUnavailable)) continue
 		for (const entry of section.items) {
-			if (!visible(entry)) continue
+			const locked = !isAdminLoading && !isAdmin && (!!entry.adminOnly || !!section.adminOnly)
+			if (entry.hiddenInSidebar || locked) continue
 			const length = navItemMatchLength(pathname, entry)
 			if (length > best) {
 				best = length
@@ -377,14 +436,23 @@ export function resolveNavView(
 	}
 
 	return model
-		.filter((section) => isAdminLoading || !section.adminOnly || isAdmin)
+		.filter((section) => isAdminLoading || !section.adminOnly || isAdmin || keepUnavailable)
 		.map((section) => ({
 			title: section.title,
-			items: section.items.filter(visible).map((entry) => ({
-				...entry,
-				badgeCount: resolveBadgeCount(entry, counts),
-				active: best >= 0 && entry.path === activePath,
-			})),
+			items: section.items
+				.filter((entry) => {
+					const locked = !isAdminLoading && !isAdmin && (!!entry.adminOnly || !!section.adminOnly)
+					return !entry.hiddenInSidebar && (!locked || keepUnavailable)
+				})
+				.map((entry) => {
+					const locked = !isAdminLoading && !isAdmin && (!!entry.adminOnly || !!section.adminOnly)
+					return {
+						...entry,
+						badgeCount: resolveBadgeCount(entry, counts),
+						active: !locked && best >= 0 && entry.path === activePath,
+						...(locked ? { lockedReason: ADMIN_LOCK_REASON } : {}),
+					}
+				}),
 		}))
 		.filter((section) => section.items.length > 0)
 }
@@ -462,12 +530,12 @@ export function resolveBackTarget(pathname: string, rules: readonly NavBackRule[
  *
  * These need every pixel for the three editor columns plus the live preview,
  * so on desktop the shell folds the dashboard menu away and drops the content
- * panel's max width. The page list itself (`/dashboard/app-settings/pages`)
+ * panel's max width. The page list itself (`/admin/pages`)
  * is an ordinary settings page and keeps the menu.
  */
 export function isEditorWorkspaceRoute(pathname: string): boolean {
 	if (pathname === '/dashboard/account/profile-page') return true
-	return /^\/dashboard\/app-settings\/pages\/[^/]+\/?$/.test(pathname)
+	return /^\/admin\/pages\/[^/]+\/?$/.test(pathname)
 }
 
 /** Whether the route's content renders edge-to-edge instead of inside the padded panel. */
@@ -487,12 +555,4 @@ export function showsPageTitle(model: readonly NavSection[], pathname: string, h
 	if (hideWhenBackButton && resolveBackTarget(pathname) !== null) return false
 	const entry = findNavItem(model, pathname)
 	return !(entry?.hidesPageTitle ?? false)
-}
-
-/**
- * Whether a section root should be shown on a compact viewport. On mobile the
- * dashboard root shows the sidebar and every other route shows content.
- */
-export function shouldShowSidebarOnMobile(pathname: string): boolean {
-	return pathname === '/dashboard'
 }

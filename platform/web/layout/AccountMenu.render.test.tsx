@@ -20,7 +20,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, type AnyRouter } from '@tanstack/react-router'
 import { createElement } from 'react'
 import type { Root } from 'react-dom/client'
 import { INITIAL_AUTH_STATE } from '@sdk/core/auth'
@@ -53,10 +53,29 @@ const { Window } = (await import(HAPPY_DOM)) as { Window: new (options: { url: s
  * layer's `focusOutside`) on the document. Everything else that Bun already has is left alone.
  */
 const HAPPY_DOM_EVENTS = [
-	'Event', 'CustomEvent', 'MouseEvent', 'PointerEvent', 'KeyboardEvent', 'FocusEvent', 'InputEvent',
-	'UIEvent', 'AnimationEvent', 'TransitionEvent', 'SubmitEvent', 'WheelEvent', 'ClipboardEvent',
-	'CompositionEvent', 'DragEvent', 'TouchEvent', 'MessageEvent', 'ErrorEvent', 'ProgressEvent',
-	'HashChangeEvent', 'PopStateEvent', 'PageTransitionEvent', 'StorageEvent',
+	'Event',
+	'CustomEvent',
+	'MouseEvent',
+	'PointerEvent',
+	'KeyboardEvent',
+	'FocusEvent',
+	'InputEvent',
+	'UIEvent',
+	'AnimationEvent',
+	'TransitionEvent',
+	'SubmitEvent',
+	'WheelEvent',
+	'ClipboardEvent',
+	'CompositionEvent',
+	'DragEvent',
+	'TouchEvent',
+	'MessageEvent',
+	'ErrorEvent',
+	'ProgressEvent',
+	'HashChangeEvent',
+	'PopStateEvent',
+	'PageTransitionEvent',
+	'StorageEvent',
 ]
 
 const win = new Window({ url: 'http://localhost/' })
@@ -121,6 +140,8 @@ const USER_PUBKEY = 'a'.repeat(64)
 
 let container: HTMLDivElement
 let root: Root
+/** The router the last render mounted, so a test can assert where "See all" navigated. */
+let currentRouter: AnyRouter
 
 /** The menu links to routes, so it is mounted inside a real memory router (as `AppBar.test.tsx` does). */
 async function renderMenu(): Promise<void> {
@@ -128,9 +149,20 @@ async function renderMenu(): Promise<void> {
 	rootRoute.addChildren([
 		createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/onboarding', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/purchases', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/profile/$profileId', component: () => null }),
+		// The notification rows link to the screens their counters belong to.
+		createRoute({ getParentRoute: () => rootRoute, path: '/bids', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/sales/sales', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/products/products', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/products/auctions', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
+	currentRouter = router
 	await router.load()
 
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -259,5 +291,78 @@ describe('AccountMenu — the wallet panel the menu opens', () => {
 
 		expect(element('account-menu-content')).not.toBeNull()
 		expect(element('wallet-panel')).toBeNull()
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The notifications panel the menu opens in place (ADR-0049 §8)
+// ---------------------------------------------------------------------------
+
+/** Open the account menu and pick Notifications, which swaps the panel without closing it. */
+async function openNotificationsPanel(): Promise<void> {
+	await renderMenu()
+	await act(async () => {
+		press(required('account-menu-trigger'))
+	})
+	await flush()
+	await act(async () => {
+		press(required('notifications-button'))
+	})
+	await flush()
+}
+
+describe('AccountMenu — the notifications panel', () => {
+	test('replaces the menu content in place, in the same anchored node', async () => {
+		await openNotificationsPanel()
+
+		// The menu did not close, and its content element is the very same node.
+		const content = required('account-menu-content')
+		expect(content).not.toBeNull()
+		expect(element('notifications-panel')).not.toBeNull()
+		expect(content.contains(required('notifications-panel'))).toBe(true)
+
+		// The root rows left; the notifications rows arrived.
+		expect(element('profile-button')).toBeNull()
+		expect(element('notifications-button')).toBeNull()
+		expect(element('notification-row-unseenOrders')).not.toBeNull()
+		expect(element('notifications-see-all')).not.toBeNull()
+	})
+
+	test('the back control returns to the root panel without closing the menu', async () => {
+		await openNotificationsPanel()
+
+		await act(async () => {
+			press(required('notifications-back'))
+		})
+		await flush()
+
+		expect(element('notifications-panel')).toBeNull()
+		expect(element('profile-button')).not.toBeNull()
+		expect(element('notifications-button')).not.toBeNull()
+		expect(element('account-menu-content')).not.toBeNull()
+	})
+
+	test('"See all" closes the menu and navigates to /notifications', async () => {
+		await openNotificationsPanel()
+
+		await act(async () => {
+			press(required('notifications-see-all'))
+		})
+		await flush()
+
+		expect(currentRouter.state.location.pathname).toBe('/notifications')
+		expect(element('account-menu-content')).toBeNull()
+	})
+
+	test('following a row navigates and closes the menu', async () => {
+		await openNotificationsPanel()
+
+		await act(async () => {
+			press(required('notification-link-unseenOrders'))
+		})
+		await flush()
+
+		expect(currentRouter.state.location.pathname).toBe('/dashboard/sales/sales')
+		expect(element('account-menu-content')).toBeNull()
 	})
 })

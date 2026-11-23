@@ -205,7 +205,6 @@ export {
 	resolveBackTarget,
 	resolveBadgeCount,
 	resolveNavView,
-	shouldShowSidebarOnMobile,
 	showsPageTitle,
 	type NavBackTarget,
 	type NavBadgeCounts,

@@ -67,11 +67,11 @@ test.describe('Order Messaging', () => {
 		await buyerPage.waitForTimeout(2_000)
 
 		// ─── 2. Merchant opens messages — should see buyer conversation ─
-		await merchantPage.goto('/dashboard/sales/messages')
+		await merchantPage.goto('/messages')
 
 		// The conversation list should contain an entry for the buyer
 		// (populated from Kind 16/17 events created during checkout)
-		const merchantConvoLink = merchantPage.locator(`a[href="/dashboard/sales/messages/${devUser2.pk}"]`)
+		const merchantConvoLink = merchantPage.locator(`a[href="/messages/${devUser2.pk}"]`)
 		await expect(merchantConvoLink).toBeVisible({ timeout: 15_000 })
 		await merchantConvoLink.click()
 
@@ -92,9 +92,9 @@ test.describe('Order Messaging', () => {
 		await expect(merchantPage.getByText('Your order is being prepared!').first()).toBeVisible({ timeout: 10_000 })
 
 		// ─── 5. Buyer opens messages — should see merchant conversation ─
-		await buyerPage.goto('/dashboard/sales/messages')
+		await buyerPage.goto('/messages')
 
-		const buyerConvoLink = buyerPage.locator(`a[href="/dashboard/sales/messages/${devUser1.pk}"]`)
+		const buyerConvoLink = buyerPage.locator(`a[href="/messages/${devUser1.pk}"]`)
 		await expect(buyerConvoLink).toBeVisible({ timeout: 15_000 })
 		await buyerConvoLink.click()
 
@@ -112,7 +112,7 @@ test.describe('Order Messaging', () => {
 
 		// ─── 7. Merchant sees buyer's reply ──────────────────────────
 		// Navigate merchant back to the conversation to trigger a fresh fetch
-		await merchantPage.goto(`/dashboard/sales/messages/${devUser2.pk}`)
+		await merchantPage.goto(`/messages/${devUser2.pk}`)
 		await expect(merchantPage.getByText('Thanks, looking forward to receiving it!').first()).toBeVisible({ timeout: 15_000 })
 
 		// ─── 8. Relay verification ───────────────────────────────────

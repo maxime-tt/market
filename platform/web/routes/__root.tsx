@@ -2,6 +2,9 @@ import { AuctionWonGate } from '@platform/web/auctions/AuctionWonGate'
 import { FooterHost } from '@platform/web/layout/FooterHost'
 import { usesArenaChrome } from '@platform/web/layout/appChrome'
 import { AppBar } from '@platform/web/layout/AppBar'
+import { NavPanelHost } from '@platform/web/layout/NavPanelHost'
+import { useIsNavWide } from '@platform/web/layout/navBreakpoint'
+import { uiStore } from '@platform/web/app/uiStore'
 import { Pattern } from '@ui/shared/pattern'
 import { usePageViews } from '@platform/web/analytics/usePageViews'
 import { useDocumentIdentity } from '@platform/web/app/useDocumentIdentity'
@@ -10,6 +13,7 @@ import { ServedPage, servedPageForPath } from '@platform/web/servedPage'
 import { appChromePageForPath } from '@platform/web/storefront/appChromePage'
 import { BoundPathPage } from '@platform/web/storefront/BoundPathPage'
 import { createRootRoute, Outlet, useLocation } from '@tanstack/react-router'
+import { useStore } from '@tanstack/react-store'
 import { useEffect } from 'react'
 
 /**
@@ -76,6 +80,12 @@ function RootLayout() {
 	// Auction routes and the home / Browse surface render in the Arena chrome
 	// (dark header, footer and search); see `usesArenaChrome`.
 	const arena = usesArenaChrome(location.pathname)
+	// ADR-0049 §4: the browse experience gains the same panel inline behind the
+	// bar's toggle, off by default (the flag starts false). On a compact viewport
+	// the flag drives `MobileMenu` instead, so this renders nothing there.
+	const { mobileMenuOpen } = useStore(uiStore)
+	const isNavWide = useIsNavWide()
+	const showBrowsePanel = arena && isNavWide && mobileMenuOpen
 	// Portalled pop-ups (cart sheet, menus, dialogs) mount on <body>, outside
 	// the wrapper, so the scope goes on <body> too while a public page is shown.
 	useEffect(() => {
@@ -96,9 +106,19 @@ function RootLayout() {
 		<div className={arena ? 'relative flex flex-col min-h-screen arena-chrome' : 'relative flex flex-col min-h-screen'}>
 			<AppBar />
 
-			<main className="flex flex-col flex-grow">
-				{appPage ? <BoundPathPage payload={appPage} /> : served ? <ServedPage payload={served} /> : <Outlet />}
-			</main>
+			<div className="flex flex-1">
+				{showBrowsePanel && (
+					<aside
+						data-testid="browse-nav-panel"
+						className="sticky top-16 self-start w-80 max-h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-border-default bg-surface-raised px-4 py-6"
+					>
+						<NavPanelHost experience="browse" />
+					</aside>
+				)}
+				<main className="flex flex-col flex-grow">
+					{appPage ? <BoundPathPage payload={appPage} /> : served ? <ServedPage payload={served} /> : <Outlet />}
+				</main>
+			</div>
 			{!arena && <Pattern pattern="page" />}
 			{!isDashboardPage && !isCheckoutPage && <FooterHost />}
 

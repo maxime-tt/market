@@ -20,6 +20,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { createContext, createElement, Fragment, useContext, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { INITIAL_AUTH_STATE } from '@sdk/core/auth'
+import * as sellerQueryModule from '@platform/web/seller/sellerQuery'
 
 // ---------------------------------------------------------------------------
 // The dropdown stand-in: roles and props only, no portal.
@@ -108,6 +109,10 @@ mock.module('@ui/primitives/popover', () => ({
 		),
 }))
 
+/** The seller-onboarding predicate (ADR-0049 §6): each case may set the flag the door reads. */
+let amISeller = false
+mock.module('@platform/web/seller/sellerQuery', () => ({ ...sellerQueryModule, useAmISeller: () => ({ amISeller, isLoading: false }) }))
+
 afterAll(() => {
 	mock.restore()
 })
@@ -131,6 +136,12 @@ async function renderMenu(): Promise<string> {
 	rootRoute.addChildren([
 		createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/onboarding', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/purchases', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/bids', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/profile/$profileId', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
@@ -162,6 +173,7 @@ beforeEach(() => {
 	actionableItems.length = 0
 	authStore.setState(() => INITIAL_AUTH_STATE)
 	uiActions.setCurrency('USD')
+	amISeller = false
 })
 
 // ---------------------------------------------------------------------------
@@ -220,13 +232,20 @@ describe('AccountMenu — signed out', () => {
 // ---------------------------------------------------------------------------
 
 describe('AccountMenu — signed in', () => {
-	test('shows profile, invite link, wallet, dashboard, cart, currency and sign-out', async () => {
+	test('shows profile, invite link, wallet, the seller door, buyer entries, cart, currency and sign-out', async () => {
 		signIn()
 		const markup = await renderMenu()
 
 		expect(markup).toContain('data-testid="profile-button"')
 		expect(markup).toContain('data-testid="wallet-button"')
+		expect(markup).toContain('data-testid="seller-door"')
 		expect(markup).toContain('data-testid="dashboard-button"')
+		expect(markup).toContain('data-testid="purchases-button"')
+		expect(markup).toContain('data-testid="notifications-button"')
+		expect(markup).toContain('data-testid="messages-button"')
+		expect(markup).toContain('data-testid="preferences-button"')
+		expect(markup).toContain('Your Purchases')
+		expect(markup).toContain('Preferences')
 		expect(markup).toContain('data-testid="invite-link-button"')
 		expect(markup).toContain('Share your invite link')
 		expect(markup).toContain('data-testid="cart-button"')
@@ -235,12 +254,32 @@ describe('AccountMenu — signed in', () => {
 		expect(markup).not.toContain('Sign in')
 	})
 
-	test('links profile to the signed-in pubkey and dashboard to /dashboard', async () => {
+	test('without the seller flag the door becomes a seller and links to onboarding', async () => {
+		signIn()
+		const markup = await renderMenu()
+
+		expect(markup).toContain('Become a seller')
+		expect(markup).toContain('href="/dashboard/onboarding"')
+		expect(markup).not.toContain('Seller dashboard')
+	})
+
+	test('with the seller flag the door returns to selling at /dashboard', async () => {
+		amISeller = true
+		signIn()
+		const markup = await renderMenu()
+
+		expect(markup).toContain('Seller dashboard')
+		expect(markup).toContain('href="/dashboard"')
+		expect(markup).toContain('href="/purchases"')
+		expect(markup).toContain('href="/messages"')
+		expect(markup).toContain('href="/preferences"')
+	})
+
+	test('links profile to the signed-in pubkey', async () => {
 		signIn()
 		const markup = await renderMenu()
 
 		expect(markup).toContain(`href="/profile/${USER_PUBKEY}"`)
-		expect(markup).toContain('href="/dashboard"')
 	})
 
 	test('names how the session is signed in, from the machine lane', async () => {
@@ -335,6 +374,24 @@ describe('AccountMenu — signed in', () => {
 		expect(actionable('wallet-button')).toBeDefined()
 		// The menu item is the only entry point: it is not an anchor to a dashboard page.
 		expect(markup).toContain('<span>Wallet</span>')
+	})
+
+	test('the notifications item swaps the panel in place instead of navigating', async () => {
+		signIn()
+		const markup = await renderMenu()
+
+		// A row with an action and no href: selecting it must not navigate away.
+		expect(markup).toContain('data-testid="notifications-button"')
+		expect(markup).not.toContain('href="/notifications"')
+
+		let prevented = false
+		const onSelect = actionable('notifications-button').onSelect as (event: { preventDefault: () => void }) => void
+		onSelect({
+			preventDefault: () => {
+				prevented = true
+			},
+		})
+		expect(prevented).toBe(true)
 	})
 })
 

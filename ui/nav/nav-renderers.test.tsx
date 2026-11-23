@@ -81,6 +81,24 @@ describe('SidebarNav', () => {
 		expect(markup).toContain('data-status="active"')
 	})
 
+	test('renders a locked row without a link and exposes its reason', () => {
+		const { calls, renderLink } = linkStub()
+		const locked = navItem({
+			path: '/admin/team',
+			title: 'Team',
+			emoji: '👥',
+			lockedReason: 'Admin only',
+		})
+		const markup = renderToStaticMarkup(createElement(SidebarNav, { sections: [section([locked], 'SITE')], renderLink }))
+		expect(calls).toHaveLength(0)
+		expect(markup).toContain('data-slot="sidebar-nav-locked"')
+		expect(markup).toContain('data-testid="sidebar-nav-locked-/admin/team"')
+		expect(markup).toContain('aria-disabled="true"')
+		expect(markup).toContain('title="Admin only"')
+		expect(markup).toContain('Admin only')
+		expect(markup).not.toContain('<a ')
+	})
+
 	test('calls onNavigate when the host activates a link', () => {
 		const { calls, renderLink } = linkStub()
 		let navigated = 0

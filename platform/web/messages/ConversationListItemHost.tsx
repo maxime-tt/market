@@ -14,7 +14,7 @@ export interface ConversationItemData {
 	isUnread?: boolean
 }
 
-export const conversationHref = (pubkey: string) => `/dashboard/sales/messages/${pubkey}`
+export const conversationHref = (pubkey: string) => `/messages/${pubkey}`
 
 interface ConversationListItemHostProps {
 	conversation: ConversationItemData

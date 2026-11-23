@@ -19,6 +19,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import * as appSettingsQueryModule from '@platform/web/app-settings/appSettingsQuery'
+import * as sellerQueryModule from '@platform/web/seller/sellerQuery'
 import { uiActions } from '@platform/web/app/uiStore'
 import { SearchPresenceContext } from '@ui/browse/search-presence'
 import type { NavBinding } from './navItems'
@@ -34,11 +36,20 @@ let configData: { displayName?: string; name?: string; picture?: string; appSett
 /** The routing table the bar reads (`GET /api/routes`); each case may pin — or malform — a binding. */
 let bindings: NavBinding[] = []
 
+/** The capability flags the bar's experience read consumes (`resolveExperience`); each case may set them. */
+let amIAdmin = false
+let amISeller = false
+
 // Registered before `./AppBar` is imported below, so the host pulls in the
 // stubs rather than the browser-bound originals.
 mock.module('@platform/web/config/publicConfigQuery', () => ({ useConfigQuery: () => ({ data: configData }) }))
 mock.module('@platform/web/config/instanceName', () => ({ useInstanceName: () => 'Test Market' }))
 mock.module('@platform/web/routes-authoring/routeTableQuery', () => ({ useRouteTable: () => ({ data: { bindings } }) }))
+mock.module('@platform/web/app-settings/appSettingsQuery', () => ({
+	...appSettingsQueryModule,
+	useAmIAdmin: () => ({ amIAdmin, amIOwner: false, isLoading: false, adminSettings: undefined, currentUserPubkey: '' }),
+}))
+mock.module('@platform/web/seller/sellerQuery', () => ({ ...sellerQueryModule, useAmISeller: () => ({ amISeller, isLoading: false }) }))
 
 afterAll(() => {
 	mock.restore()
@@ -59,6 +70,16 @@ async function renderBar(path = '/', pageSearchFieldCount = 0): Promise<string> 
 		createRoute({ getParentRoute: () => rootRoute, path: '/auctions', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/community', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/nostr', component: () => null }),
+		// The seller and admin prefixes, and every route the browse panel links
+		// to, so a render that mounts the panel resolves all of its links.
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/admin/team', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/purchases', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/bids', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/about', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: [path] }) })
 	await router.load()
@@ -82,6 +103,8 @@ async function renderBar(path = '/', pageSearchFieldCount = 0): Promise<string> 
 beforeEach(() => {
 	configData = { displayName: 'Test Market', name: 'test-market', picture: '/logo.svg', appSettings: { showNostrLink: false } }
 	bindings = []
+	amIAdmin = false
+	amISeller = false
 })
 
 describe('AppBar identity', () => {
@@ -227,18 +250,50 @@ describe('AppBar account slot', () => {
 	})
 })
 
+describe('AppBar by experience', () => {
+	test('browse renders the nav list and the product search', async () => {
+		const markup = await renderBar('/products')
+
+		expect(markup).toContain('data-slot="app-bar-nav"')
+		expect(markup).toContain('data-testid="widget-search-field"')
+		expect(markup).toContain('data-slot="search-slot"')
+	})
+
+	test('the seller experience renders neither the nav list nor the search', async () => {
+		amISeller = true
+		const markup = await renderBar('/dashboard')
+
+		expect(markup).not.toContain('data-slot="app-bar-nav"')
+		expect(markup).not.toContain('data-testid="widget-search-field"')
+		expect(markup).not.toContain('data-slot="search-slot"')
+		// The brand, the account cluster and the panel trigger all stay.
+		expect(markup).toContain('data-testid="home-link"')
+		expect(markup).toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('data-testid="mobile-menu-button"')
+	})
+
+	test('the admin experience renders neither the nav list nor the search', async () => {
+		amISeller = true
+		amIAdmin = true
+		const markup = await renderBar('/admin/team')
+
+		expect(markup).not.toContain('data-slot="app-bar-nav"')
+		expect(markup).not.toContain('data-testid="widget-search-field"')
+		expect(markup).toContain('data-testid="mobile-menu-button"')
+	})
+
+	test('a seller path without the capability falls back to the browse bar', async () => {
+		// ADR-0049 §2: the route decides the experience, the role gates the door;
+		// a prefixed path without its role renders browse until the gate redirects.
+		const markup = await renderBar('/dashboard')
+
+		expect(markup).toContain('data-slot="app-bar-nav"')
+		expect(markup).toContain('data-testid="widget-search-field"')
+	})
+})
+
 describe('AppBar and the mobile menu', () => {
-	/** The destinations one markup region renders, as `href → label`, in document order. */
-	const destinations = (region: string): string[] =>
-		[...region.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(([, href, label]) => `${href} ${label}`)
-
-	/** Everything between the marker and the first `</nav>` after it — one surface's nav list. */
-	const navRegion = (markup: string, marker: string): string => {
-		const from = markup.indexOf(marker)
-		return from === -1 ? '' : markup.slice(from, markup.indexOf('</nav>', from))
-	}
-
-	test('offers the trigger, and mounts no overlay while the menu is closed', async () => {
+	test('offers the trigger, and mounts no overlay while the panel is closed', async () => {
 		const markup = await renderBar('/products')
 
 		expect(markup).toContain('data-testid="mobile-menu-button"')
@@ -248,17 +303,17 @@ describe('AppBar and the mobile menu', () => {
 		expect(markup).not.toContain('currency-dropdown-button')
 	})
 
-	test('carries the same destinations, in the same order, as the bar', async () => {
-		bindings = [{ path: 'featured', nav: { label: 'Featured', order: 1 } }]
+	test('opens the shared panel — the overlay carries the panel, not a second list', async () => {
 		uiActions.openMobileMenu()
 		try {
-			const markup = await renderBar('/products')
-			const bar = navRegion(markup, 'data-slot="app-bar-nav"')
-			const menu = navRegion(markup, 'data-slot="mobile-menu-nav"')
+			const markup = await renderBar('/')
 
-			// One list, so neither surface can drift: same entries, same order, same labels.
-			expect(destinations(bar)).toEqual(destinations(menu))
-			expect(destinations(bar)).toEqual(['/products Products', '/auctions Auctions', '/community Community', '/featured Featured'])
+			expect(markup).toContain('data-slot="mobile-menu-nav"')
+			// One panel implementation, mounted here at its compact depth.
+			expect(markup.split('data-slot="sidebar-nav"').length - 1).toBe(1)
+			expect(markup).toContain('Your Purchases')
+			// The bar's own list is a different surface, still drawn in browse.
+			expect(markup).toContain('data-slot="app-bar-nav"')
 		} finally {
 			uiActions.closeMobileMenu()
 		}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Lock } from 'lucide-react'
 import { cn } from '../utils/cn'
 import { isNavSectionOpen, type NavItemWithBadge, type NavSectionView } from './model'
 
@@ -128,13 +128,30 @@ export function SidebarNav({
 						{open && (
 							<nav id={listId} className="space-y-2 p-[calc(var(--gap)*1rem)] text-xl lg:p-0 lg:text-base">
 								{section.items.map((item) =>
-									renderLink({
-										item,
-										active: item.active,
-										className: SIDEBAR_NAV_LINK_CLASS,
-										onNavigate: () => onNavigate?.(),
-										children: <NavItemContent item={item} icon={renderIcon?.(item)} />,
-									}),
+									item.lockedReason ? (
+										<span
+											key={item.path}
+											className="flex items-center gap-2 p-[calc(var(--gap)*1rem)] lg:px-[calc(var(--gap)*1.5rem)] lg:py-[calc(var(--gap)*0.5rem)] text-text-mid opacity-60 cursor-not-allowed"
+											aria-disabled="true"
+											title={item.lockedReason}
+											data-slot="sidebar-nav-locked"
+											data-testid={`sidebar-nav-locked-${item.path}`}
+										>
+											<Lock className="size-3.5 shrink-0" aria-hidden="true" />
+											<span className="flex-1">
+												<NavItemContent item={item} icon={renderIcon?.(item)} />
+											</span>
+											<span className="sr-only">{item.lockedReason}</span>
+										</span>
+									) : (
+										renderLink({
+											item,
+											active: item.active,
+											className: SIDEBAR_NAV_LINK_CLASS,
+											onNavigate: () => onNavigate?.(),
+											children: <NavItemContent item={item} icon={renderIcon?.(item)} />,
+										})
+									),
 								)}
 							</nav>
 						)}

@@ -33,6 +33,7 @@ export * from './state'
 export * from './event-store'
 export * from './profile'
 export * from './relays'
+export * from './seller'
 export * from './nip89'
 export type { KeyValueStoragePort } from './ports/storage'
 // read-mark is a standalone port: the read-state persistence seam of the notification cutover, the only state

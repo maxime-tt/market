@@ -32,7 +32,7 @@ async function gotoAdminRoute(page: Page, path: string) {
 
 test.describe('pages and routes authoring', () => {
 	test('the pages list opens the editor at a page address', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/pages')
+		await gotoAdminRoute(merchantPage, '/admin/pages')
 		await expect(merchantPage.getByRole('heading', { name: 'Pages' }).first()).toBeVisible({ timeout: 15_000 })
 
 		// The list is the relay read: a page the author published appears with its
@@ -51,12 +51,12 @@ test.describe('pages and routes authoring', () => {
 		const d = await row.getAttribute('data-page-d')
 		expect(d).toBeTruthy()
 		await row.getByRole('button', { name: 'Edit page' }).click()
-		await expect(merchantPage).toHaveURL(new RegExp(`/dashboard/app-settings/pages/${d}$`), { timeout: 20_000 })
+		await expect(merchantPage).toHaveURL(new RegExp(`/admin/pages/${d}$`), { timeout: 20_000 })
 		await expect(merchantPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 	})
 
 	test('the create form binds a path to a page', async ({ merchantPage }) => {
-		await gotoAdminRoute(merchantPage, '/dashboard/app-settings/routes/new')
+		await gotoAdminRoute(merchantPage, '/admin/routes/new')
 		await expect(merchantPage.getByText('Create a route', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
 
 		// The path input and the page picker are the two halves of the form; the

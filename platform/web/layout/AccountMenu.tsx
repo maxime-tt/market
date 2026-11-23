@@ -8,7 +8,8 @@
  *
  * - **Signed out** the menu holds one item, "Sign in", firing the same action the old login button did.
  * - **Signed in** it holds the identity header (avatar, npub, how the session is signed in), profile, wallet,
- *   dashboard (with the unseen-notifications badge), cart (with its item count), the currency submenu and
+ *   the seller door (ADR-0049 §6: "Become a seller" or "Seller dashboard"), the buyer entries that left the
+ *   dashboard (Your Purchases, Messages, Preferences), cart (with its item count), the currency submenu and
  *   sign-out.
  * - **Currency** is a submenu over `CURRENCIES`, checked against `uiStore.selectedCurrency` and writing
  *   through `uiActions.setCurrency` — the same setter and persistence the standalone currency dropdown used.
@@ -30,7 +31,21 @@
 
 import { Link } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
-import { Coins, LayoutDashboard, Link2, Loader2, LogOut, ShoppingBag, User, Wallet } from 'lucide-react'
+import {
+	ArrowLeft,
+	Bell,
+	Coins,
+	LayoutDashboard,
+	Link2,
+	Loader2,
+	LogOut,
+	MessagesSquare,
+	PackageCheck,
+	ShoppingBag,
+	SlidersHorizontal,
+	User,
+	Wallet,
+} from 'lucide-react'
 import { nip19 } from 'nostr-tools'
 import { lazy, Suspense, useRef, useState, type FC, type ReactNode } from 'react'
 import { CURRENCIES } from '@sdk/config/constants'
@@ -38,8 +53,11 @@ import type { AuthSignerType } from '@sdk/core/auth'
 import { uiActions, uiStore, type SupportedCurrency } from '@platform/web/app/uiStore'
 import { authActions, authStore } from '@platform/web/auth/authStore'
 import { cartStore } from '@platform/web/cart/cartStore'
+import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { appNotificationsBinding, appUnseenCounts } from '@platform/web/notifications'
+import { NotificationsView } from '@platform/web/notifications/NotificationsView'
 import { AvatarHost } from '@platform/web/profiles/userCardHosts'
+import { useAmISeller } from '@platform/web/seller/sellerQuery'
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -141,12 +159,28 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 	const { cart } = useStore(cartStore)
 	const ledgerCounts = useStore(appNotificationsBinding.store, (snapshot) => snapshot.ledger.counts)
 	const { unseenTotal } = appUnseenCounts(ledgerCounts)
+	// The seller door (ADR-0049 §6): the flag names the destination, the account
+	// menu is where a buyer becomes a seller or returns to selling.
+	const { data: config } = useConfigQuery()
+	const { amISeller } = useAmISeller(config?.appPublicKey)
 
 	/**
 	 * The wallet panel is its own surface (a popover on this trigger), not a menu body — see the file header.
 	 * Local state only; nothing else reads it.
 	 */
 	const [walletOpen, setWalletOpen] = useState(false)
+	/**
+	 * Whether the menu is open. Controlled so the notifications panel can close it on a row link, which a Radix
+	 * menu does not do for a plain anchor; closing also returns the panel to its root.
+	 */
+	const [menuOpen, setMenuOpen] = useState(false)
+	/**
+	 * Which panel the menu content shows: its root rows, or the notifications panel in place (ADR-0049 §8).
+	 * Selecting Notifications swaps the content without closing the menu; a back control returns. Rendering the
+	 * panel inside the same `DropdownMenuContent` keeps it in the anchored position and makes real navigation
+	 * away from the root close the menu as usual.
+	 */
+	const [panel, setPanel] = useState<'root' | 'notifications'>('root')
 	/**
 	 * Opening the panel straight from the item's `onSelect` lost it: the menu then closed and returned focus
 	 * to its trigger, which sits outside the just-opened popover, so the popover's focus-outside dismissal
@@ -200,7 +234,13 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 
 	return (
 		<Popover open={walletOpen} onOpenChange={setWalletOpen}>
-			<DropdownMenu>
+			<DropdownMenu
+				open={menuOpen}
+				onOpenChange={(open) => {
+					setMenuOpen(open)
+					if (!open) setPanel('root')
+				}}
+			>
 				<PopoverAnchor
 					data-slot="account-menu-anchor"
 					className="inline-flex"
@@ -222,7 +262,42 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 						setWalletOpen(true)
 					}}
 				>
-					{isAuthenticated && pubkey ? (
+					{panel === 'notifications' && isAuthenticated ? (
+						/* The notifications panel, in place of the root rows and in the same anchored position
+						   (ADR-0049 §8). It is a list of rows — links and buttons, no inputs — so it stays in
+						   the menu content; a back control returns to the root panel, and "See all" leaves for
+						   the screen. */
+						<div
+							data-testid="notifications-panel"
+							className="flex flex-col"
+							// A row is a real link; following one is an engagement, so the menu closes. The Clear
+							// buttons are not anchors, so clearing stays in place.
+							onClick={(event) => {
+								if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false)
+							}}
+						>
+							<DropdownMenuItem
+								data-testid="notifications-back"
+								className={ITEM_CLASS}
+								onSelect={(event) => {
+									event.preventDefault()
+									setPanel('root')
+								}}
+							>
+								<ArrowLeft className={ICON_CLASS} aria-hidden />
+								<span>Notifications</span>
+								<RowCount count={unseenTotal} />
+							</DropdownMenuItem>
+							<div className="px-1 pb-1">
+								<NotificationsView depth="panel" />
+							</div>
+							<DropdownMenuItem asChild className={cn(ITEM_CLASS, 'justify-center font-semibold')}>
+								<Link to="/notifications" data-testid="notifications-see-all">
+									See all
+								</Link>
+							</DropdownMenuItem>
+						</div>
+					) : isAuthenticated && pubkey ? (
 						<>
 							{/* Identity: who, and how the session is signed in. */}
 							<DropdownMenuLabel className="flex items-center gap-2 px-2 py-2">
@@ -260,11 +335,53 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								<span>Wallet</span>
 							</DropdownMenuItem>
 
+							{/* The seller door (ADR-0049 §6): "Become a seller" without the
+							    flag, "Seller dashboard" with it. The legacy dashboard-button
+							    marker rides on the label so existing instrumentation holds. */}
 							<DropdownMenuItem asChild className={ITEM_CLASS}>
-								<Link to="/dashboard" data-testid="dashboard-button">
+								<Link to={amISeller ? '/dashboard' : '/dashboard/onboarding'} data-testid="seller-door">
 									<LayoutDashboard className={ICON_CLASS} aria-hidden />
-									<span>Dashboard</span>
+									<span data-testid="dashboard-button">{amISeller ? 'Seller dashboard' : 'Become a seller'}</span>
 									<RowCount count={unseenTotal} />
+								</Link>
+							</DropdownMenuItem>
+
+							{/* The buyer's control surface: the screens that left the dashboard
+							    (ADR-0049 §6) are reached from here. */}
+							<DropdownMenuItem asChild className={ITEM_CLASS}>
+								<Link to="/purchases" data-testid="purchases-button">
+									<PackageCheck className={ICON_CLASS} aria-hidden />
+									<span>Your Purchases</span>
+								</Link>
+							</DropdownMenuItem>
+
+							{/* Notifications (ADR-0049 item 6): selecting it swaps this menu's content for the
+							    notifications panel in place — it does not close the menu and does not navigate.
+							    The pill is the ledger's own total, not a counter of this row's making. */}
+							<DropdownMenuItem
+								data-testid="notifications-button"
+								className={ITEM_CLASS}
+								onSelect={(event) => {
+									event.preventDefault()
+									setPanel('notifications')
+								}}
+							>
+								<Bell className={ICON_CLASS} aria-hidden />
+								<span>Notifications</span>
+								<RowCount count={unseenTotal} />
+							</DropdownMenuItem>
+
+							<DropdownMenuItem asChild className={ITEM_CLASS}>
+								<Link to="/messages" data-testid="messages-button">
+									<MessagesSquare className={ICON_CLASS} aria-hidden />
+									<span>Messages</span>
+								</Link>
+							</DropdownMenuItem>
+
+							<DropdownMenuItem asChild className={ITEM_CLASS}>
+								<Link to="/preferences" data-testid="preferences-button">
+									<SlidersHorizontal className={ICON_CLASS} aria-hidden />
+									<span>Preferences</span>
 								</Link>
 							</DropdownMenuItem>
 

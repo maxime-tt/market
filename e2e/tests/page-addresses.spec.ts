@@ -72,7 +72,7 @@ test.describe('page addresses on Pages (ADR-0046)', () => {
 		expect(stored.status()).toBe(200)
 
 		const page = merchantPage
-		await page.goto('/dashboard/app-settings/pages')
+		await page.goto('/admin/pages')
 		await expect(page.getByRole('heading', { name: 'Pages' }).first()).toBeVisible({ timeout: 20_000 })
 
 		// Routes has left the menu; Pages is the place.

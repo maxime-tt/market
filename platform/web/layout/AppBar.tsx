@@ -28,15 +28,24 @@
  *   it shows a compact results preview (`SearchPreview`), anchored under the
  *   field. It withdraws entirely when a page field is mounted — see
  *   `ui/browse/search-presence.tsx`.
+ * - **Experience** configures the bar rather than re-skinning it (ADR-0049 §3):
+ *   the route decides which experience the path belongs to and the role gates
+ *   the door (`ui/nav/experience.ts`), and `navConfigFor` says whether this
+ *   experience carries the product search. Only browse does: the seller and
+ *   admin experiences show the brand and the account cluster and nothing else,
+ *   because a product search and Products / Auctions / Community do not apply
+ *   in a workspace.
  * - **Account** is the one auth-aware menu (`platform/web/layout/AccountMenu.tsx`):
  *   a sign-in action when signed out; profile, wallet, dashboard, cart, the
  *   currency submenu and sign-out when signed in.
- * - **Small screens** reach the same destinations through `MobileMenu`, opened by
- *   the bar's own trigger (`xl:hidden`, the width at which the view shows the nav
- *   list — a third of the bar has to hold brand + list before the list can sit
- *   beside a centred search field). The trigger rides in the account cluster
- *   because that is the bar's right-hand group; the overlay itself is a second
- *   surface, not a second list.
+ * - **Small screens** reach the same navigation through `MobileMenu`, the
+ *   compact depth of the one shared panel (`platform/web/layout/NavPanelHost.tsx`),
+ *   opened by the bar's own trigger. The trigger rides in the account cluster
+ *   because that is the bar's right-hand group, and its action is
+ *   `toggleMobileMenu` — the one "the nav panel is open" flag, which drives the
+ *   overlay below `xl` and the inline panel at and above it (ADR-0049 §4). The
+ *   bar's trigger is the browse experience's existing one, and it stays at every
+ *   width so it can toggle the wide inline panel too.
  *
  * Nothing here branches on the path for styling: the bar is written against the
  * widget role tokens, and `.arena-chrome` rebinds those to the arena's dark
@@ -48,6 +57,7 @@ import { useStore } from '@tanstack/react-store'
 import { Menu, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FC } from 'react'
 import { uiActions, uiStore } from '@platform/web/app/uiStore'
+import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { useInstanceName } from '@platform/web/config/instanceName'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { AccountMenu } from '@platform/web/layout/AccountMenu'
@@ -55,11 +65,15 @@ import { MOBILE_MENU_ID, MobileMenu } from '@platform/web/layout/MobileMenu'
 import { navItems } from '@platform/web/layout/navItems'
 import { SearchPreview } from '@platform/web/layout/SearchPreview'
 import { useRouteTable } from '@platform/web/routes-authoring/routeTableQuery'
+import { useAmISeller } from '@platform/web/seller/sellerQuery'
 import { usesArenaChrome } from '@platform/web/layout/appChrome'
 import { ssrAppBarKey, type SsrAppBarFit } from '@platform/web/ssr/ssrPayload'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppBarView } from '@ui/appbar/app-bar-view'
 import { usePageSearchFieldCount } from '@ui/browse/search-presence'
+import { navConfigFor } from '@ui/nav/config'
+import { resolveExperience } from '@ui/nav/experience'
+import { cn } from '@ui/utils/cn'
 
 // ---------------------------------------------------------------------------
 // Props
@@ -91,6 +105,18 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 	const { mobileMenuOpen } = useStore(uiStore)
 	const navigate = useNavigate()
 	const location = useLocation()
+
+	/**
+	 * Which experience this path renders in (ADR-0049 §2: the route decides, the
+	 * role gates). `navConfigFor` then says whether this experience's bar carries
+	 * the product search — browse only; the seller and admin experiences get the
+	 * brand and the account cluster, no nav list and no search.
+	 */
+	const { amIAdmin } = useAmIAdmin(config?.appPublicKey)
+	const { amISeller } = useAmISeller(config?.appPublicKey)
+	const experience = resolveExperience(location.pathname, { isSeller: amISeller, isAdmin: amIAdmin })
+	const navConfig = navConfigFor(experience)
+
 	/**
 	 * How many page-level search fields are mounted. The bar's own field is only
 	 * drawn at zero: a page that shows a search of its own (the CMS `Search`
@@ -157,29 +183,36 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 			? serverFit.minWidth
 			: undefined
 
-	const nav = entries.map((entry) =>
-		entry.kind === 'route' ? (
-			<Link
-				key={entry.to}
-				to={entry.to}
-				data-testid={navTestId(entry.label)}
-				className={NAV_LINK_CLASS}
-				activeProps={{ className: 'text-text-high', 'aria-current': 'page' }}
-			>
-				{entry.label}
-			</Link>
-		) : (
-			/*
-			 * A document load, not a router navigation: the operator's path has no
-			 * route object, and the page bound to it is rendered from the
-			 * server's `#__AR_ROUTE__` payload, which only exists on the document
-			 * the server answered for that path.
-			 */
-			<a key={entry.href} href={entry.href} data-testid={navTestId(entry.label)} className={NAV_LINK_CLASS}>
-				{entry.label}
-			</a>
-		),
-	)
+	/*
+	 * The nav list is browse configuration (ADR-0049 §3): the seller and admin
+	 * experiences carry no Products / Auctions / Community list, so the slot is
+	 * empty and `AppBarView` draws no `nav` element at all.
+	 */
+	const nav = navConfig.search
+		? entries.map((entry) =>
+				entry.kind === 'route' ? (
+					<Link
+						key={entry.to}
+						to={entry.to}
+						data-testid={navTestId(entry.label)}
+						className={NAV_LINK_CLASS}
+						activeProps={{ className: 'text-text-high', 'aria-current': 'page' }}
+					>
+						{entry.label}
+					</Link>
+				) : (
+					/*
+					 * A document load, not a router navigation: the operator's path has no
+					 * route object, and the page bound to it is rendered from the
+					 * server's `#__AR_ROUTE__` payload, which only exists on the document
+					 * the server answered for that path.
+					 */
+					<a key={entry.href} href={entry.href} data-testid={navTestId(entry.label)} className={NAV_LINK_CLASS}>
+						{entry.label}
+					</a>
+				),
+			)
+		: undefined
 
 	return (
 		<>
@@ -192,19 +225,19 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 					/*
 					 * Only when no page field is mounted. The bar's own field opts out
 					 * of the presence registry (`announce={false}` inside `SearchPreview`),
-					 * so it can never hide itself the moment it draws.
+					 * so it can never hide itself the moment it draws. And only in the
+					 * browse experience: a product search has no meaning in a workspace.
 					 */
-					pageSearchFieldCount === 0 ? <SearchPreview query={query} onChange={setQuery} onGo={submitSearch} /> : null
+					navConfig.search && pageSearchFieldCount === 0 ? <SearchPreview query={query} onChange={setQuery} onGo={submitSearch} /> : null
 				}
 				accountSlot={
 					<div className="flex items-center gap-2">
 						{/*
-						 * Below `xl` the view hides the nav list (`hidden xl:flex`), and from
-						 * `xl` it also hands the list here when it does not fit beside the
-						 * brand (`data-nav-fits="false"`, see `ui/appbar/use-nav-fit.ts`), so this
-						 * is the only way to the destinations until the bar is wide enough
-						 * to hold the list beside a centred field. It opens the overlay
-						 * that carries the same list.
+						 * The one "the nav panel is open" flag (ADR-0049 §4). Below `xl` the
+						 * overlay carries the panel; from `xl` the same flag drives the inline
+						 * panel. Browse shows the trigger at every width so it can toggle the
+						 * wide panel; the seller and admin experiences keep it below `xl` only,
+						 * where their inline panel is not drawn.
 						 */}
 						<button
 							type="button"
@@ -214,7 +247,10 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 							aria-expanded={mobileMenuOpen}
 							aria-controls={MOBILE_MENU_ID}
 							onClick={() => uiActions.toggleMobileMenu()}
-							className="inline-flex xl:hidden xl:group-data-[nav-fits=false]/appbar:inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-high transition-colors hover:bg-fill-ink hover:text-on-fill-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+							className={cn(
+								'inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-high transition-colors hover:bg-fill-ink hover:text-on-fill-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+								!navConfig.search && 'xl:hidden xl:group-data-[nav-fits=false]/appbar:inline-flex',
+							)}
 						>
 							{mobileMenuOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
 						</button>
@@ -222,7 +258,7 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 					</div>
 				}
 			/>
-			<MobileMenu />
+			<MobileMenu experience={experience} />
 		</>
 	)
 }

@@ -38,7 +38,7 @@ import { usePublishRouteIntent, useRouteTable } from './routeTableQuery'
  * route intent through the one ingest; none of these pages talks to the file on
  * disk.
  *
- * Gating mirrors `/dashboard/app-settings`: `useAmIAdmin`, the same query the
+ * Gating mirrors `/admin/routes`: `useAmIAdmin`, the same query the
  * dashboard nav and `useRootRedirects` already key on. The server still decides
  * — an editor who reached the endpoint would be accepted by the ingest's ACL,
  * and a non-admin is refused there regardless of what these pages show.
@@ -49,7 +49,7 @@ const HEADER = {
 	description: 'Every address on this site. Most pages only need the “Show at” switch in Pages.',
 }
 
-/** `/dashboard/app-settings/routes` — the bindings, and the way to make one. */
+/** `/admin/routes` — the bindings, and the way to make one. */
 export function RouteAuthoringPage() {
 	useDashboardTitle('Routes')
 
@@ -102,7 +102,7 @@ export function RouteAuthoringPage() {
 								disk is changed by the signed change, and the table is re-validated as a whole before it is written.
 							</CardDescription>
 						</div>
-						<Button onClick={() => void navigate({ to: '/dashboard/app-settings/routes/new' })}>New route</Button>
+						<Button onClick={() => void navigate({ to: '/admin/routes/new' })}>New route</Button>
 					</CardHeader>
 					{table.data && (
 						<CardContent>
@@ -139,8 +139,8 @@ export function RouteAuthoringPage() {
 							<RouteBindingsList
 								rows={rows}
 								pendingPath={removingPath}
-								onEdit={(row) => void navigate({ to: '/dashboard/app-settings/routes/$path', params: { path: row.path } })}
-								onEditPage={(row) => void navigate({ to: '/dashboard/app-settings/pages/$d', params: { d: row.d } })}
+								onEdit={(row) => void navigate({ to: '/admin/routes/$path', params: { path: row.path } })}
+								onEditPage={(row) => void navigate({ to: '/admin/pages/$d', params: { d: row.d } })}
 								onRemove={(row) => setConfirmingRemove(row)}
 							/>
 						</CardContent>
@@ -166,7 +166,7 @@ export function RouteAuthoringPage() {
 	)
 }
 
-/** `/dashboard/app-settings/routes/new` — pick a path, pick a page, bind. */
+/** `/admin/routes/new` — pick a path, pick a page, bind. */
 export function RouteCreatePage() {
 	useDashboardTitle('New route')
 
@@ -211,7 +211,7 @@ export function RouteCreatePage() {
 			const warning = result.warnings.find((entry) => entry.path === validation.intent?.path)
 			toast.success(`Bound /${validation.intent.path}` + (result.changed ? '' : ' — the table already matched, so nothing changed'))
 			if (warning) toast.warning(`${validation.intent.path} also names a page compiled into this build; the binding wins.`)
-			void navigate({ to: '/dashboard/app-settings/routes' })
+			void navigate({ to: '/admin/routes' })
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			setErrors([message])
@@ -246,7 +246,7 @@ export function RouteCreatePage() {
 							// The escape hatch: a specific feed pointing at a page that does
 							// not exist yet. The path is the obvious name for it, so the
 							// hand-off pre-fills the new-page field with it.
-							onCreatePage={() => void navigate({ to: '/dashboard/app-settings/pages', search: { name: path.trim() } })}
+							onCreatePage={() => void navigate({ to: '/admin/pages', search: { name: path.trim() } })}
 							disabled={publish.isPending}
 						/>
 					}
@@ -274,7 +274,7 @@ export function RouteCreatePage() {
 	)
 }
 
-/** `/dashboard/app-settings/routes/$path` — the path is fixed, the page is not. */
+/** `/admin/routes/$path` — the path is fixed, the page is not. */
 export function RouteEditPage({ path }: { path: string }) {
 	useDashboardTitle(`Route: ${path}`)
 
@@ -325,7 +325,7 @@ export function RouteEditPage({ path }: { path: string }) {
 		try {
 			const result = await publish.mutateAsync(validation.intent)
 			toast.success(`Updated /${path}` + (result.changed ? '' : ' — the table already matched, so nothing changed'))
-			void navigate({ to: '/dashboard/app-settings/routes' })
+			void navigate({ to: '/admin/routes' })
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			setErrors([message])
@@ -391,7 +391,7 @@ export function RouteEditPage({ path }: { path: string }) {
 					errors={errors}
 					pending={publish.isPending}
 					onSubmit={() => void submit()}
-					onCancel={() => void navigate({ to: '/dashboard/app-settings/routes' })}
+					onCancel={() => void navigate({ to: '/admin/routes' })}
 				/>
 			</div>
 		</div>
