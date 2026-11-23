@@ -217,7 +217,7 @@ async function performLookup(relayUrl: string, fallbackRelays: string[], lookup:
 	return meta
 }
 
-export interface RelayEvent {
+interface RelayEvent {
 	id: string
 	kind: number
 	pubkey: string
@@ -228,7 +228,7 @@ export interface RelayEvent {
 }
 
 /** Untrusted relay data: only a valid-signed kind 30402 event counts. */
-export function isVerifiedProduct(event: RelayEvent): boolean {
+function isVerifiedProduct(event: RelayEvent): boolean {
 	return event.kind === PRODUCT_KIND && verifyEvent(event as Parameters<typeof verifyEvent>[0])
 }
 
@@ -325,7 +325,7 @@ async function fetchByAddress(relay: Relay, pubkey: string, d: string, deadline:
  * connect and every REQ. Best-effort by contract: any failure means "no
  * preview meta".
  */
-export async function withRelay<T>(
+async function withRelay<T>(
 	relayUrl: string,
 	deadline: number,
 	work: (relay: Relay, deadline: number) => Promise<T | null>,
@@ -387,12 +387,7 @@ export async function withRelay<T>(
  * deadline. With `accept`, events it rejects are dropped, and the first
  * accepted event settles the request when the filter asks for one event.
  */
-export function requestEvents(
-	relay: Relay,
-	filter: Filter,
-	deadline: number,
-	accept?: (event: RelayEvent) => boolean,
-): Promise<RelayEvent[]> {
+function requestEvents(relay: Relay, filter: Filter, deadline: number, accept?: (event: RelayEvent) => boolean): Promise<RelayEvent[]> {
 	return new Promise((resolve) => {
 		let settled = false
 		const collected: RelayEvent[] = []

@@ -51,7 +51,7 @@ function RootLayout() {
 	 */
 	const appPage = appChromePageForPath(location.pathname)
 
-	useDocumentIdentity(location.pathname)
+	useDocumentIdentity()
 	useRootRedirects()
 	// One page view per navigation, query string dropped (see the module).
 	usePageViews()

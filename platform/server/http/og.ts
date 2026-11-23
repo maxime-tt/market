@@ -1,9 +1,7 @@
-import { serveProductPageWithOg } from '@sdk/commerce/products/ogTags'
-import { parseProductsPath } from '@sdk/commerce/products/productUrls'
+import { resolveServerOrigins, serveProductPageWithOg, type ServerOriginsEnv } from '@sdk/commerce/products/ogTags'
 import { getProductOgMeta } from '../ogMeta'
-import { PORT, RELAY_URL } from '../runtime'
-import { instanceName, publicRelays, serverOrigins } from '../seo/instance'
-import { serveCategoryPage } from '../seo/routes'
+import { PORT, RELAY_URL, getAppSettings, getInstanceConfig } from '../runtime'
+import { loadRelayHealthReport, resolvePublicRelays } from './relayHealth'
 import { SHELL_PATH } from '../routes/shell'
 import type { BunRoutes } from './types'
 
@@ -33,13 +31,7 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 	return {
 		// Must beat the catch-all so the crawler response carries the tags.
 		'/products/:productId': {
-			GET: ({ params }) => {
-				const productId = params?.productId ?? ''
-				// ADR-0048: `/products/<category>` is a category page, not a product.
-				const ref = parseProductsPath(`/products/${productId}`)
-				if (ref.type === 'category') return serveCategoryPage(ref.slug, indexShell, shellFetcher)
-				return productPageWithOg(productId, indexShell)
-			},
+			GET: ({ params }) => productPageWithOg(params?.productId ?? '', indexShell),
 		},
 		// ADR-0047 clean product URLs: `/products/<category>/<title>-<code>`.
 		'/products/:category/:slug': {
@@ -49,7 +41,10 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 }
 
 function productPageWithOg(productId: string, indexShell: unknown): Promise<Response> {
-	const { shellOrigin, publicOrigin } = serverOrigins()
+	const { shellOrigin, publicOrigin } = resolveServerOrigins(
+		{ APP_SHELL_ORIGIN: process.env.APP_SHELL_ORIGIN, APP_PUBLIC_ORIGIN: process.env.APP_PUBLIC_ORIGIN } satisfies ServerOriginsEnv,
+		PORT,
+	)
 	return serveProductPageWithOg(
 		productId,
 		{
@@ -57,13 +52,20 @@ function productPageWithOg(productId: string, indexShell: unknown): Promise<Resp
 			publicOrigin,
 			relayUrl: RELAY_URL,
 			indexShell: indexShell as object,
-			// ADR-0048: the same precedence as the client's resolveInstanceName.
-			siteName: instanceName(),
 			// A listing only on public relays still gets a preview: the same relays browsers read.
 			getProductOgMeta: (relayUrl, productRef) => getProductOgMeta(relayUrl, productRef, publicRelays()),
 		},
 		shellFetcher,
 	) as Promise<Response>
+}
+
+/** The public relays `/api/config` gives browsers; empty when config is not loaded yet. */
+function publicRelays(): readonly string[] {
+	try {
+		return resolvePublicRelays(getInstanceConfig().publicRelays, getAppSettings(), loadRelayHealthReport()).relays
+	} catch {
+		return []
+	}
 }
 
 /**

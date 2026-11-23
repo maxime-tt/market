@@ -213,9 +213,8 @@ describe('renderProductPageHtml', () => {
 		expect(html).toContain('<meta property="og:type" content="product" />')
 		expect(html).toContain('<meta property="og:title" content="Test Product" />')
 		expect(html).toContain('<meta property="og:image" content="https://cdn.satellite.earth/first.png" />')
-		// The rest of the shell is preserved; ADR-0048 fills the root with the page fallback.
-		expect(html).toContain('<div id="root"><div class="arena-chrome pp-seo-shell" data-seo-fallback="product"><main class="pp-page">')
-		expect(html).toContain('<title>Plebeian Market</title>')
+		// The rest of the shell is preserved.
+		expect(html).toContain('<div id="root"></div>')
 	})
 
 	test('null meta (NSFW, miss, or timeout) serves the shell untouched', () => {

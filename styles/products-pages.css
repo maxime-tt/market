@@ -266,56 +266,6 @@
 	max-width: 22rem;
 }
 
-/* ADR-0048: the server's plain product page, shown until the app mounts. */
-.pp-seo-shell {
-	min-height: 100vh;
-	/* Room for the app header, which mounts with the app, so the page does not jump. */
-	padding-top: 6rem;
-	background: var(--arena-bg);
-	color: var(--arena-ink);
-}
-@media (min-width: 768px) {
-	.pp-seo-shell {
-		padding-top: 4rem;
-	}
-}
-.pp-seo {
-	display: grid;
-	gap: 1rem;
-	max-width: 44rem;
-	overflow-wrap: anywhere;
-}
-.pp-seo__image {
-	width: 100%;
-	max-width: 32rem;
-	height: auto;
-	aspect-ratio: 1;
-	object-fit: contain;
-	background: var(--arena-surface);
-	border-radius: var(--pp-radius);
-}
-.pp-seo a {
-	text-decoration: underline;
-}
-.pp-seo-tiles {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.5rem 1rem;
-	margin: 1.5rem 0;
-}
-.pp-seo-tiles a,
-.pp-seo-list a {
-	text-decoration: underline;
-}
-.pp-seo-list {
-	display: grid;
-	gap: 0.5rem;
-	margin-top: 1rem;
-	list-style: none;
-	padding: 0;
-	overflow-wrap: anywhere;
-}
-
 .pp-product {
 	display: grid;
 	gap: 1.5rem;
