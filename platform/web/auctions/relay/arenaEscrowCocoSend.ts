@@ -31,7 +31,7 @@
  * shape adapter over the one wallet the app already holds.
  */
 import type { Manager } from '@cashu/coco-core'
-import type { ArenaEscrowSendManager } from '@platform/web/auctions/relay/arenaBidEscrow'
+import type { ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
 
 /**
  * Bind the escrow send port to a live Coco `Manager`.

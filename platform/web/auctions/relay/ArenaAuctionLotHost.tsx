@@ -39,7 +39,7 @@ import type { Event } from '@sdk/core/nostr-io'
 import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
-import { arenaParamsRelays } from '@platform/web/auctions/relay/arenaParamsRelays'
+import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
 import {
 	arenaLotFilters,
 	arenaLotFollowUpFilters,

@@ -31,7 +31,7 @@ import type { ChainMintResolution, ChainMintTerms } from '@sdk/commerce/payments
 import { resolveChainMintFrom } from '@sdk/commerce/payments/chainMint'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
-import { arenaParamsRelays } from '@platform/web/auctions/relay/arenaParamsRelays'
+import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 
 /**

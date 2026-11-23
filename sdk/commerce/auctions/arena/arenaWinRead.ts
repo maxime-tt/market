@@ -17,7 +17,7 @@
  * Pure: no React, no relay. It reads the already-projected view.
  */
 
-import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionView } from './arenaRead'
 
 /** The lot's own identity plus the winning bid, as the notification producer needs it. */
 export interface ArenaWinFact {

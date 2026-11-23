@@ -13,8 +13,8 @@
  * pre-commit scanner (`auctionSurfacesRead.test.ts:10-13`).
  */
 import { describe, expect, test } from 'bun:test'
-import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
-import type { ParsedArenaVerdict } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionView, ArenaBidView } from './arenaRead'
+import type { ParsedArenaVerdict } from './arenaAnchor'
 import { arenaWinFactFor } from './arenaWinRead'
 
 const BIDDER = 'bidder-me'
@@ -64,6 +64,7 @@ function view(over: Partial<ArenaAuctionView> = {}): ArenaAuctionView {
 		committedEnd: null,
 		committedEnds: [],
 		createRefusal: null,
+		createAdmit: null,
 		bidRefusals: [],
 		admissions: [],
 		admissionForBid: {},

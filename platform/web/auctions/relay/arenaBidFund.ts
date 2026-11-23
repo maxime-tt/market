@@ -65,7 +65,7 @@ import {
 	type ArenaEscrowProof,
 	type ArenaWalletSpendSigner,
 } from '@sdk/commerce/auctions/arena'
-import { lockArenaEscrowWithCoco, type ArenaEscrowSendManager } from '@platform/web/auctions/relay/arenaBidEscrow'
+import { lockArenaEscrowWithCoco, type ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Ports

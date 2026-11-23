@@ -1,5 +1,5 @@
 /**
- * platform/web/auctions/relay/arenaParamsRelays.ts — which relays the committee's
+ * sdk/commerce/auctions/arena/arenaParamsRelays.ts — which relays the committee's
  * kind-1448 terms are read from. A plain module so both the bid host and the
  * wallet's chain-mint seed can share it without importing each other.
  */

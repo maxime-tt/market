@@ -11,7 +11,7 @@
  */
 
 import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import { arenaWinFactFor, type ArenaWinFact } from '@platform/web/auctions/relay/arenaWinRead'
+import { arenaWinFactFor, type ArenaWinFact } from '@sdk/commerce/auctions/arena'
 import type { AuctionWonPayload } from '@platform/web/notifications'
 
 /** One lot the user bid on: enough to read it and to address its page. */

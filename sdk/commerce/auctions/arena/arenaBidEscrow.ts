@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaBidEscrow.ts` — the one money movement a
+ * `sdk/commerce/auctions/arena/arenaBidEscrow.ts` — the one money movement a
  * consolidated-protocol bid needs: a Cashu send locked under the 2-of-2 escrow.
  *
  * ## What it does, and what it refuses to do
@@ -22,8 +22,8 @@
  * The app's assembly passes `cashuStore.state.manager`; a test passes a double.
  */
 import type { Proof } from '@cashu/cashu-ts'
-import type { ArenaEscrowProof } from '@sdk/commerce/auctions/arena'
-import { buildArenaEscrowLockOptions } from '@sdk/commerce/auctions/arena'
+import type { ArenaEscrowProof } from './arenaBidFunding'
+import { buildArenaEscrowLockOptions } from './arenaBidFunding'
 
 /**
  * The Coco send surface this module needs. Declared structurally so the SDK

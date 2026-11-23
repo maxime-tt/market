@@ -13,7 +13,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Manager, PrepareSendInput } from '@cashu/coco-core'
 import { OutputData, type Proof, type Token } from '@cashu/cashu-ts'
 import { arenaWalletPubkey, buildArenaEscrowLockOptions } from '@sdk/commerce/auctions/arena'
-import { lockArenaEscrowWithCoco } from './arenaBidEscrow'
+import { lockArenaEscrowWithCoco } from '@sdk/commerce/auctions/arena'
 import { arenaEscrowSendOverCoco } from './arenaEscrowCocoSend'
 
 const BIDDER = arenaWalletPubkey('11'.repeat(32))

@@ -22,7 +22,7 @@ import {
 	verifyArenaBidFunding,
 	type ArenaWalletSpendSigner,
 } from '@sdk/commerce/auctions/arena'
-import type { ArenaEscrowSendManager } from './arenaBidEscrow'
+import type { ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
 import {
 	ARENA_BID_FUND_REFUSAL_TEXT,
 	ArenaBidFundError,
