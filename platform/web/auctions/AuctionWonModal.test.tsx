@@ -17,7 +17,7 @@ import { beforeAll, describe, expect, mock, test } from 'bun:test'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Store } from '@tanstack/react-store'
-import type { AuctionWonPayload } from '@platform/web/notifications/types'
+import type { AuctionWonPayload } from '@sdk/commerce/auctions/arena'
 
 const BIDDER = 'bidder-me'
 

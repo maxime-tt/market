@@ -15,7 +15,8 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ARENA_UNKNOWN_END_LABEL, type ArenaAuctionCardModel, type ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import { ARENA_UNKNOWN_END_LABEL } from '@ui/auction/arena/model'
+import type { ArenaAuctionCardModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { CatalogueCards, CatalogueLotCard, CatalogueView } from './catalogue-view'
 
 const SELLER = 'seller-alice'

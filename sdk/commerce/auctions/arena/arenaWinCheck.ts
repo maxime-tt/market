@@ -10,9 +10,9 @@
  * Pure: no React, no NDK, no relay. Every side effect is an injected port.
  */
 
-import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import { arenaWinFactFor, type ArenaWinFact } from '@sdk/commerce/auctions/arena'
-import type { AuctionWonPayload } from '@platform/web/notifications'
+import { arenaWinFactFor, type ArenaWinFact } from './arenaWinRead'
+import type { ArenaAuctionView } from './arenaRead'
+import type { AuctionWonPayload } from './win'
 
 /** One lot the user bid on: enough to read it and to address its page. */
 export interface WatchableLot {

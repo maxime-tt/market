@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ArenaAuctionDetailModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import {
 	ARENA_RING_LENGTH,
 	ArenaLotView,

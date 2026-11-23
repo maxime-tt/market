@@ -15,11 +15,11 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createMemoryStorage } from '@sdk/core'
-import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
-import type { ParsedArenaVerdict } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionView, ArenaBidView } from './arenaRead'
+import type { ParsedArenaVerdict } from './arenaAnchor'
 import { enqueueAuctionWin } from '@platform/web/notifications/auctionWin'
 import { createAppNotifications, type AppNotifications } from '@platform/web/notifications/instance'
-import type { AuctionWonPayload } from '@platform/web/notifications/types'
+import type { AuctionWonPayload } from './win'
 import { auctionWinPayloadFor, checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from './arenaWinCheck'
 
 const BIDDER = 'bidder-me'
@@ -72,6 +72,7 @@ function view(over: Partial<ArenaAuctionView> = {}): ArenaAuctionView {
 		committedEnd: null,
 		committedEnds: [],
 		createRefusal: null,
+		createAdmit: over.createAdmit ?? null,
 		bidRefusals: [],
 		admissions: [],
 		admissionForBid: {},

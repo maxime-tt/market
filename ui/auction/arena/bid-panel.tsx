@@ -4,8 +4,8 @@ import { Input } from '../../primitives/input'
 import { Label } from '../../primitives/label'
 import { StatusBadge } from '../../shared/status-badge'
 import { cn } from '../../utils/cn'
-import { ARENA_BID_ADVISORY, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason } from './bid-rules'
-import type { ArenaAuctionDetailModel } from './model'
+import { ARENA_BID_ADVISORY, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionDetailModel, ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 
 /**
  * The 1440-series **bid panel** — the entry surface inside the auction detail
@@ -47,108 +47,6 @@ import type { ArenaAuctionDetailModel } from './model'
 // =========================================================================
 // Submission state
 // =========================================================================
-
-/**
- * What the surface may say about a bid the bidder just submitted.
- *
- * Not two states (`AGENTS.md:41-46`): "the escrow is being locked", "the escrow
- * is locked and the event is being offered", "some relays acknowledged", "no
- * relay acknowledged", "a relay acknowledged but nothing has come back on the
- * read", "the chain admitted it", "the chain has not decided yet", and "the
- * chain has demonstrably stopped committing" are different facts, and collapsing
- * them into "success/failure" would hide the one case a bidder most needs to
- * know about.
- *
- * **The stepper's facts.** The three steps of the submission stepper
- * ({@link bidSubmissionStepper}) each rest on their own fact and nothing else:
- *
- * - **lock** — the app's own funding step completed ({@link phase: 'locking'}
- *   while it runs, past it once the escrow is locked);
- * - **relay publish** — at least one relay ACKed the signed event
- *   (`presumed` and everything after it carry `acceptedBy`);
- * - **validator confirmation** — an `arena.bidadmit.v1` fact names this bid id
- *   ({@link phase: 'admitted'}). No ACK, no timeout and no `highAmount` reaches
- *   it.
- *
- * **Waiting is not failing.** `unconfirmed` is the state for "the app has not
- * yet read the chain's word", and it says so; only a zero-ACK publish and a
- * signing failure are failures (`isArenaBidSubmissionUnsuccessful`), and the
- * chain's *demonstrated* stall is its own state, with the window that
- * demonstrates it.
- */
-export type ArenaBidSubmissionState =
-	/** Nothing submitted since this page loaded. */
-	| { phase: 'idle' }
-	/** The app's own funding step is running: the escrow lock is being written at the mint. */
-	| { phase: 'locking'; amount: number }
-	/** The escrow is locked and the signed event is being offered to relays; nothing is ACKed yet. */
-	| { phase: 'publishing'; amount: number }
-	/** ≥1 relay ACKed the event, but the read has not yet delivered it back. **Presumed, not seen.** */
-	| { phase: 'presumed'; amount: number; eventId: string; acceptedBy: string[]; totalRelays: number }
-	/** The read delivered the bid back: the relays hold it. Still not an outcome (`bid-rules.ts`). */
-	| { phase: 'seen'; amount: number; eventId: string; acceptedBy: string[]; totalRelays: number }
-	/**
-	 * The chain **admitted** this bid: an `arena.bidadmit.v1` fact (kind 1449)
-	 * names this bid id, anchored at the bid's own committed height. This is the
-	 * only state in which the panel may say the bid is in, and it carries the
-	 * chain's own `position`/`highBid` for the bid.
-	 */
-	| {
-			phase: 'admitted'
-			amount: number
-			eventId: string
-			acceptedBy: string[]
-			totalRelays: number
-			/** The chain's admission fact for this bid, as the panel states it. */
-			admission: { position: number; highBid: string; height: number; blockHash: string }
-	  }
-	/**
-	 * The bid is on the relay but **not** in committed state while the chain is
-	 * advancing, and **no `arena.bidadmit.v1` fact read names this bid**: the chain
-	 * has not admitted it. **Not** a network problem. The escrow is locked until
-	 * `locktime`, and the bidder can reclaim the funds through the lock's refund
-	 * path. The panel never invents a reason — see the seam note on the
-	 * `not-accepted` copy in {@link submissionLine}.
-	 */
-	| { phase: 'not-accepted'; amount: number; eventId: string; locktime: number | null; reclaimable: boolean }
-	/**
-	 * The bid is on the relay, the chain has committed nothing that shows whether
-	 * it admitted it, and the app has **not** seen the chain advance. This is a
-	 * *waiting* state, never a failure: no admission fact exists yet, so nothing
-	 * is claimed about the bid and the surface keeps reading.
-	 *
-	 * `acceptedBy`/`totalRelays` are the relay ACKs it has carried since
-	 * `presumed` (the app never drops a fact it holds), and `watchingSince`
-	 * (unix seconds) is when the app began waiting — the window the stall claim
-	 * is measured over (`arenaBidPublish.ts` `ARENA_CHAIN_STALLED_AFTER_SEC`).
-	 */
-	| { phase: 'unconfirmed'; amount: number; eventId: string; acceptedBy: string[]; totalRelays: number; watchingSince: number }
-	/**
-	 * The chain **recorded** a refusal of this bid (a kind-1450 naming its event
-	 * id). `reason` is the chain's own words, verbatim. Only a bid refused at
-	 * delivery is recorded; one refused at admission leaves no record, and the
-	 * panel never supplies a reason the chain did not state.
-	 */
-	| { phase: 'refused'; amount: number; eventId: string; reason: string; locktime: number | null; reclaimable: boolean }
-	/**
-	 * The bid is on the relay but not in committed state and the app has read the
-	 * chain's committed state stand still for long enough to demonstrate that the
-	 * chain is not advancing: that is an infrastructure problem, not the bid.
-	 * `stalledForSec` is the window the app itself watched — the only thing that
-	 * makes the claim true — and the panel states it in words.
-	 */
-	| { phase: 'infrastructure'; amount: number; eventId: string; stalledForSec: number }
-	/**
-	 * Signed and offered, but **no** relay ACKed. Published nowhere — fail closed.
-	 * `escrowLocked` is `true` when the escrow lock had already completed before
-	 * the publish failed — the one fact the stepper's lock step rests on.
-	 */
-	| { phase: 'unpublished'; amount: number; eventId: string | null; reason: string; escrowLocked?: boolean }
-	/**
-	 * Signing failed, or the wallet refused; nothing was published and nothing was
-	 * signed. `escrowLocked` as on `unpublished`.
-	 */
-	| { phase: 'failed'; amount: number; reason: string; escrowLocked?: boolean }
 
 /** The submission is over and did not land: the bidder may retry the same amount. */
 export function isArenaBidSubmissionUnsuccessful(state: ArenaBidSubmissionState): boolean {

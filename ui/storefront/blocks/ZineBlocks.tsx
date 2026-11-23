@@ -2,7 +2,8 @@ import { cn } from '@ui/utils/cn'
 import { Fragment, useState, type ReactNode } from 'react'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { useStorefrontContext } from '../StorefrontContext'
-import type { AuctionListItem, AuctionListStatus } from './AuctionListBlock'
+import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
+import type { AuctionListItem } from './AuctionListBlock'
 import { AccentTitle, MagazineImage, formatCountdown, formatSats, type MagazineProduct } from './MagazineBlocks'
 import { StorefrontEditorHint } from './shared'
 
@@ -37,7 +38,7 @@ export interface AuctionBentoBlockProps {
 export interface AuctionBentoBlockViewProps extends AuctionBentoBlockProps {
 	items: AuctionListItem[]
 	liveCount: number
-	status: AuctionListStatus
+	status: ArenaSurfaceStatus
 	now: number
 	auctionHref: (coordinate: string) => string
 	renderSeller?: (pubkey: string) => ReactNode
@@ -261,7 +262,7 @@ export interface ClosingPicksBlockProps {
 
 export interface ClosingPicksBlockViewProps extends ClosingPicksBlockProps {
 	closing: AuctionListItem[]
-	closingStatus: AuctionListStatus
+	closingStatus: ArenaSurfaceStatus
 	picks: MagazineProduct[] | null
 	picksLoading: boolean
 	now: number

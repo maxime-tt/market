@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaAuctionCreate.ts` — the 1440 (arena create)
+ * `sdk/commerce/auctions/arena/arenaAuctionCreate.ts` — the 1440 (arena create)
  * publish path.
  *
  * ## What this is
@@ -9,7 +9,7 @@
  * same relay set the arena read reads, and report what each relay did. That is all. There
  * is no edit UI here, no bid, no settlement, no verdict.
  *
- * ## Why it is on the platform side
+ * ## Why it is a pure sdk module
  *
  * `ui/AGENTS.md` — `ui/` may not import `@platform/…`, `nostr-tools` or publish;
  * `AGENTS.md:85-87` — all relay I/O routes through the SDK seam `sdk/core/nostr-io`, via
@@ -61,7 +61,6 @@ import { getEventHash } from 'nostr-tools/pure'
 import type { Event } from '@sdk/core/nostr-io'
 import type { ArenaV4vSplitRow } from '@sdk/commerce/auctions/auctionPublishValidation'
 import type { ArenaCreateRules } from '@sdk/commerce/auctions/auctionPublishValidation'
-import type { ArenaParamsTerms } from '@sdk/commerce/auctions/arena'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import {
 	auctionFormToCreateInput,
@@ -72,10 +71,11 @@ import {
 	type ArenaCreateValue,
 } from '@sdk/commerce/auctions/auctionPublishValidation'
 import type { ArenaAuctionMode, AuctionFormData } from '@sdk/commerce/auctions/auctionForm'
-import type { ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import { arenaAuctionCoordinate } from '@sdk/commerce/auctions/arena'
+import { arenaAuctionCoordinate } from './arenaCreate'
+import type { ArenaParamsTerms } from './arenaParams'
+import type { ArenaAuctionView } from './arenaRead'
 // Type-only: erased at runtime, so this path stays free of any `ui/` code.
-import type { ArenaCreateAcceptanceState } from '@ui/auction/arena/create-stepper'
+import type { ArenaCreateAcceptanceState } from './submission'
 
 // Re-exported so a caller of this path imports the refusal and its names from one place.
 export { ArenaCreateRefusalError }
@@ -88,7 +88,7 @@ const HEX64 = /^[0-9a-f]{64}$/
 // =========================================================================
 
 /** The create content, exactly the settled protocol's fields. */
-export interface ArenaCreateContent {
+export interface ArenaCreateWireContent {
 	/** The identity, repeated from the `d` tag. The read refuses a mismatch. */
 	auction_id: string
 	title: string
@@ -130,7 +130,7 @@ export interface ArenaCreateEditRoot {
 	/** The root 1440's event id (64 hex). Becomes the `e` tag. */
 	eventId: string
 	/** The root's create content — the source of every immutable field. */
-	content: ArenaCreateContent
+	content: ArenaCreateWireContent
 }
 
 export interface ArenaCreateDraft {
@@ -138,7 +138,7 @@ export interface ArenaCreateDraft {
 	d: string
 	/** `1440:<seller>:<d>` — our own convention, since 1440 is not addressable. */
 	coordinate: string
-	content: ArenaCreateContent
+	content: ArenaCreateWireContent
 	tags: string[][]
 	/** The exact JSON the event will carry, so a caller can hash or log what it signs. */
 	contentJson: string
@@ -157,9 +157,9 @@ const isHex64 = (value: unknown): value is string => typeof value === 'string' &
 
 /** Copy the immutable fields off the root, refusing a root that cannot supply them. */
 function immutableFieldsOf(
-	root: ArenaCreateContent,
+	root: ArenaCreateWireContent,
 	editEventId: string,
-): Pick<ArenaCreateContent, 'startPrice' | 'minIncrement' | 'mode' | 'windowSec' | 'durationSec' | 'sellerWallet' | 'v4vSplit'> {
+): Pick<ArenaCreateWireContent, 'startPrice' | 'minIncrement' | 'mode' | 'windowSec' | 'durationSec' | 'sellerWallet' | 'v4vSplit'> {
 	if (!isHex64(editEventId)) {
 		throw new ArenaCreateRefusalError(
 			'create.bad-auction-id',
@@ -193,7 +193,7 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 	const d = value.auctionId
 	const edit = options.editOf ?? null
 
-	const content: ArenaCreateContent =
+	const content: ArenaCreateWireContent =
 		edit === null
 			? {
 					auction_id: d,
@@ -321,7 +321,7 @@ export interface ArenaCreatePublishResult {
 	rootId: string
 	d: string
 	coordinate: string
-	content: ArenaCreateContent
+	content: ArenaCreateWireContent
 	tags: string[][]
 	outcome: 'accepted' | 'rejected'
 	acceptedBy: string[]

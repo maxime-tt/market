@@ -46,14 +46,14 @@ import {
 	type ArenaAuctionSnapshot,
 	type ArenaVerdictDivergence,
 } from '@sdk/commerce/auctions/arena'
-import { toAuctionCardModel, type ArenaSurfaceContext } from '@platform/web/auctions/relay/auctionSurfacesRead'
-import type { ArenaAuctionCardModel, ArenaRelayHealth, ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import { toAuctionCardModel, type ArenaSurfaceContext } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionCardModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /** The read state a featured-auctions surface composes from (`useArenaSurfacesRead`). */
 export interface FeaturedAuctionRead {
 	snapshot: ArenaAuctionSnapshot | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 }
 
 /** One curated entry, as the admin list renders it. */

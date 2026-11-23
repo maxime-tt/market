@@ -16,10 +16,8 @@ import {
 	ARENA_RECEIPT_PARAMS_MISMATCH_LABEL,
 	refundReceiptLabel,
 	settleReceiptLabel,
-	type ArenaAuctionDetailModel,
-	type ArenaRelayHealth,
-	type ArenaSurfaceStatus,
 } from '@ui/auction/arena/model'
+import type { ArenaAuctionDetailModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { StatusBadge } from '@ui/shared/status-badge'
 
 /**
@@ -73,7 +71,7 @@ export interface CatalogueDetailViewProps {
 	/** The lot, or `null` when the read delivered none. */
 	model: ArenaAuctionDetailModel | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds; the route's one ticking clock, shared with the bid panel. */
 	now: number
 	/** Host-resolved link back to the list, or `null` to omit the affordance. */

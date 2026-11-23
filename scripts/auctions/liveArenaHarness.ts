@@ -15,7 +15,7 @@
 import { SimplePool } from 'nostr-tools/pool'
 import type { Proof, P2PKOptions } from '@cashu/cashu-ts'
 import type { Event } from '@sdk/core/nostr-io'
-import type { ArenaBidPublisher } from '@platform/web/auctions/relay/arenaBidPublish'
+import type { ArenaBidPublisher } from '@sdk/commerce/auctions/arena'
 import type { ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
 import { checkProofStateBatch } from '@sdk/commerce/payments/cashu/nut7'
 import { hashToCurveHexFromString } from '@sdk/commerce/payments/cashu/hashToCurve'

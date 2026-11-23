@@ -52,7 +52,7 @@ import {
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { collectArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
-import { checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from '@platform/web/auctions/relay/arenaWinCheck'
+import { checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from '@sdk/commerce/auctions/arena'
 
 const POLL_INTERVAL_MS = 20_000
 const BID_DISCOVERY_LIMIT = 500

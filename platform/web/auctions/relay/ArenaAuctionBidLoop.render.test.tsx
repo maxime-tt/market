@@ -41,8 +41,8 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Store } from '@tanstack/react-store'
 import type { Event } from '@sdk/core/nostr-io'
-import type { ArenaAuctionDetailModel } from '@ui/auction/arena/model'
-import type { ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
+import type { ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 
 // =============================================================================
 // Minimal DOM shim — `react-dom/client` needs a DOM to render into.
@@ -338,14 +338,8 @@ mock.module('@platform/web/wallet/cashuStore', () => ({
 
 // The escrow assembly is stubbed: this suite is about the render loop, not the
 // money path. `publishArenaBid` is stubbed for the same reason — the real state
-// machine it feeds is NOT stubbed (see the spread below).
-const realFund = await import('@platform/web/auctions/relay/arenaBidFund')
-mock.module('@platform/web/auctions/relay/arenaBidFund', () => ({
-	...realFund,
-	assembleArenaBidFunding: async () => ({ funding: { locktime: ESCROW_LOCKTIME }, fundingTerms: null }),
-}))
-
-const realPublish = await import('@platform/web/auctions/relay/arenaBidPublish')
+// machine it feeds is NOT stubbed (see the spread below). Both now come from the
+// sdk arena barrel, where the moved publish/fund modules live.
 const presumedState: ArenaBidSubmissionState = {
 	phase: 'presumed',
 	amount: 1000,
@@ -353,8 +347,10 @@ const presumedState: ArenaBidSubmissionState = {
 	acceptedBy: [RELAY_A],
 	totalRelays: 1,
 }
-mock.module('@platform/web/auctions/relay/arenaBidPublish', () => ({
-	...realPublish,
+const realSdkArena = await import('@sdk/commerce/auctions/arena')
+mock.module('@sdk/commerce/auctions/arena', () => ({
+	...realSdkArena,
+	assembleArenaBidFunding: async () => ({ funding: { locktime: ESCROW_LOCKTIME }, fundingTerms: null }),
 	publishArenaBid: async () => ({ state: presumedState, eventId: BID_ID }),
 }))
 

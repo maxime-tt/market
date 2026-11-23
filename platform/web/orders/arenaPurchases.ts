@@ -17,9 +17,9 @@
  */
 import type { ArenaAuctionView, ArenaBidView } from '@sdk/commerce/auctions/arena'
 import { lotHref } from '@sdk/commerce/auctions/arena'
-import { toReceiptModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { toReceiptModel } from '@sdk/commerce/auctions/arena'
 import type { ParsedArenaReceipt } from '@sdk/commerce/auctions/arena'
-import type { ArenaReceiptModel } from '@ui/auction/arena/model'
+import type { ArenaReceiptModel } from '@sdk/commerce/auctions/arena'
 
 /** What the buyer's relationship to the lot is, from the read alone. */
 export type ArenaPurchaseState = 'won' | 'refunded' | 'leading'

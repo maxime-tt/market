@@ -69,3 +69,11 @@ parsers they build on. The **relay pump** (`createArenaAuctionRead`) and the **w
 open relay I/O over the platform read context. The seam between the halves is the port
 (`ArenaRelayOpenFactory`) and the `AsyncIterable` of `EventStreamItem` — the pure half never names a
 transport.
+
+The read's **view shapes** are `sdk/commerce/auctions/arena/view.ts`; the arena's publish/fund/clock
+modules (`arenaBidPublish.ts`, `arenaAuctionCreate.ts`, `arenaBidFund.ts`, `arenaClock.ts`) sit beside it,
+their signers/publishers/config injected as ports. sdk owns the logic and the shapes logic produces; the
+**user-visible copy, the display formatters and the tones** stay in `ui/auction/arena/model.ts` — ui owns
+what shows on a screen. `platform/` supplies the configuration and values (relays, signers, ports) and
+drives the read (`platform/web/auctions/relay/auctionSurfacesRead.ts` keeps the read lifecycle and the
+React hook).

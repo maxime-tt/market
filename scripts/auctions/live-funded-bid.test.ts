@@ -65,12 +65,12 @@ import {
 } from '@sdk/commerce/auctions/arena'
 import { readArenaParams } from '@platform/web/auctions/relay/arenaParamsRead'
 import type { ArenaParamsTerms } from '@sdk/commerce/auctions/arena'
-import { publishArenaCreate } from '@platform/web/auctions/relay/arenaAuctionCreate'
-import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
+import { publishArenaCreate } from '@sdk/commerce/auctions/arena'
+import { assembleArenaBidFunding, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
 import type { ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
-import { publishArenaBid, type ArenaBidPublisher, type ArenaBidSigner } from '@platform/web/auctions/relay/arenaBidPublish'
+import { publishArenaBid, type ArenaBidPublisher, type ArenaBidSigner } from '@sdk/commerce/auctions/arena'
 import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
-import { findAuction, toAuctionDetailModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import {
 	createArenaReceiptClaims,

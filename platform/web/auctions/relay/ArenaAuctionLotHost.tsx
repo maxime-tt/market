@@ -46,18 +46,18 @@ import {
 	type ArenaAuctionView,
 } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
 import {
 	collectArenaSurfacesRead,
-	toAuctionDetailModel,
-	toVerdictPanelModel,
 	type ArenaSurfacesReadState,
 } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
 import { ArenaLotView } from '@ui/auctions/arena-lot/arena-lot-view'
 import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
-import { chainClockLabel, shortKey, type ArenaRelayHealth, type ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import { chainClockLabel, shortKey } from '@ui/auction/arena/model'
+import type { ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBidHost'
-import { arenaChainAdvancing } from '@platform/web/auctions/relay/arenaBidPublish'
+import { arenaChainAdvancing } from '@sdk/commerce/auctions/arena'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { AuctionFulfilmentHost } from '@platform/web/dashboard/AuctionFulfilmentHost'
 import { lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
@@ -318,7 +318,7 @@ function ArenaLotAmbiguous({
 }: {
 	candidates: ArenaAuctionView[]
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 }) {
 	return (
 		<div data-slot="arena-lot-ambiguous" data-state={status} className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">

@@ -19,7 +19,7 @@ import {
 } from '@sdk/commerce/auctions/constants'
 import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@sdk/commerce/auctions/arena'
 import type { ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
-import type { ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 // The fulfilment host pulls in the order/claim queries and the wallet — this
 // test only needs to know it was handed the resolved lot.

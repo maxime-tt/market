@@ -1,5 +1,5 @@
 /**
- * `ui/auction/arena/bid-rules.test.ts` — the bid entry's validation and copy.
+ * `sdk/commerce/auctions/arena/bidRules.test.ts` — the bid entry's validation and copy.
  *
  * Pure functions, no renderer: what is under test is the rule (money is integer
  * sats, bids are deltas, every blocking state is a state *before* any amount
@@ -23,8 +23,8 @@ import {
 	type ArenaBidBlockedReason,
 	type ArenaBidCheckInput,
 	type ArenaBidderState,
-} from './bid-rules'
-import type { ArenaAuctionDetailModel } from './model'
+} from './bidRules'
+import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 
 const SELLER = 'seller-alice'
 const BIDDER = 'bidder-bob'

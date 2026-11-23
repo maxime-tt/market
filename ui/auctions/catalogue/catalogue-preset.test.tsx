@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CATALOGUE_DARK, CATALOGUE_EASE, CATALOGUE_FONTS, CATALOGUE_LIGHT, CATALOGUE_RADIUS, catalogueCssVars } from './catalogue-preset'
 import { CatalogueView } from './catalogue-view'
-import type { ArenaAuctionCardModel } from '@ui/auction/arena/model'
+import type { ArenaAuctionCardModel } from '@sdk/commerce/auctions/arena'
 
 describe('Catalogue preset', () => {
 	test('carries the extraction’s light token values', () => {

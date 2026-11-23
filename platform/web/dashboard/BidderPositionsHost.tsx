@@ -25,18 +25,11 @@
  */
 
 import type { ArenaAuctionSnapshot, ArenaAuctionView } from '@sdk/commerce/auctions/arena'
-import { auctionEndsAt, auctionPhase } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { auctionEndsAt, auctionPhase } from '@sdk/commerce/auctions/arena'
 import { sellerAuctionHref } from '@platform/web/dashboard/sellerAuctionHref'
 import { StatusBadge } from '@ui/shared/status-badge'
-import {
-	phaseLabel,
-	phaseTone,
-	satsLabel,
-	shortKey,
-	type ArenaAuctionPhase,
-	type ArenaRelayHealth,
-	type ArenaSurfaceStatus,
-} from '@ui/auction/arena/model'
+import { phaseLabel, phaseTone, satsLabel, shortKey } from '@ui/auction/arena/model'
+import type { ArenaAuctionPhase, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /** One lot the bidder bid on, as this page renders it. */
 export interface BidderLotModel {
@@ -123,7 +116,7 @@ export interface BidderPositionsHostProps {
 	/** The read's snapshot, or `null` while nothing has been projected yet. */
 	snapshot: ArenaAuctionSnapshot | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds, supplied by the route so the projection is deterministic. */
 	now: number
 	/** The signed-in bidder. */

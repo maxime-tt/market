@@ -68,12 +68,12 @@ import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaPara
 import { resolveEscrowMintUrl } from '@platform/web/chainMint'
 import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
-import type { ArenaBidFunding, ArenaBidFundingTerms } from '@sdk/commerce/auctions/arena'
-import { arenaEscrowSendOverCoco } from '@platform/web/auctions/relay/arenaEscrowCocoSend'
-import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundPorts } from '@platform/web/auctions/relay/arenaBidFund'
+import type { ArenaBidFunding, ArenaBidFundingTerms, ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
+import { arenaEscrowSendOverCoco } from '@sdk/commerce/auctions/arena'
+import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
 import { cashuStore } from '@platform/web/wallet/cashuStore'
 import { walletOps } from '@platform/web/wallet/walletOps'
-import { ArenaBidPanel, type ArenaBidSubmissionState } from '@ui/auction/arena/bid-panel'
+import { ArenaBidPanel } from '@ui/auction/arena/bid-panel'
 import {
 	ARENA_BID_SETTLE_POLL_MS,
 	arenaBidBlock,
@@ -82,8 +82,8 @@ import {
 	publishArenaBid,
 	submissionFromError,
 	type ArenaBidderState,
-} from '@platform/web/auctions/relay/arenaBidPublish'
-import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@ui/auction/arena/model'
+} from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /**
  * A submission that failed **after** the escrow was locked says so.

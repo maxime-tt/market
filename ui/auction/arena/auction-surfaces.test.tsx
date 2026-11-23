@@ -30,10 +30,8 @@ import {
 	priceLine,
 	readStateMessage,
 	verdictEmptyLabel,
-	type ArenaAuctionCardModel,
-	type ArenaVerdictPanelModel,
-	type ArenaVerdictRow,
 } from './model'
+import type { ArenaAuctionCardModel, ArenaVerdictPanelModel, ArenaVerdictRow } from '@sdk/commerce/auctions/arena'
 import { ArenaVerdictPanel } from './verdict-panel'
 
 const SELLER = 'seller-alice'

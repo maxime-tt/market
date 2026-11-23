@@ -15,9 +15,8 @@ import {
 	committedEndLabel,
 	createAcceptanceNotice,
 	createRefusalLabel,
-	type ArenaChainClockModel,
-	type ArenaCreateAcceptanceModel,
 } from './model'
+import type { ArenaChainClockModel, ArenaCreateAcceptanceModel } from '@sdk/commerce/auctions/arena'
 
 function clock(over: Partial<ArenaChainClockModel> = {}): ArenaChainClockModel {
 	return {

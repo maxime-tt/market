@@ -17,7 +17,8 @@
 import { deriveFromRules } from '@sdk/core'
 import { auctionWonRule } from './rules'
 import type { AppNotifications } from './instance'
-import type { AppNotification, AuctionWonPayload } from './types'
+import type { AppNotification } from './types'
+import type { AuctionWonPayload } from '@sdk/commerce/auctions/arena'
 
 /**
  * The auction-win payload a notification carries, or null when it is not an auction-win notification. The

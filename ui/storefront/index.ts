@@ -34,7 +34,6 @@ export {
 	type AuctionListBlockProps,
 	type AuctionListBlockViewProps,
 	type AuctionListItem,
-	type AuctionListStatus,
 } from './blocks/AuctionListBlock'
 export {
 	TickerBlock,

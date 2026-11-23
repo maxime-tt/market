@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaEscrowCocoSend.test.ts` — the Coco send
+ * `sdk/commerce/auctions/arena/arenaEscrowCocoSend.test.ts` — the Coco send
  * adapter, exercised through the real `lockArenaEscrowWithCoco`.
  *
  * The point of these tests is that the mapping is the **only** thing between
@@ -12,8 +12,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { Manager, PrepareSendInput } from '@cashu/coco-core'
 import { OutputData, type Proof, type Token } from '@cashu/cashu-ts'
-import { arenaWalletPubkey, buildArenaEscrowLockOptions } from '@sdk/commerce/auctions/arena'
-import { lockArenaEscrowWithCoco } from '@sdk/commerce/auctions/arena'
+import { arenaWalletPubkey, buildArenaEscrowLockOptions } from './arenaBidFunding'
+import { lockArenaEscrowWithCoco } from './arenaBidEscrow'
 import { arenaEscrowSendOverCoco } from './arenaEscrowCocoSend'
 
 const BIDDER = arenaWalletPubkey('11'.repeat(32))

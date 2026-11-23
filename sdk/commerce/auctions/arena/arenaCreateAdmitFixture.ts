@@ -8,7 +8,7 @@
  * two copies are **equal** (`ParseCreateAdmitEvent`). This fixture does the
  * same, so every test that drives a real lot read is held to the anchor rule the
  * app now enforces — a create with no admission is a lot the app does not
- * follow (`arenaAuctionRead.ts` `isFollowedAuction`).
+ * follow (`arenaRead.ts` `isFollowedAuction`).
  *
  * The signer is a deterministic throwaway key; these events are never published.
  */

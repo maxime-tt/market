@@ -3,7 +3,7 @@ import { createMemoryStorage } from '@sdk/core'
 import { enqueueAuctionWin, removeAuctionWinsForAuction, retainAuctionWinsForBidder } from './auctionWin'
 import { createAppNotifications } from './instance'
 import type { AppNotifications } from './instance'
-import type { AuctionWonPayload } from './types'
+import type { AuctionWonPayload } from '@sdk/commerce/auctions/arena'
 
 /**
  * The auction-win queue's behaviour, moved here from the deleted `src/lib/__tests__/auctionWon.test.ts`

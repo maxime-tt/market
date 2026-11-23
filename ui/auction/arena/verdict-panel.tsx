@@ -1,17 +1,8 @@
 import type { ReactNode, Ref } from 'react'
 import { StatusBadge } from '../../shared/status-badge'
 import { cn } from '../../utils/cn'
-import {
-	ARENA_QUORUM_DISCLAIMER,
-	readStateMessage,
-	shortKey,
-	verdictEmptyLabel,
-	verdictTone,
-	type ArenaRelayHealth,
-	type ArenaSurfaceStatus,
-	type ArenaVerdictPanelModel,
-	type ArenaVerdictRow,
-} from './model'
+import { ARENA_QUORUM_DISCLAIMER, readStateMessage, shortKey, verdictEmptyLabel, verdictTone } from './model'
+import type { ArenaRelayCounts, ArenaSurfaceStatus, ArenaVerdictPanelModel, ArenaVerdictRow } from '@sdk/commerce/auctions/arena'
 
 /**
  * The 1440-series **verdict panel** — what each validator published about one
@@ -48,14 +39,14 @@ import {
 export interface ArenaVerdictPanelProps {
 	model: ArenaVerdictPanelModel | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Host-owned identity node for a validator pubkey (avatar + name); a short key otherwise. */
 	renderValidator?: (pubkey: string | null) => ReactNode
 	className?: string
 	ref?: Ref<HTMLDivElement>
 }
 
-function relayCountLabel(relayHealth: ArenaRelayHealth): string | null {
+function relayCountLabel(relayHealth: ArenaRelayCounts): string | null {
 	if (relayHealth.total === 0) return null
 	return `${relayHealth.answered} of ${relayHealth.total} relays answered`
 }

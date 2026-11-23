@@ -1,5 +1,5 @@
 /**
- * `ui/auction/arena/bid-rules.ts` — the auction's **own** bidding rules, applied
+ * `sdk/commerce/auctions/arena/bidRules.ts` — the auction's **own** bidding rules, applied
  * to a typed amount, and the words a bidder is shown when one fails.
  *
  * ## Why this is a pure module and not part of the form
@@ -33,7 +33,7 @@
  * none may be added without a rate source, which a bid must never guess at.
  */
 
-import type { ArenaAuctionDetailModel, ArenaAuctionPhase } from './model'
+import type { ArenaAuctionDetailModel, ArenaAuctionPhase } from './view'
 
 // =========================================================================
 // Who the bidder is, as far as the surface can tell

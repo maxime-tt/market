@@ -66,11 +66,11 @@ import {
 	type ArenaVerdictDivergence,
 } from '@sdk/commerce/auctions/arena'
 import { lotHref } from '@sdk/commerce/auctions/arena'
-import { auctionEndsAt, toAuctionCardModel } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { auctionEndsAt, toAuctionCardModel } from '@sdk/commerce/auctions/arena'
 import { fetchTestLabels, useTestLabelState } from '@platform/web/config/testLabelsBinding'
 import { filterTestLabeledItems } from '@sdk/config/testLabelFilters'
 import { CatalogueEmpty, CatalogueToolbar, CatalogueView } from '@ui/auctions/catalogue/catalogue-view'
-import type { ArenaAuctionCardModel, ArenaRelayHealth, ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import type { ArenaAuctionCardModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useEffect, type ReactNode } from 'react'
 
 // =========================================================================
@@ -294,7 +294,7 @@ export interface ArenaAuctionsListHostProps {
 	/** The read's snapshot, or `null` while nothing has been projected yet. */
 	snapshot: ArenaAuctionSnapshot | null
 	status: ArenaSurfaceStatus
-	relayHealth: ArenaRelayHealth
+	relayHealth: ArenaRelayCounts
 	/** Unix seconds, supplied by the route so the projection is deterministic. */
 	now: number
 	sort: ArenaListSort

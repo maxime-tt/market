@@ -30,10 +30,10 @@ import {
 	ARENA_VERDICT_KIND,
 	ARENA_VERDICT_SCHEMA,
 } from '@sdk/commerce/auctions/constants'
-import { makeCreateAdmitEvent } from './arenaCreateAdmitFixture'
+import { makeCreateAdmitEvent } from '@sdk/commerce/auctions/arena/arenaCreateAdmitFixture'
 import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot } from '@sdk/commerce/auctions/arena'
 import type { ArenaSurfacesReadState } from './auctionSurfacesRead'
-import type { ArenaSurfaceStatus } from '@ui/auction/arena/model'
+import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 // The bid panel drags in the wallet, the signer and the escrow ports; the test
 // only needs to know it was wired and handed the resolved model.
