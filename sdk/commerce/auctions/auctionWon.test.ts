@@ -6,7 +6,7 @@ import {
 	selectValidatedAuctionWinner,
 	shouldUseNonBlockingAuctionWinPrompt,
 } from '@sdk/commerce/auctions/winNotification'
-import type { AuctionWonPayload } from '@platform/web/notifications'
+import type { AuctionWonPayload } from '@sdk/commerce/auctions/arena'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import type { ParsedAuctionEvent, ParsedBidEvent, ParsedPathReleaseEvent, ParsedValidatorVerdictEvent } from '@sdk/commerce/auctions/events'
 import { hashToCurveHexFromString } from '@sdk/commerce/payments/cashu/hashToCurve'

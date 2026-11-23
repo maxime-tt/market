@@ -1,5 +1,5 @@
 /**
- * `platform/web/auctions/relay/arenaEscrowCocoSend.ts` — Coco's send API,
+ * `sdk/commerce/auctions/arena/arenaEscrowCocoSend.ts` — Coco's send API,
  * adapted to the escrow send port `arenaBidEscrow` declares.
  *
  * ## Why this exists
@@ -31,7 +31,7 @@
  * shape adapter over the one wallet the app already holds.
  */
 import type { Manager } from '@cashu/coco-core'
-import type { ArenaEscrowSendManager } from '@sdk/commerce/auctions/arena'
+import type { ArenaEscrowSendManager } from './arenaBidEscrow'
 
 /**
  * Bind the escrow send port to a live Coco `Manager`.
