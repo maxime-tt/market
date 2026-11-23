@@ -15,20 +15,27 @@ exist as concepts in code.
 nothing in the codebase answers it. `adminOnly` works only because `amIAdmin`
 exists. Until this is defined and checkable, item 3 cannot be written.
 
-**Decide.** The ADR recommends explicit opt-in: a "become a seller" action
-writes a flag, and the storefront builder entry points at it. Confirm this, or
-pick another option — this is the one open product decision.
+**Decided: explicit opt-in, per instance, stored as a boolean in an
+app-specific Nostr event** authored by the person. It answers "has this person
+onboarded as a seller on this instance", which is **not** the same question as
+"is this person a seller on NIP-99".
 
 **Build.**
-- A single predicate alongside `amIAdmin`, in the same query/selector shape so
-  callers already know the pattern.
-- The persisted flag, and the action that writes it.
-- An empty state for a seller with the flag and no listings, distinct from a
-  visitor without the flag.
+- One predicate alongside `amIAdmin`, in the same query/selector shape so
+  callers already know the pattern. There is no seller concept in the code
+  today; this is new.
+- The persisted boolean, as an app-specific event authored by the person. Mirror
+  the existing curation-list event shape rather than inventing one.
+- The onboarding, which **branches on arrival but sets one flag**:
+  - a NIP-99 seller with existing `30402` listings gets an onboarding that
+    recognises and claims/imports those listings;
+  - someone with nothing gets the ordinary onboarding ending in a first listing.
+- The empty state for a seller who has the flag and no listings.
 
 **Verify.** Unit-test the predicate's three states — flag absent, flag present
 with no listings, flag present with listings — and confirm the admin predicate's
-existing tests still pass unchanged.
+existing tests still pass unchanged. Confirm an instance-seller flag is
+independent of whether that pubkey has NIP-99 listings on other relays.
 
 ---
 
@@ -106,26 +113,30 @@ hamburger triggers.
 
 ---
 
-## Item 5 — Relocate the buyer screens
+## Item 5 — Relocate the buyer screens, and move admin to its own prefix
 
 **Why fifth.** Independent of item 4, but it is what makes the seller experience
-unnavigable-lite: the buyer screens do not belong in it.
+navigable: the buyer screens do not belong in it.
 
 **Build.**
 - Move purchases, messages and preferences out of `/dashboard/*` into the browse
   experience, reached from the account menu.
 - Merge preferences and network into one preferences screen.
+- **Move the admin surface to its own `/admin/*` prefix** as part of this item,
+  while the redirects are already being written, rather than paying for a second
+  batch later. The admin routes are under `/dashboard/app-settings/*` today.
 - Redirect the old paths, since links to them exist in the wild and in the
   notification ledger.
-- The account menu gains the seller door: "Become a seller" or "Seller
-  dashboard". Drop the bare `Dashboard` label.
+- The account menu gains the seller door: "Become a seller" when the flag is
+  absent, "Seller dashboard" when it is present. Drop the bare `Dashboard` label.
 - Messages stays reachable from both experiences — it is genuinely shared, and
   the ADR's rule is that components are reused, not owned.
 
 **Verify.** Every moved route answered at its new path, and its old path
-redirecting. The account menu shows the correct door for each of: signed out,
-signed in without the seller flag, signed in with it. The e2e specs that
-reference the old paths are updated and green.
+redirecting. An admin lands in the admin experience, not the seller one. The
+account menu shows the correct door for each of: signed out, signed in without
+the seller flag, signed in with it. The e2e specs that reference the old paths
+are updated and green.
 
 ---
 
@@ -134,17 +145,20 @@ reference the old paths are updated and green.
 **Why last.** Genuinely new, and the only item not already implied by existing
 code.
 
-**Build.**
-- A browse-experience screen surfacing the existing notification ledger.
-- It must surface the ledger, not add an eleventh counter. There are already ten
-  badge keys feeding the sidebar; a notifications screen that invents its own
-  count is the failure mode to avoid.
+**Decided: a screen, with a panel in the account menu that leads to it.**
 
-**Decide.** Whether it is a screen, a panel, or the existing badge's expanded
-view. The ADR calls it a screen; confirm.
+**Build.**
+- The account menu's panel gains a notifications panel: selecting notifications
+  replaces the panel content in the same anchored position, and a "See all"
+  opens the screen (ADR-0049 decision 8).
+- The screen surfaces the existing notification ledger.
+- It must surface the ledger, not add an eleventh counter. There are already ten
+  badge keys feeding the sidebar; a screen that invents its own count is the
+  failure mode to avoid.
 
 **Verify.** Each of the ten ledger counters appears and can be cleared, and
-clearing one updates the corresponding badge in the navigation.
+clearing one updates the corresponding badge in the navigation. The panel and
+the screen show the same items, because they are one view mounted at two depths.
 
 ---
 
@@ -164,13 +178,19 @@ clearing one updates the corresponding badge in the navigation.
   owned by the builder, not by an experience, per ADR-0049 decision 5. The
   non-clickable first breadcrumb item is a separate defect and gets its own
   ticket rather than being folded in here.
+- **The visibility confusion is the bug, not the user.** The operator went
+  looking for the admin routes and page builder on the reckless instance and
+  could not find them, because they were not an admin. Admin-gated items simply
+  vanish with no explanation. Whatever the nav lands as, an item the viewer
+  cannot reach should say why it is absent, or say what to do to reach it.
+  Worth handling in item 3, where the configuration per role is written.
 
 ## Open questions
 
-1. **The seller predicate** — explicit opt-in as recommended, or one of the
-   other two options. Blocks item 1.
-2. **Notification screen vs panel** — blocks item 6 only.
-3. **`/admin/*` prefix** — does admin move to its own prefix now, or stay under
-   `/dashboard/app-settings/*` as it is today and move later? Moving it is
-   cleaner but is a second batch of redirects. Recommend doing it in item 5 while
-   the redirects are already being written.
+None outstanding. All three questions from the first draft are ruled:
+
+1. **The seller predicate** — explicit opt-in, per instance, boolean in an
+   app-specific event, with onboarding that branches on arrival. Ruled.
+2. **Notifications** — a screen, with a panel in the account menu leading to it.
+   Ruled.
+3. **`/admin/*`** — its own prefix now, moved in item 5. Ruled.

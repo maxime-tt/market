@@ -179,32 +179,88 @@ are reached from the account menu, which becomes the buyer's control surface:
 systems decide one question and can disagree. There is one breakpoint, owned by
 the shared navigation component.
 
+### 8. Panel and screen are two views of one thing, not two features
+
+The account menu's panel and a full screen are the same content at two depths,
+and this decision adopts that pattern generally rather than for notifications
+alone.
+
+The shape, using notifications as the worked example:
+
+1. The account menu opens a **panel** with the identity header and the buyer's
+   entries — profile, wallet, cart, orders, notifications.
+2. Selecting one, such as notifications, **replaces the panel content with that
+   topic's panel**, in the same anchored position. The menu does not close and
+   the person does not lose their place.
+3. That topic panel carries a **"See all"** that opens the **screen** for the
+   topic — the same content with room to work in.
+
+The rule behind it: a **glance** is a panel, an **engagement** is a screen. The
+wallet follows the same shape — a panel to see the balance and recent activity,
+a screen to review transactions properly.
+
+Consequences:
+
+- A topic does not get both a panel and a screen built separately. It gets one
+  view, mounted at two depths, so the two cannot drift.
+- **Notifications is a screen** (per the operator) with a panel in the account
+  menu that leads to it, rather than a panel only.
+- The screen surfaces the existing notification ledger. There are already ten
+  badge keys feeding the sidebar; a screen that invents its own count is the
+  failure mode to avoid.
+
 ## Consequences
 
 ### The seller predicate has to exist
 
 `adminOnly` works because `amIAdmin` answers it. Nothing answers "is this person
 a seller", and this decision requires that it does — the dashboard prefix gates
-on it.
+on it. There is no seller concept anywhere in the code today: no `isSeller`, no
+seller mode, no onboarding state.
 
-Three candidates, and the choice is deliberately left open here because it is a
-product decision with real consequences:
+**Decision: explicit opt-in, per instance, persisted as an app-specific Nostr
+event.**
 
-1. **Has listed something.** Derived from the seller's own listings. Requires no
-   new state, no new event, and reflects reality automatically — but a seller
-   with no listings is invisible, and listing is the very thing the seller
-   experience is for, so it cannot be the gate on first listing.
-2. **Explicit opt-in.** A "become a seller" action writes a flag. Clean gate, one
-   deliberate step, and the empty state is honest ("you have not listed yet") —
-   but it is new persisted state and a new thing that can desync.
-3. **Any signed-in visitor.** Everyone can sell. No new state at all, and the
-   seller experience is simply the workspace you get when you want it — but it
-   makes "seller" mean nothing and abandons the role gate this ADR is built on.
+The distinction that matters is **seller on this instance** versus **seller on
+NIP-99**. They are not the same thing and this decision is about the former.
 
-**Recommendation: (2), explicit opt-in, with the storefront builder entry
-pointing at it.** It is the only one that both gates the prefix and lets someone
-list their first product, which (1) cannot do. (3) is rejected because it makes
-the gate fictional.
+A NIP-99 seller is anyone publishing kind `30402` listings to the network. That
+is a fact about the wider Nostr network and it is not ours to grant: such a
+person is already a seller by the network's reckoning, on every instance at
+once. Being a seller *on this instance* is different — it means this person has
+completed this instance's onboarding and is therefore a participant in this
+instance's seller workspace, with its dashboard, its settled orders and its
+payouts.
+
+So the predicate answers "has this person onboarded as a seller on this
+instance", not "does this person have listings anywhere".
+
+**Shape.** A boolean, persisted as an app-specific event authored by the person
+themselves, the way the instance already persists per-person app state. It is
+read the way `amIAdmin` is read, so callers see one pattern rather than two. The
+existing curation-list pattern (kind `30000`, per-app `d` tag) is the model to
+mirror rather than inventing a new shape.
+
+**Onboarding branches, but the flag does not.** Two arrivals exist and they
+should not get the same first screen:
+
+- **A NIP-99 seller with listings already** gets an onboarding that recognises
+  their existing listings — importing or claiming them is the interesting step,
+  and telling them to create a first product would be insulting.
+- **Someone with nothing** gets the ordinary onboarding that ends in a first
+  listing.
+
+Both end by setting the same flag. The branch is in the onboarding's content,
+not in the predicate, and not in a second flag. Keeping one boolean is what
+makes the gate cheap to reason about.
+
+**Why not "has listed something":** it cannot gate the prefix, because listing
+the first product is the very thing the seller experience is for. It also cannot
+distinguish an instance seller from a NIP-99 seller, which is the distinction
+this decision is built on.
+
+**Why not "any signed-in visitor":** it makes the gate fictional, and it erases
+the onboarding step that tells a NIP-99 seller their listings are already here.
 
 ### What this changes
 
