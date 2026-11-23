@@ -189,6 +189,7 @@ function listing(id: string) {
 		price: 21000,
 		currency: 'SATS',
 		stock: '3 in stock',
+		image: `https://img.test/${id}.jpg`,
 		categories: ['pottery'],
 	}
 }
@@ -244,6 +245,9 @@ describe('ProfilePage — the seller page', () => {
 		expect(markup).not.toContain('zapped')
 		expect(markup).toContain('widget-product-card-evt-1')
 		expect(markup).toContain('widget-product-card-evt-2')
+		// Each card shows the listing's own image, not the placeholder art.
+		expect(markup).toContain('src="https://img.test/evt-1.jpg"')
+		expect(markup).toContain('src="https://img.test/evt-2.jpg"')
 		expect(markup).toContain('widget-seller-profile-listings')
 	})
 

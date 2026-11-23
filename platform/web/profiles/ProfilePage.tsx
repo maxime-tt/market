@@ -476,9 +476,10 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 			>
 				{listings.map((listing) => (
 					<ProductCard
-						key={listing.id}
+						key={`${listing.pubkey}:${listing.id}`}
 						id={listing.id}
 						title={listing.title}
+						image={listing.image}
 						category={listing.categories[0]}
 						seller={listing.location ? `${displayName} · ships from ${listing.location}` : displayName}
 						sellerPubkey={listing.pubkey}
