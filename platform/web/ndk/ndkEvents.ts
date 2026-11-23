@@ -1,4 +1,4 @@
-import { NDKEvent, NDKRelaySet, NDKUser, NDKZapper, type NDKFilter, type NDKSigner } from '@nostr-dev-kit/ndk'
+import { NDKEvent, NDKRelaySet, NDKUser, NDKZapper, profileFromEvent, type NDKFilter, type NDKSigner } from '@nostr-dev-kit/ndk'
 import { verifyEvent, type Event } from 'nostr-tools'
 import type { Filter as NostrFilter, NostrEvent as RawNostrEvent } from 'nostr-tools'
 
@@ -12,6 +12,20 @@ type NdkEventContext = ConstructorParameters<typeof NDKEvent>[0]
 /** The one verb of the raw-event port `fetchNdkEventSet` needs (J-0: the legacy `NostrIo` port is retired). */
 type RawFetchEventsPort = {
 	fetchEvents(filter: NostrFilter | NostrFilter[]): Promise<RawNostrEvent[]>
+}
+
+/**
+ * ADR-0048: an event from the server render's payload, as the app's queries
+ * hold events. The server verified the signature before rendering; the page
+ * that carries the payload is the same document the server signed off on.
+ */
+export function eventFromSsrPayload(event: Event) {
+	return new NDKEvent(undefined, event)
+}
+
+/** ADR-0048: a kind 0 from the payload, parsed by NDK as `user.fetchProfile()` parses it. */
+export function profileFromSsrPayload(event: Event) {
+	return profileFromEvent(new NDKEvent(undefined, event))
 }
 
 export function rehydrateVerifiedNdkEvent(ndk: NdkEventContext, event: Event): NDKEvent | null {

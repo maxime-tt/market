@@ -1,21 +1,15 @@
-import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
-import { RouterContextProvider, RouterProvider, createRouter } from '@tanstack/react-router'
+import type { QueryClient } from '@tanstack/react-query'
 import { useStore } from '@tanstack/react-store'
-import { StrictMode, useEffect } from 'react'
+import { useEffect } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { readServedPage, ServedPageRoot } from './servedPage'
 import { createQueryClient } from '@platform/web/queryClient'
-import { routeTree } from './routeTree.gen'
-import type { AppRouterContext } from '@platform/web/router-utils'
+import { createAppRouter } from '@platform/web/app/appRouter'
 import { bootApp, bootStore } from '@platform/web/boot'
-import { ThemeMigrationWrapper } from '@ui/theme/theme-migration-wrapper'
-import { WebUiProvider } from '@platform/web/WebUiProvider'
-import { AppMonitors } from '@platform/web/app/AppMonitors'
-import { AppOverlays } from '@platform/web/app/AppOverlays'
-import { AppProviders } from '@platform/web/app/AppProviders'
 import { syncEventStoresToQueryClient } from '@platform/web/eventStoreQuerySync'
-import { UpdateAvailableDialog } from '@ui/shared/update-available-dialog'
 import { useServiceWorker } from '@platform/web/app/useServiceWorker'
+import { AppTree } from '@platform/web/app/AppTree'
+import { readSsrPayload, seedQueryClient, type SsrPayload } from '@platform/web/ssr/ssrPayload'
 
 if (process.env.NODE_ENV !== 'development') {
 	console.log = () => {}
@@ -29,31 +23,6 @@ if (process.env.NODE_ENV !== 'development') {
 // match cache + pending nav on the instance).
 const queryClient = createQueryClient()
 syncEventStoresToQueryClient(queryClient)
-
-function DefaultPending() {
-	return (
-		<div className="flex-1 flex items-center justify-center py-20">
-			<div className="flex flex-col items-center gap-4">
-				<div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-				<p className="text-sm text-muted-foreground">Loading...</p>
-			</div>
-		</div>
-	)
-}
-
-function createAppRouter(queryClient: QueryClient) {
-	return createRouter({
-		routeTree,
-		context: {
-			queryClient,
-		} as AppRouterContext,
-		defaultPreload: 'intent',
-		defaultPreloadStaleTime: 0,
-		defaultPendingMs: 0,
-		defaultPendingMinMs: 200,
-		defaultPendingComponent: DefaultPending,
-	})
-}
 
 const router = createAppRouter(queryClient)
 
@@ -94,27 +63,13 @@ function App() {
 	}
 
 	return (
-		<StrictMode>
-			<QueryClientProvider client={queryClient}>
-				<WebUiProvider>
-					{/* P0b (D3/D4 contract rev 2.3 V11): mount the theme scope ONCE at the
-					    app shell so every route and overlay resolves the `.theme-new`
-					    tokens. `contents` keeps the wrapper out of the layout box tree. */}
-					<ThemeMigrationWrapper className="contents">
-						<AppProviders>
-							<AppMonitors />
-							<RouterProvider router={router} />
-							{/* Overlays sit outside RouterProvider so they survive navigation, but the
-							    cart sheet renders router links, so give them the router context. */}
-							<RouterContextProvider router={router}>
-								<AppOverlays />
-							</RouterContextProvider>
-						</AppProviders>
-						<UpdateAvailableDialog open={showUpdateDialog} onDismiss={dismissUpdate} onReload={handleReload} />
-					</ThemeMigrationWrapper>
-				</WebUiProvider>
-			</QueryClientProvider>
-		</StrictMode>
+		<AppTree
+			queryClient={queryClient}
+			router={router}
+			showUpdateDialog={showUpdateDialog}
+			onDismissUpdate={dismissUpdate}
+			onReload={handleReload}
+		/>
 	)
 }
 
@@ -131,6 +86,51 @@ const elem = document.getElementById('root')!
  */
 const servedPage = readServedPage()
 
+/**
+ * A product or category page the server rendered with the app itself
+ * (ADR-0048): `#root` holds the server's render of `<App />` and
+ * `#__AR_SSR__` the data it used.
+ */
+const ssrPayload = servedPage ? null : readSsrPayload()
+
+/**
+ * Hydrate the server's render. The cache is seeded from the server's payload,
+ * boot finishes (it waits only for `/api/config`, which the page preloads) and
+ * the router resolves its matches, so the first client render is the server's
+ * render: same data, same route, booted app. Until then the server's HTML is
+ * the page. If boot fails the app mounts as before.
+ */
+async function hydrateServerRender(payload: SsrPayload) {
+	seedQueryClient(queryClient, payload)
+	try {
+		await bootApp(queryClient)
+		await router.load()
+	} catch {
+		createRoot(elem).render(<App />)
+		return
+	}
+	// TanStack's `Matches` renders a `<Suspense>` on the client and a fragment on
+	// the server unless the router is marked as hydrating server HTML. Marked,
+	// both trees are the same (and its Transitioner skips the mount-time load,
+	// which ran above). It stays set: unsetting it would remount the tree.
+	;(router as unknown as { ssr?: { manifest: undefined } }).ssr = { manifest: undefined }
+	const root = hydrateRoot(elem, <App />, {
+		onRecoverableError: (error, info) => reportHydrationError(error, info.componentStack),
+	})
+	if (import.meta.hot)
+		import.meta.hot.data.root = root
+		// For tests: the page was hydrated, not mounted fresh.
+	;(window as unknown as { __AR_SSR_HYDRATED__?: boolean }).__AR_SSR_HYDRATED__ = true
+}
+
+/** Hydration mismatches, kept where tests and people can see them (console.error is muted outside development). */
+function reportHydrationError(error: unknown, componentStack?: string) {
+	const message = error instanceof Error ? error.message : String(error)
+	const list = ((window as unknown as { __AR_HYDRATION_ERRORS__?: string[] }).__AR_HYDRATION_ERRORS__ ??= [])
+	list.push(message + (componentStack ? `\n${componentStack.trim().split('\n').slice(0, 8).join('\n')}` : ''))
+	console.warn('Hydration mismatch:', message, componentStack)
+}
+
 if (servedPage) {
 	// The boot the slots' reads depend on starts now, in parallel with
 	// hydration, rather than after a mount that is already showing the page.
@@ -145,6 +145,8 @@ if (servedPage) {
 	} else {
 		hydrateRoot(elem, served)
 	}
+} else if (ssrPayload) {
+	void hydrateServerRender(ssrPayload)
 } else if (import.meta.hot) {
 	// With hot module reloading, `import.meta.hot.data` is persisted.
 	const root = (import.meta.hot.data.root ??= createRoot(elem))

@@ -198,14 +198,30 @@ export function pickFallbackRelays(appRelay: string, relays: readonly string[]):
 async function performLookup(relayUrl: string, fallbackRelays: string[], lookup: OgLookup): Promise<OgProductMeta | null> {
 	const deadline = Date.now() + OG_FETCH_TIMEOUT_MS
 	const appDeadline = fallbackRelays.length > 0 ? Math.min(deadline, Date.now() + OG_APP_RELAY_BUDGET_MS) : deadline
-	let event = await withRelay(relayUrl, appDeadline, (relay, until) => findProductEvent(relay, lookup, until, true))
+	// ADR-0048: on the app relay, the seller's kind 0 rides the same connection.
+	let sellerProfile: RelayEvent | null = null
+	let event = await withRelay(relayUrl, appDeadline, async (relay, until) => {
+		const found = await findProductEvent(relay, lookup, until, true)
+		if (found) sellerProfile = await fetchProfileEvent(relay, found.pubkey, until)
+		return found
+	})
 	if (!event && fallbackRelays.length > 0 && Date.now() < deadline) {
 		// Public relays hold far more than this shop, so they get no broad scan.
 		event = await firstNonNull(
 			fallbackRelays.map((url) => withRelay(url, deadline, (relay, until) => findProductEvent(relay, lookup, until, false))),
 		)
 	}
-	const meta = event ? buildOgProductMeta(event as unknown as OgTagSourceEvent) : null
+	const built = event ? buildOgProductMeta(event as unknown as OgTagSourceEvent) : null
+	// ADR-0048: the signed event too, for the server's render of the page.
+	const profile = sellerProfile as RelayEvent | null
+	const meta =
+		built && event
+			? {
+					...built,
+					sourceEvent: event as unknown as OgTagSourceEvent,
+					...(profile && profile.pubkey === event.pubkey ? { sellerProfileEvent: profile as unknown as OgTagSourceEvent } : {}),
+				}
+			: null
 
 	ogMetaCache.set(lookup.key, { meta, expiresAt: Date.now() + OG_CACHE_TTL_MS })
 	if (ogMetaCache.size > OG_CACHE_MAX_ENTRIES) {
@@ -217,7 +233,7 @@ async function performLookup(relayUrl: string, fallbackRelays: string[], lookup:
 	return meta
 }
 
-interface RelayEvent {
+export interface RelayEvent {
 	id: string
 	kind: number
 	pubkey: string
@@ -228,8 +244,39 @@ interface RelayEvent {
 }
 
 /** Untrusted relay data: only a valid-signed kind 30402 event counts. */
-function isVerifiedProduct(event: RelayEvent): boolean {
+export function isVerifiedProduct(event: RelayEvent): boolean {
 	return event.kind === PRODUCT_KIND && verifyEvent(event as Parameters<typeof verifyEvent>[0])
+}
+
+/** Most of the lookup budget a seller's profile may use; a slow profile never costs the product. */
+export const OG_PROFILE_BUDGET_MS = 400
+
+/**
+ * The newest valid-signed kind 0 for `pubkey`, or null. Bounded by its own
+ * short budget and resolved, never rejected, so the product it follows is
+ * kept whatever the relay does.
+ */
+export async function fetchProfileEvent(relay: Relay, pubkey: string, deadline: number): Promise<RelayEvent | null> {
+	const budget = Math.min(deadline - Date.now() - 50, OG_PROFILE_BUDGET_MS)
+	if (budget <= 0) return null
+	let timer: ReturnType<typeof setTimeout> | undefined
+	const timeout = new Promise<RelayEvent[]>((resolve) => {
+		timer = setTimeout(() => resolve([]), budget)
+	})
+	try {
+		const events = await Promise.race([
+			requestEvents(relay, { kinds: [0], authors: [pubkey], limit: 1 }, deadline, (event) => event.kind === 0 && event.pubkey === pubkey),
+			timeout,
+		])
+		const verified = events
+			.filter((event) => verifyEvent(event as Parameters<typeof verifyEvent>[0]))
+			.sort((a, b) => b.created_at - a.created_at)
+		return verified[0] ?? null
+	} catch {
+		return null
+	} finally {
+		clearTimeout(timer)
+	}
 }
 
 function dTag(event: RelayEvent): string | undefined {
@@ -325,7 +372,7 @@ async function fetchByAddress(relay: Relay, pubkey: string, d: string, deadline:
  * connect and every REQ. Best-effort by contract: any failure means "no
  * preview meta".
  */
-async function withRelay<T>(
+export async function withRelay<T>(
 	relayUrl: string,
 	deadline: number,
 	work: (relay: Relay, deadline: number) => Promise<T | null>,
@@ -387,7 +434,12 @@ async function withRelay<T>(
  * deadline. With `accept`, events it rejects are dropped, and the first
  * accepted event settles the request when the filter asks for one event.
  */
-function requestEvents(relay: Relay, filter: Filter, deadline: number, accept?: (event: RelayEvent) => boolean): Promise<RelayEvent[]> {
+export function requestEvents(
+	relay: Relay,
+	filter: Filter,
+	deadline: number,
+	accept?: (event: RelayEvent) => boolean,
+): Promise<RelayEvent[]> {
 	return new Promise((resolve) => {
 		let settled = false
 		const collected: RelayEvent[] = []

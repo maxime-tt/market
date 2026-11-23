@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { cn } from '../utils/cn'
 
 export interface CategoryTile {
@@ -13,6 +13,12 @@ export interface CategoryTilesProps {
 	/** The selected category, or undefined when showing everything. */
 	active?: string
 	onSelect: (name: string | undefined) => void
+	/**
+	 * ADR-0048: the page a tile leads to (`undefined` = all products). Given,
+	 * tiles are real links, so the category pages can be found without
+	 * JavaScript; a plain click still goes through `onSelect`.
+	 */
+	hrefFor?: (name: string | undefined) => string
 	renderImage?: (src: string, alt: string) => ReactNode
 	className?: string
 }
@@ -25,6 +31,11 @@ const slug = (name: string) =>
 
 const countLabel = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'listing' : 'listings'}`
 
+/** A left click with no modifier: the one the page handles itself; others open the link as the browser would. */
+function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+	return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.defaultPrevented
+}
+
 /** Order categories by listing count (most first), keeping the given order for ties. */
 export function orderCategoryTiles(categories: CategoryTile[]): CategoryTile[] {
 	return categories
@@ -34,18 +45,12 @@ export function orderCategoryTiles(categories: CategoryTile[]): CategoryTile[] {
 }
 
 /** ADR-0044: category tiles for the Products page. Selecting a tile again clears it. */
-export function CategoryTiles({ categories, active, onSelect, renderImage, className }: CategoryTilesProps) {
+export function CategoryTiles({ categories, active, onSelect, hrefFor, renderImage, className }: CategoryTilesProps) {
 	const tile = (category: CategoryTile, big: boolean) => {
 		const selected = active === category.name
-		return (
-			<button
-				key={category.name}
-				type="button"
-				data-testid={`category-tile-${slug(category.name)}`}
-				aria-pressed={selected}
-				onClick={() => onSelect(selected ? undefined : category.name)}
-				className={cn('pp-tile', big && 'pp-tile--big', selected && 'pp-tile--active')}
-			>
+		const next = selected ? undefined : category.name
+		const body = (
+			<>
 				{category.imageUrl ? (
 					(renderImage?.(category.imageUrl, category.name) ?? <img src={category.imageUrl} alt="" className="pp-tile__img" />)
 				) : (
@@ -56,6 +61,32 @@ export function CategoryTiles({ categories, active, onSelect, renderImage, class
 					<span className="pp-tile__name">{category.name}</span>
 					<span className="pp-tile__count">{countLabel(category.count)}</span>
 				</span>
+			</>
+		)
+		const props = {
+			'data-testid': `category-tile-${slug(category.name)}`,
+			className: cn('pp-tile', big && 'pp-tile--big', selected && 'pp-tile--active'),
+		}
+		if (hrefFor) {
+			return (
+				<a
+					key={category.name}
+					{...props}
+					href={hrefFor(next)}
+					aria-current={selected ? 'page' : undefined}
+					onClick={(event) => {
+						if (!isPlainClick(event)) return
+						event.preventDefault()
+						onSelect(next)
+					}}
+				>
+					{body}
+				</a>
+			)
+		}
+		return (
+			<button key={category.name} type="button" {...props} aria-pressed={selected} onClick={() => onSelect(next)}>
+				{body}
 			</button>
 		)
 	}

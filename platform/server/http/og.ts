@@ -1,7 +1,10 @@
-import { resolveServerOrigins, serveProductPageWithOg, type ServerOriginsEnv } from '@sdk/commerce/products/ogTags'
-import { getProductOgMeta } from '../ogMeta'
-import { PORT, RELAY_URL, getAppSettings, getInstanceConfig } from '../runtime'
-import { loadRelayHealthReport, resolvePublicRelays } from './relayHealth'
+import { serveProductPageWithOg, type OgProductMeta } from '@sdk/commerce/products/ogTags'
+import { parseProductsPath } from '@sdk/commerce/products/productUrls'
+import { getProductOgMeta, type RelayEvent } from '../ogMeta'
+import { renderPageBody, ssrPayload } from '../seo/ssr'
+import { PORT, RELAY_URL } from '../runtime'
+import { instanceName, publicRelays, serverOrigins } from '../seo/instance'
+import { serveCategoryPage } from '../seo/routes'
 import { SHELL_PATH } from '../routes/shell'
 import type { BunRoutes } from './types'
 
@@ -31,7 +34,13 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 	return {
 		// Must beat the catch-all so the crawler response carries the tags.
 		'/products/:productId': {
-			GET: ({ params }) => productPageWithOg(params?.productId ?? '', indexShell),
+			GET: ({ params }) => {
+				const productId = params?.productId ?? ''
+				// ADR-0048: `/products/<category>` is a category page, not a product.
+				const ref = parseProductsPath(`/products/${productId}`)
+				if (ref.type === 'category') return serveCategoryPage(ref.slug, indexShell, shellFetcher, `/products/${productId}`)
+				return productPageWithOg(productId, indexShell)
+			},
 		},
 		// ADR-0047 clean product URLs: `/products/<category>/<title>-<code>`.
 		'/products/:category/:slug': {
@@ -41,10 +50,7 @@ export function ogRoutes(indexShell: unknown): BunRoutes {
 }
 
 function productPageWithOg(productId: string, indexShell: unknown): Promise<Response> {
-	const { shellOrigin, publicOrigin } = resolveServerOrigins(
-		{ APP_SHELL_ORIGIN: process.env.APP_SHELL_ORIGIN, APP_PUBLIC_ORIGIN: process.env.APP_PUBLIC_ORIGIN } satisfies ServerOriginsEnv,
-		PORT,
-	)
+	const { shellOrigin, publicOrigin } = serverOrigins()
 	return serveProductPageWithOg(
 		productId,
 		{
@@ -52,20 +58,29 @@ function productPageWithOg(productId: string, indexShell: unknown): Promise<Resp
 			publicOrigin,
 			relayUrl: RELAY_URL,
 			indexShell: indexShell as object,
+			// ADR-0048: the same precedence as the client's resolveInstanceName.
+			siteName: instanceName(),
 			// A listing only on public relays still gets a preview: the same relays browsers read.
 			getProductOgMeta: (relayUrl, productRef) => getProductOgMeta(relayUrl, productRef, publicRelays()),
+			renderBody: renderProductBody,
 		},
 		shellFetcher,
 	) as Promise<Response>
 }
 
-/** The public relays `/api/config` gives browsers; empty when config is not loaded yet. */
-function publicRelays(): readonly string[] {
-	try {
-		return resolvePublicRelays(getInstanceConfig().publicRelays, getAppSettings(), loadRelayHealthReport()).relays
-	} catch {
-		return []
-	}
+/**
+ * ADR-0048: the product page itself, rendered by the app's own components
+ * from the event the meta came from. Clean URLs only: a legacy path
+ * redirects to the clean one in the browser, so it keeps the meta-only shell.
+ */
+async function renderProductBody(meta: OgProductMeta, productRef: string) {
+	const path = `/products/${productRef}`
+	const ref = parseProductsPath(path)
+	const event = meta.sourceEvent as RelayEvent | undefined
+	if (ref.type !== 'product' || !event?.id || !event.sig) return null
+	const sellerProfile = meta.sellerProfileEvent as RelayEvent | undefined
+	const profile = sellerProfile?.kind === 0 && sellerProfile.pubkey === event.pubkey ? sellerProfile : undefined
+	return renderPageBody(ssrPayload(path, { product: { code: ref.code, event, ...(profile ? { sellerProfile: profile } : {}) } }))
 }
 
 /**

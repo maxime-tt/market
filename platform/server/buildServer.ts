@@ -3,6 +3,8 @@ import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { configRoutes } from './http/config'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
+import { seoRoutes, withCompiledInPageMeta } from './seo/routes'
+import { setServerRenderer, type ServerRenderAppPage } from './seo/ssr'
 import { inviteRoutes } from './http/invite'
 import { staticRoutes } from './http/static'
 import { zapPurchaseRoutes } from './http/zapPurchase'
@@ -60,6 +62,13 @@ export interface BuildServerOptions {
 	pageStore?: PageStore
 	/** Routes the entrypoint adds, e.g. the prebuilt bundle's `/_app/:file` (ADR-0027). */
 	extraRoutes?: BunRoutes
+	/**
+	 * ADR-0048: renders product and category pages with the app's own
+	 * components (`platform/web/ssr/renderAppPage.tsx`, passed in by the Bun
+	 * entry so this package never imports `@platform/web`). Omitted: those
+	 * pages get their meta and an empty `#root`.
+	 */
+	renderAppPage?: ServerRenderAppPage
 }
 
 export interface ContentRoutesOptions {
@@ -151,7 +160,18 @@ export function buildContentRoutes({
 			// Rung 1b: no binding claims this compiled-in name, so the SPA shell
 			// answers — the same bytes the `'/*'` route would have returned.
 			try {
-				return await shell()
+				const shellResponse = await shell()
+				// ADR-0048: `/`, `/products` and `/faqs` get a title, description and canonical.
+				const bytes = await shellResponse.text()
+				// The compiled-in path that answers, so a default naming `/products` gets the products meta at `/`.
+				const servedPath = resolution.path.startsWith('/') ? resolution.path : `/${resolution.path}`
+				return new Response(withCompiledInPageMeta(bytes, servedPath), {
+					status: shellResponse.status,
+					headers: {
+						'content-type': shellResponse.headers.get('content-type') ?? 'text/html; charset=utf-8',
+						...(shellResponse.headers.get('cache-control') ? { 'cache-control': shellResponse.headers.get('cache-control')! } : {}),
+					},
+				})
 			} catch (error) {
 				const detail = error instanceof Error ? error.message : String(error)
 				return html(
@@ -315,7 +335,9 @@ export function buildServer({
 	routing,
 	pageStore = createPageStore(),
 	extraRoutes = {},
+	renderAppPage,
 }: BuildServerOptions): Server<undefined> {
+	setServerRenderer(renderAppPage ?? null)
 	// Auction issuer endpoints used to live on this HTTP server
 	// (`/api/auctions/path-request`, `/api/auctions/settlement-plan`).
 	// They've moved to ContextVM `tools/call` over Nostr — see
@@ -340,6 +362,8 @@ export function buildServer({
 		// Product pages get og: meta tags server-rendered into the initial
 		// HTML (issue #459) — must beat the catch-all below.
 		...ogRoutes(indexHtml),
+		// `/sitemap.xml` and `/robots.txt` (ADR-0048).
+		...seoRoutes,
 		// Invite links (`/join/…`, ADR-0042): the inviter is resolved
 		// from in-memory registries and written into the page — must beat the
 		// multi-segment SPA catch-all below.

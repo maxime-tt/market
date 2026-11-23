@@ -319,6 +319,14 @@ export class EventHandler {
 		return this.blacklistManager.isBlacklisted(pubkey)
 	}
 
+	/** ADR-0048: a blacklisted product coordinate (`30402:<pubkey>:<d>`). */
+	public isProductBlacklisted(address: string): boolean {
+		if (!this.isInitialized) {
+			throw new Error('EventHandler is not initialized')
+		}
+		return this.blacklistManager.isProductBlacklisted(address)
+	}
+
 	public getBlacklistedPubkeys(): string[] {
 		if (!this.isInitialized) {
 			throw new Error('EventHandler is not initialized')

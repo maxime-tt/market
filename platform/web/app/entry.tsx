@@ -14,6 +14,19 @@ import { prepareWebBundle } from '@platform/server/http/prebuilt'
 
 import.meta.hot.accept()
 
+/**
+ * ADR-0048: the server renders product and category pages with the app's own
+ * components. Loaded on the first such request, not at boot: if the app's
+ * modules cannot load in this process, those pages lose their render (they
+ * keep their meta), and nothing else is affected.
+ */
+let appRenderer: Promise<typeof import('@platform/web/ssr/renderAppPage')> | null = null
+const renderAppPage: NonNullable<Parameters<typeof buildServer>[0]['renderAppPage']> = async (payload) => {
+	appRenderer ??= import('@platform/web/ssr/renderAppPage')
+	const { renderAppPage: render } = await appRenderer
+	return render(payload as Parameters<typeof render>[0])
+}
+
 // `serve()` requires the runtime singletons (NDK, app pubkey, app settings,
 // bid-token listener) to be ready before any handler runs. We can't use
 // top-level await here (tsconfig target predates ES2022) so the IIFE
@@ -41,7 +54,10 @@ export const serverPromise: Promise<ResolvedServer> = (async () => {
 	void startEventHandlerInitialization()
 	const prebuilt = await prebuiltReady
 	console.log(prebuilt ? '📦 Serving the prebuilt bundle (dist/web)' : '📦 Bundling index.html at runtime')
-	resolvedServer = buildServer({ indexHtml: prebuilt?.indexHtml ?? index, routing, extraRoutes: prebuilt?.routes })
+	resolvedServer = buildServer({ indexHtml: prebuilt?.indexHtml ?? index, routing, extraRoutes: prebuilt?.routes, renderAppPage })
+	// Warm the renderer now, so the first product page does not pay for loading it.
+	appRenderer ??= import('@platform/web/ssr/renderAppPage')
+	appRenderer.catch((error) => console.warn('ssr: renderer unavailable, pages get meta only:', error))
 	console.log(`🚀 Server running at ${resolvedServer.url}`)
 	return resolvedServer
 })()
