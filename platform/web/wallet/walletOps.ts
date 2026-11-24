@@ -49,26 +49,48 @@ import {
 import { getMintHostname } from '@sdk/commerce/payments/display'
 import { auctionP2pkPubkeysMatch } from '@sdk/commerce/auctions/auctionP2pk'
 import {
+	ARENA_AUCTION_BID_KIND,
 	ARENA_AUCTION_REFUND_KIND,
 	ARENA_AUCTION_SETTLE_KIND,
+	ARENA_COMMITTEE_SIGNATURE_KIND,
 	AUCTION_SETTLEMENT_GRACE_DEFAULT_SECONDS,
 } from '@sdk/commerce/auctions/constants'
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { KeyChain, Mint, Wallet, schnorrSignDigest, type MintKeys, type MintKeyset, type Proof } from '@cashu/cashu-ts'
 import type { ArenaWalletSpendSigner } from '@sdk/commerce/auctions/arena'
 import {
+	arenaClaimMoveKey,
 	createArenaReceiptClaims,
+	createArenaReceiptRestore,
+	dedupeArenaCommitteeSignatures,
+	executeArenaSettlement,
 	loadArenaReceiptClaimRecord,
+	parseArenaBidFundingContent,
+	parseArenaCommitteeSignatureEvent,
+	receiptMoveKey,
+	runArenaClaimSweep,
 	saveArenaReceiptClaimRecord,
-	type ArenaReceiptClaimRun,
+	selectArenaOutcomeTemplate,
+	type ArenaClaimMoveFacts,
+	type ArenaClaimSweepRun,
+	type ArenaEscrowProof,
 	type ArenaReceiptClaims,
 	type ArenaReceiptClaimsHost,
+	type ArenaReceiptRestore,
+	type ArenaReceiptRestoreHost,
+	type ArenaSettlementCarrierDraft,
+	type ArenaSettlementExecuteHost,
+	type ParsedArenaParams,
 } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
-import { fetchEventsWithTimeout, getAppNdk } from '@platform/web/ndkPublishContext'
+import { fetchEventsWithTimeout, getAppNdk, publishNostrEvent, signNostrEvent } from '@platform/web/ndkPublishContext'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
-import { getCurrentPubkey } from '@platform/web/readContext'
+import { getCurrentPubkey, getReadContext } from '@platform/web/readContext'
+import { createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import type { EventStorePort } from '@sdk/core'
+import type { Event } from '@sdk/core/nostr-io'
 
 // The wallet state this surface reads and writes lives here. Re-exported so a `platform/` or
 // `sdk/` consumer reaches the store and the rails through ONE src/ import — the source-boundary
@@ -386,13 +408,75 @@ const arenaReceiptClaimsHost: ArenaReceiptClaimsHost = {
 }
 
 /**
- * The single receipt-claim instance the sweep delegates to; built lazily and held once, mirroring
- * the lock, reclaim and receipt instances.
+ * The claim services (the anchored receipt claim and the NUT-09 restore) over the store, bound to
+ * the facts of **this** read: the mint and keyset the chain's terms name when the wallet holds
+ * them, else the store's own default.
+ *
+ * Built per sweep rather than held in a module singleton, because the chain's terms move: `arena
+ * init` regenerates `group_key`, and a pinned keyset or mint captured once would strand a claim
+ * against a stale chain reading. The closures still read the store's live state, so the services
+ * see the wallet the sweep saw.
  */
-let arenaReceiptClaimsInstance: ArenaReceiptClaims | null = null
-const getArenaReceiptClaims = (): ArenaReceiptClaims => {
-	arenaReceiptClaimsInstance ??= createArenaReceiptClaims(arenaReceiptClaimsHost)
-	return arenaReceiptClaimsInstance
+function buildArenaClaimHosts(params: ParsedArenaParams | null): { claims: ArenaReceiptClaims; restore: ArenaReceiptRestore } {
+	const host: ArenaReceiptClaimsHost & ArenaReceiptRestoreHost = {
+		...arenaReceiptClaimsHost,
+		getExpectedMintUrl: () => resolveArenaChainMint(params),
+		getExpectedKeysetId: () => params?.terms.keyset_id ?? null,
+	}
+	return { claims: createArenaReceiptClaims(host), restore: createArenaReceiptRestore(host) }
+}
+
+/**
+ * The mint the chain's terms name, when this wallet holds it.
+ *
+ * A mint the wallet cannot receive from is a foreign mint, so the chain's `mint_url` is only
+ * preferred when it is one of the wallet's own; otherwise the app's default mint answers. This is
+ * the one rule the claim services and the swap executor share, so the two legs cannot disagree
+ * about which mint the money is at.
+ */
+function resolveArenaChainMint(params: ParsedArenaParams | null): string | null {
+	const chainMint = params?.terms.mint_url ?? null
+	const held = cashuStore.state.mints ?? []
+	if (chainMint !== null && chainMint !== '' && held.includes(chainMint)) return chainMint
+	return cashuStore.state.defaultMint
+}
+
+/**
+ * Publish a 1452 settlement carrier through the app's **existing** signer.
+ *
+ * The carrier carries no authority of its own — the chain re-verifies the committee signature and
+ * the proofs inside it, and any key may carry it (contract §3) — so the app signs it with the
+ * identity it already has. No new key, no new key home. Fails closed on a zero-ACK publish, the
+ * same contract every auction publish keeps.
+ */
+const publishArenaCarrier = async (draft: ArenaSettlementCarrierDraft): Promise<void> => {
+	const signed = await signNostrEvent({ kind: draft.kind, created_at: draft.created_at, tags: draft.tags, content: draft.content })
+	const result = await publishNostrEvent(signed)
+	if (result.publishedRelays.size === 0) {
+		throw new Error(`No relay accepted the settlement carrier (kind ${draft.kind}) — treating as a publish failure`)
+	}
+}
+
+/**
+ * The swap executor's host: the same store surface the claim services read, plus the mint the
+ * executor swaps against and the carrier publisher above. The courier key is the app's own
+ * signed-in identity — the same one `publishArenaCarrier` signs with, so the `p` tag and the
+ * event's author cannot disagree.
+ */
+function buildArenaExecuteHost(params: ParsedArenaParams | null): ArenaSettlementExecuteHost {
+	return {
+		mint: auctionFundsMintAccess,
+		getWallet: () => cashuStore.state.walletSource,
+		isWalletReady: () => cashuStore.state.status === 'ready',
+		getWalletP2pk: () => walletKeyMaterialCache?.walletP2pk ?? null,
+		getWalletPrivkey: (pubkey) => getWalletPrivkey(pubkey),
+		getExpectedMintUrl: () => resolveArenaChainMint(params),
+		getWalletMints: () => cashuStore.state.mints ?? [],
+		getExpectedKeysetId: () => params?.terms.keyset_id ?? null,
+		getCourierPubkey: () => getCurrentPubkey(),
+		publishCarrier: publishArenaCarrier,
+		now: () => Date.now(),
+	}
 }
 
 /**
@@ -401,6 +485,161 @@ const getArenaReceiptClaims = (): ArenaReceiptClaims => {
  */
 const AUCTION_RECEIPT_CLAIM_MIN_INTERVAL_MS = 60_000
 let lastReceiptClaimMs = 0
+
+/** One move the surface asks the sweep to consider: the bid's 1441 id and the leg's outcome. */
+export interface ArenaClaimMoveHint {
+	bidEventId: string
+	outcome: 'settle' | 'refund'
+}
+
+const ARENA_CLAIM_READ_DEADLINE_MS = 8000
+
+/** Map one SDK-seam event to the structural shape the arena parsers take (a `nostr-tools` event is assignable). */
+const toArenaRelayEventLike = (event: Event): ArenaReceiptEventLike => ({
+	id: event.id,
+	pubkey: event.pubkey,
+	kind: event.kind,
+	created_at: event.created_at ?? 0,
+	tags: event.tags,
+	content: event.content,
+	sig: event.sig ?? '',
+})
+
+/** The bounded arena read the claim sweep opens: the app's query relays, over the SDK's relay seam. */
+const createArenaClaimReadContext = () =>
+	createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, [...webRelayPolicy('query')], {
+		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+	})
+
+/**
+ * NUT-07 for the escrow proofs: `true` when the mint reports every one UNSPENT (the swap never
+ * happened), `false` when any is SPENT/PENDING (it did), `null` when the mint could not be asked —
+ * an unknown, which `nextArenaClaimStrategy` never reads as an invitation to swap.
+ *
+ * The escrow lives at the mint the chain's terms name; a wallet that does not hold that mint
+ * cannot swap from it, so the answer is `null` rather than a guess at another mint.
+ */
+const readArenaEscrowState = async (escrow: readonly ArenaEscrowProof[], params: ParsedArenaParams | null): Promise<boolean | null> => {
+	const chainMint = params?.terms.mint_url ?? null
+	const held = cashuStore.state.mints ?? []
+	if (chainMint !== null && chainMint !== '' && !held.includes(chainMint)) return null
+	const mintUrl = chainMint !== null && chainMint !== '' ? chainMint : cashuStore.state.defaultMint
+	if (!mintUrl) return null
+	try {
+		const states = await checkProofStates({
+			mint: auctionFundsMintAccess,
+			mintUrl,
+			proofs: escrow.map((proof) => ({ secret: proof.secret, id: proof.id })),
+		})
+		if (states.length === 0) return null
+		if (states.some((state) => state.state === 'SPENT' || state.state === 'PENDING')) return false
+		return states.every((state) => state.state === 'UNSPENT') ? true : null
+	} catch {
+		return null
+	}
+}
+
+/**
+ * The moves one claim sweep can act on, from one bounded read: the verified anchored receipts
+ * (1443/1444) always, plus one observed move per hint the surface named — whose committed 1441
+ * (template + escrow) and verified 1451 the restore and swap legs need, and whose escrow is
+ * NUT-07-checked so the strategy can pick the swap.
+ *
+ * A receipt always wins for a move: a hint whose move already carries one is left to the receipt
+ * leg, so a late receipt and a restore can never both address the same money
+ * (`nextArenaClaimStrategy` sees `hasReceipt`).
+ */
+async function readArenaClaimFacts(
+	hints: readonly ArenaClaimMoveHint[],
+): Promise<{ facts: ArenaClaimMoveFacts[]; params: ParsedArenaParams | null }> {
+	const read = createArenaClaimReadContext()
+	const receiptEvents = (
+		await read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }])
+	).map(toArenaRelayEventLike)
+	const { receipts } = readArenaReceipts(receiptEvents)
+
+	const byKey = new Map<string, ArenaClaimMoveFacts>()
+	for (const receipt of receipts) {
+		const moveKey = receiptMoveKey(receipt)
+		byKey.set(moveKey, {
+			moveKey,
+			bidId: receipt.bidId,
+			outcome: receipt.outcome,
+			auctionId: receipt.auctionId,
+			receipt,
+			template: null,
+			escrow: null,
+			committeeSignature: null,
+			escrowUnspent: null,
+		})
+	}
+	if (hints.length === 0) return { facts: [...byKey.values()], params: null }
+
+	// The chain's terms: the 1451 parse needs the roster and the group key, and both claim legs
+	// need the pinned mint and keyset. Read fresh each sweep — `arena init` regenerates the key.
+	const { params } = await createWebArenaParamsRead({
+		relays: [...webRelayPolicy('query')],
+		store: getReadContext().store as unknown as EventStorePort<Event>,
+		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+	})()
+	const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
+	const groupKey = params?.terms.group_key ?? null
+
+	for (const hint of hints) {
+		const moveKey = arenaClaimMoveKey(hint.bidEventId, hint.outcome)
+		const existing = byKey.get(moveKey)
+		if (existing?.receipt) continue // a receipt answers this move; the restore/swap must not.
+		const move: ArenaClaimMoveFacts = existing ?? {
+			moveKey,
+			bidId: hint.bidEventId,
+			outcome: hint.outcome,
+			auctionId: '',
+			receipt: null,
+			template: null,
+			escrow: null,
+			committeeSignature: null,
+			escrowUnspent: null,
+			restoreAttemptable: true,
+		}
+
+		// The committed 1441: the outcome template and the escrow proofs the swap needs.
+		const bidEvents = await read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], ids: [hint.bidEventId], limit: 1 }])
+		const bidEvent = bidEvents.find((event) => event.id === hint.bidEventId) ?? bidEvents[0]
+		if (bidEvent !== undefined) {
+			try {
+				const funding = parseArenaBidFundingContent({ content: bidEvent.content, kind: bidEvent.kind })
+				move.template = selectArenaOutcomeTemplate(funding, hint.outcome)
+				move.escrow = funding.proofs
+				if (!move.auctionId) move.auctionId = bidEvent.tags.find((tag) => tag[0] === 'a')?.[1] ?? ''
+			} catch {
+				// Unreadable funding: no template, no escrow — the move cannot restore or swap,
+				// and the strategy answers `none` rather than inventing an opening.
+			}
+		}
+
+		// The verified 1451 for this (bid, outcome). Without the committed group key a 1451
+		// cannot be verified, and an unverified one is not a committee signature.
+		if (groupKey !== null && groupKey !== '') {
+			const signatureEvents = await read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': [hint.bidEventId], limit: 10 }])
+			const parsed = []
+			for (const event of signatureEvents) {
+				try {
+					parsed.push(parseArenaCommitteeSignatureEvent(toArenaRelayEventLike(event), { roster, groupKey }))
+				} catch {
+					// A refused 1451 is not a committee signature; it simply does not reach the move.
+				}
+			}
+			const match = dedupeArenaCommitteeSignatures(parsed).find((signature) => signature.outcome === hint.outcome)
+			if (match) move.committeeSignature = match.signature
+		}
+
+		if (move.escrow !== null && move.escrow.length > 0) move.escrowUnspent = await readArenaEscrowState(move.escrow, params)
+
+		byKey.set(moveKey, move)
+	}
+
+	return { facts: [...byKey.values()], params }
+}
 
 /**
  * The host the two non-money auction-rail actions read the store through: wallet readiness, the
@@ -1069,15 +1308,25 @@ export const walletOps = {
 	},
 
 	/**
-	 * Read the chain's money receipts (kinds 1443/1444) from the app's relays, keep only the ones
-	 * the read verified, and claim the `out[]` entries addressed to this wallet's own P2PK key —
-	 * swapping them into the wallet with the wallet's own spend key ({@link ArenaReceiptClaims}).
+	 * Claim the arena money this wallet is owed, running the handover's **whole claim order** per
+	 * move (`nextArenaClaimStrategy`): the anchored receipt (kinds 1443/1444) if one arrived, else the
+	 * NUT-09 restore from the committed template, else — when the escrow is still UNSPENT and a
+	 * verified 1451 committee signature exists — the committed swap itself
+	 * ({@link ArenaReceiptClaims}, `arenaReceiptRestore`, `arenaSettlementExecute`). Every claimed
+	 * move lands in the one `arena_receipt_claims_v1` record with its `source`.
+	 *
+	 * The relay read goes through the SDK seam (`createWebRelayReadContext` over
+	 * `platform/web/sdkNostrIo.ts`): the receipts always, and — for each move the surface named in
+	 * `options.moves` — the committed 1441 (template + escrow) and the verified 1451, with the
+	 * escrow's NUT-07 state. The 1452 carrier a swap produces is published through the app's own
+	 * signer (`publishArenaCarrier`); no second key is introduced.
 	 *
 	 * Safe to run on every read: throttled to one sweep per minute, and a move already recorded in
-	 * the wallet's persisted state is skipped. Returns the run, or `null` when the wallet is not
-	 * ready, the sweep was throttled, or no verified receipt arrived.
+	 * the wallet's persisted state is skipped, so a late receipt after a restore is a no-op. Returns
+	 * the run, or `null` when the wallet is not ready, the sweep was throttled, or nothing was
+	 * readable.
 	 */
-	claimAuctionReceipts: async (options?: { force?: boolean }): Promise<ArenaReceiptClaimRun | null> => {
+	claimAuctionReceipts: async (options?: { force?: boolean; moves?: readonly ArenaClaimMoveHint[] }): Promise<ArenaClaimSweepRun | null> => {
 		const wallet = cashuStore.state.walletSource
 		if (!wallet || cashuStore.state.status !== 'ready') return null
 
@@ -1085,25 +1334,30 @@ export const walletOps = {
 		if (!options?.force && nowMs - lastReceiptClaimMs < AUCTION_RECEIPT_CLAIM_MIN_INTERVAL_MS) return null
 		lastReceiptClaimMs = nowMs
 
-		const events = await fetchEventsWithTimeout(
-			{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND] as unknown as NonNullable<NDKFilter['kinds']>[number][], limit: 200 },
-			{ timeoutMs: 6000 },
-		)
-		// Only what the read verified reaches the claim: kind, signature, schema, outcome, anchor.
-		const raw = Array.from(events).map(
-			(event): ArenaReceiptEventLike => ({
-				id: event.id,
-				pubkey: event.pubkey,
-				kind: event.kind,
-				created_at: event.created_at ?? 0,
-				tags: event.tags,
-				content: event.content,
-				sig: event.sig ?? '',
-			}),
-		)
-		const { receipts } = readArenaReceipts(raw)
-		if (receipts.length === 0) return null
-		return getArenaReceiptClaims().claimReceipts(receipts)
+		// The facts are read even when the wallet's own key is not resolved yet: the
+		// claim services then refuse by name (`arena.restore.wallet_unavailable`), which
+		// the surface can show — never a silent no-op.
+		const { facts, params } = await readArenaClaimFacts(options?.moves ?? [])
+		if (facts.length === 0) return null
+
+		const { claims, restore } = buildArenaClaimHosts(params)
+		const executeHost = buildArenaExecuteHost(params)
+		return runArenaClaimSweep(facts, {
+			claims,
+			restore,
+			execute: (input) =>
+				executeArenaSettlement(executeHost, {
+					bid: input.bidId,
+					outcome: input.outcome,
+					escrow: input.escrow,
+					template: input.template,
+					committeeSignature: input.committeeSignature,
+				}),
+			getClaimRecord: () => loadArenaReceiptClaimRecord(getCurrentPubkey()),
+			setClaimRecord: (record) => saveArenaReceiptClaimRecord(record, getCurrentPubkey()),
+			refresh: () => refreshBalanceProjection(),
+			now: () => Date.now(),
+		})
 	},
 
 	/**

@@ -69,4 +69,22 @@ describe('the wins table claim cell', () => {
 		const explicitIds = arenaPurchaseColumns.map((column) => column.id).filter((id) => id !== undefined)
 		expect(explicitIds).toEqual(['outcome', 'claim', 'amount', 'actions'])
 	})
+
+	test('a move with no receipt but a committed template offers Recover', () => {
+		const markup = render({ state: { kind: 'recovering-from-mint', moveKey: 'b\u0000settle' } })
+		expect(markup).toContain('Recover')
+		expect(markup).toContain('<button')
+	})
+
+	test('a restore that found nothing keeps the action reachable as Retry', () => {
+		const markup = render({ state: { kind: 'restore-found-nothing', moveKey: 'b\u0000settle' } })
+		expect(markup).toContain('Recovery: nothing at the mint')
+		expect(markup).toContain('Retry')
+	})
+
+	test('a move recovered from the mint reads Recovered', () => {
+		const markup = render({ state: { kind: 'claimed-by-restore', moveKey: 'b\u0000settle' } })
+		expect(markup).toContain('Recovered')
+		expect(markup).not.toContain('<button')
+	})
 })

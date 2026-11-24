@@ -6,11 +6,14 @@
  * `refundReceiptLabel` / `settleReceiptLabel` / `ARENA_NO_RECEIPT_LABEL`, so the
  * purchase row cannot drift from the lot page.
  *
- * The **Claim** column surfaces the receipt's claim state per lot
- * (`arenaReceiptClaimState.ts`) and offers the existing wallet action
- * (`walletOps.claimAuctionReceipts({ force: true })`). A refusal is shown by its
- * name; an unread receipt keeps the read's "no receipt read" wording; a wallet
- * whose key is not known yet offers no action at all.
+ * The **Claim** column surfaces the move's claim state per lot
+ * (`arenaReceiptClaimState.ts`) and offers the wallet action
+ * (`walletOps.claimAuctionReceipts({ force: true, moves: [...] })`). The action
+ * runs the whole claim order for the row's move — receipt → NUT-09 restore →
+ * committed swap (`arenaClaimSweep.ts`) — so a won bid with no receipt is
+ * recoverable, and a restore that found nothing becomes a swap. A refusal is
+ * shown by its name; an unread receipt keeps the read's "no receipt read"
+ * wording; a wallet whose key is not known yet offers no action at all.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '@tanstack/react-store'
@@ -21,11 +24,11 @@ import { ARENA_NO_RECEIPT_LABEL, refundReceiptLabel, settleReceiptLabel, shortKe
 import { StatusBadge, type StatusTone } from '@ui/shared/status-badge'
 import { Button } from '@ui/primitives/button'
 import { authStore } from '@platform/web/auth/authStore'
-import { cashuStore, walletOps } from '@platform/web/wallet/walletOps'
+import { cashuStore, walletOps, type ArenaClaimMoveHint } from '@platform/web/wallet/walletOps'
 import {
+	arenaClaimMoveKey,
 	arenaReceiptClaimStateFor,
 	loadArenaReceiptClaimRecord,
-	type ArenaReceiptClaimRefusalName,
 	type ArenaReceiptClaimState,
 } from '@sdk/commerce/auctions/arena'
 
@@ -54,7 +57,7 @@ export interface ArenaClaimCellViewProps {
 	/** A claim run is in flight. */
 	isClaiming: boolean
 	/** The refusal the last claim run named, shown by name in place of the button. */
-	runRefusal: ArenaReceiptClaimRefusalName | null
+	runRefusal: string | null
 	onClaim: () => void
 }
 
@@ -77,24 +80,42 @@ export function ArenaClaimCellView({ state, isClaiming, runRefusal, onClaim }: A
 		return <span className="text-xs font-medium text-text-mid">{state.kind === 'claimed-by-restore' ? 'Recovered' : 'Claimed'}</span>
 	}
 	if (state.kind === 'no-receipt') return <span className="text-xs text-text-mid">{ARENA_NO_RECEIPT_LABEL}</span>
-	// The mint signed none of the committed outputs: the swap did not happen, and
-	// the committee signature is the next path. Never "not paid".
-	if (state.kind === 'restore-found-nothing') return <span className="text-xs text-text-mid">Recovery: nothing at the mint</span>
 	// The wallet's own key is not known yet: there is nothing to match against, so
 	// the cell offers no action — deliberately not a spinner on an unknowable.
 	if (state.kind === 'wallet-unavailable') return null
 
+	// `recovering-from-mint` offers the restore; `restore-found-nothing` (the mint
+	// signed none of the committed outputs, so the swap did not happen and the
+	// committee signature is what is needed next) keeps the same action reachable, so
+	// the money can still be swapped in once the signature lands. Never "not paid".
+	const isRecovery = state.kind === 'recovering-from-mint' || state.kind === 'restore-found-nothing'
+	const label = isClaiming
+		? 'Claiming…'
+		: state.kind === 'recovering-from-mint'
+			? 'Recover'
+			: state.kind === 'restore-found-nothing'
+				? 'Retry'
+				: 'Claim'
 	return (
-		<Button size="sm" variant="outline" disabled={isClaiming} onClick={onClaim}>
-			{isClaiming ? 'Claiming…' : state.kind === 'recovering-from-mint' ? 'Recover' : 'Claim'}
-		</Button>
+		<div className="flex items-center gap-2">
+			{state.kind === 'restore-found-nothing' && <span className="text-xs text-text-mid">Recovery: nothing at the mint</span>}
+			<Button
+				size="sm"
+				variant="outline"
+				disabled={isClaiming}
+				onClick={onClaim}
+				title={isRecovery ? 'Recover the committed payout from the mint' : undefined}
+			>
+				{label}
+			</Button>
+		</div>
 	)
 }
 
 /**
  * The host: reads the wallet's own key + the persisted claim record, computes
- * the state with {@link arenaReceiptClaimStateFor}, and runs the existing claim
- * action on demand.
+ * the state with {@link arenaReceiptClaimStateFor}, and runs the wallet's claim
+ * action on demand for the row's own move.
  */
 function ArenaClaimCell({ row }: { row: ArenaPurchaseRow }) {
 	const { user } = useStore(authStore)
@@ -104,7 +125,10 @@ function ArenaClaimCell({ row }: { row: ArenaPurchaseRow }) {
 	const defaultMint = useStore(cashuStore, (state) => state.defaultMint)
 
 	const [isClaiming, setIsClaiming] = useState(false)
-	const [runRefusal, setRunRefusal] = useState<ArenaReceiptClaimRefusalName | null>(null)
+	const [runRefusal, setRunRefusal] = useState<string | null>(null)
+	// A restore that found nothing is a fact of the last run; it turns the cell into
+	// `restore-found-nothing` (the swap is next) until a later run changes it.
+	const [restoreFoundNothing, setRestoreFoundNothing] = useState(false)
 	// Bumped after a claim records a move, so the record is re-read and the cell
 	// turns into "Claimed" without a reload.
 	const [recordRevision, setRecordRevision] = useState(0)
@@ -126,12 +150,23 @@ function ArenaClaimCell({ row }: { row: ArenaPurchaseRow }) {
 		}
 	}, [keyResolved, walletStatus])
 
+	// The move this row is about: a won bid's settle or a refunded bid's refund. A
+	// leading bid has no move yet, so it has no claim and no recovery.
+	const outcome: 'settle' | 'refund' | null = row.state === 'won' ? 'settle' : row.state === 'refunded' ? 'refund' : null
+	const moveKey = outcome === null ? undefined : arenaClaimMoveKey(row.bidEventId, outcome)
+
 	const record = useMemo(() => loadArenaReceiptClaimRecord(pubkey), [pubkey, recordRevision])
 	const walletP2pk = walletStatus === 'ready' && keyResolved ? walletOps.getAuctionWalletP2pk() : null
 	const state = arenaReceiptClaimStateFor({
 		receipt: row.receipt,
 		record,
 		walletP2pk,
+		moveKey,
+		// A final leg on a committed bid carries its own outcome template in the
+		// 1441, so a NUT-09 restore is available; with a receipt read, the receipt
+		// path is what runs and this is not consulted.
+		restoreAvailable: outcome !== null && row.receipt === null,
+		lastRestoreOutcome: restoreFoundNothing ? 'found-nothing' : null,
 		expectedMintUrl: defaultMint ?? null,
 		walletMints: walletMints ?? [],
 	})
@@ -140,11 +175,14 @@ function ArenaClaimCell({ row }: { row: ArenaPurchaseRow }) {
 		setIsClaiming(true)
 		setRunRefusal(null)
 		try {
-			const run = await walletOps.claimAuctionReceipts({ force: true })
+			const moves: ArenaClaimMoveHint[] = outcome === null ? [] : [{ bidEventId: row.bidEventId, outcome }]
+			const run = await walletOps.claimAuctionReceipts({ force: true, moves })
 			if (run === null) return
-			// The action claims every verified receipt, not only this row's — so a
-			// refusal is surfaced only when it names this row's own receipt.
-			const rowRefusal = run.refusals.find((refusal) => refusal.eventId === row.receipt?.eventId)
+			const move = moveKey === undefined ? undefined : run.moves.find((result) => result.moveKey === moveKey)
+			setRestoreFoundNothing(move?.restoreOutcome === 'found-nothing')
+			// The action runs the whole suite, not only this row's move — so a refusal
+			// is surfaced only when it names this row's own move.
+			const rowRefusal = run.refusals.find((refusal) => refusal.bidId === row.bidEventId && refusal.outcome === outcome)
 			if (rowRefusal) setRunRefusal(rowRefusal.refusal)
 			if (run.claimed.length > 0) setRecordRevision((revision) => revision + 1)
 		} finally {
