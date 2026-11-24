@@ -100,7 +100,7 @@ function PrivateKeyLoginDemo() {
 						step={step}
 						isLoading={false}
 						storedPubkey="d943e96d0c7828b0e0c2b2d1f0a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c78"
-						privateKey={step === 'enter-key' ? 'nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq' : ''}
+						privateKey={step === 'enter-key' ? 'nsec1-example-not-a-real-key' : ''}
 						onPrivateKeyChange={() => {}}
 						keyError={null}
 						password=""
