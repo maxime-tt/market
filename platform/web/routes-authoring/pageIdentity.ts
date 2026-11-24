@@ -1,5 +1,5 @@
 import { STOREFRONT_PAGE_D_TAG, type StorefrontPageChrome } from '@sdk/commerce/storefront/storefrontPage'
-import { isValidPagePath } from '@platform/server/routes/pagePaths'
+import { isValidPagePath } from '@sdk/config/pagePaths'
 import { shortPubkey } from './routeAuthoring'
 
 /**

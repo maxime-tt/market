@@ -6,7 +6,7 @@ import {
 	validateStorefrontPageForPublish,
 	type StorefrontPage,
 } from '@sdk/commerce/storefront/storefrontPage'
-import { PAGE_SERIES_TAG, isValidPagePath, isValidSeriesTag } from '@platform/server/routes/pagePaths'
+import { PAGE_SERIES_TAG, isValidPagePath, isValidSeriesTag } from '@sdk/config/pagePaths'
 
 /**
  * Publishing a user's storefront page (ADR-0006).
@@ -148,7 +148,9 @@ export function buildStorefrontPageEvent(page: StorefrontPage, address: PageAddr
 
 	const dTag = address.dTag ?? STOREFRONT_PAGE_D_TAG
 	if (!isValidPagePath(dTag)) {
-		throw new Error(`Storefront page address is not valid: /d ${JSON.stringify(dTag)} is not a route name (3-30 lowercase alphanumerics, "_" or "-")`)
+		throw new Error(
+			`Storefront page address is not valid: /d ${JSON.stringify(dTag)} is not a route name (3-30 lowercase alphanumerics, "_" or "-")`,
+		)
 	}
 
 	// Deduped so one page declares a series once, and validated so a page never

@@ -1,5 +1,5 @@
 import { ROUTE_INTENT_VERSION, isValidIntentDTag, validateIntentPath, type RouteIntent } from '@sdk/commerce/storefront/routeIntent'
-import type { Binding } from '@platform/server/routes/routeFile'
+import type { Binding } from '@sdk/config/routeBindings'
 import { npubToHex } from '@platform/web/app/pubkeyCodec'
 import { pageLabel } from './pageIdentity'
 import type { RouteTableWarning } from './routeTableQuery'
