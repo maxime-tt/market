@@ -5,8 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { getPubKeyFromPrivKey } from '@cashu/cashu-ts'
-import { bytesToHex } from '@noble/hashes/utils.js'
+import { schnorr } from '@noble/curves/secp256k1.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
+import { arenaOutputBPoint, arenaSigAllDigest } from './arenaBidFunding'
 import {
 	ARENA_BID_READ_REFUSAL_BAD_CONTENT,
 	ARENA_BID_READ_REFUSAL_BAD_KIND,
@@ -25,7 +27,8 @@ import {
 
 // ---------- Deterministic keys --------------------------------------------
 
-const BIDDER = bytesToHex(getPubKeyFromPrivKey(new Uint8Array(32).fill(7)))
+const BIDDER_PRIV = new Uint8Array(32).fill(7)
+const BIDDER = bytesToHex(getPubKeyFromPrivKey(BIDDER_PRIV))
 const COMMITTEE = bytesToHex(getPubKeyFromPrivKey(new Uint8Array(32).fill(3)))
 const KEYSET = '00'.repeat(32)
 
@@ -55,12 +58,17 @@ const proof = (nonce: string, amount: number): Record<string, unknown> => ({
 
 const PROOFS = [proof('aa'.repeat(32), 64), proof('bb'.repeat(32), 32)]
 
-const template = (): Record<string, unknown> => ({
-	inputs: PROOFS.map(({ amount, id, secret, C }) => ({ amount, id, secret, C })),
-	outputs: [{ amount: 96, id: KEYSET, secret: lockSecret('cc'.repeat(32)), r: '11'.repeat(32) }],
-	digest: 'd'.repeat(64),
-	bidder_signature: 'e'.repeat(128),
-})
+// The template must be self-authenticating (digest recomputes, bidder signed it), so
+// the fixture signs with the same wallet key the content names.
+const template = (proofs: readonly Record<string, unknown>[] = PROOFS): Record<string, unknown> => {
+	const inputs = proofs.map(({ amount, id, secret, C }) => ({ amount, id, secret, C }))
+	const outputs = [{ amount: 96, id: KEYSET, secret: lockSecret('cc'.repeat(32)), r: '11'.repeat(32) }]
+	const digest = arenaSigAllDigest(
+		inputs as never,
+		outputs.map((output) => ({ amount: output.amount as number, B_: arenaOutputBPoint(output as never) })),
+	)
+	return { inputs, outputs, digest, bidder_signature: bytesToHex(schnorr.sign(hexToBytes(digest), BIDDER_PRIV)) }
+}
 
 const content = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 	auction: `1440:${BIDDER}:d1`,
@@ -91,7 +99,7 @@ describe('parseArenaBidFundingContent', () => {
 		expect(parsed.proofs).toHaveLength(2)
 		expect(parsed.locktime).toBe(900)
 		expect(parsed.outcome_templates.settle.outputs).toHaveLength(1)
-		expect(parsed.outcome_templates.refund.bidder_signature).toBe('e'.repeat(128))
+		expect(parsed.outcome_templates.refund.bidder_signature).toMatch(/^[0-9a-f]{128}$/)
 	})
 
 	test('a hostile kind is refused', () => {
@@ -132,12 +140,7 @@ describe('parseArenaBidFundingContent', () => {
 		secret[1].tags[0] = ['locktime', '901']
 		other.secret = JSON.stringify(secret)
 		const proofs = [PROOFS[0], other]
-		const t = (): Record<string, unknown> => ({
-			inputs: proofs.map(({ amount, id, secret: s, C }) => ({ amount, id, secret: s, C })),
-			outputs: [{ amount: 96, id: KEYSET, secret: lockSecret('cc'.repeat(32)), r: '11'.repeat(32) }],
-			digest: 'd'.repeat(64),
-			bidder_signature: 'e'.repeat(128),
-		})
+		const t = (): Record<string, unknown> => template(proofs)
 		expect(refusalOf({ content: JSON.stringify(content({ proofs, outcome_templates: { settle: t(), refund: t() } })) })).toBe(
 			ARENA_BID_READ_REFUSAL_LOCK,
 		)
@@ -146,6 +149,21 @@ describe('parseArenaBidFundingContent', () => {
 	test('isArenaBidFundingContent accepts the frozen shape and rejects a hostile one', () => {
 		expect(isArenaBidFundingContent({ content: JSON.stringify(content()) })).toBe(true)
 		expect(isArenaBidFundingContent({ content: '[]' })).toBe(false)
+	})
+
+	test('a template whose digest does not recompute from its own inputs and outputs is refused', () => {
+		const bad = { ...template(), digest: 'd'.repeat(64) }
+		expect(refusalOf({ content: JSON.stringify(content({ outcome_templates: { settle: bad, refund: template() } })) })).toBe(
+			ARENA_BID_READ_REFUSAL_TEMPLATE,
+		)
+	})
+
+	test("a template not signed by the bid's wallet key is refused", () => {
+		// A real signature over a different message: it must not pass as the bidder's.
+		const bad = { ...template(), bidder_signature: bytesToHex(schnorr.sign(hexToBytes('f'.repeat(64)), BIDDER_PRIV)) }
+		expect(refusalOf({ content: JSON.stringify(content({ outcome_templates: { settle: bad, refund: template() } })) })).toBe(
+			ARENA_BID_READ_REFUSAL_TEMPLATE,
+		)
 	})
 
 	test('selectArenaOutcomeTemplate returns the leg and refuses an unknown outcome', () => {

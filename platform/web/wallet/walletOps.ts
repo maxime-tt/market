@@ -91,6 +91,7 @@ import { createWebNostrIo, createWebRelayReadContext, webRelayPolicy } from '@pl
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
+import { verifyNostrEventSignature } from '@sdk/core/nostr/eventSignature'
 
 // The wallet state this surface reads and writes lives here. Re-exported so a `platform/` or
 // `sdk/` consumer reaches the store and the rails through ONE src/ import — the source-boundary
@@ -560,7 +561,21 @@ async function readArenaClaimFacts(
 	const receiptEvents = (await read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }])).map(
 		toArenaRelayEventLike,
 	)
-	const { receipts } = readArenaReceipts(receiptEvents)
+
+	// The chain's terms come first: the committed roster gates the receipt read, and the
+	// 1451 parse needs the roster and the group key. Read fresh each sweep — `arena init`
+	// regenerates the key.
+	const { params } = await createWebArenaParamsRead({
+		relays: [...webRelayPolicy('query')],
+		store: getReadContext().store as unknown as EventStorePort<Event>,
+		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+	})()
+	const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
+	const groupKey = params?.terms.group_key ?? null
+
+	// A receipt whose signer is not on the committed roster is not a receipt. The parser
+	// offers the gate; the money path must actually pass the roster, or it is worthless.
+	const { receipts } = readArenaReceipts(receiptEvents, { roster })
 
 	const byKey = new Map<string, ArenaClaimMoveFacts>()
 	for (const receipt of receipts) {
@@ -577,17 +592,7 @@ async function readArenaClaimFacts(
 			escrowUnspent: null,
 		})
 	}
-	if (hints.length === 0) return { facts: [...byKey.values()], params: null }
-
-	// The chain's terms: the 1451 parse needs the roster and the group key, and both claim legs
-	// need the pinned mint and keyset. Read fresh each sweep — `arena init` regenerates the key.
-	const { params } = await createWebArenaParamsRead({
-		relays: [...webRelayPolicy('query')],
-		store: getReadContext().store as unknown as EventStorePort<Event>,
-		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
-	})()
-	const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
-	const groupKey = params?.terms.group_key ?? null
+	if (hints.length === 0) return { facts: [...byKey.values()], params }
 
 	for (const hint of hints) {
 		const moveKey = arenaClaimMoveKey(hint.bidEventId, hint.outcome)
@@ -607,9 +612,13 @@ async function readArenaClaimFacts(
 		}
 
 		// The committed 1441: the outcome template and the escrow proofs the swap needs.
+		// It must be THIS bid — never a relay-returned substitute — and it must carry a
+		// valid signature: the restore leg rebuilds B_ from the template it parses, and
+		// the move is recorded under the hint's key, so substituting another bid's event
+		// would restore the wrong template and permanently block the real claim.
 		const bidEvents = await read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], ids: [hint.bidEventId], limit: 1 }])
-		const bidEvent = bidEvents.find((event) => event.id === hint.bidEventId) ?? bidEvents[0]
-		if (bidEvent !== undefined) {
+		const bidEvent = bidEvents.find((event) => event.id === hint.bidEventId)
+		if (bidEvent !== undefined && verifyNostrEventSignature(toArenaRelayEventLike(bidEvent) as Event)) {
 			try {
 				const funding = parseArenaBidFundingContent({ content: bidEvent.content, kind: bidEvent.kind })
 				move.template = selectArenaOutcomeTemplate(funding, hint.outcome)

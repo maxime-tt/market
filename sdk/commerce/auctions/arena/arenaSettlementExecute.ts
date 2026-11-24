@@ -191,6 +191,12 @@ export interface ArenaSettlementExecution {
 	proofs: ArenaSettlementProof[]
 	/** The proofs deposited into this wallet (its own P2PK-locked outputs). */
 	received: number
+	/**
+	 * Those same proofs, in receipt shape. The amount actually deposited is
+	 * `walletProofs`, which is NOT `proofs` when the escrow pays more than one
+	 * recipient (a V4V split) — a claim must record only what this wallet received.
+	 */
+	walletProofs: ArenaSettlementProof[]
 	/** The carrier draft (and whether it was published by the host). */
 	carrier: ArenaSettlementCarrierDraft
 	published: boolean
@@ -326,6 +332,7 @@ export async function executeArenaSettlement(
 
 	// Receive this wallet's own outputs through the existing P2PK money path.
 	let received = 0
+	let walletProofs: ArenaSettlementProof[] = []
 	const wallet = host.getWallet()
 	const walletP2pk = host.getWalletP2pk()
 	const privkey = walletP2pk ? host.getWalletPrivkey(walletP2pk) : null
@@ -340,6 +347,7 @@ export async function executeArenaSettlement(
 		if (mine.length > 0) {
 			await receiveTokenWithPrivkey({ wallet, mint: host.mint, token: getEncodedToken({ mint: mintUrl, proofs: mine }), privkey, mintUrl })
 			received = mine.reduce((sum, proof) => sum + proof.amount.toNumber(), 0)
+			walletProofs = mine.map((proof) => toSettlementProof(proof, dleqBySecret.get(proof.secret)))
 		}
 	}
 
@@ -358,5 +366,5 @@ export async function executeArenaSettlement(
 		published = true
 	}
 
-	return { proofs: settlementProofs, received, carrier, published }
+	return { proofs: settlementProofs, received, walletProofs, carrier, published }
 }

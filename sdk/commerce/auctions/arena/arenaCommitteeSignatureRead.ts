@@ -76,6 +76,13 @@ export const ARENA_COMMITTEE_SIG_REFUSAL_BAD_ANCHOR = 'committeesig.bad_anchor' 
 export const ARENA_COMMITTEE_SIG_REFUSAL_ANCHOR_MISMATCH = 'committeesig.anchor_mismatch' as const
 export const ARENA_COMMITTEE_SIG_REFUSAL_SIGNER_NOT_IN_ROSTER = 'committeesig.signer_not_in_roster' as const
 export const ARENA_COMMITTEE_SIG_REFUSAL_BAD_DIGEST = 'committeesig.bad_digest' as const
+
+/**
+ * The most inputs or outputs a kind-1451 fact may carry. The chain caps an outcome
+ * template at `maxOutProofs` (64), so a longer array is hostile by construction and
+ * is refused before it is mapped or concatenated into a digest.
+ */
+export const ARENA_COMMITTEE_SIG_MAX_PROOFS = 64
 export const ARENA_COMMITTEE_SIG_REFUSAL_NO_GROUP_KEY = 'committeesig.no_group_key' as const
 export const ARENA_COMMITTEE_SIG_REFUSAL_BAD_GROUP_KEY = 'committeesig.bad_group_key' as const
 
@@ -179,6 +186,12 @@ function xOnly(pubkey: string): string {
 
 function parseInputs(raw: unknown): ArenaCommitteeSignatureInput[] {
 	if (!Array.isArray(raw) || raw.length === 0) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.inputs is empty or not an array')
+	// Bounded before any mapping or digest concatenation: the chain caps an escrow's
+	// outputs at maxOutProofs, and a hostile relay must not be able to hand the reader
+	// an array long enough to stall the thread before the aggregate is even checked.
+	if (raw.length > ARENA_COMMITTEE_SIG_MAX_PROOFS) {
+		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `content.inputs carries more than ${ARENA_COMMITTEE_SIG_MAX_PROOFS} entries`)
+	}
 	return raw.map((entry, index) => {
 		if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
 			refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `inputs[${index}] is not an object`)
@@ -195,6 +208,9 @@ function parseInputs(raw: unknown): ArenaCommitteeSignatureInput[] {
 
 function parseOutputs(raw: unknown): ArenaCommitteeSignatureOutput[] {
 	if (!Array.isArray(raw) || raw.length === 0) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.outputs is empty or not an array')
+	if (raw.length > ARENA_COMMITTEE_SIG_MAX_PROOFS) {
+		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `content.outputs carries more than ${ARENA_COMMITTEE_SIG_MAX_PROOFS} entries`)
+	}
 	return raw.map((entry, index) => {
 		if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
 			refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `outputs[${index}] is not an object`)

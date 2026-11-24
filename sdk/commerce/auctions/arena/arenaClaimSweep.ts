@@ -183,7 +183,13 @@ async function runSwap(move: ArenaClaimMoveFacts, host: ArenaClaimSweepHost): Pr
 			template: move.template,
 			committeeSignature: move.committeeSignature,
 		})
-		const amount = execution.proofs.reduce((sum, proof) => sum + proof.amount, 0)
+		// Record only what this wallet actually received. The swap's outputs are not
+		// all this wallet's when the escrow pays more than one recipient (a V4V
+		// split), and a wallet that was not ready deposits nothing at all — recording
+		// a claim then would strand the money by permanently blocking the later
+		// receipt/restore leg for this move.
+		if (execution.walletProofs.length === 0) return {}
+		const amount = execution.walletProofs.reduce((sum, proof) => sum + proof.amount, 0)
 		const recorded: ArenaReceiptClaimRecordedMove = {
 			moveKey: move.moveKey,
 			bidId: move.bidId,
@@ -191,8 +197,8 @@ async function runSwap(move: ArenaClaimMoveFacts, host: ArenaClaimSweepHost): Pr
 			eventId: '',
 			auctionId: move.auctionId,
 			amount,
-			// The settlement proofs the swap produced — the wallet's own outputs now.
-			spentSecrets: execution.proofs.map((proof) => proof.secret),
+			// The settlement proofs this wallet now holds, and only those.
+			spentSecrets: execution.walletProofs.map((proof) => proof.secret),
 			source: 'swap',
 			claimedAt: host.now?.() ?? Date.now(),
 		}

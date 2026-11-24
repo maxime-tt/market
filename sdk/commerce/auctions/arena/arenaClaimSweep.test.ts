@@ -203,7 +203,7 @@ function makeHost(over: {
 		execute: async (input) => {
 			calls.execute.push(input as unknown as Record<string, unknown>)
 			if (over.execute) return over.execute(input)
-			return { proofs: [], received: 0, carrier: {} as never, published: false }
+			return { proofs: [], received: 0, walletProofs: [], carrier: {} as never, published: false }
 		},
 		getClaimRecord: () => record,
 		setClaimRecord: (next) => {

@@ -22,7 +22,10 @@
  */
 
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
+import { schnorrVerifyDigest } from '@cashu/cashu-ts'
 import {
+	arenaOutputBPoint,
+	arenaSigAllDigest,
 	validateArenaEscrowLock,
 	type ArenaBidFunding,
 	type ArenaEscrowProof,
@@ -143,7 +146,12 @@ function parseTemplateOutput(entry: unknown, label: string): ArenaTemplateOutput
 }
 
 /** One outcome template, strictly typed, with its inputs proven the committed proofs. */
-function parseOutcomeTemplate(entry: unknown, proofs: readonly ArenaEscrowProof[], label: string): ArenaOutcomeTemplate {
+function parseOutcomeTemplate(
+	entry: unknown,
+	proofs: readonly ArenaEscrowProof[],
+	bidderWallet: string,
+	label: string,
+): ArenaOutcomeTemplate {
 	if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
 		refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} is not an object`)
 	const record = entry as Record<string, unknown>
@@ -163,6 +171,18 @@ function parseOutcomeTemplate(entry: unknown, proofs: readonly ArenaEscrowProof[
 	})
 	const outputs = record.outputs.map((output, index) => parseTemplateOutput(output, `${label}.outputs[${index}]`))
 	if (outputs.length === 0) refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} has no outputs`)
+	// The template must be self-authenticating: its digest must recompute from its
+	// own inputs and outputs, and the bidder's wallet key must have signed it.
+	// Without this the reader would trust relay-supplied bytes that the bidder
+	// never authored — and the restore leg rebuilds B_ from exactly these outputs.
+	const digest = arenaSigAllDigest(
+		inputs.map(({ secret, C }) => ({ secret, C })),
+		outputs.map((output) => ({ amount: output.amount, B_: arenaOutputBPoint(output) })),
+	)
+	if (digest !== record.digest) refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} digest does not recompute from its inputs and outputs`)
+	if (!schnorrVerifyDigest(record.bidder_signature, digest, bidderWallet)) {
+		refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} is not signed by the bid's wallet key`)
+	}
 	return { inputs, outputs, digest: record.digest, bidder_signature: record.bidder_signature }
 }
 
@@ -215,8 +235,8 @@ export function parseArenaBidFundingContent(event: ArenaBidFundingEventLike): Ar
 		refuse(ARENA_BID_READ_REFUSAL_TEMPLATES, 'content.outcome_templates is not an object')
 	}
 	const templateRecord = templates as Record<string, unknown>
-	const settle = parseOutcomeTemplate(templateRecord.settle, proofs, 'outcome_templates.settle')
-	const refund = parseOutcomeTemplate(templateRecord.refund, proofs, 'outcome_templates.refund')
+	const settle = parseOutcomeTemplate(templateRecord.settle, proofs, content.wallet, 'outcome_templates.settle')
+	const refund = parseOutcomeTemplate(templateRecord.refund, proofs, content.wallet, 'outcome_templates.refund')
 
 	// The locktime rides inside the escrow condition: derive the committee key
 	// from the first proof, then re-run the funding module's own shared-lock

@@ -36,6 +36,7 @@ import { getAuctionP2pkLockPubkeyFromSecret, auctionP2pkPubkeysMatch } from '@sd
 import {
 	checkProofStates,
 	fetchKeysetKeys,
+	RESTORE_REFUSAL_WRONG_MINT,
 	restoreBlindSignatures,
 	unblindRestored,
 	WalletRestoreError,
@@ -298,6 +299,12 @@ export const createArenaReceiptRestore = (host: ArenaReceiptRestoreHost): ArenaR
 		const outSecrets = entries.map((entry) => ({ secret: entry.secret, id: entry.keysetId }))
 
 		try {
+			// The pinned mint gate comes FIRST: a mint the chain did not name must not
+			// receive a NUT-07 request (let alone a restore). `restoreBlindSignatures`
+			// enforces this again, but by then the read has already left.
+			if (pinned !== null && pinned !== '' && mintUrl !== pinned) {
+				return skip(RESTORE_REFUSAL_WRONG_MINT, `the resolved mint ${mintUrl} is not the chain's ${pinned}`)
+			}
 			// NUT-07 before any money moves: an output the mint already reports spent
 			// (another device, another instance, a stranger) is not ours to reclaim.
 			const spent = await requireUnspent(host, mintUrl, outSecrets)
