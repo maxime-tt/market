@@ -773,12 +773,12 @@ function ProductPage({ productId }: { productId: string }) {
 				</a>
 			</nav>
 
-			<div className="pp-product">
+			<div className="pp-product" data-testid="product-hero">
 				<div className="pp-gallery">
 					<ImageCarousel images={formattedImages} title={title} onImageClick={handleImageClick} />
 				</div>
 
-				<div className="pp-buy" data-testid="product-buy-box">
+				<div className="pp-buy">
 					<ProductBuyPills visibility={visibility} stock={stock} productType={productType} category={category} />
 
 					<div className="pp-title-row">

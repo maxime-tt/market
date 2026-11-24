@@ -249,7 +249,7 @@ test.describe('OG Meta Tags - Server-Rendered Social Previews', () => {
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
 
 		// Wait for the product hero to render (indicates product data loaded).
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 
 		await expect(unauthenticatedPage).toHaveTitle(/OG Meta Test Product/, { timeout: 10_000 })
 		await expect(unauthenticatedPage).toHaveTitle(new RegExp(` \\| ${E2E_INSTANCE_NAME}$`))
@@ -263,7 +263,7 @@ test.describe('OG Meta Tags - Server-Rendered Social Previews', () => {
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
 
 		// Wait for product to load and useDocumentMeta effect to run.
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 		await expect(unauthenticatedPage).toHaveTitle(/OG Meta Test Product/, { timeout: 10_000 })
 
 		// Server-rendered og:title should still be in the DOM after hydration.
@@ -382,7 +382,7 @@ test.describe('OG Meta Tags - Happy Path (Video)', () => {
 		await page.goto(`/products/${regularProductId}`)
 
 		// Step 4: Wait for SPA hydration — product hero renders.
-		await expect(page.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(page.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 
 		// Step 5: Verify document.title updated client-side.
 		await expect(page).toHaveTitle(/OG Meta Test Product/, { timeout: 10_000 })
@@ -466,7 +466,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 		const link = page.locator('a[href="' + pathOf[productId] + '"]').first()
 		await expect(link).toBeVisible({ timeout: 30_000 })
 		await link.click()
-		await expect(page.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(page.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 	}
 
 	/**
@@ -528,7 +528,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 
 	test('SPA nav A→B: B tags replace A tags, no stale og:title', async ({ unauthenticatedPage }) => {
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 		// A (image + price) owns every selector before the nav.
 		await expectAllOwnedMetaOnce(unauthenticatedPage)
 
@@ -551,7 +551,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 
 	test('SPA nav A-with-image→B-without-image: no stale og:image', async ({ unauthenticatedPage }) => {
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 		await expect(unauthenticatedPage.locator('meta[property="og:image"]')).toHaveCount(1)
 
 		await spaNavTo(unauthenticatedPage, noImageProductId)
@@ -570,7 +570,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 
 	test('product→non-product route removes all owned tags', async ({ unauthenticatedPage }) => {
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 
 		// Client-side nav to the homepage via the header home link.
 		const homeLink = unauthenticatedPage.getByTestId('home-link')
@@ -590,7 +590,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 
 	test('A→B→A produces no duplicate tags', async ({ unauthenticatedPage }) => {
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 
 		await spaNavTo(unauthenticatedPage, noImageProductId)
 		await spaNavTo(unauthenticatedPage, regularProductId)
@@ -609,7 +609,7 @@ test.describe('OG Meta Tags - SPA Nav Ownership Matrix', () => {
 		const currencyTag = unauthenticatedPage.locator('meta[property="product:price:currency"]')
 
 		await unauthenticatedPage.goto(`/products/${regularProductId}`)
-		await expect(unauthenticatedPage.getByTestId('product-buy-box')).toBeVisible({ timeout: 30_000 })
+		await expect(unauthenticatedPage.getByTestId('product-hero')).toBeVisible({ timeout: 30_000 })
 		await expect(currencyTag).toHaveCount(1)
 		await expect(currencyTag).toHaveAttribute('content', 'SATS')
 
