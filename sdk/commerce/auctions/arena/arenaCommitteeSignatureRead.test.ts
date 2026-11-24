@@ -73,15 +73,25 @@ const tagsFor = (body: Record<string, unknown>): string[][] => [
 	['p', PUB],
 ]
 
-function signed(over: { content?: Record<string, unknown>; tags?: string[][]; sk?: Uint8Array; kind?: number } = {}): ArenaCommitteeSignatureEventLike {
+function signed(
+	over: { content?: Record<string, unknown>; tags?: string[][]; sk?: Uint8Array; kind?: number } = {},
+): ArenaCommitteeSignatureEventLike {
 	const body = over.content ?? content()
 	return finalizeEvent(
-		{ kind: over.kind ?? ARENA_COMMITTEE_SIGNATURE_KIND, created_at: 1_794_999_999, tags: over.tags ?? tagsFor(body), content: JSON.stringify(body) },
+		{
+			kind: over.kind ?? ARENA_COMMITTEE_SIGNATURE_KIND,
+			created_at: 1_794_999_999,
+			tags: over.tags ?? tagsFor(body),
+			content: JSON.stringify(body),
+		},
 		over.sk ?? SK,
 	) as unknown as ArenaCommitteeSignatureEventLike
 }
 
-const refusalOf = (event: ArenaCommitteeSignatureEventLike, options: Parameters<typeof parseArenaCommitteeSignatureEvent>[1] = { groupKey: GROUP_X }): ArenaCommitteeSignatureRefusalName => {
+const refusalOf = (
+	event: ArenaCommitteeSignatureEventLike,
+	options: Parameters<typeof parseArenaCommitteeSignatureEvent>[1] = { groupKey: GROUP_X },
+): ArenaCommitteeSignatureRefusalName => {
 	try {
 		parseArenaCommitteeSignatureEvent(event, options)
 	} catch (error) {

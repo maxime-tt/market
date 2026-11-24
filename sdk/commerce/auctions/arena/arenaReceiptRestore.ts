@@ -114,7 +114,8 @@ export function selectArenaRestoreEntries(
 ): ArenaRestoreSelection {
 	const entries: ArenaRestoreEntry[] = []
 	const refusals: ArenaRestoreRefusal[] = []
-	const refuse = (refusal: ArenaRestoreRefusalName, detail: string) => refusals.push({ bidId: input.bidId, outcome: input.outcome, refusal, detail })
+	const refuse = (refusal: ArenaRestoreRefusalName, detail: string) =>
+		refusals.push({ bidId: input.bidId, outcome: input.outcome, refusal, detail })
 
 	for (const output of template.outputs) {
 		let lockPubkey: string | null = null
@@ -191,7 +192,13 @@ export interface ArenaRestoreMoveInput {
 }
 
 export type ArenaRestoreRun =
-	| { readonly kind: 'claimed-by-restore'; readonly moveKey: string; readonly amount: number; readonly keysetId: string; readonly spentSecrets: string[] }
+	| {
+			readonly kind: 'claimed-by-restore'
+			readonly moveKey: string
+			readonly amount: number
+			readonly keysetId: string
+			readonly spentSecrets: string[]
+	  }
 	| { readonly kind: 'restore-found-nothing'; readonly moveKey: string }
 	| { readonly kind: 'skipped'; readonly moveKey: string; readonly refusal: ArenaRestoreRefusalName; readonly detail: string }
 
@@ -252,7 +259,8 @@ export const createArenaReceiptRestore = (host: ArenaReceiptRestoreHost): ArenaR
 			detail,
 		})
 
-		if (input.outcome !== 'settle' && input.outcome !== 'refund') return skip(ARENA_RESTORE_REFUSAL_NOT_FINAL, `leg outcome ${JSON.stringify(input.outcome)} is not final`)
+		if (input.outcome !== 'settle' && input.outcome !== 'refund')
+			return skip(ARENA_RESTORE_REFUSAL_NOT_FINAL, `leg outcome ${JSON.stringify(input.outcome)} is not final`)
 
 		const record = host.getClaimRecord()
 		if (record.some((move) => move.moveKey === input.moveKey)) {
@@ -262,7 +270,8 @@ export const createArenaReceiptRestore = (host: ArenaReceiptRestoreHost): ArenaR
 		const wallet = host.getWallet()
 		const walletP2pk = host.getWalletP2pk()
 		const privkey = walletP2pk ? host.getWalletPrivkey(walletP2pk) : null
-		if (!wallet || !host.isWalletReady() || !walletP2pk || !privkey) return skip(ARENA_RESTORE_REFUSAL_WALLET_UNAVAILABLE, 'the wallet or its own key is not available')
+		if (!wallet || !host.isWalletReady() || !walletP2pk || !privkey)
+			return skip(ARENA_RESTORE_REFUSAL_WALLET_UNAVAILABLE, 'the wallet or its own key is not available')
 
 		const target = resolveRestoreMint(host)
 		if (target === null) return skip(ARENA_CLAIM_REFUSAL_FOREIGN_MINT, 'the app holds no mint to restore from')
@@ -307,7 +316,11 @@ export const createArenaReceiptRestore = (host: ArenaReceiptRestoreHost): ArenaR
 			// Re-check the (now unblinded) proofs before the swap: the secret — and so
 			// the Y — is the same, but a spend between the two checks is exactly the race
 			// the guard exists to catch.
-			const spentAfter = await requireUnspent(host, mintUrl, proofs.map((proof) => ({ secret: proof.secret, id: proof.id })))
+			const spentAfter = await requireUnspent(
+				host,
+				mintUrl,
+				proofs.map((proof) => ({ secret: proof.secret, id: proof.id })),
+			)
 			if (spentAfter !== null) return skip(spentAfter, 'the mint reports a proof already spent or pending')
 
 			const token = getEncodedToken({ mint: mintUrl, proofs })

@@ -374,7 +374,17 @@ describe('arenaReceiptClaimStateFor — the claim state before any claim runs', 
 describe('arenaReceiptClaimStateFor — restore states', () => {
 	const moveKey = 'bid-1\u0000settle'
 	const restoredRecord = (): ArenaReceiptClaimRecord => [
-		{ moveKey, bidId: 'bid-1', outcome: 'settle', eventId: '', auctionId: '1440:seller:d1', amount: 96, spentSecrets: ['s'], source: 'restore', claimedAt: 1 },
+		{
+			moveKey,
+			bidId: 'bid-1',
+			outcome: 'settle',
+			eventId: '',
+			auctionId: '1440:seller:d1',
+			amount: 96,
+			spentSecrets: ['s'],
+			source: 'restore',
+			claimedAt: 1,
+		},
 	]
 
 	test('no receipt, no record, but a committed template reads recovering-from-mint', () => {
@@ -412,31 +422,61 @@ describe('arenaReceiptClaimStateFor — restore states', () => {
 describe('nextArenaClaimStrategy — receipt → restore → swap', () => {
 	test('a recorded move is none', () => {
 		expect(
-			nextArenaClaimStrategy({ alreadyClaimed: true, hasReceipt: true, hasTemplate: true, escrowUnspent: true, hasCommitteeSignature: true }),
+			nextArenaClaimStrategy({
+				alreadyClaimed: true,
+				hasReceipt: true,
+				hasTemplate: true,
+				escrowUnspent: true,
+				hasCommitteeSignature: true,
+			}),
 		).toBe('none')
 	})
 
 	test('a receipt wins over the restore and the swap', () => {
 		expect(
-			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: true, hasTemplate: true, escrowUnspent: true, hasCommitteeSignature: true }),
+			nextArenaClaimStrategy({
+				alreadyClaimed: false,
+				hasReceipt: true,
+				hasTemplate: true,
+				escrowUnspent: true,
+				hasCommitteeSignature: true,
+			}),
 		).toBe('receipt')
 	})
 
 	test('a template without a receipt is a restore', () => {
 		expect(
-			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: false, hasTemplate: true, escrowUnspent: true, hasCommitteeSignature: true }),
+			nextArenaClaimStrategy({
+				alreadyClaimed: false,
+				hasReceipt: false,
+				hasTemplate: true,
+				escrowUnspent: true,
+				hasCommitteeSignature: true,
+			}),
 		).toBe('restore')
 	})
 
 	test('an unspent escrow with a committee signature is a swap', () => {
 		expect(
-			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: false, hasTemplate: false, escrowUnspent: true, hasCommitteeSignature: true }),
+			nextArenaClaimStrategy({
+				alreadyClaimed: false,
+				hasReceipt: false,
+				hasTemplate: false,
+				escrowUnspent: true,
+				hasCommitteeSignature: true,
+			}),
 		).toBe('swap')
 	})
 
 	test('an unknown escrow state never selects a swap', () => {
 		expect(
-			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: false, hasTemplate: false, escrowUnspent: null, hasCommitteeSignature: true }),
+			nextArenaClaimStrategy({
+				alreadyClaimed: false,
+				hasReceipt: false,
+				hasTemplate: false,
+				escrowUnspent: null,
+				hasCommitteeSignature: true,
+			}),
 		).toBe('none')
 	})
 })

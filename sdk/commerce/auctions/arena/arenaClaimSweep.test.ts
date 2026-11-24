@@ -107,7 +107,13 @@ function executeHost(mint: AuctionFundsMintAccess, published: ArenaSettlementCar
 
 // ---------- Plain fakes for the receipt/restore legs ------------------------
 
-const RECEIPT = { eventId: 'r1', bidId: 'b'.repeat(64), outcome: 'settle', auctionId: '1440:seller:d1', outputs: [] } as unknown as ParsedArenaReceipt
+const RECEIPT = {
+	eventId: 'r1',
+	bidId: 'b'.repeat(64),
+	outcome: 'settle',
+	auctionId: '1440:seller:d1',
+	outputs: [],
+} as unknown as ParsedArenaReceipt
 
 function facts(over: Partial<ArenaClaimMoveFacts> = {}): ArenaClaimMoveFacts {
 	return {
@@ -158,7 +164,14 @@ function makeHost(over: {
 					},
 				]
 				return {
-					claimed: receipts.map((receipt) => ({ bidId: receipt.bidId, outcome: receipt.outcome, eventId: receipt.eventId, auctionId: receipt.auctionId, amount: 96, keysetId: KEYSET })),
+					claimed: receipts.map((receipt) => ({
+						bidId: receipt.bidId,
+						outcome: receipt.outcome,
+						eventId: receipt.eventId,
+						auctionId: receipt.auctionId,
+						amount: 96,
+						keysetId: KEYSET,
+					})),
 					refusals: [],
 					skipped: 0,
 				}
@@ -168,10 +181,21 @@ function makeHost(over: {
 			restoreMove: async (input) => {
 				calls.restoreMove.push(input as unknown as Record<string, unknown>)
 				if (over.restoreRun === 'found-nothing') return { kind: 'restore-found-nothing', moveKey: input.moveKey }
-				if (over.restoreRun === 'skipped') return { kind: 'skipped', moveKey: input.moveKey, refusal: 'arena.claim.already_claimed', detail: 'no' }
+				if (over.restoreRun === 'skipped')
+					return { kind: 'skipped', moveKey: input.moveKey, refusal: 'arena.claim.already_claimed', detail: 'no' }
 				record = [
 					...record,
-					{ moveKey: input.moveKey, bidId: input.bidId, outcome: input.outcome, eventId: '', auctionId: input.auctionId, amount: 96, spentSecrets: ['s'], source: 'restore', claimedAt: 1 },
+					{
+						moveKey: input.moveKey,
+						bidId: input.bidId,
+						outcome: input.outcome,
+						eventId: '',
+						auctionId: input.auctionId,
+						amount: 96,
+						spentSecrets: ['s'],
+						source: 'restore',
+						claimedAt: 1,
+					},
 				]
 				return { kind: 'claimed-by-restore', moveKey: input.moveKey, amount: 96, keysetId: KEYSET, spentSecrets: ['s'] }
 			},
@@ -218,7 +242,17 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 	test('a recorded move is none and claims nothing', async () => {
 		const moveKey = 'b'.repeat(64) + '\u0000settle'
 		const record: ArenaReceiptClaimRecord = [
-			{ moveKey, bidId: 'b'.repeat(64), outcome: 'settle', eventId: 'r1', auctionId: '1440:seller:d1', amount: 96, spentSecrets: ['s'], source: 'restore', claimedAt: 1 },
+			{
+				moveKey,
+				bidId: 'b'.repeat(64),
+				outcome: 'settle',
+				eventId: 'r1',
+				auctionId: '1440:seller:d1',
+				amount: 96,
+				spentSecrets: ['s'],
+				source: 'restore',
+				claimedAt: 1,
+			},
 		]
 		const { host, calls } = makeHost({ record })
 		const run = await runArenaClaimSweep([facts({ receipt: RECEIPT, moveKey })], host)
@@ -232,7 +266,17 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 	test('a late receipt after a restore does not double-claim', async () => {
 		const moveKey = 'b'.repeat(64) + '\u0000settle'
 		const record: ArenaReceiptClaimRecord = [
-			{ moveKey, bidId: 'b'.repeat(64), outcome: 'settle', eventId: '', auctionId: '1440:seller:d1', amount: 96, spentSecrets: ['s'], source: 'restore', claimedAt: 1 },
+			{
+				moveKey,
+				bidId: 'b'.repeat(64),
+				outcome: 'settle',
+				eventId: '',
+				auctionId: '1440:seller:d1',
+				amount: 96,
+				spentSecrets: ['s'],
+				source: 'restore',
+				claimedAt: 1,
+			},
 		]
 		const { host, calls } = makeHost({ record })
 		const run = await runArenaClaimSweep([facts({ receipt: RECEIPT, moveKey })], host)
@@ -255,7 +299,15 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 				}),
 		})
 		const run = await runArenaClaimSweep(
-			[facts({ template: template(), escrow: ESCROW, committeeSignature: 'f'.repeat(128), escrowUnspent: true, restoreAttemptable: false })],
+			[
+				facts({
+					template: template(),
+					escrow: ESCROW,
+					committeeSignature: 'f'.repeat(128),
+					escrowUnspent: true,
+					restoreAttemptable: false,
+				}),
+			],
 			host,
 		)
 		expect(run.moves[0].strategy).toBe('swap')

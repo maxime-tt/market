@@ -187,7 +187,8 @@ function parseInputs(raw: unknown): ArenaCommitteeSignatureInput[] {
 		if (typeof record.secret !== 'string' || record.secret.length === 0) {
 			refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `inputs[${index}] carries no secret`)
 		}
-		if (typeof record.C !== 'string' || record.C.length === 0) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `inputs[${index}] carries no C`)
+		if (typeof record.C !== 'string' || record.C.length === 0)
+			refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `inputs[${index}] carries no C`)
 		return { secret: record.secret, C: record.C }
 	})
 }
@@ -201,7 +202,8 @@ function parseOutputs(raw: unknown): ArenaCommitteeSignatureOutput[] {
 		const record = entry as Record<string, unknown>
 		const amount = parsePositiveInt(record.amount)
 		if (amount === null) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `outputs[${index}] amount is not a positive integer`)
-		if (typeof record.B_ !== 'string' || record.B_.length === 0) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `outputs[${index}] carries no B_`)
+		if (typeof record.B_ !== 'string' || record.B_.length === 0)
+			refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, `outputs[${index}] carries no B_`)
 		return { amount, B_: record.B_ }
 	})
 }
@@ -247,7 +249,8 @@ export function parseArenaCommitteeSignatureEvent(
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_SCHEMA, `content.schema must be ${JSON.stringify(ARENA_COMMITTEE_SIGNATURE_SCHEMA)}`)
 	}
 
-	if (typeof content.bid !== 'string' || !HEX64.test(content.bid)) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.bid is not 32-byte hex')
+	if (typeof content.bid !== 'string' || !HEX64.test(content.bid))
+		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.bid is not 32-byte hex')
 	if (typeof content.auction !== 'string' || content.auction.length === 0) {
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.auction is not a coordinate')
 	}
@@ -260,7 +263,8 @@ export function parseArenaCommitteeSignatureEvent(
 	if (typeof content.app_hash !== 'string' || !HEX64.test(content.app_hash)) {
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.app_hash is not 32-byte hex')
 	}
-	if (typeof content.digest !== 'string' || !HEX64.test(content.digest)) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.digest is not 32-byte hex')
+	if (typeof content.digest !== 'string' || !HEX64.test(content.digest))
+		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.digest is not 32-byte hex')
 	if (typeof content.signature !== 'string' || !HEX128.test(content.signature)) {
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_CONTENT, 'content.signature is not 64-byte hex')
 	}
@@ -269,7 +273,8 @@ export function parseArenaCommitteeSignatureEvent(
 	const tagHeight = tagValue(event.tags, 'height')
 	const tagHash = tagValue(event.tags, 'hash')
 	const contentHeight = content.height === undefined || content.height === null ? null : String(content.height)
-	if (tagHeight === null && contentHeight === null) refuse(ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED, 'committee signature is missing the height anchor')
+	if (tagHeight === null && contentHeight === null)
+		refuse(ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED, 'committee signature is missing the height anchor')
 	if (tagHash === null) refuse(ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED, 'committee signature is missing the hash anchor')
 	const height = parsePositiveInt(tagHeight ?? contentHeight)
 	if (height === null) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_ANCHOR, 'height anchor is not a positive integer')
@@ -364,18 +369,15 @@ export function isVerifiedArenaCommitteeSignatureEvent(
 }
 
 /** The dedupe identity of a 1451: `(bid, outcome, digest)`. `\0` cannot appear in any of them. */
-export const committeeSignatureKey = (
-	signature: Pick<ParsedArenaCommitteeSignature, 'bid' | 'outcome' | 'digest'>,
-): string => `${signature.bid}\u0000${signature.outcome}\u0000${signature.digest}`
+export const committeeSignatureKey = (signature: Pick<ParsedArenaCommitteeSignature, 'bid' | 'outcome' | 'digest'>): string =>
+	`${signature.bid}\u0000${signature.outcome}\u0000${signature.digest}`
 
 /**
  * Reduce a set of parsed 1451s to one per `(bid, outcome, digest)`. A coordinator
  * restart republishes a *different* valid aggregate (fresh FROST nonces), so the
  * digest — not the event id — is part of the identity; both stay in the list.
  */
-export function dedupeArenaCommitteeSignatures(
-	signatures: readonly ParsedArenaCommitteeSignature[],
-): ParsedArenaCommitteeSignature[] {
+export function dedupeArenaCommitteeSignatures(signatures: readonly ParsedArenaCommitteeSignature[]): ParsedArenaCommitteeSignature[] {
 	const byKey = new Map<string, ParsedArenaCommitteeSignature>()
 	for (const signature of signatures) {
 		const key = committeeSignatureKey(signature)

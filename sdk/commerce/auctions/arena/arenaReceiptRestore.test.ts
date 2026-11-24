@@ -182,7 +182,17 @@ describe('createArenaReceiptRestore', () => {
 	test('an already-recorded move is skipped (no second claim)', async () => {
 		const { access, receives } = fakeMintAccess()
 		const record: ArenaReceiptClaimRecord = [
-			{ moveKey: move.moveKey, bidId: move.bidId, outcome: move.outcome, eventId: '', auctionId: move.auctionId, amount: 96, spentSecrets: [SECRET], source: 'restore', claimedAt: 1 },
+			{
+				moveKey: move.moveKey,
+				bidId: move.bidId,
+				outcome: move.outcome,
+				eventId: '',
+				auctionId: move.auctionId,
+				amount: 96,
+				spentSecrets: [SECRET],
+				source: 'restore',
+				claimedAt: 1,
+			},
 		]
 		const { host } = restoreHost({ record, mint: access })
 		const run = await createArenaReceiptRestore(host).restoreMove({ ...move, template: template() })

@@ -260,7 +260,10 @@ export async function executeArenaSettlement(
 		const response = await cashuWallet.mint.swap({ inputs: body.inputs, outputs: body.outputs })
 		signatures = response.signatures
 	} catch (error) {
-		refuse(ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE, `the swap at ${mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`)
+		refuse(
+			ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE,
+			`the swap at ${mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`,
+		)
 	}
 
 	// Pair every returned signature with its template output by (amount, id) — the
@@ -281,7 +284,9 @@ export async function executeArenaSettlement(
 	const dleqBySecret = new Map<string, { e: string; s: string; r?: string }>()
 	for (const signature of signatures) {
 		const amount = signature.amount.toNumber()
-		const index = templateOutputs.findIndex((output, candidate) => unused.has(candidate) && output.amount === amount && output.id === signature.id)
+		const index = templateOutputs.findIndex(
+			(output, candidate) => unused.has(candidate) && output.amount === amount && output.id === signature.id,
+		)
 		if (index < 0) continue
 		unused.delete(index)
 		const output = templateOutputs[index]
@@ -313,7 +318,8 @@ export async function executeArenaSettlement(
 		// `dleq.r` is the public `r`, never the mint's echo.
 		dleqBySecret.set(output.secret, { e: dleq.e, s: dleq.s, r: output.r })
 	}
-	if (restoreSignatures.length === 0) refuse(ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE, 'the mint returned no usable signatures for the committed template')
+	if (restoreSignatures.length === 0)
+		refuse(ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE, 'the mint returned no usable signatures for the committed template')
 
 	const proofs = unblindRestored(restoreOutputs, restoreSignatures, keys)
 	const settlementProofs = proofs.map((proof) => toSettlementProof(proof, dleqBySecret.get(proof.secret)))

@@ -102,7 +102,12 @@ function host(over: { mint: AuctionFundsMintAccess; published?: ArenaSettlementC
 		getExpectedKeysetId: () => null,
 		getCourierPubkey: () => W_PUB,
 		publishCarrier: async (draft) => {
-			over.published?.push(finalizeEvent({ kind: draft.kind, created_at: draft.created_at, tags: draft.tags, content: draft.content }, new Uint8Array(32).fill(9)) as unknown as ArenaSettlementCarrierEventLike)
+			over.published?.push(
+				finalizeEvent(
+					{ kind: draft.kind, created_at: draft.created_at, tags: draft.tags, content: draft.content },
+					new Uint8Array(32).fill(9),
+				) as unknown as ArenaSettlementCarrierEventLike,
+			)
 		},
 		now: () => 1_794_999_999,
 	}
@@ -127,7 +132,9 @@ describe('buildArenaSettlementSwapBody', () => {
 	})
 
 	test('refuses a non-hex signature', () => {
-		expect(() => buildArenaSettlementSwapBody({ escrow: ESCROW, template: template(), bidderSignature: 'x', committeeSignature: 'f'.repeat(128) })).toThrow()
+		expect(() =>
+			buildArenaSettlementSwapBody({ escrow: ESCROW, template: template(), bidderSignature: 'x', committeeSignature: 'f'.repeat(128) }),
+		).toThrow()
 	})
 })
 
@@ -142,7 +149,11 @@ describe('buildArenaSettlementCarrierDraft', () => {
 			createdAt: 1_794_999_999,
 		})
 		expect(draft.kind).toBe(1452)
-		expect(draft.tags).toEqual([['bid', 'b'.repeat(64)], ['outcome', 'settle'], ['p', W_PUB]])
+		expect(draft.tags).toEqual([
+			['bid', 'b'.repeat(64)],
+			['outcome', 'settle'],
+			['p', W_PUB],
+		])
 		const content = JSON.parse(draft.content)
 		expect(content.schema).toBe('arena.settlement.v1')
 		expect(content.sig).toBe('f'.repeat(128))

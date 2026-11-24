@@ -44,7 +44,14 @@ function proof(over: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 function content(over: Record<string, unknown> = {}): Record<string, unknown> {
-	return { schema: 'arena.settlement.v1', bid: 'b'.repeat(64), outcome: 'settle', proofs: [proof({ amount: 64 }), proof({ amount: 4 })], sig: 'd'.repeat(128), ...over }
+	return {
+		schema: 'arena.settlement.v1',
+		bid: 'b'.repeat(64),
+		outcome: 'settle',
+		proofs: [proof({ amount: 64 }), proof({ amount: 4 })],
+		sig: 'd'.repeat(128),
+		...over,
+	}
 }
 
 const tagsFor = (body: Record<string, unknown>): string[][] => [
@@ -56,7 +63,12 @@ const tagsFor = (body: Record<string, unknown>): string[][] => [
 function signed(over: { content?: Record<string, unknown>; tags?: string[][]; kind?: number } = {}): ArenaSettlementCarrierEventLike {
 	const body = over.content ?? content()
 	return finalizeEvent(
-		{ kind: over.kind ?? ARENA_SETTLEMENT_CARRIER_KIND, created_at: 1_794_999_999, tags: over.tags ?? tagsFor(body), content: JSON.stringify(body) },
+		{
+			kind: over.kind ?? ARENA_SETTLEMENT_CARRIER_KIND,
+			created_at: 1_794_999_999,
+			tags: over.tags ?? tagsFor(body),
+			content: JSON.stringify(body),
+		},
 		SK,
 	) as unknown as ArenaSettlementCarrierEventLike
 }
@@ -86,7 +98,14 @@ describe('parseArenaSettlementCarrierEvent', () => {
 	})
 
 	test('no anchor is required (a carrier has none)', () => {
-		const parsed = parseArenaSettlementCarrierEvent(signed({ tags: [['bid', 'b'.repeat(64)], ['outcome', 'settle']] }))
+		const parsed = parseArenaSettlementCarrierEvent(
+			signed({
+				tags: [
+					['bid', 'b'.repeat(64)],
+					['outcome', 'settle'],
+				],
+			}),
+		)
 		expect(parsed.outcome).toBe('settle')
 	})
 
@@ -104,9 +123,18 @@ describe('parseArenaSettlementCarrierEvent', () => {
 
 	test('an outcome that disagrees with its tag is refused', () => {
 		const body = content()
-		expect(refusalOf(signed({ content: body, tags: [['bid', body.bid as string], ['outcome', 'refund'], ['p', PUB]] }))).toBe(
-			ARENA_CARRIER_REFUSAL_BAD_OUTCOME,
-		)
+		expect(
+			refusalOf(
+				signed({
+					content: body,
+					tags: [
+						['bid', body.bid as string],
+						['outcome', 'refund'],
+						['p', PUB],
+					],
+				}),
+			),
+		).toBe(ARENA_CARRIER_REFUSAL_BAD_OUTCOME)
 	})
 
 	test('an empty proof list is refused', () => {
@@ -114,7 +142,9 @@ describe('parseArenaSettlementCarrierEvent', () => {
 	})
 
 	test('more than 64 proofs is refused', () => {
-		const proofs = Array.from({ length: 65 }, (_, index) => proof({ amount: 1, secret: p2pkSecret(RECIPIENT, index.toString(16).padStart(64, '0')) }))
+		const proofs = Array.from({ length: 65 }, (_, index) =>
+			proof({ amount: 1, secret: p2pkSecret(RECIPIENT, index.toString(16).padStart(64, '0')) }),
+		)
 		expect(refusalOf(signed({ content: content({ proofs }) }))).toBe(ARENA_CARRIER_REFUSAL_TOO_MANY_PROOFS)
 	})
 

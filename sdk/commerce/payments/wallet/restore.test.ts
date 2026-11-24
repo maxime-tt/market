@@ -51,7 +51,7 @@ function fixture(amount = 2, over: { r?: string; secret?: string } = {}): Fixtur
 	const C_ = B.multiply(MINT_SCALAR)
 	const dleq = createDLEQProof(B, MINT_PRIV)
 	return {
-		output: { amount, id: KEYSET, B_: B.toHex(true), r: (over.r ?? '11'.repeat(32)), secret },
+		output: { amount, id: KEYSET, B_: B.toHex(true), r: over.r ?? '11'.repeat(32), secret },
 		signature: {
 			amount,
 			id: KEYSET,
@@ -63,13 +63,15 @@ function fixture(amount = 2, over: { r?: string; secret?: string } = {}): Fixtur
 	}
 }
 
-function fakeMint(over: {
-	signatures?: (fx: Fixture, payload: { outputs: { id: string; B_: string; amount: Amount }[] }) => unknown[]
-	keys?: Record<string, string>
-	keysetId?: string
-	states?: { Y: string; state: string; witness: string | null }[]
-	throwOnWallet?: boolean
-} = {}): AuctionFundsMintAccess {
+function fakeMint(
+	over: {
+		signatures?: (fx: Fixture, payload: { outputs: { id: string; B_: string; amount: Amount }[] }) => unknown[]
+		keys?: Record<string, string>
+		keysetId?: string
+		states?: { Y: string; state: string; witness: string | null }[]
+		throwOnWallet?: boolean
+	} = {},
+): AuctionFundsMintAccess {
 	const fx = fixture()
 	return {
 		cashuWalletForMint: async () => {
@@ -107,7 +109,13 @@ const refusalOf = async (run: () => Promise<unknown>): Promise<WalletRestoreRefu
 describe('restoreBlindSignatures', () => {
 	test('returns the DLEQ-verified signature for the requested output', async () => {
 		const fx = fixture()
-		const restored = await restoreBlindSignatures({ mint: fakeMint(), mintUrl: MINT_URL, keysetId: KEYSET, keys: KEYS, outputs: [fx.output] })
+		const restored = await restoreBlindSignatures({
+			mint: fakeMint(),
+			mintUrl: MINT_URL,
+			keysetId: KEYSET,
+			keys: KEYS,
+			outputs: [fx.output],
+		})
 		expect(restored).toHaveLength(1)
 		expect(restored[0].C_).toBe(fx.signature.C_)
 		expect(restored[0].B_).toBe(fx.output.B_)
@@ -115,7 +123,13 @@ describe('restoreBlindSignatures', () => {
 
 	test('the unblinded proof is the mint’s signature on the secret', async () => {
 		const fx = fixture()
-		const restored = await restoreBlindSignatures({ mint: fakeMint(), mintUrl: MINT_URL, keysetId: KEYSET, keys: KEYS, outputs: [fx.output] })
+		const restored = await restoreBlindSignatures({
+			mint: fakeMint(),
+			mintUrl: MINT_URL,
+			keysetId: KEYSET,
+			keys: KEYS,
+			outputs: [fx.output],
+		})
 		const proofs = unblindRestored([fx.output], restored, KEYS)
 		expect(proofs).toHaveLength(1)
 		expect(proofs[0].C).toBe(fx.expectedC)
@@ -178,7 +192,13 @@ describe('restoreBlindSignatures', () => {
 	test('an output naming another keyset is restore.keyset_mismatch', async () => {
 		const fx = fixture()
 		const refusal = await refusalOf(async () =>
-			restoreBlindSignatures({ mint: fakeMint(), mintUrl: MINT_URL, keysetId: KEYSET, keys: KEYS, outputs: [{ ...fx.output, id: OTHER_KEYSET }] }),
+			restoreBlindSignatures({
+				mint: fakeMint(),
+				mintUrl: MINT_URL,
+				keysetId: KEYSET,
+				keys: KEYS,
+				outputs: [{ ...fx.output, id: OTHER_KEYSET }],
+			}),
 		)
 		expect(refusal).toBe(RESTORE_REFUSAL_KEYSET_MISMATCH)
 	})

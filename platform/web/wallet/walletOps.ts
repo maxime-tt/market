@@ -84,10 +84,10 @@ import {
 } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
-import { fetchEventsWithTimeout, getAppNdk, publishNostrEvent, signNostrEvent } from '@platform/web/ndkPublishContext'
+import { fetchEventsWithTimeout, getAppNdk, signNostrEvent } from '@platform/web/ndkPublishContext'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
 import { getCurrentPubkey, getReadContext } from '@platform/web/readContext'
-import { createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { createWebNostrIo, createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
@@ -451,8 +451,12 @@ function resolveArenaChainMint(params: ParsedArenaParams | null): string | null 
  */
 const publishArenaCarrier = async (draft: ArenaSettlementCarrierDraft): Promise<void> => {
 	const signed = await signNostrEvent({ kind: draft.kind, created_at: draft.created_at, tags: draft.tags, content: draft.content })
-	const result = await publishNostrEvent(signed)
-	if (result.publishedRelays.size === 0) {
+	// The relay seam (`sdk/core/nostr-io` via this host), not the legacy NDK publish
+	// path: repo AGENTS requires every new relay I/O to go through the seam, and the
+	// arena's own publishes already do. A carrier is only useful once a relay holds
+	// it, so a zero-ACK publish fails closed.
+	const outcome = await createWebNostrIo().publish(signed)
+	if (!outcome.acks.some((ack) => ack.accepted)) {
 		throw new Error(`No relay accepted the settlement carrier (kind ${draft.kind}) — treating as a publish failure`)
 	}
 }
@@ -553,9 +557,9 @@ async function readArenaClaimFacts(
 	hints: readonly ArenaClaimMoveHint[],
 ): Promise<{ facts: ArenaClaimMoveFacts[]; params: ParsedArenaParams | null }> {
 	const read = createArenaClaimReadContext()
-	const receiptEvents = (
-		await read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }])
-	).map(toArenaRelayEventLike)
+	const receiptEvents = (await read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }])).map(
+		toArenaRelayEventLike,
+	)
 	const { receipts } = readArenaReceipts(receiptEvents)
 
 	const byKey = new Map<string, ArenaClaimMoveFacts>()
@@ -1326,7 +1330,10 @@ export const walletOps = {
 	 * the run, or `null` when the wallet is not ready, the sweep was throttled, or nothing was
 	 * readable.
 	 */
-	claimAuctionReceipts: async (options?: { force?: boolean; moves?: readonly ArenaClaimMoveHint[] }): Promise<ArenaClaimSweepRun | null> => {
+	claimAuctionReceipts: async (options?: {
+		force?: boolean
+		moves?: readonly ArenaClaimMoveHint[]
+	}): Promise<ArenaClaimSweepRun | null> => {
 		const wallet = cashuStore.state.walletSource
 		if (!wallet || cashuStore.state.status !== 'ready') return null
 

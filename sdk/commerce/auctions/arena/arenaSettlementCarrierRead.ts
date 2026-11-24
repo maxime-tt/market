@@ -150,7 +150,8 @@ function parseDleq(value: unknown, label: string): { e: string; s: string; r: st
 
 function parseSettlementProof(entry: unknown, index: number): ArenaSettlementProof {
 	const label = `proofs[${index}]`
-	if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) refuse(ARENA_CARRIER_REFUSAL_BAD_PROOF, `${label} is not an object`)
+	if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+		refuse(ARENA_CARRIER_REFUSAL_BAD_PROOF, `${label} is not an object`)
 	const record = entry as Record<string, unknown>
 	if (typeof record.id !== 'string' || record.id.length === 0) refuse(ARENA_CARRIER_REFUSAL_BAD_PROOF, `${label} carries no keyset id`)
 	if (typeof record.amount !== 'number' || !Number.isSafeInteger(record.amount) || record.amount <= 0) {
@@ -192,7 +193,8 @@ export function parseArenaSettlementCarrierEvent(event: ArenaSettlementCarrierEv
 		refuse(ARENA_CARRIER_REFUSAL_BAD_KIND, `expected kind ${ARENA_SETTLEMENT_CARRIER_KIND}, got ${event.kind}`)
 	}
 
-	if (typeof event.sig !== 'string' || event.sig.length === 0) refuse(ARENA_CARRIER_REFUSAL_BAD_SIGNATURE, 'carrier event carries no signature')
+	if (typeof event.sig !== 'string' || event.sig.length === 0)
+		refuse(ARENA_CARRIER_REFUSAL_BAD_SIGNATURE, 'carrier event carries no signature')
 	let verified = false
 	try {
 		verified = verifyNostrEventSignature({
@@ -231,9 +233,13 @@ export function parseArenaSettlementCarrierEvent(event: ArenaSettlementCarrierEv
 	if (typeof content.sig !== 'string' || !HEX128.test(content.sig)) refuse(ARENA_CARRIER_REFUSAL_BAD_SIG, 'content.sig is not 64-byte hex')
 
 	const rawProofs = content.proofs
-	if (!Array.isArray(rawProofs) || rawProofs.length === 0) refuse(ARENA_CARRIER_REFUSAL_BAD_PROOFS, 'content.proofs is empty or not an array')
+	if (!Array.isArray(rawProofs) || rawProofs.length === 0)
+		refuse(ARENA_CARRIER_REFUSAL_BAD_PROOFS, 'content.proofs is empty or not an array')
 	if (rawProofs.length > ARENA_MAX_SETTLEMENT_PROOFS) {
-		refuse(ARENA_CARRIER_REFUSAL_TOO_MANY_PROOFS, `a carrier carries at most ${ARENA_MAX_SETTLEMENT_PROOFS} proofs, got ${rawProofs.length}`)
+		refuse(
+			ARENA_CARRIER_REFUSAL_TOO_MANY_PROOFS,
+			`a carrier carries at most ${ARENA_MAX_SETTLEMENT_PROOFS} proofs, got ${rawProofs.length}`,
+		)
 	}
 	const proofs = rawProofs.map((proof, index) => parseSettlementProof(proof, index))
 	const outputs = proofs.map(toReceiptOutput)
@@ -270,9 +276,7 @@ export const settlementCarrierMoveKey = (carrier: Pick<ParsedArenaSettlementCarr
  * carried by several couriers — keeping the lexically lowest event id so the
  * choice is deterministic.
  */
-export function dedupeArenaSettlementCarriers(
-	carriers: readonly ParsedArenaSettlementCarrier[],
-): ParsedArenaSettlementCarrier[] {
+export function dedupeArenaSettlementCarriers(carriers: readonly ParsedArenaSettlementCarrier[]): ParsedArenaSettlementCarrier[] {
 	const byKey = new Map<string, ParsedArenaSettlementCarrier>()
 	for (const carrier of carriers) {
 		const key = settlementCarrierMoveKey(carrier)

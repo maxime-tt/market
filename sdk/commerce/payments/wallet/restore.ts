@@ -196,7 +196,10 @@ export async function fetchKeysetKeys(mint: AuctionFundsMintAccess, mintUrl: str
 		const { cashuWallet } = await mint.cashuWalletForMint(mintUrl)
 		response = await cashuWallet.mint.getKeys(keysetId)
 	} catch (error) {
-		refuse(RESTORE_REFUSAL_MINT_UNREACHABLE, `reading keyset ${keysetId} from ${mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`)
+		refuse(
+			RESTORE_REFUSAL_MINT_UNREACHABLE,
+			`reading keyset ${keysetId} from ${mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`,
+		)
 	}
 	const keyset = (response.keysets ?? []).find((candidate) => candidate.id === keysetId)
 	if (keyset === undefined || keyset.keys === undefined) {
@@ -242,18 +245,25 @@ export async function restoreBlindSignatures(input: RestoreBlindSignaturesInput)
 	try {
 		;({ cashuWallet } = await input.mint.cashuWalletForMint(input.mintUrl))
 	} catch (error) {
-		refuse(RESTORE_REFUSAL_MINT_UNREACHABLE, `mint ${input.mintUrl} is unreachable: ${error instanceof Error ? error.message : String(error)}`)
+		refuse(
+			RESTORE_REFUSAL_MINT_UNREACHABLE,
+			`mint ${input.mintUrl} is unreachable: ${error instanceof Error ? error.message : String(error)}`,
+		)
 	}
 	const keys = input.keys ?? (await fetchKeysetKeys(input.mint, input.mintUrl, input.keysetId))
 	try {
 		response = await cashuWallet.mint.restore(payload)
 	} catch (error) {
-		refuse(RESTORE_REFUSAL_MINT_UNREACHABLE, `restore against ${input.mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`)
+		refuse(
+			RESTORE_REFUSAL_MINT_UNREACHABLE,
+			`restore against ${input.mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`,
+		)
 	}
 
 	const signatures = Array.isArray(response.signatures) ? response.signatures : []
 	const echoedOutputs = Array.isArray(response.outputs) ? response.outputs : []
-	if (signatures.length === 0) refuse(RESTORE_REFUSAL_NOTHING_SIGNED, `the mint signed none of the ${input.outputs.length} requested outputs`)
+	if (signatures.length === 0)
+		refuse(RESTORE_REFUSAL_NOTHING_SIGNED, `the mint signed none of the ${input.outputs.length} requested outputs`)
 	// The mint echoes the messages it signed in the same order as the signatures.
 	if (echoedOutputs.length !== signatures.length) {
 		refuse(
@@ -287,12 +297,7 @@ export async function restoreBlindSignatures(input: RestoreBlindSignaturesInput)
 		let dleqValid = false
 		try {
 			const A = keysetKeyFor(keys, requested.amount, input.keysetId)
-			dleqValid = verifyDLEQProof(
-				{ e: hexToBytes(dleq.e), s: hexToBytes(dleq.s) },
-				pointFromHex(echoed.B_),
-				pointFromHex(signature.C_),
-				A,
-			)
+			dleqValid = verifyDLEQProof({ e: hexToBytes(dleq.e), s: hexToBytes(dleq.s) }, pointFromHex(echoed.B_), pointFromHex(signature.C_), A)
 		} catch {
 			dleqValid = false
 		}
@@ -315,11 +320,7 @@ export async function restoreBlindSignatures(input: RestoreBlindSignaturesInput)
  * A signature whose `B_` has no matching requested output, or whose output
  * carries no usable `r`, is refused — the module never invents an opening.
  */
-export function unblindRestored(
-	outputs: readonly RestoreOutput[],
-	signatures: readonly RestoreSignature[],
-	keys: Keys,
-): Proof[] {
+export function unblindRestored(outputs: readonly RestoreOutput[], signatures: readonly RestoreSignature[], keys: Keys): Proof[] {
 	const byB = new Map<string, RestoreOutput>()
 	for (const output of outputs) byB.set(output.B_.toLowerCase(), output)
 
@@ -372,6 +373,9 @@ export async function checkProofStates(input: CheckProofStatesInput): Promise<Pr
 		const { cashuWallet } = await input.mint.cashuWalletForMint(input.mintUrl)
 		return await cashuWallet.checkProofsStates(input.proofs as Array<Pick<ProofLike, 'secret' | 'id'>>)
 	} catch (error) {
-		refuse(RESTORE_REFUSAL_MINT_UNREACHABLE, `NUT-07 check against ${input.mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`)
+		refuse(
+			RESTORE_REFUSAL_MINT_UNREACHABLE,
+			`NUT-07 check against ${input.mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`,
+		)
 	}
 }

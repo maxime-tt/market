@@ -228,10 +228,7 @@ async function runSwap(move: ArenaClaimMoveFacts, host: ArenaClaimSweepHost): Pr
  * The whole sweep performs no retry of its own: a receive that throws propagates
  * rather than being recorded as a claim.
  */
-export async function runArenaClaimSweep(
-	facts: readonly ArenaClaimMoveFacts[],
-	host: ArenaClaimSweepHost,
-): Promise<ArenaClaimSweepRun> {
+export async function runArenaClaimSweep(facts: readonly ArenaClaimMoveFacts[], host: ArenaClaimSweepHost): Promise<ArenaClaimSweepRun> {
 	const claimed: ArenaReceiptClaimedMove[] = []
 	const refusals: ArenaClaimSweepRefusal[] = []
 	const moves: ArenaClaimSweepMoveResult[] = []

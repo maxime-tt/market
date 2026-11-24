@@ -114,7 +114,8 @@ function parseEscrowProof(entry: unknown, label: string): ArenaEscrowProof {
 	if (typeof record.id !== 'string' || record.id.length === 0) refuse(ARENA_BID_READ_REFUSAL_PROOF, `${label} carries no keyset id`)
 	if (!isPositiveInt(record.amount)) refuse(ARENA_BID_READ_REFUSAL_PROOF, `${label} amount is not a positive integer`)
 	if (typeof record.secret !== 'string' || record.secret.length === 0) refuse(ARENA_BID_READ_REFUSAL_PROOF, `${label} carries no secret`)
-	if (typeof record.C !== 'string' || !COMPRESSED_PUBKEY.test(record.C)) refuse(ARENA_BID_READ_REFUSAL_PROOF, `${label} C is not a compressed point`)
+	if (typeof record.C !== 'string' || !COMPRESSED_PUBKEY.test(record.C))
+		refuse(ARENA_BID_READ_REFUSAL_PROOF, `${label} C is not a compressed point`)
 	const dleqRaw = record.dleq
 	let dleq: { e: string; s: string; r: string } | null = null
 	if (dleqRaw !== undefined && dleqRaw !== null) {
@@ -130,22 +131,26 @@ function parseEscrowProof(entry: unknown, label: string): ArenaEscrowProof {
 
 /** One template output, strictly typed — its opening (secret + r) is committed. */
 function parseTemplateOutput(entry: unknown, label: string): ArenaTemplateOutput {
-	if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} is not an object`)
+	if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+		refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} is not an object`)
 	const record = entry as Record<string, unknown>
 	if (!isPositiveInt(record.amount)) refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} amount is not a positive integer`)
 	if (typeof record.id !== 'string' || record.id.length === 0) refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} carries no keyset id`)
 	if (typeof record.secret !== 'string' || record.secret.length === 0) refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} carries no secret`)
-	if (typeof record.r !== 'string' || !HEX64.test(record.r)) refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} r is not 32-byte lowercase hex`)
+	if (typeof record.r !== 'string' || !HEX64.test(record.r))
+		refuse(ARENA_BID_READ_REFUSAL_OUTPUT, `${label} r is not 32-byte lowercase hex`)
 	return { amount: record.amount, id: record.id, secret: record.secret, r: record.r }
 }
 
 /** One outcome template, strictly typed, with its inputs proven the committed proofs. */
 function parseOutcomeTemplate(entry: unknown, proofs: readonly ArenaEscrowProof[], label: string): ArenaOutcomeTemplate {
-	if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} is not an object`)
+	if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+		refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} is not an object`)
 	const record = entry as Record<string, unknown>
 	if (!Array.isArray(record.inputs)) refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} has no inputs array`)
 	if (!Array.isArray(record.outputs)) refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} has no outputs array`)
-	if (typeof record.digest !== 'string' || !HEX64.test(record.digest)) refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} digest is not 32-byte hex`)
+	if (typeof record.digest !== 'string' || !HEX64.test(record.digest))
+		refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} digest is not 32-byte hex`)
 	if (typeof record.bidder_signature !== 'string' || !HEX128.test(record.bidder_signature)) {
 		refuse(ARENA_BID_READ_REFUSAL_TEMPLATE, `${label} bidder_signature is not 64-byte hex`)
 	}
@@ -223,7 +228,10 @@ export function parseArenaBidFundingContent(event: ArenaBidFundingEventLike): Ar
 		locktime = validateArenaEscrowLock(proofs, { bidderWallet: content.wallet, committeeKey, minLocktime: 0 })
 	} catch (error) {
 		if (error instanceof ArenaBidFundingReadError) throw error
-		refuse(ARENA_BID_READ_REFUSAL_LOCK, `escrow proofs do not share one valid lock: ${error instanceof Error ? error.message : String(error)}`)
+		refuse(
+			ARENA_BID_READ_REFUSAL_LOCK,
+			`escrow proofs do not share one valid lock: ${error instanceof Error ? error.message : String(error)}`,
+		)
 	}
 
 	return { wallet: content.wallet.toLowerCase(), proofs, outcome_templates: { settle, refund }, locktime }

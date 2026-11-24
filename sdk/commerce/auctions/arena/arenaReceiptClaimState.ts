@@ -121,7 +121,11 @@ export function arenaReceiptClaimStateFor(input: ArenaReceiptClaimStateInput): A
 		if (first !== undefined) return { kind: 'refused', refusal: first.refusal, detail: first.detail }
 		// Unreachable for a verified receipt: the read refuses a receipt with no
 		// `out` entries, so every output yields a claimable entry or a refusal.
-		return { kind: 'refused', refusal: ARENA_CLAIM_REFUSAL_MALFORMED_P2PK, detail: 'the receipt carries no destination this wallet can claim' }
+		return {
+			kind: 'refused',
+			refusal: ARENA_CLAIM_REFUSAL_MALFORMED_P2PK,
+			detail: 'the receipt carries no destination this wallet can claim',
+		}
 	}
 
 	const candidates = input.expectedMintUrl ? [input.expectedMintUrl] : (input.walletMints ?? [])
