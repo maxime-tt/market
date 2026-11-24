@@ -7,7 +7,7 @@ import type { Filter as NostrFilter, NostrEvent as RawNostrEvent } from 'nostr-t
 export { NDKEvent, NDKRelaySet, NDKUser, NDKZapper }
 export type { NDKFilter, NDKSigner }
 
-type NdkEventContext = ConstructorParameters<typeof NDKEvent>[0]
+export type NdkEventContext = ConstructorParameters<typeof NDKEvent>[0]
 
 /** The one verb of the raw-event port `fetchNdkEventSet` needs (J-0: the legacy `NostrIo` port is retired). */
 type RawFetchEventsPort = {
@@ -19,8 +19,8 @@ type RawFetchEventsPort = {
  * hold events. The server verified the signature before rendering; the page
  * that carries the payload is the same document the server signed off on.
  */
-export function eventFromSsrPayload(event: Event) {
-	return new NDKEvent(undefined, event)
+export function eventFromSsrPayload(event: Event, ndk?: NdkEventContext) {
+	return new NDKEvent(ndk, event)
 }
 
 /** ADR-0048: a kind 0 from the payload, parsed by NDK as `user.fetchProfile()` parses it. */

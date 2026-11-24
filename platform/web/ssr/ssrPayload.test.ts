@@ -4,6 +4,7 @@ import { configKeys, productKeys, profileKeys } from '@sdk/core/query/queryKeyFa
 import type { PublicAppConfig } from '@sdk/config/instance-config'
 import { productResolveKeys } from '@platform/web/products/productUrlResolve'
 import {
+	bindSeededEvents,
 	readSsrPayload,
 	seedQueryClient,
 	serializeSsrPayload,
@@ -107,5 +108,45 @@ describe('seedQueryClient', () => {
 		const appBar = { brand: 'Plebeian Reckless', hasLogo: true, labels: ['Products', 'Auctions', 'Community'], minWidth: 1377 }
 		seedQueryClient(qc, { v: 1, path: '/p', config, appBar })
 		expect(qc.getQueryData(ssrAppBarKey) as unknown).toEqual(appBar)
+	})
+})
+
+describe('bindSeededEvents', () => {
+	const product = raw(30402, 'About', [['d', 'w']])
+	const payload: SsrPayload = {
+		v: 1,
+		path: '/products/bitcoin/w-abcd1234',
+		config,
+		stream: { tag: 'Bitcoin', events: [product] },
+		product: { code: 'abcd1234', event: product },
+	}
+	const ndk = { stand: 'in' } as unknown as Parameters<typeof bindSeededEvents>[2]
+	const ndkOf = (value: unknown) => (value as { ndk?: unknown }).ndk
+
+	test('seeded events have no NDK (the first render matches the server); after binding they carry the browser NDK, same timestamp', () => {
+		const qc = new QueryClient()
+		seedQueryClient(qc, payload, 7)
+		expect(ndkOf(qc.getQueryData(productKeys.details(product.id)))).toBeUndefined()
+
+		bindSeededEvents(qc, payload, ndk)
+
+		expect(ndkOf(qc.getQueryData(productKeys.details(product.id)))).toBe(ndk)
+		expect(ndkOf(qc.getQueryData(productResolveKeys.code('abcd1234')))).toBe(ndk)
+		expect((qc.getQueryData(ssrStreamSeedKey('Bitcoin')) as unknown[]).map(ndkOf)).toEqual([ndk])
+		expect(qc.getQueryState(productKeys.details(product.id))?.dataUpdatedAt).toBe(7)
+		expect((qc.getQueryData(productKeys.details(product.id)) as { id: string }).id).toBe(product.id)
+	})
+
+	test('an entry a query already replaced, or no NDK yet, is left alone', () => {
+		const qc = new QueryClient()
+		seedQueryClient(qc, payload, 7)
+		const fresh = { id: 'f'.repeat(64) }
+		qc.setQueryData(productKeys.details(product.id), fresh)
+
+		bindSeededEvents(qc, payload, undefined)
+		expect(ndkOf(qc.getQueryData(productResolveKeys.code('abcd1234')))).toBeUndefined()
+
+		bindSeededEvents(qc, payload, ndk)
+		expect(qc.getQueryData<unknown>(productKeys.details(product.id))).toBe(fresh)
 	})
 })

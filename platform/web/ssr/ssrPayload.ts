@@ -13,7 +13,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { PublicAppConfig } from '@sdk/config/instance-config'
 import { configKeys, productKeys, profileKeys } from '@sdk/core/query/queryKeyFactory'
-import { eventFromSsrPayload, profileFromSsrPayload } from '@platform/web/ndk/ndkEvents'
+import { eventFromSsrPayload, profileFromSsrPayload, type NdkEventContext } from '@platform/web/ndk/ndkEvents'
 import { productResolveKeys } from '@platform/web/products/productUrlResolve'
 
 export const SSR_PAYLOAD_ID = '__AR_SSR__'
@@ -81,6 +81,43 @@ export const ssrAppBarKey = ['ssr', 'app-bar'] as const
 
 function toEvent(raw: SsrRawEvent) {
 	return eventFromSsrPayload(raw)
+}
+
+/**
+ * Bind the seeded events to the browser's NDK once the page has hydrated.
+ *
+ * The payload's events are built without an NDK (the server has none to give
+ * and the first client render must match its HTML), so anything gated on
+ * `event.ndk` (the reaction and comment buttons) renders disabled. After
+ * hydration the browser swaps each seeded event for the same event bound to
+ * its NDK, keeping the cache's timestamp; an entry a query has already
+ * replaced, or one already bound, is left alone.
+ */
+export function bindSeededEvents(queryClient: QueryClient, payload: SsrPayload, ndk: NdkEventContext): void {
+	if (!ndk) return
+	type Seeded = { id: string; ndk?: unknown }
+	const rebind = (key: readonly unknown[], next: () => unknown, isSeeded: (current: unknown) => boolean) => {
+		const current = queryClient.getQueryData<unknown>(key)
+		if (current === undefined || !isSeeded(current)) return
+		queryClient.setQueryData(key, next(), { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt })
+	}
+	const unbound = (raw: SsrRawEvent) => (current: unknown) => (current as Seeded).id === raw.id && !(current as Seeded).ndk
+	if (payload.stream) {
+		const events = payload.stream.events
+		rebind(
+			ssrStreamSeedKey(payload.stream.tag),
+			() => events.map((raw) => eventFromSsrPayload(raw, ndk)),
+			(current) =>
+				Array.isArray(current) &&
+				current.length === events.length &&
+				current.every((event: Seeded, i) => event.id === events[i]!.id && !event.ndk),
+		)
+	}
+	if (payload.product) {
+		const raw = payload.product.event
+		rebind(productResolveKeys.code(payload.product.code), () => eventFromSsrPayload(raw, ndk), unbound(raw))
+		rebind(productKeys.details(raw.id), () => eventFromSsrPayload(raw, ndk), unbound(raw))
+	}
 }
 
 /**
