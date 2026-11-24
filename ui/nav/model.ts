@@ -155,30 +155,30 @@ export const SITE_HOMEPAGE_PATH = '/admin/pages/home'
  */
 export const SELLER_NAV: readonly NavSection[] = [
 	{
-		title: 'SALES',
+		title: 'HOME',
 		items: [
-			item('/dashboard/sales/sales', '💰', 'Sales', { badgeKeys: ['unseenOrders'], fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/home/sales', '💰', 'Sales', { badgeKeys: ['unseenOrders'], fullBleed: true, hidesPageTitle: true }),
 			// Messages and Notifications are shared buyer/seller screens (ADR-0049
 			// §5): the seller panel links to its own `/dashboard/*` twins, and the
 			// browse experience renders its own copies of the same screens.
-			item('/dashboard/messages', '✉️', 'Messages', {
+			item('/dashboard/home/messages', '✉️', 'Messages', {
 				badgeKeys: ['unseenMessages'],
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/notifications', '🔔', 'Notifications', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/sales/circular-economy', '♻️', 'Circular Economy', { fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/home/notifications', '🔔', 'Notifications', { fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/home/circular-economy', '♻️', 'Circular Economy', { fullBleed: true, hidesPageTitle: true }),
 		],
 	},
 	{
-		title: 'PRODUCTS',
+		title: 'CATALOG',
 		items: [
-			item('/dashboard/products/products', '📦', 'Products', {
+			item('/dashboard/catalog/products', '📦', 'Products', {
 				badgeKeys: ['unseenProductThreadComments'],
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/products/auctions', '🔨', 'Auctions', {
+			item('/dashboard/catalog/auctions', '🔨', 'Auctions', {
 				badgeKeys: [
 					'unseenAuctionBids',
 					'unseenAuctionLiveChatComments',
@@ -189,10 +189,14 @@ export const SELLER_NAV: readonly NavSection[] = [
 				fullBleed: true,
 				hidesPageTitle: true,
 			}),
-			item('/dashboard/products/collections', '🗂️', 'Collections', { fullBleed: true, hidesPageTitle: true }),
-			item('/dashboard/products/shipping-options', '📫', 'Shipping Options', { fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/catalog/collections', '🗂️', 'Collections', { fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/catalog/shipping-options', '📫', 'Shipping Options', { fullBleed: true, hidesPageTitle: true }),
+			// The storefront page builder (CMS port, ADR-0006 use case 1), moved
+			// here from the old WEBSITE section. Full-bleed like the other editors:
+			// the Puck chrome owns the panel edge to edge.
+			item('/dashboard/catalog/storefront', '🎨', 'Storefront', { fullBleed: true, hidesPageTitle: true }),
 			// Reached from the Products page's "Import from another market" button.
-			item('/dashboard/products/migration-tool', '🔄', 'Migration Tool', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true }),
+			item('/dashboard/catalog/migration-tool', '🔄', 'Migration Tool', { fullBleed: true, hidesPageTitle: true, hiddenInSidebar: true }),
 		],
 	},
 	{
@@ -208,7 +212,6 @@ export const SELLER_NAV: readonly NavSection[] = [
 			// Invite links, causes and the web of influence (ADR-0042).
 			item('/dashboard/account/invites', '🔗', 'Invites', { alsoActiveOn: ['/dashboard/account/causes'], tabs: INVITE_TABS }),
 			item('/dashboard/account/causes', '📣', 'Causes', { hiddenInSidebar: true, tabs: INVITE_TABS }),
-			item('/dashboard/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
 			// Page-twin metadata for the seller's own copy of the public profile
 			// screen (ADR-0049 §5): it exists only so `findNavItem`,
 			// `isFullBleedRoute` and `showsPageTitle` answer for
@@ -217,19 +220,14 @@ export const SELLER_NAV: readonly NavSection[] = [
 		],
 	},
 	{
-		// The storefront page builder (CMS port, ADR-0006 use case 1). Full-bleed
-		// like the other editors: the Puck chrome owns the panel edge to edge.
-		// `isNavItemActive`'s trailing-slash boundary keeps this item distinct
-		// from the plain `/dashboard/account/profile` item.
-		title: 'WEBSITE',
-		items: [item('/dashboard/account/profile-page', '🎨', 'My page', { fullBleed: true, hidesPageTitle: true })],
-	},
-	{
-		// The seller's "Other" rows (ADR-0049 §3): About, and the sign-out row
-		// the host appends through the section's `actions` slot. It stays in the
-		// seller model so DASHBOARD_NAV keeps its metadata.
+		// The seller's "Other" rows (ADR-0049 §3): About and Preferences, plus
+		// the sign-out row the host appends through the section's `actions` slot.
+		// It stays in the seller model so DASHBOARD_NAV keeps its metadata.
 		title: 'OTHER',
-		items: [item('/dashboard/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true })],
+		items: [
+			item('/dashboard/other/about', 'ℹ️', 'About', { fullBleed: true, hidesPageTitle: true }),
+			item('/dashboard/other/preferences', '⚙️', 'Preferences', { fullBleed: true, hidesPageTitle: true }),
+		],
 	},
 ]
 
@@ -313,39 +311,39 @@ export function navSectionsFor(experience: Experience): readonly NavSection[] {
  */
 export const DASHBOARD_BACK_RULES: readonly NavBackRule[] = [
 	{
-		prefix: '/dashboard/products/products/',
-		exact: '/dashboard/products/products/new',
-		parentPath: '/dashboard/products/products',
+		prefix: '/dashboard/catalog/products/',
+		exact: '/dashboard/catalog/products/new',
+		parentPath: '/dashboard/catalog/products',
 		label: '📦 Products',
 	},
 	{
-		prefix: '/dashboard/products/products/',
-		notExact: '/dashboard/products/products',
-		parentPath: '/dashboard/products/products',
+		prefix: '/dashboard/catalog/products/',
+		notExact: '/dashboard/catalog/products',
+		parentPath: '/dashboard/catalog/products',
 		label: '📦 Products',
 	},
 	{
-		prefix: '/dashboard/products/collections/',
-		exact: '/dashboard/products/collections/new',
-		parentPath: '/dashboard/products/collections',
+		prefix: '/dashboard/catalog/collections/',
+		exact: '/dashboard/catalog/collections/new',
+		parentPath: '/dashboard/catalog/collections',
 		label: '🗂️ Collections',
 	},
 	{
-		prefix: '/dashboard/products/collections/',
-		notExact: '/dashboard/products/collections',
-		parentPath: '/dashboard/products/collections',
+		prefix: '/dashboard/catalog/collections/',
+		notExact: '/dashboard/catalog/collections',
+		parentPath: '/dashboard/catalog/collections',
 		label: '🗂️ Collections',
 	},
 	{
-		prefix: '/dashboard/products/auctions/',
-		notExact: '/dashboard/products/auctions',
-		parentPath: '/dashboard/products/auctions',
+		prefix: '/dashboard/catalog/auctions/',
+		notExact: '/dashboard/catalog/auctions',
+		parentPath: '/dashboard/catalog/auctions',
 		label: '🔨 Auctions',
 	},
 	// Migration Tool is opened from Products, so it goes back there (ADR-0041).
 	{
-		prefix: '/dashboard/products/migration-tool',
-		parentPath: '/dashboard/products/products',
+		prefix: '/dashboard/catalog/migration-tool',
+		parentPath: '/dashboard/catalog/products',
 		label: '📦 Products',
 	},
 	{ prefix: '/dashboard/orders/', notExact: '/dashboard/orders', parentPath: null, label: 'Orders' },
@@ -356,9 +354,9 @@ export const DASHBOARD_BACK_RULES: readonly NavBackRule[] = [
 		label: '✉️ Messages',
 	},
 	{
-		prefix: '/dashboard/messages/',
-		notExact: '/dashboard/messages',
-		parentPath: '/dashboard/messages',
+		prefix: '/dashboard/home/messages/',
+		notExact: '/dashboard/home/messages',
+		parentPath: '/dashboard/home/messages',
 		label: '✉️ Messages',
 	},
 ]
@@ -519,7 +517,7 @@ export function resolveBackTarget(pathname: string, rules: readonly NavBackRule[
  * is an ordinary settings page and keeps the menu.
  */
 export function isEditorWorkspaceRoute(pathname: string): boolean {
-	if (pathname === '/dashboard/account/profile-page') return true
+	if (pathname === '/dashboard/catalog/storefront') return true
 	return /^\/admin\/pages\/[^/]+\/?$/.test(pathname)
 }
 

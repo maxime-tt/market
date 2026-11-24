@@ -70,7 +70,7 @@ function CollectionListItem({
 	)
 }
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/collections')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/collections')({
 	component: CollectionsComponent,
 })
 
@@ -96,11 +96,11 @@ function CollectionsComponent() {
 	// Check if we're on a child route (editing or creating a collection)
 	const isOnChildRoute =
 		matchRoute({
-			to: '/dashboard/products/collections/$collectionId',
+			to: '/dashboard/catalog/collections/$collectionId',
 			fuzzy: true,
 		}) ||
 		matchRoute({
-			to: '/dashboard/products/collections/new',
+			to: '/dashboard/catalog/collections/new',
 			fuzzy: true,
 		})
 
@@ -128,14 +128,14 @@ function CollectionsComponent() {
 	const handleAddCollectionClick = () => {
 		collectionFormActions.reset()
 		navigate({
-			to: '/dashboard/products/collections/new',
+			to: '/dashboard/catalog/collections/new',
 		})
 	}
 
 	const handleEditCollectionClick = (collection: any) => {
 		const collectionId = getCollectionId(collection)
 		navigate({
-			to: '/dashboard/products/collections/$collectionId',
+			to: '/dashboard/catalog/collections/$collectionId',
 			params: { collectionId },
 		})
 	}

@@ -8,23 +8,23 @@ test.describe('dashboard menu', () => {
 
 	test('folds a section, remembers it, and keeps the current section open', async ({ merchantPage: page }) => {
 		await page.setViewportSize({ width: 1366, height: 768 })
-		await page.goto('/dashboard/sales/sales')
+		await page.goto('/dashboard/home/sales')
 		const sidebar = page.locator('[data-slot="sidebar-nav"]')
 		await expect(sidebar.getByRole('link', { name: /Shipping Options/ })).toBeVisible({ timeout: 20_000 })
 
-		// Fold PRODUCTS: its rows go, and the choice survives a reload.
-		const products = page.getByTestId('sidebar-nav-toggle-products')
-		await products.click()
-		await expect(products).toHaveAttribute('aria-expanded', 'false')
+		// Fold CATALOG: its rows go, and the choice survives a reload.
+		const catalog = page.getByTestId('sidebar-nav-toggle-catalog')
+		await catalog.click()
+		await expect(catalog).toHaveAttribute('aria-expanded', 'false')
 		await expect(sidebar.getByRole('link', { name: /Shipping Options/ })).toHaveCount(0)
 		await page.reload()
-		await expect(page.getByTestId('sidebar-nav-toggle-products')).toHaveAttribute('aria-expanded', 'false')
+		await expect(page.getByTestId('sidebar-nav-toggle-catalog')).toHaveAttribute('aria-expanded', 'false')
 
-		// The section holding the current page cannot fold: PRODUCTS stays folded
+		// The section holding the current page cannot fold: CATALOG stays folded
 		// until a route inside it opens it again.
-		await expect(page.getByTestId('sidebar-nav-toggle-sales')).toHaveAttribute('aria-expanded', 'true')
-		await page.goto('/dashboard/products/products')
-		await expect(page.getByTestId('sidebar-nav-toggle-products')).toHaveAttribute('aria-expanded', 'true')
+		await expect(page.getByTestId('sidebar-nav-toggle-home')).toHaveAttribute('aria-expanded', 'true')
+		await page.goto('/dashboard/catalog/products')
+		await expect(page.getByTestId('sidebar-nav-toggle-catalog')).toHaveAttribute('aria-expanded', 'true')
 		// Bids (placed) is a browse concern since ADR-0049 item 5: the seller's
 		// lots carry bids received, so the seller panel has no Bids row.
 		await expect(sidebar.getByRole('link', { name: /Bids/ })).toHaveCount(0)
@@ -49,7 +49,7 @@ test.describe('dashboard menu', () => {
 	})
 
 	test('About is an Other row and the migration tool is a Products button', async ({ merchantPage: page }) => {
-		await page.goto('/dashboard/products/products')
+		await page.goto('/dashboard/catalog/products')
 		const sidebar = page.locator('[data-slot="sidebar-nav"]')
 		await expect(page.getByTestId('products-migration-tool')).toBeVisible({ timeout: 20_000 })
 		await expect(sidebar.getByRole('link', { name: /Migration Tool/ })).toHaveCount(0)
@@ -60,15 +60,15 @@ test.describe('dashboard menu', () => {
 		const about = sidebar.getByRole('link', { name: /About/ })
 		await expect(about).toBeVisible()
 		await about.click()
-		await expect(page).toHaveURL(/\/dashboard\/about/)
-		await page.goto('/dashboard/products/products')
+		await expect(page).toHaveURL(/\/dashboard\/other\/about/)
+		await page.goto('/dashboard/catalog/products')
 		await page.getByTestId('products-migration-tool').click()
-		await expect(page).toHaveURL(/\/dashboard\/products\/migration-tool/)
+		await expect(page).toHaveURL(/\/dashboard\/catalog\/migration-tool/)
 	})
 
 	test('the page builder gathers page options under Page settings', async ({ merchantPage: page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 })
-		await page.goto('/dashboard/account/profile-page')
+		await page.goto('/dashboard/catalog/storefront')
 		const trigger = page.getByTestId('page-settings-menu')
 		const wizard = page.getByTestId('storefront-wizard')
 		await expect(trigger.or(wizard)).toBeVisible({ timeout: 20_000 })

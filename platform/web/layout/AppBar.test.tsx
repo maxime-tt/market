@@ -85,7 +85,7 @@ async function renderBar(path = '/', pageSearchFieldCount = 0): Promise<string> 
 		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/wallet', component: () => null }),
-		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/about', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/other/about', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: [path] }) })
 	await router.load()
@@ -338,7 +338,7 @@ describe('AppBar by experience', () => {
 	// out to the public storefront (ADR-0049 §3).
 	test('the console wordmark points at the console home, not the public home', async () => {
 		amISeller = true
-		const seller = await renderBar('/dashboard/account/profile-page')
+		const seller = await renderBar('/dashboard/catalog/storefront')
 		expect(seller).toContain('href="/dashboard"')
 		expect(seller).toContain('— Dashboard')
 
@@ -355,7 +355,7 @@ describe('AppBar by experience', () => {
 	// except the page it points at.
 	test('the console crumb is a link away from home, and plain text on it', async () => {
 		amISeller = true
-		const away = await renderBar('/dashboard/account/profile-page')
+		const away = await renderBar('/dashboard/catalog/storefront')
 		expect(away).toContain('data-testid="console-bar-crumb"')
 
 		const home = await renderBar('/dashboard')

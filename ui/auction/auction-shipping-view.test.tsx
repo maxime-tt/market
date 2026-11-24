@@ -82,7 +82,7 @@ describe('AuctionShippingView', () => {
 	test('shows the no-options branch with the shipping-options link', () => {
 		const markup = renderToStaticMarkup(createElement(AuctionShippingView, { ...base, hasAnyOptions: false }))
 		expect(markup).toContain('any shipping options yet')
-		expect(markup).toContain('href="/dashboard/products/shipping-options"')
+		expect(markup).toContain('href="/dashboard/catalog/shipping-options"')
 		expect(markup).toContain('shipping options')
 		// S5b: the branch is an `EmptyState`, and the `UiLink` is its action.
 		expect(markup).toContain('data-slot="empty-state"')

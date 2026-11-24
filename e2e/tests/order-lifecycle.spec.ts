@@ -158,7 +158,7 @@ test.describe('Order Lifecycle', () => {
 		expect(lnMock.paidInvoices.length).toBeGreaterThanOrEqual(2)
 
 		// ─── 2. Merchant: navigate to order detail ────────────────────
-		await merchantPage.goto('/dashboard/sales/sales')
+		await merchantPage.goto('/dashboard/home/sales')
 		await expect(merchantPage.getByText('Loading sales...')).toBeVisible({ timeout: 15_000 })
 
 		// Wait for order with Pending status

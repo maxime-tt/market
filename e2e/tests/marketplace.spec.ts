@@ -372,7 +372,7 @@ test.describe('Multi-Seller Checkout with V4V', () => {
 
 test.describe('V4V Dashboard Management', () => {
 	test('circular economy page shows V4V configuration', async ({ merchantPage }) => {
-		await safeGoto(merchantPage, '/dashboard/sales/circular-economy')
+		await safeGoto(merchantPage, '/dashboard/home/circular-economy')
 
 		// Wait for auth and page to load
 		await expect(merchantPage.getByRole('heading', { name: /circular economy/i })).toBeVisible({ timeout: 15_000 })
@@ -389,7 +389,7 @@ test.describe('V4V Dashboard Management', () => {
 	test('can add a V4V recipient and save', async ({ merchantPage }) => {
 		test.setTimeout(60_000)
 
-		await safeGoto(merchantPage, '/dashboard/sales/circular-economy')
+		await safeGoto(merchantPage, '/dashboard/home/circular-economy')
 		await expect(merchantPage.getByRole('heading', { name: /circular economy/i })).toBeVisible({ timeout: 15_000 })
 
 		// Wait for V4V manager to load
@@ -423,7 +423,7 @@ test.describe('V4V Dashboard Management', () => {
 		await expect(merchantPage.getByText('Saved')).toBeVisible({ timeout: 10_000 })
 
 		// Reload and verify persistence
-		await safeGoto(merchantPage, '/dashboard/sales/circular-economy')
+		await safeGoto(merchantPage, '/dashboard/home/circular-economy')
 		await expect(merchantPage.getByRole('heading', { name: /circular economy/i })).toBeVisible({ timeout: 15_000 })
 
 		// The recipient should still be visible after reload

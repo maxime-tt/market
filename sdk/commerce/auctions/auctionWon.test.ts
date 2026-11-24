@@ -386,13 +386,13 @@ describe('auction win path-release resolution', () => {
 describe('auction winner modal route visibility', () => {
 	test('uses the non-blocking prompt on auction and order detail routes', () => {
 		expect(shouldUseNonBlockingAuctionWinPrompt(`/auctions/${AUCTION_ROOT_ID}`)).toBe(true)
-		expect(shouldUseNonBlockingAuctionWinPrompt(`/dashboard/products/auctions/${AUCTION_ROOT_ID}`)).toBe(true)
+		expect(shouldUseNonBlockingAuctionWinPrompt(`/dashboard/catalog/auctions/${AUCTION_ROOT_ID}`)).toBe(true)
 		expect(shouldUseNonBlockingAuctionWinPrompt('/dashboard/orders/order-1')).toBe(true)
 	})
 
 	test('uses the full modal on auction lists and unrelated routes', () => {
 		expect(shouldUseNonBlockingAuctionWinPrompt('/auctions')).toBe(false)
-		expect(shouldUseNonBlockingAuctionWinPrompt('/dashboard/products/auctions')).toBe(false)
+		expect(shouldUseNonBlockingAuctionWinPrompt('/dashboard/catalog/auctions')).toBe(false)
 		expect(shouldUseNonBlockingAuctionWinPrompt('/dashboard/orders')).toBe(false)
 		expect(shouldUseNonBlockingAuctionWinPrompt('/products')).toBe(false)
 	})

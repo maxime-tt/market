@@ -640,7 +640,7 @@ function ProductPage({ productId }: { productId: string }) {
 
 	// Handle edit product
 	const handleEdit = () => {
-		navigate({ to: '/dashboard/products/products/$productId', params: { productId } })
+		navigate({ to: '/dashboard/catalog/products/$productId', params: { productId } })
 	}
 
 	// Handle blacklist toggle

@@ -31,12 +31,12 @@ describe('ProductGridBlock empty state (ADR-0040)', () => {
 	test('in the editor it links to adding a first product', () => {
 		const html = renderToStaticMarkup(
 			createElement(StorefrontProvider, {
-				value: { pubkey: 'p', isEditing: true, addProductHref: '/dashboard/products/products/new' },
+				value: { pubkey: 'p', isEditing: true, addProductHref: '/dashboard/catalog/products/new' },
 				children: createElement(ProductGridBlock, props),
 			}),
 		)
 		expect(html).toContain('Add your first product')
-		expect(html).toContain('href="/dashboard/products/products/new"')
+		expect(html).toContain('href="/dashboard/catalog/products/new"')
 		expect(html).not.toContain('Nothing listed here yet.')
 	})
 

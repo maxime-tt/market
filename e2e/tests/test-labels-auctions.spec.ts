@@ -406,7 +406,7 @@ test.describe('Test listing labels — auctions (ADR-0009)', () => {
 		await expect(unauthenticatedPage.getByText(title)).toHaveCount(0)
 
 		// Owner half: the seller still reaches it and is told why it is hidden.
-		await safeGoto(merchantPage, `/dashboard/products/auctions/${auction.id}`)
+		await safeGoto(merchantPage, `/dashboard/catalog/auctions/${auction.id}`)
 		await dismissPiiWarning(merchantPage)
 
 		// The owner still sees the auction, plus the notice and the label action
@@ -438,7 +438,7 @@ test.describe('Test listing labels — auctions (ADR-0009)', () => {
 		// component's own role gate, so a non-authorized seller visiting their
 		// own list must still see no action. The title assertion anchors the
 		// absence — an empty list would make "no button" meaningless.
-		await safeGoto(buyerPage, '/dashboard/products/auctions')
+		await safeGoto(buyerPage, '/dashboard/catalog/auctions')
 		await expect(buyerPage.getByText(title).first()).toBeVisible({ timeout: 30_000 })
 		await expect(buyerPage.getByTestId('mark-test-label-auction-button')).toHaveCount(0)
 		await expect(buyerPage.getByTestId('unmark-test-label-auction-button')).toHaveCount(0)

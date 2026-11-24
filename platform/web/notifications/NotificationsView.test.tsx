@@ -66,16 +66,16 @@ const distinctCounts: AppUnseenCounts = {
 type ExpectedRow = readonly [rowKey: NavBadgeKey, count: number, clear: string, href: string]
 
 const EXPECTED_ROWS: ReadonlyArray<ExpectedRow> = [
-	['unseenOrders', 1, 'markOrdersSeen', '/dashboard/sales/sales'],
+	['unseenOrders', 1, 'markOrdersSeen', '/dashboard/home/sales'],
 	['unseenMessages', 2, 'markMessagesSeen', '/messages'],
 	['unseenPurchases', 3, 'markPurchasesSeen', '/purchases'],
-	['unseenProductThreadComments', 7, 'markProductCommentsSeen', '/dashboard/products/products'],
+	['unseenProductThreadComments', 7, 'markProductCommentsSeen', '/dashboard/catalog/products'],
 	['unseenBidUpdates', 10, 'markBidUpdatesSeen', '/bids'],
-	['unseenAuctionBids', 4, 'markAuctionBidsSeen', '/dashboard/products/auctions'],
-	['unseenAuctionLiveChatComments', 5, 'markAuctionCommentsSeen', '/dashboard/products/auctions'],
-	['unseenAuctionThreadComments', 6, 'markAuctionEventCommentsSeen', '/dashboard/products/auctions'],
-	['unseenScheduledAuctionsNowLive', 8, 'markAuctionLiveSeen', '/dashboard/products/auctions'],
-	['unseenAuctionSettlementBegins', 9, 'markAuctionSettlementBeginsSeen', '/dashboard/products/auctions'],
+	['unseenAuctionBids', 4, 'markAuctionBidsSeen', '/dashboard/catalog/auctions'],
+	['unseenAuctionLiveChatComments', 5, 'markAuctionCommentsSeen', '/dashboard/catalog/auctions'],
+	['unseenAuctionThreadComments', 6, 'markAuctionEventCommentsSeen', '/dashboard/catalog/auctions'],
+	['unseenScheduledAuctionsNowLive', 8, 'markAuctionLiveSeen', '/dashboard/catalog/auctions'],
+	['unseenAuctionSettlementBegins', 9, 'markAuctionSettlementBeginsSeen', '/dashboard/catalog/auctions'],
 ]
 
 function rowFor(key: string) {
@@ -124,7 +124,7 @@ describe('notificationRows', () => {
 		expect(rowFor('unseenPurchases').label).toBe('Your Purchases')
 		expect(rowFor('unseenProductThreadComments').label).toBe('Products')
 		expect(rowFor('unseenBidUpdates').label).toBe('Bids')
-		const auctions = notificationRows.filter((row) => row.href === '/dashboard/products/auctions')
+		const auctions = notificationRows.filter((row) => row.href === '/dashboard/catalog/auctions')
 		expect(auctions).toHaveLength(5)
 		expect(auctions.every((row) => row.label === 'Auctions')).toBe(true)
 		expect(auctions.map((row) => row.description)).toEqual(['New bids', 'Live chat', 'Comments', 'Now live', 'Settlement begins'])
@@ -137,12 +137,12 @@ describe('notificationRows', () => {
 
 /** The routes the notification rows link to, so every link resolves in the test router. */
 const ROW_ROUTES = [
-	'/dashboard/sales/sales',
+	'/dashboard/home/sales',
 	'/messages',
 	'/purchases',
-	'/dashboard/products/products',
+	'/dashboard/catalog/products',
 	'/bids',
-	'/dashboard/products/auctions',
+	'/dashboard/catalog/auctions',
 ] as const
 
 async function renderView(depth: 'panel' | 'screen'): Promise<string> {

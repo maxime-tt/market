@@ -167,7 +167,7 @@ export function ShippingTab() {
 							variant="outline"
 							onClick={() => {
 								// Navigate to shipping options page
-								window.open('/dashboard/products/shipping-options', '_blank')
+								window.open('/dashboard/catalog/shipping-options', '_blank')
 							}}
 						>
 							Create Shipping Options

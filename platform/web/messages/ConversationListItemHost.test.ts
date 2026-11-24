@@ -13,6 +13,6 @@ describe('conversationHrefFor', () => {
 	})
 
 	test('uses the seller console prefix when given one', () => {
-		expect(conversationHrefFor('abc', '/dashboard/messages')).toBe('/dashboard/messages/abc')
+		expect(conversationHrefFor('abc', '/dashboard/home/messages')).toBe('/dashboard/home/messages/abc')
 	})
 })

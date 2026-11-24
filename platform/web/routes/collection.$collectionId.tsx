@@ -100,7 +100,7 @@ function RouteComponent() {
 
 	// Handle edit collection
 	const handleEdit = () => {
-		navigate({ to: '/dashboard/products/collections/$collectionId', params: { collectionId } })
+		navigate({ to: '/dashboard/catalog/collections/$collectionId', params: { collectionId } })
 	}
 
 	// Handle blacklist toggle

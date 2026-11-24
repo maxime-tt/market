@@ -4,7 +4,7 @@ import { cn } from '../utils/cn'
 
 /**
  * Auction overview presentations, lifted out of the dashboard auctions route
- * (`platform/web/routes/_dashboard-layout/dashboard/products/auctions.tsx`).
+ * (`platform/web/routes/_dashboard-layout/dashboard/catalog/auctions.tsx`).
  *
  * The route is an assembler and must not define components. This module holds
  * the presentational pieces the overview needs; anything that acquires data (the

@@ -18,7 +18,7 @@ import { AlertTriangle, Coins, Globe, Settings } from 'lucide-react'
  * currency, which writes through the same `uiActions.setCurrency` the account
  * menu's currency submenu uses (one mechanism).
  *
- * Shared by browse `/preferences` and the seller `/dashboard/preferences`
+ * Shared by browse `/preferences` and the seller `/dashboard/other/preferences`
  * twin, so the currency control appears in both — that is correct.
  */
 export function PreferencesView() {

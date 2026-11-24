@@ -20,7 +20,7 @@ export interface PubkeyFieldProps {
 /**
  * Bordered field showing a key's npub and hex forms, each with a copy control.
  *
- * Lifted out of `platform/web/routes/_dashboard-layout/dashboard/about.tsx`.
+ * Lifted out of `platform/web/routes/_dashboard-layout/dashboard/other/about.tsx`.
  * Both truncations go through `shared/truncated-text` and both copy controls are
  * the canonical `shared/copy-button` (`icon-xs` reproduces the hand-rolled 24px
  * button with a 12px icon exactly), so the route no longer carries a second

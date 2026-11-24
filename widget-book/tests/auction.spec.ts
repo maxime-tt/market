@@ -264,7 +264,7 @@ test('renders the shipping panel and its degenerate branches', async ({ page }) 
 	const noOptions = page.getByTestId('widget-AuctionShippingViewNoOptions')
 	await expect(noOptions).toContainText('any shipping options yet')
 	await expect(noOptions.locator('[data-slot="empty-state"]')).toHaveCount(1)
-	await expect(noOptions.locator('a[href="/dashboard/products/shipping-options"]')).toHaveCount(1)
+	await expect(noOptions.locator('a[href="/dashboard/catalog/shipping-options"]')).toHaveCount(1)
 
 	const allAttached = page.getByTestId('widget-AuctionShippingViewAllAttached')
 	await expect(allAttached).toContainText('All of your shipping options are already attached.')

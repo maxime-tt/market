@@ -161,7 +161,7 @@ describe('usesArenaChrome', () => {
 	})
 
 	test('only the dashboard keeps its own console theme', () => {
-		for (const path of ['/dashboard', '/dashboard/account/profile', '/dashboard/sales/messages']) {
+		for (const path of ['/dashboard', '/dashboard/account/profile', '/dashboard/home/messages']) {
 			expect(usesArenaChrome(path)).toBe(false)
 		}
 	})

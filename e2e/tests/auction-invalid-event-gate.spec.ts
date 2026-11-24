@@ -260,10 +260,10 @@ test.describe('Spec validity — malformed auction events (AUCTIONS.md §4.1)', 
 		const malformedTitle = `Owner Malformed Auction ${suffix}`
 		const malformed = await publishAuction(devUser1.sk, malformedAuctionTags(`owner-invalid-${suffix}`, malformedTitle))
 
-		await safeGoto(merchantPage, '/dashboard/products/auctions')
+		await safeGoto(merchantPage, '/dashboard/catalog/auctions')
 		await expect(merchantPage.getByText(malformedTitle)).toBeVisible({ timeout: 30_000 })
 
-		await safeGoto(merchantPage, `/dashboard/products/auctions/${malformed.id}`)
+		await safeGoto(merchantPage, `/dashboard/catalog/auctions/${malformed.id}`)
 		await expect(merchantPage.getByTestId('invalid-auction-notice')).toBeVisible({ timeout: 15_000 })
 		// The owner surface keeps the event *and* offers no bid control for it:
 		// the dashboard detail page is the seller's settlement surface and

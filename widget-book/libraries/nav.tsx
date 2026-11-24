@@ -58,7 +58,7 @@ export const nav: WidgetLibrary = {
 			render: () => (
 				<div className="max-w-xs">
 					<SidebarNav
-						sections={sidebarSections('/dashboard/sales/sales', { unseenOrders: 3, unseenMessages: 12 })}
+						sections={sidebarSections('/dashboard/home/sales', { unseenOrders: 3, unseenMessages: 12 })}
 						renderLink={renderLink}
 					/>
 				</div>
@@ -70,7 +70,7 @@ export const nav: WidgetLibrary = {
 				<div className="max-w-xs">
 					{/* `99+` is the cap, so 250 must render as `99+`. */}
 					<SidebarNav
-						sections={sidebarSections('/dashboard/products/products', { unseenProductThreadComments: 250 })}
+						sections={sidebarSections('/dashboard/catalog/products', { unseenProductThreadComments: 250 })}
 						renderLink={renderLink}
 					/>
 				</div>
@@ -80,7 +80,7 @@ export const nav: WidgetLibrary = {
 			name: 'SidebarNavAdmin',
 			render: () => (
 				<div className="max-w-xs">
-					<SidebarNav sections={sidebarSections('/dashboard/sales/sales', {}, true)} renderLink={renderLink} />
+					<SidebarNav sections={sidebarSections('/dashboard/home/sales', {}, true)} renderLink={renderLink} />
 				</div>
 			),
 		},

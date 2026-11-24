@@ -184,12 +184,12 @@ test.describe('Test-label visibility for a regular user (ADR-0009)', () => {
 		await expect(unauthenticatedPage.getByText(title)).toHaveCount(0)
 
 		// Owner dashboard (by-pubkey, includeHidden) → still listed
-		await safeGoto(merchantPage, '/dashboard/products/products')
+		await safeGoto(merchantPage, '/dashboard/catalog/products')
 		await dismissPiiDialogIfPresent(merchantPage)
 		await expect(merchantPage.getByText(title).first()).toBeVisible({ timeout: 30_000 })
 
 		// Owner edit page shows both the explainer and the labeler action
-		await safeGoto(merchantPage, `/dashboard/products/products/${product.id}`)
+		await safeGoto(merchantPage, `/dashboard/catalog/products/${product.id}`)
 		await dismissPiiDialogIfPresent(merchantPage)
 		await expect(merchantPage.getByTestId('unmark-test-label-product-button')).toBeVisible({ timeout: 30_000 })
 		await expect(merchantPage.getByTestId('test-listing-notice')).toBeVisible({ timeout: 15_000 })
@@ -207,7 +207,7 @@ test.describe('Test-label visibility for a regular user (ADR-0009)', () => {
 	test('mark confirmation states the real effect (browse-only) and the appeal path', async ({ merchantPage }) => {
 		const product = await seedProduct(devUser1.sk, `Copy Check Product ${Date.now()}`)
 
-		await safeGoto(merchantPage, `/dashboard/products/products/${product.id}`)
+		await safeGoto(merchantPage, `/dashboard/catalog/products/${product.id}`)
 		await dismissPiiDialogIfPresent(merchantPage)
 
 		const markButton = merchantPage.getByTestId('mark-test-label-product-button')

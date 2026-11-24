@@ -4,7 +4,7 @@ import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/collections/new')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/collections/new')({
 	component: NewCollectionComponent,
 })
 

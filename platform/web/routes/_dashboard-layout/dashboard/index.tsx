@@ -57,7 +57,7 @@ function DashboardInnerComponent() {
 				</CardHeader>
 				<CardContent>
 					<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-						<Link to="/dashboard/products/products/new">
+						<Link to="/dashboard/catalog/products/new">
 							<Button variant="outline" className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal">
 								<div className="flex items-center gap-3">
 									<DashboardIconTile icon={PackagePlus} />
@@ -69,7 +69,7 @@ function DashboardInnerComponent() {
 							</Button>
 						</Link>
 
-						<Link to="/dashboard/products/auctions">
+						<Link to="/dashboard/catalog/auctions">
 							<Button variant="outline" className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal">
 								<div className="flex items-center gap-3">
 									<DashboardIconTile icon={Gavel} />
@@ -81,7 +81,7 @@ function DashboardInnerComponent() {
 							</Button>
 						</Link>
 
-						<Link to="/dashboard/sales/sales">
+						<Link to="/dashboard/home/sales">
 							<Button variant="outline" className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal">
 								<div className="flex items-center gap-3">
 									<DashboardIconTile icon={Receipt} />
@@ -105,7 +105,7 @@ function DashboardInnerComponent() {
 							</Button>
 						</Link>
 
-						<Link to="/dashboard/products/collections">
+						<Link to="/dashboard/catalog/collections">
 							<Button variant="outline" className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal">
 								<div className="flex items-center gap-3">
 									<DashboardIconTile icon={FolderOpen} />
@@ -181,7 +181,7 @@ function DashboardInnerComponent() {
 									/>
 								)
 							})}
-							<Link to="/dashboard/sales/sales">
+							<Link to="/dashboard/home/sales">
 								<Button variant="ghost" className="w-full">
 									View All Orders →
 								</Button>
@@ -204,7 +204,7 @@ function DashboardInnerComponent() {
 							title="You have no listings yet"
 							description="Create your first product to start selling on this marketplace."
 							action={
-								<Link to="/dashboard/products/products/new">
+								<Link to="/dashboard/catalog/products/new">
 									<Button variant="default">Create your first product</Button>
 								</Link>
 							}
@@ -248,7 +248,7 @@ function DashboardInnerComponent() {
 								<div>
 									<div className="font-semibold">Set up shipping options</div>
 									<p className="text-sm text-muted-foreground">Define how you'll deliver products to customers</p>
-									<Link to="/dashboard/products/shipping-options">
+									<Link to="/dashboard/catalog/shipping-options">
 										<Button variant="link" className="p-0 h-auto">
 											Configure Shipping →
 										</Button>

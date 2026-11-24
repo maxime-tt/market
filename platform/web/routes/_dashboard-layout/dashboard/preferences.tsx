@@ -1,6 +1,8 @@
-import { PreferencesView } from '@platform/web/preferences/PreferencesView'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/** `/dashboard/preferences` → `/dashboard/other/preferences`. */
 export const Route = createFileRoute('/_dashboard-layout/dashboard/preferences')({
-	component: PreferencesView,
+	beforeLoad: () => {
+		throw redirect({ to: '/dashboard/other/preferences', replace: true })
+	},
 })

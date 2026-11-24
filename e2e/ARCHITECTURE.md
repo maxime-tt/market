@@ -613,11 +613,11 @@ graph LR
 // OLD
 await page.click('[data-testid="save-button"]')
 await page.waitForTimeout(2000)
-await expect(page).toHaveURL('/dashboard/products')
+await expect(page).toHaveURL('/dashboard/catalog/products')
 
 // NEW - toHaveURL auto-waits
 await page.getByRole('button', { name: /save/i }).click()
-await expect(page).toHaveURL(/\/dashboard\/products/)
+await expect(page).toHaveURL(/\/dashboard\/catalog\/products/)
 
 // ========== WAITING FOR ELEMENT APPEARANCE ==========
 
@@ -657,11 +657,11 @@ await expect(async () => {
 // ========== WAITING FOR FORM TO BE READY ==========
 
 // OLD
-await page.goto('/dashboard/products/new')
+await page.goto('/dashboard/catalog/products/new')
 await page.waitForTimeout(1000) // wait for form to load
 
 // NEW - wait for a specific form element
-await page.goto('/dashboard/products/new')
+await page.goto('/dashboard/catalog/products/new')
 await expect(page.getByLabel(/product name/i)).toBeVisible()
 ```
 
@@ -1051,7 +1051,7 @@ test.use({ scenario: 'merchant' })
 
 test.describe('Product Management', () => {
 	test('can create a new product', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 
 		// --- Name Tab ---
 		const titleInput = merchantPage.getByTestId('product-name-input')
@@ -1274,7 +1274,7 @@ The Bun dev server fetches `appSettings` (Kind 31990) at startup and caches the 
 
 Playwright's strict mode throws when a locator resolves to multiple elements:
 
-- `getByText('SALES')` matched 5 elements (sidebar, header, etc.) → Use `getByRole('heading', { name: 'SALES' })`
+- `getByText('HOME')` matched 5 elements (sidebar, header, etc.) → Use `getByRole('heading', { name: 'HOME' })`
 - `getByRole('link', { name: /Products/i }).first()` matched header link → Scope: `locator('[data-slot="sidebar-nav"]').getByRole('link', { name: /Products/i })`. (`locator('nav')` stopped being unambiguous when the frame's app bar started rendering the primary nav list on every route.)
 - `.or()` can match both alternatives → Remove `.or()` if one side is sufficient
 

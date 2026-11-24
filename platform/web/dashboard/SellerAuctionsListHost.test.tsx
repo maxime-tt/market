@@ -181,13 +181,13 @@ describe('sellerAuctionsSnapshot', () => {
 })
 
 describe('the card address is the dashboard lot route, scoped to the seller', () => {
-	test('a lot links to /dashboard/products/auctions/<d>?seller=<seller>', () => {
+	test('a lot links to /dashboard/catalog/auctions/<d>?seller=<seller>', () => {
 		const markup = renderHost({ snapshot: OWN_LOT })
 		expect(markup).toContain(`href="${sellerAuctionHref('mine-1', SELLER)}"`)
-		expect(sellerAuctionHref('mine-1', SELLER)).toBe(`/dashboard/products/auctions/mine-1?seller=${SELLER}`)
+		expect(sellerAuctionHref('mine-1', SELLER)).toBe(`/dashboard/catalog/auctions/mine-1?seller=${SELLER}`)
 	})
 
 	test('a `d` needing escaping is escaped', () => {
-		expect(sellerAuctionHref('a b/c', SELLER)).toBe(`/dashboard/products/auctions/a%20b%2Fc?seller=${SELLER}`)
+		expect(sellerAuctionHref('a b/c', SELLER)).toBe(`/dashboard/catalog/auctions/a%20b%2Fc?seller=${SELLER}`)
 	})
 })

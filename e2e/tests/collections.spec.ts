@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures'
 
 test.use({ scenario: 'merchant' })
 
-const COLLECTIONS_PATH = '/dashboard/products/collections'
+const COLLECTIONS_PATH = '/dashboard/catalog/collections'
 
 type CollectionFields = {
 	name: string
@@ -13,7 +13,7 @@ type CollectionFields = {
 
 async function gotoCollections(page: Page) {
 	await page.goto(COLLECTIONS_PATH)
-	await expect(page).toHaveURL(/\/dashboard\/products\/collections$/)
+	await expect(page).toHaveURL(/\/dashboard\/catalog\/collections$/)
 	await expect(page.getByRole('heading', { name: 'Collections' })).toBeVisible({ timeout: 15_000 })
 	await expect(page.getByTestId('add-collection-button')).toBeVisible()
 }
@@ -21,7 +21,7 @@ async function gotoCollections(page: Page) {
 async function openNewCollection(page: Page) {
 	await gotoCollections(page)
 	await page.getByTestId('add-collection-button').click()
-	await expect(page).toHaveURL(/\/dashboard\/products\/collections\/new$/)
+	await expect(page).toHaveURL(/\/dashboard\/catalog\/collections\/new$/)
 	await expect(page.getByTestId('collection-name-input')).toBeVisible({ timeout: 15_000 })
 }
 
@@ -62,7 +62,7 @@ async function submitCollection(page: Page, buttonLabel: 'Publish Collection' | 
 	await expect(submitButton).toBeEnabled()
 	await expect(submitButton).toHaveText(buttonLabel)
 	await submitButton.click()
-	await expect(page).toHaveURL(/\/dashboard\/products\/collections$/)
+	await expect(page).toHaveURL(/\/dashboard\/catalog\/collections$/)
 }
 
 function collectionTitle(page: Page, name: string) {
@@ -147,7 +147,7 @@ test.describe('Collection Management', () => {
 
 		await gotoCollections(merchantPage)
 		await collectionEditButton(merchantPage, original.name).click()
-		await expect(merchantPage).toHaveURL(/\/dashboard\/products\/collections\/.+$/)
+		await expect(merchantPage).toHaveURL(/\/dashboard\/catalog\/collections\/.+$/)
 		await expect(merchantPage.getByTestId('collection-name-input')).toHaveValue(original.name)
 		await expect(merchantPage.getByTestId('collection-description-input')).toHaveValue(original.description)
 		await expect(merchantPage.getByTestId('collection-summary-input')).toHaveValue(original.summary)

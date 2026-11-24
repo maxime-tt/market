@@ -165,6 +165,8 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 			<button
 				type="button"
 				data-testid="sidebar-sign-out"
+				data-slot="sidebar-nav-row"
+				data-variant="destructive"
 				className={cn(SIDEBAR_NAV_LINK_CLASS, 'w-full text-left text-destructive hover:text-destructive')}
 				onClick={() => setSignOutOpen(true)}
 			>
@@ -238,11 +240,25 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 				item.kind === 'pinned' ? (
 					// A document load, not a router navigation: the operator's path
 					// has no route object (see `navItems.ts`).
-					<a key={item.path} href={item.path} className={className} onClick={onNavigate} data-status={active ? 'active' : 'inactive'}>
+					<a
+						key={item.path}
+						href={item.path}
+						className={className}
+						onClick={onNavigate}
+						data-slot="sidebar-nav-row"
+						data-status={active ? 'active' : 'inactive'}
+					>
 						{children}
 					</a>
 				) : (
-					<Link key={item.path} to={item.path} className={className} onClick={onNavigate} data-status={active ? 'active' : 'inactive'}>
+					<Link
+						key={item.path}
+						to={item.path}
+						className={className}
+						onClick={onNavigate}
+						data-slot="sidebar-nav-row"
+						data-status={active ? 'active' : 'inactive'}
+					>
 						{children}
 					</Link>
 				)

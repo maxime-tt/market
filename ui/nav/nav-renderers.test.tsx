@@ -12,7 +12,7 @@ import { NavTabs, SIDEBAR_NAV_LINK_CLASS, SidebarNav, type NavLinkRenderArgs } f
  */
 
 const navItem = (overrides: Partial<NavItemWithBadge> = {}): NavItemWithBadge => ({
-	path: '/dashboard/sales/sales',
+	path: '/dashboard/home/sales',
 	title: 'Sales',
 	emoji: '💰',
 	badgeCount: 0,
@@ -20,7 +20,7 @@ const navItem = (overrides: Partial<NavItemWithBadge> = {}): NavItemWithBadge =>
 	...overrides,
 })
 
-const section = (items: NavItemWithBadge[], title = 'SALES'): NavSectionView => ({ title, items })
+const section = (items: NavItemWithBadge[], title = 'HOME'): NavSectionView => ({ title, items })
 
 /** Records the args the renderer passes out, so the host contract is testable. */
 const linkStub = () => {
@@ -46,13 +46,13 @@ describe('SidebarNav', () => {
 		const { renderLink } = linkStub()
 		const markup = renderToStaticMarkup(
 			createElement(SidebarNav, {
-				sections: [section([navItem()], 'SALES'), section([navItem({ path: '/x', title: 'X', emoji: '🧾' })], 'PRODUCTS')],
+				sections: [section([navItem()], 'HOME'), section([navItem({ path: '/x', title: 'X', emoji: '🧾' })], 'CATALOG')],
 				renderLink,
 			}),
 		)
-		expect(markup).toContain('>SALES<')
-		expect(markup).toContain('>PRODUCTS<')
-		expect(markup.indexOf('SALES')).toBeLessThan(markup.indexOf('PRODUCTS'))
+		expect(markup).toContain('>HOME<')
+		expect(markup).toContain('>CATALOG<')
+		expect(markup.indexOf('HOME')).toBeLessThan(markup.indexOf('CATALOG'))
 	})
 
 	test('joins emoji and title into the visible label', () => {
@@ -102,7 +102,7 @@ describe('SidebarNav', () => {
 		expect(calls).toHaveLength(1)
 		expect(calls[0]?.className).toBe(SIDEBAR_NAV_LINK_CLASS)
 		expect(calls[0]?.active).toBe(true)
-		expect(calls[0]?.item.path).toBe('/dashboard/sales/sales')
+		expect(calls[0]?.item.path).toBe('/dashboard/home/sales')
 	})
 
 	test('marks the active entry via data-status so the stylesheet variants apply', () => {

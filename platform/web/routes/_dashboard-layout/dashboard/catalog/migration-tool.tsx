@@ -14,7 +14,7 @@ import type { NDKEvent } from '@platform/web/readContext'
 import { MigrationForm } from '@platform/web/migration/MigrationForm'
 import { ArrowRightLeft } from 'lucide-react'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/migration-tool')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/migration-tool')({
 	component: MigrationToolComponent,
 })
 

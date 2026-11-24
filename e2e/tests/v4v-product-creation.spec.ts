@@ -15,7 +15,7 @@ test.describe('V4V Product Creation Flow', () => {
 		// this is a valid configured-zero state rather than "never configured".
 		await resetV4VForUser(devUser3.sk)
 
-		await newUserPage.goto('/dashboard/products/products/new')
+		await newUserPage.goto('/dashboard/catalog/products/new')
 
 		// Wait for the product form before interacting.
 		const productForm = newUserPage.locator('[data-testid="product-form"]')

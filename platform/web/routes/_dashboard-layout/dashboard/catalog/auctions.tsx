@@ -1,5 +1,5 @@
 /**
- * `/dashboard/products/auctions` — the seller's own lots, read from the arena
+ * `/dashboard/catalog/auctions` — the seller's own lots, read from the arena
  * 1440 series.
  *
  * The route is an assembler: it owns the signed-in seller and the child-route
@@ -29,7 +29,7 @@ import { EmptyState } from '@ui/shared/empty-state'
 import { createFileRoute, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-store'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/auctions')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/auctions')({
 	component: AuctionsOverviewComponent,
 })
 
@@ -38,7 +38,7 @@ function AuctionsOverviewComponent() {
 	const matchRoute = useMatchRoute()
 
 	const isOnChildRoute = matchRoute({
-		to: '/dashboard/products/auctions/$auctionId',
+		to: '/dashboard/catalog/auctions/$auctionId',
 		fuzzy: true,
 	})
 

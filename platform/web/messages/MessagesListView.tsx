@@ -8,7 +8,7 @@ import { MessageSquareText } from 'lucide-react'
 interface MessagesListViewProps {
 	/**
 	 * The route prefix the conversation rows link into (`/messages` in browse,
-	 * `/dashboard/messages` in the seller console). ADR-0049 §5: one screen at
+	 * `/dashboard/home/messages` in the seller console). ADR-0049 §5: one screen at
 	 * two addresses — the view is shared, only the address differs.
 	 */
 	detailBase: string
@@ -16,7 +16,7 @@ interface MessagesListViewProps {
 
 /**
  * The conversations list body. Extracted from the `/messages` route so the
- * browse route and its `/dashboard/messages` twin render the same screen
+ * browse route and its `/dashboard/home/messages` twin render the same screen
  * instead of copies.
  */
 export function MessagesListView({ detailBase }: MessagesListViewProps) {

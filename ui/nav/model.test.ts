@@ -36,25 +36,25 @@ type ExpectedRow = readonly [path: string, emoji: string, title: string, shown: 
  * sidebar]. Hidden routes keep their metadata so old links and titles work.
  */
 const SELLER_EXPECTED: ReadonlyArray<ExpectedRow> = [
-	['/dashboard/sales/sales', '💰', 'Sales', true],
-	['/dashboard/messages', '✉️', 'Messages', true],
-	['/dashboard/notifications', '🔔', 'Notifications', true],
-	['/dashboard/sales/circular-economy', '♻️', 'Circular Economy', true],
-	['/dashboard/products/products', '📦', 'Products', true],
-	['/dashboard/products/auctions', '🔨', 'Auctions', true],
-	['/dashboard/products/collections', '🗂️', 'Collections', true],
-	['/dashboard/products/shipping-options', '📫', 'Shipping Options', true],
-	['/dashboard/products/migration-tool', '🔄', 'Migration Tool', false],
+	['/dashboard/home/sales', '💰', 'Sales', true],
+	['/dashboard/home/messages', '✉️', 'Messages', true],
+	['/dashboard/home/notifications', '🔔', 'Notifications', true],
+	['/dashboard/home/circular-economy', '♻️', 'Circular Economy', true],
+	['/dashboard/catalog/products', '📦', 'Products', true],
+	['/dashboard/catalog/auctions', '🔨', 'Auctions', true],
+	['/dashboard/catalog/collections', '🗂️', 'Collections', true],
+	['/dashboard/catalog/shipping-options', '📫', 'Shipping Options', true],
+	['/dashboard/catalog/storefront', '🎨', 'Storefront', true],
+	['/dashboard/catalog/migration-tool', '🔄', 'Migration Tool', false],
 	['/dashboard/account/profile', '👤', 'Profile', true],
 	['/dashboard/account/receiving-payments', '💸', 'Receive Payments', true],
 	['/dashboard/account/vanity-url', '✨', 'Your address', true],
 	['/dashboard/account/nostr-address', '📧', 'Nostr Address', false],
 	['/dashboard/account/invites', '🔗', 'Invites', true],
 	['/dashboard/account/causes', '📣', 'Causes', false],
-	['/dashboard/preferences', '⚙️', 'Preferences', true],
 	['/dashboard/profile', '👤', 'Profile', false],
-	['/dashboard/account/profile-page', '🎨', 'My page', true],
-	['/dashboard/about', 'ℹ️', 'About', true],
+	['/dashboard/other/about', 'ℹ️', 'About', true],
+	['/dashboard/other/preferences', '⚙️', 'Preferences', true],
 ]
 
 /** The buyer's items, now in the browse experience (ADR-0049 item 5). */
@@ -90,13 +90,26 @@ describe('SELLER_NAV shape', () => {
 	})
 
 	test('section order and headings', () => {
-		expect(SELLER_NAV.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'OTHER'])
+		expect(SELLER_NAV.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER'])
+	})
+
+	test('every item path sits under a dashboard category prefix', () => {
+		// The dashboard category prefix is part of the address now (ADR-0041):
+		// HOME / CATALOG / ACCOUNT / OTHER map onto /dashboard/<slug>/. Asserting
+		// it here keeps a stale prefix from silently regressing a row. The one
+		// exception is `/dashboard/profile` — the seller's page-twin metadata for
+		// the public profile URL, which is not renamed and belongs to no category.
+		const slugs = ['home', 'catalog', 'account', 'other']
+		for (const entry of SELLER_NAV.flatMap((section) => section.items)) {
+			const underCategory = slugs.some((slug) => entry.path.startsWith(`/dashboard/${slug}/`))
+			expect(entry.path === '/dashboard/profile' || underCategory).toBe(true)
+		}
 	})
 
 	test('contains no buyer or admin-only item', () => {
-		// The new `/dashboard/messages`, `/dashboard/notifications`,
-		// `/dashboard/preferences` and `/dashboard/profile` paths are the seller's
-		// own twins, distinct strings from the browse `/messages`,
+		// The new `/dashboard/home/messages`, `/dashboard/home/notifications`,
+		// `/dashboard/other/preferences` and `/dashboard/profile` paths are the
+		// seller's own twins, distinct strings from the browse `/messages`,
 		// `/notifications`, `/preferences`; `/wallet` stays a buyer path and must
 		// not appear in the seller model.
 		const buyerPaths = new Set(BROWSE_EXPECTED.map(([path]) => path))
@@ -109,10 +122,13 @@ describe('SELLER_NAV shape', () => {
 		}
 	})
 
-	test('WEBSITE holds only the seller page builder', () => {
-		const website = SELLER_NAV.find((section) => section.title === 'WEBSITE')
-		expect(website?.adminOnly).toBeFalsy()
-		expect(website?.items.map((entry) => [entry.title, !!entry.adminOnly])).toEqual([['My page', false]])
+	test('CATALOG holds the storefront builder, moved from the old WEBSITE section', () => {
+		const catalog = SELLER_NAV.find((section) => section.title === 'CATALOG')
+		const storefront = catalog?.items.find((entry) => entry.title === 'Storefront')
+		expect(storefront?.path).toBe('/dashboard/catalog/storefront')
+		expect(storefront?.fullBleed).toBe(true)
+		expect(storefront?.hidesPageTitle).toBe(true)
+		expect(storefront?.adminOnly).toBeFalsy()
 	})
 })
 
@@ -158,7 +174,7 @@ describe('DASHBOARD_NAV metadata union', () => {
 	})
 
 	test('navItemLabel reproduces the original "emoji title" string', () => {
-		const sales = allItems.find((entry) => entry.path === '/dashboard/sales/sales')
+		const sales = allItems.find((entry) => entry.path === '/dashboard/home/sales')
 		expect(sales && navItemLabel(sales)).toBe('💰 Sales')
 	})
 })
@@ -222,10 +238,10 @@ describe('merged pages and folding (ADR-0041)', () => {
 		)
 		expect(titles).not.toContain('Migration Tool')
 		expect(titles).toContain('About')
-		expect(findNavItem(DASHBOARD_NAV, '/dashboard/products/migration-tool')?.fullBleed).toBe(true)
-		expect(resolveBackTarget('/dashboard/products/migration-tool')).toEqual({
+		expect(findNavItem(DASHBOARD_NAV, '/dashboard/catalog/migration-tool')?.fullBleed).toBe(true)
+		expect(resolveBackTarget('/dashboard/catalog/migration-tool')).toEqual({
 			kind: 'route',
-			path: '/dashboard/products/products',
+			path: '/dashboard/catalog/products',
 			label: '📦 Products',
 		})
 	})
@@ -235,14 +251,14 @@ describe('merged pages and folding (ADR-0041)', () => {
 		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/receiving-payments')).toBeNull()
 		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/vanity-url')?.map((tab) => tab.active)).toEqual([true, false])
 		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/account/nostr-address')?.map((tab) => tab.active)).toEqual([false, true])
-		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/sales/sales')).toBeNull()
+		expect(resolveNavTabs(DASHBOARD_NAV, '/dashboard/home/sales')).toBeNull()
 	})
 
 	test('a folded section reopens while it holds the current page', () => {
-		const view = resolveNavView(DASHBOARD_NAV, '/dashboard/products/products', {}, { isAdmin: false })
-		const products = view.find((section) => section.title === 'PRODUCTS')!
-		const sales = view.find((section) => section.title === 'SALES')!
-		const folded = new Set(['PRODUCTS', 'SALES'])
+		const view = resolveNavView(DASHBOARD_NAV, '/dashboard/catalog/products', {}, { isAdmin: false })
+		const products = view.find((section) => section.title === 'CATALOG')!
+		const sales = view.find((section) => section.title === 'HOME')!
+		const folded = new Set(['CATALOG', 'HOME'])
 		expect(isNavSectionOpen(products, folded)).toBe(true)
 		expect(isNavSectionOpen(sales, folded)).toBe(false)
 		expect(isNavSectionOpen(sales, new Set())).toBe(true)
@@ -251,22 +267,22 @@ describe('merged pages and folding (ADR-0041)', () => {
 
 describe('isNavItemActive', () => {
 	test('matches the item itself', () => {
-		expect(isNavItemActive('/dashboard/products/products', '/dashboard/products/products')).toBe(true)
+		expect(isNavItemActive('/dashboard/catalog/products', '/dashboard/catalog/products')).toBe(true)
 	})
 
 	test('matches descendants, the way fuzzy routing did', () => {
-		expect(isNavItemActive('/dashboard/products/products/new', '/dashboard/products/products')).toBe(true)
-		expect(isNavItemActive('/dashboard/products/products/abc123', '/dashboard/products/products')).toBe(true)
+		expect(isNavItemActive('/dashboard/catalog/products/new', '/dashboard/catalog/products')).toBe(true)
+		expect(isNavItemActive('/dashboard/catalog/products/abc123', '/dashboard/catalog/products')).toBe(true)
 		expect(isNavItemActive('/messages/npub1xyz', '/messages')).toBe(true)
 	})
 
 	test('does not match a sibling that merely shares a prefix', () => {
-		expect(isNavItemActive('/dashboard/products/auctions', '/dashboard/products/products')).toBe(false)
+		expect(isNavItemActive('/dashboard/catalog/auctions', '/dashboard/catalog/products')).toBe(false)
 		expect(isNavItemActive('/bids', '/bidsomething')).toBe(false)
 	})
 
 	test('does not match unrelated routes', () => {
-		expect(isNavItemActive('/dashboard', '/dashboard/products/products')).toBe(false)
+		expect(isNavItemActive('/dashboard', '/dashboard/catalog/products')).toBe(false)
 	})
 })
 
@@ -277,7 +293,7 @@ describe('resolveBadgeCount', () => {
 	})
 
 	test('sums the declared counters, matching the original auction badge', () => {
-		const auctions = allItems.find((entry) => entry.path === '/dashboard/products/auctions')
+		const auctions = allItems.find((entry) => entry.path === '/dashboard/catalog/auctions')
 		expect(auctions).toBeDefined()
 		expect(
 			resolveBadgeCount(auctions!, {
@@ -303,13 +319,13 @@ const adminItemsOf = (view: readonly NavSectionView[]) =>
 describe('resolveNavView', () => {
 	test('hides admin-only sections and items from non-admins and drops empty sections', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: false })
-		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'OTHER'])
+		expect(view.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER'])
 		expect(view.flatMap((section) => section.items).some((entry) => entry.adminOnly)).toBe(false)
 	})
 
 	test('shows every section with visible items to admins', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: true })
-		expect(view.map((section) => section.title)).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE', 'OTHER', 'SITE', 'APP SETTINGS'])
+		expect(view.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER', 'SITE', 'APP SETTINGS'])
 	})
 
 	test('shows every section while the admin check is still loading', () => {
@@ -335,26 +351,26 @@ describe('resolveNavView', () => {
 	})
 
 	test('marks exactly the owning item active for a detail route', () => {
-		const view = resolveNavView(DASHBOARD_NAV, '/dashboard/products/products/abc', noCounts, { isAdmin: false })
+		const view = resolveNavView(DASHBOARD_NAV, '/dashboard/catalog/products/abc', noCounts, { isAdmin: false })
 		const active = view.flatMap((section) => section.items).filter((entry) => entry.active)
-		expect(active.map((entry) => entry.path)).toEqual(['/dashboard/products/products'])
+		expect(active.map((entry) => entry.path)).toEqual(['/dashboard/catalog/products'])
 	})
 
 	test('resolves badges from the supplied counts', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', { unseenOrders: 7 }, { isAdmin: false })
-		const sales = view.flatMap((section) => section.items).find((entry) => entry.path === '/dashboard/sales/sales')
+		const sales = view.flatMap((section) => section.items).find((entry) => entry.path === '/dashboard/home/sales')
 		expect(sales?.badgeCount).toBe(7)
 	})
 
 	test('does not mutate the source model', () => {
-		resolveNavView(DASHBOARD_NAV, '/dashboard/sales/sales', { unseenOrders: 1 }, { isAdmin: true })
+		resolveNavView(DASHBOARD_NAV, '/dashboard/home/sales', { unseenOrders: 1 }, { isAdmin: true })
 		expect(allItems.every((entry) => !('badgeCount' in entry) && !('active' in entry))).toBe(true)
 	})
 })
 
 describe('findNavItem / findNavEmoji', () => {
 	test('finds the owning item for a nested route', () => {
-		expect(findNavItem(DASHBOARD_NAV, '/dashboard/messages/npub1abc')?.title).toBe('Messages')
+		expect(findNavItem(DASHBOARD_NAV, '/dashboard/home/messages/npub1abc')?.title).toBe('Messages')
 	})
 
 	test('answers for the seller profile twin so the layout can gate its chrome', () => {
@@ -369,41 +385,41 @@ describe('findNavItem / findNavEmoji', () => {
 	})
 
 	test('returns the emoji without parsing the title', () => {
-		expect(findNavEmoji(DASHBOARD_NAV, '/dashboard/products/auctions')).toBe('🔨')
+		expect(findNavEmoji(DASHBOARD_NAV, '/dashboard/catalog/auctions')).toBe('🔨')
 		expect(findNavEmoji(DASHBOARD_NAV, '/dashboard')).toBeNull()
 	})
 })
 
 describe('resolveBackTarget', () => {
 	test('routes product edit and create pages back to the products list', () => {
-		expect(resolveBackTarget('/dashboard/products/products/new')).toEqual({
+		expect(resolveBackTarget('/dashboard/catalog/products/new')).toEqual({
 			kind: 'route',
-			path: '/dashboard/products/products',
+			path: '/dashboard/catalog/products',
 			label: '📦 Products',
 		})
-		expect(resolveBackTarget('/dashboard/products/products/abc123')).toEqual({
+		expect(resolveBackTarget('/dashboard/catalog/products/abc123')).toEqual({
 			kind: 'route',
-			path: '/dashboard/products/products',
+			path: '/dashboard/catalog/products',
 			label: '📦 Products',
 		})
 	})
 
 	test('gives no back control on a section root', () => {
-		expect(resolveBackTarget('/dashboard/products/products')).toBeNull()
-		expect(resolveBackTarget('/dashboard/products/auctions')).toBeNull()
+		expect(resolveBackTarget('/dashboard/catalog/products')).toBeNull()
+		expect(resolveBackTarget('/dashboard/catalog/auctions')).toBeNull()
 		expect(resolveBackTarget('/messages')).toBeNull()
-		expect(resolveBackTarget('/dashboard/messages')).toBeNull()
+		expect(resolveBackTarget('/dashboard/home/messages')).toBeNull()
 	})
 
 	test('routes collection and auction details to their parents', () => {
-		expect(resolveBackTarget('/dashboard/products/collections/c1')).toEqual({
+		expect(resolveBackTarget('/dashboard/catalog/collections/c1')).toEqual({
 			kind: 'route',
-			path: '/dashboard/products/collections',
+			path: '/dashboard/catalog/collections',
 			label: '🗂️ Collections',
 		})
-		expect(resolveBackTarget('/dashboard/products/auctions/a1')).toEqual({
+		expect(resolveBackTarget('/dashboard/catalog/auctions/a1')).toEqual({
 			kind: 'route',
-			path: '/dashboard/products/auctions',
+			path: '/dashboard/catalog/auctions',
 			label: '🔨 Auctions',
 		})
 		expect(resolveBackTarget('/messages/npub1abc')).toEqual({
@@ -411,9 +427,9 @@ describe('resolveBackTarget', () => {
 			path: '/messages',
 			label: '✉️ Messages',
 		})
-		expect(resolveBackTarget('/dashboard/messages/npub1abc')).toEqual({
+		expect(resolveBackTarget('/dashboard/home/messages/npub1abc')).toEqual({
 			kind: 'route',
-			path: '/dashboard/messages',
+			path: '/dashboard/home/messages',
 			label: '✉️ Messages',
 		})
 	})
@@ -424,17 +440,17 @@ describe('resolveBackTarget', () => {
 
 	test('returns null for routes with no back rule', () => {
 		expect(resolveBackTarget('/dashboard')).toBeNull()
-		expect(resolveBackTarget('/dashboard/about')).toBeNull()
+		expect(resolveBackTarget('/dashboard/other/about')).toBeNull()
 		expect(resolveBackTarget('/dashboard/account/profile')).toBeNull()
 	})
 })
 
 describe('isFullBleedRoute', () => {
 	test('is true for the routes the legacy p-0 chain listed', () => {
-		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/sales/sales')).toBe(true)
-		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/products/migration-tool')).toBe(true)
+		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/home/sales')).toBe(true)
+		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/catalog/migration-tool')).toBe(true)
 		expect(isFullBleedRoute(DASHBOARD_NAV, '/admin/team')).toBe(true)
-		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/about')).toBe(true)
+		expect(isFullBleedRoute(DASHBOARD_NAV, '/dashboard/other/about')).toBe(true)
 	})
 
 	test('is false for routes outside the navigation', () => {
@@ -447,7 +463,7 @@ describe('isEditorWorkspaceRoute', () => {
 	test('is true for the two page builders', () => {
 		expect(isEditorWorkspaceRoute('/admin/pages/home')).toBe(true)
 		expect(isEditorWorkspaceRoute('/admin/pages/about-us/')).toBe(true)
-		expect(isEditorWorkspaceRoute('/dashboard/account/profile-page')).toBe(true)
+		expect(isEditorWorkspaceRoute('/dashboard/catalog/storefront')).toBe(true)
 	})
 
 	test('is false for the page list and ordinary settings pages', () => {
@@ -464,7 +480,7 @@ describe('showsPageTitle', () => {
 	})
 
 	test('shows a title only for routes not declared to hide it', () => {
-		expect(showsPageTitle(DASHBOARD_NAV, '/dashboard/products/products')).toBe(false)
+		expect(showsPageTitle(DASHBOARD_NAV, '/dashboard/catalog/products')).toBe(false)
 		expect(showsPageTitle(DASHBOARD_NAV, '/dashboard/account/profile')).toBe(false)
 	})
 

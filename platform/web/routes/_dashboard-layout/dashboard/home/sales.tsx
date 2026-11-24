@@ -10,7 +10,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useEffect, useMemo, useState } from 'react'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/sales/sales')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/home/sales')({
 	component: SalesComponent,
 })
 

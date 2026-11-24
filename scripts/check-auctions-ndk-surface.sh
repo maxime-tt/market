@@ -255,7 +255,7 @@ GLOBS=(
 	# NewAuctionContent re-export shell) moved verbatim to `platform/web/auctions/`, joining
 	# the existing `platform/web/auctions/*.tsx` family (scanned-set size unchanged,
 	# MIN_SCANNED stays 87). Re-add a src family if an auction sheet-contents file reappears.
-	"$ROOT"/platform/web/routes/_dashboard-layout/dashboard/products/auctions*.tsx
+	"$ROOT"/platform/web/routes/_dashboard-layout/dashboard/catalog/auctions*.tsx
 	# D1 slice-8 destinations: the framework-free auction reader and the React
 	# binding the `src/queries/auctions.tsx` shim re-exports. Both families must
 	# keep matching at least one file (the coverage rule above), so a future move

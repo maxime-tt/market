@@ -75,7 +75,7 @@ function OnboardingComponent() {
 	const listings = products ?? []
 	const listingCount = listings.length
 
-	const becomeSeller = async (to: '/dashboard' | '/dashboard/products/products/new') => {
+	const becomeSeller = async (to: '/dashboard' | '/dashboard/catalog/products/new') => {
 		if (!appPubkey) {
 			toast.error('This instance is not configured yet. Please try again later.')
 			return
@@ -106,7 +106,7 @@ function OnboardingComponent() {
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
-						<Link to="/dashboard/products/migration-tool">
+						<Link to="/dashboard/catalog/migration-tool">
 							<Button
 								variant="outline"
 								className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal"
@@ -162,7 +162,7 @@ function OnboardingComponent() {
 								<Button
 									variant="default"
 									className="mt-2"
-									onClick={() => becomeSeller('/dashboard/products/products/new')}
+									onClick={() => becomeSeller('/dashboard/catalog/products/new')}
 									disabled={isSubmitting}
 								>
 									Create your first product

@@ -75,7 +75,7 @@ test.describe('storefront page builder', () => {
 		await publishStorefrontPage(MERCHANT_SK, baselinePage(false))
 	})
 
-	const BUILDER_PATH = '/dashboard/account/profile-page'
+	const BUILDER_PATH = '/dashboard/catalog/storefront'
 	const MERCHANT_PK = '86a82cab18b293f53cbaaae8cdcbee3f7ec427fdf9f9c933db77800bb5ef38a0'
 
 	async function openBuilder(page: Page) {
@@ -84,7 +84,7 @@ test.describe('storefront page builder', () => {
 		const header = page.getByTestId('storefront-editor-header')
 		const topRow = header.getByTestId('storefront-header-top-row')
 		const toolbarRow = header.getByTestId('storefront-header-toolbar-row')
-		await expect(header.getByRole('heading', { name: 'My page' })).toBeVisible()
+		await expect(header.getByRole('heading', { name: 'Storefront' })).toBeVisible()
 		await expect(topRow.getByTestId('storefront-view-live')).toBeVisible()
 		await expect(topRow.getByTestId('storefront-enable-toggle')).toBeVisible()
 		await expect(topRow.getByTestId('storefront-publish')).toBeVisible({ timeout: 20_000 })
@@ -318,7 +318,7 @@ test.describe('storefront setup wizard', () => {
 	const NEW_USER_SK = 'e61ae5a4f505026e3d2b5aeba82c748b6b799346a1e98e266d7252cddb8f502b'
 	const NEW_USER_PK = '2edec1b799cd2f41f70a5ff0edc10d2260a57d62f39072aab4eb8174b7ca912a'
 
-	const BUILDER_PATH = '/dashboard/account/profile-page'
+	const BUILDER_PATH = '/dashboard/catalog/storefront'
 
 	// Disabled unconditionally, win or fail — `newUserPage` is shared with other
 	// spec files (user-profile.spec.ts), and an enabled page would change what

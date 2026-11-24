@@ -24,7 +24,7 @@ interface ConversationDetailProps {
 
 /**
  * One conversation's detail body. Extracted from the `/messages/$pubkey` route
- * so the browse route and its `/dashboard/messages/$pubkey` twin render the
+ * so the browse route and its `/dashboard/home/messages/$pubkey` twin render the
  * same screen (ADR-0049 §5).
  */
 export function ConversationDetail({ pubkey }: ConversationDetailProps) {

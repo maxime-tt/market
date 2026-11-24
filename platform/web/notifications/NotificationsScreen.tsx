@@ -5,7 +5,7 @@
  * view reads the existing notification ledger, so this screen surfaces the ten counters that already feed the
  * sidebar badges instead of inventing a count of its own.
  *
- * Shared by browse `/notifications` and the seller `/dashboard/notifications` twin.
+ * Shared by browse `/notifications` and the seller `/dashboard/home/notifications` twin.
  */
 import { NotificationsView } from '@platform/web/notifications/NotificationsView'
 import { PageHeader } from '@ui/layout/page-header'

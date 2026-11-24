@@ -98,8 +98,8 @@ describe('CatalogueLotCard — what it may state', () => {
 	})
 
 	test('the card links to the host-resolved href and carries the read state', () => {
-		const html = renderCard(card(), 'incomplete', 2000, '/dashboard/products/auctions/lot-1?seller=x')
-		expect(html).toContain('href="/dashboard/products/auctions/lot-1?seller=x"')
+		const html = renderCard(card(), 'incomplete', 2000, '/dashboard/catalog/auctions/lot-1?seller=x')
+		expect(html).toContain('href="/dashboard/catalog/auctions/lot-1?seller=x"')
 		expect(html).toContain('data-slot="arena-auction-card"')
 		expect(html).toContain('data-state="incomplete"')
 	})

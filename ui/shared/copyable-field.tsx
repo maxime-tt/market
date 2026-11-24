@@ -16,7 +16,7 @@ export interface CopyableFieldProps {
 /**
  * Bordered row showing one copyable string with a leading icon.
  *
- * Lifted out of `platform/web/routes/_dashboard-layout/dashboard/about.tsx`,
+ * Lifted out of `platform/web/routes/_dashboard-layout/dashboard/other/about.tsx`,
  * which also carried its own hand-rolled copy button. The copy control is now
  * the canonical `shared/copy-button`: same 32px ghost button and 16px icon as
  * the hand-rolled one, but one implementation of the clipboard write, the

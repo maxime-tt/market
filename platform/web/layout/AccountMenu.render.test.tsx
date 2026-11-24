@@ -157,9 +157,9 @@ async function renderMenu(): Promise<void> {
 		createRoute({ getParentRoute: () => rootRoute, path: '/profile/$profileId', component: () => null }),
 		// The notification rows link to the screens their counters belong to.
 		createRoute({ getParentRoute: () => rootRoute, path: '/bids', component: () => null }),
-		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/sales/sales', component: () => null }),
-		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/products/products', component: () => null }),
-		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/products/auctions', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/home/sales', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/catalog/products', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/catalog/auctions', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
 	currentRouter = router
@@ -362,7 +362,7 @@ describe('AccountMenu — the notifications panel', () => {
 		})
 		await flush()
 
-		expect(currentRouter.state.location.pathname).toBe('/dashboard/sales/sales')
+		expect(currentRouter.state.location.pathname).toBe('/dashboard/home/sales')
 		expect(element('account-menu-content')).toBeNull()
 	})
 })

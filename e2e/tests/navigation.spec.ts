@@ -29,8 +29,8 @@ test.describe('Navigation', () => {
 		await merchantPage.goto('/dashboard')
 
 		// Verify key dashboard nav section headings are visible
-		await expect(merchantPage.getByRole('heading', { name: 'SALES' })).toBeVisible()
-		await expect(merchantPage.getByRole('heading', { name: 'PRODUCTS' })).toBeVisible()
+		await expect(merchantPage.getByRole('heading', { name: 'HOME' })).toBeVisible()
+		await expect(merchantPage.getByRole('heading', { name: 'CATALOG' })).toBeVisible()
 		await expect(merchantPage.getByRole('heading', { name: 'ACCOUNT' })).toBeVisible()
 	})
 
@@ -42,6 +42,6 @@ test.describe('Navigation', () => {
 			.locator('[data-slot="sidebar-nav"]')
 			.getByRole('link', { name: /Products/i })
 			.click()
-		await expect(merchantPage).toHaveURL(/\/dashboard\/products/)
+		await expect(merchantPage).toHaveURL(/\/dashboard\/catalog\/products/)
 	})
 })

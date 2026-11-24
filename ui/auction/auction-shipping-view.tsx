@@ -105,7 +105,7 @@ export function AuctionShippingView({
 						description="Create some from the "
 						action={
 							<span className="text-sm text-text-mid">
-								<UiLink href="/dashboard/products/shipping-options" className="text-fill-accent underline">
+								<UiLink href="/dashboard/catalog/shipping-options" className="text-fill-accent underline">
 									shipping options
 								</UiLink>{' '}
 								page, then come back here.

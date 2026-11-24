@@ -97,7 +97,7 @@ export function SellerAuctionLotHost({ d, seller, now, read, onRetry }: SellerAu
 				status={read.status}
 				relayHealth={read.relayHealth}
 				now={now}
-				backHref="/dashboard/products/auctions"
+				backHref="/dashboard/catalog/auctions"
 				chainClockLabel={read.chainClock === null ? null : chainClockLabel(read.chainClock)}
 				sellerIdentity={view === null ? undefined : <UserCardHost pubkey={view.seller} />}
 			/>

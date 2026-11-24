@@ -211,7 +211,7 @@ test.describe('Test listing labels (ADR-0009)', () => {
 		const coordinate = productCoordinate(product)
 
 		// Open the product edit page (productId = event id)
-		await safeGoto(merchantPage, `/dashboard/products/products/${product.id}`)
+		await safeGoto(merchantPage, `/dashboard/catalog/products/${product.id}`)
 
 		// The PII exposure warning (root-level dialog for users with seeded
 		// order events) intercepts pointer events — dismiss it if it appears.
@@ -265,7 +265,7 @@ test.describe('Test listing labels (ADR-0009)', () => {
 		// Seed a product by devUser2 (the buyer IS the seller of this product)
 		const product = await seedProduct(devUser2.sk, `Non-admin Label Product ${Date.now()}`)
 
-		await safeGoto(buyerPage, `/dashboard/products/products/${product.id}`)
+		await safeGoto(buyerPage, `/dashboard/catalog/products/${product.id}`)
 
 		// Wait for the edit page to settle, then confirm no label actions
 		await expect(buyerPage.getByTestId('mark-test-label-product-button')).toHaveCount(0, { timeout: 15_000 })

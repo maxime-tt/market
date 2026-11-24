@@ -7,7 +7,7 @@ import { cn } from '../utils/cn'
 
 /**
  * Auction detail presentations, lifted out of the operator auction route
- * (`platform/web/routes/_dashboard-layout/dashboard/products/auctions.$auctionId.tsx`).
+ * (`platform/web/routes/_dashboard-layout/dashboard/catalog/auctions.$auctionId.tsx`).
  *
  * The route is an assembler and must not define components. Four inline
  * components and two raw status-style maps moved here:

@@ -47,7 +47,7 @@ async function waitForProductForm(page: Page) {
 }
 
 async function openNewProductForm(page: Page) {
-	await page.goto('/dashboard/products/products/new')
+	await page.goto('/dashboard/catalog/products/new')
 	await waitForProductForm(page)
 }
 

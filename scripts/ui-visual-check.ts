@@ -47,8 +47,8 @@ const ROUTES: Array<[path: string, name: string]> = [
 	['/products', 'products'],
 	['/auctions', 'auctions-index'],
 	['/dashboard', 'dashboard-home'],
-	['/dashboard/products/auctions', 'dashboard-auctions-list'],
-	['/dashboard/products/shipping-options', 'shipping-options'],
+	['/dashboard/catalog/auctions', 'dashboard-auctions-list'],
+	['/dashboard/catalog/shipping-options', 'shipping-options'],
 	['/dashboard/account/receiving-payments', 'receiving-payments'],
 	['/dashboard/account/vanity-url', 'vanity-url'],
 	['/dashboard/account/nostr-address', 'nostr-address'],
@@ -58,7 +58,7 @@ const ROUTES: Array<[path: string, name: string]> = [
 	['/admin/featured-items', 'featured-items'],
 	['/admin/app-miscelleneous', 'app-miscelleneous'],
 	['/bids', 'bids'],
-	['/dashboard/about', 'about'],
+	['/dashboard/other/about', 'about'],
 	['/checkout', 'checkout'],
 ]
 

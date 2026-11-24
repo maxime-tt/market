@@ -3,7 +3,7 @@ import { ConversationDetail } from './ConversationDetail'
 
 /**
  * The two addresses of one conversation screen (ADR-0049 §5): browse
- * `/messages/$pubkey` and its seller-console twin `/dashboard/messages/$pubkey`.
+ * `/messages/$pubkey` and its seller-console twin `/dashboard/home/messages/$pubkey`.
  *
  * The param read lives here rather than in the route files, because a route
  * file may not declare a component (ADR-0007's assembler boundary,
@@ -12,7 +12,7 @@ import { ConversationDetail } from './ConversationDetail'
  * a runtime one.
  */
 const browseDetail = getRouteApi('/messages/$pubkey')
-const consoleDetail = getRouteApi('/dashboard/messages/$pubkey')
+const consoleDetail = getRouteApi('/dashboard/home/messages/$pubkey')
 
 export function BrowseConversationDetailRoute() {
 	const { pubkey } = browseDetail.useParams()

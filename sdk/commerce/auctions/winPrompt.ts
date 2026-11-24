@@ -7,5 +7,5 @@
  */
 export const shouldUseNonBlockingAuctionWinPrompt = (pathname: string): boolean =>
 	/^\/auctions\/[^/]+\/?$/.test(pathname) ||
-	/^\/dashboard\/products\/auctions\/[^/]+\/?$/.test(pathname) ||
+	/^\/dashboard\/catalog\/auctions\/[^/]+\/?$/.test(pathname) ||
 	/^\/dashboard\/orders\/[^/]+\/?$/.test(pathname)

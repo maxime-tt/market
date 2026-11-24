@@ -16,7 +16,7 @@ import { useMemo } from 'react'
 // product-specific styling.
 import '@platform/web/v4v/emoji-animations.css'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/sales/circular-economy')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/home/circular-economy')({
 	component: CircularEconomyComponent,
 })
 

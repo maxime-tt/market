@@ -57,7 +57,7 @@ export function CollectionFormContent({ className = '', showFooter = true }: { c
 
 					// Close the sheet and navigate
 					document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-					navigate({ to: '/dashboard/products/collections' })
+					navigate({ to: '/dashboard/catalog/collections' })
 				}
 			} catch (error) {
 				// Error handling is done by the mutation hooks

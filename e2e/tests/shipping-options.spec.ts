@@ -6,7 +6,7 @@ test.describe('Shipping Option Creation', () => {
 	test('creates shipping option using a template', async ({ merchantPage }) => {
 		test.setTimeout(60_000)
 
-		await merchantPage.goto('/dashboard/products/shipping-options')
+		await merchantPage.goto('/dashboard/catalog/shipping-options')
 
 		// Wait for existing seeded shipping options to load
 		await expect(merchantPage.getByText('Worldwide Standard').first()).toBeVisible({ timeout: 15_000 })
@@ -43,7 +43,7 @@ test.describe('Shipping Option Creation', () => {
 	test('creates shipping option with manual country selection', async ({ merchantPage }) => {
 		test.setTimeout(60_000)
 
-		await merchantPage.goto('/dashboard/products/shipping-options')
+		await merchantPage.goto('/dashboard/catalog/shipping-options')
 
 		// Wait for page to load
 		await expect(merchantPage.getByText('Worldwide Standard').first()).toBeVisible({ timeout: 15_000 })
@@ -90,7 +90,7 @@ test.describe('Shipping Option Creation', () => {
 	test('creates worldwide shipping option using checkbox', async ({ merchantPage }) => {
 		test.setTimeout(60_000)
 
-		await merchantPage.goto('/dashboard/products/shipping-options')
+		await merchantPage.goto('/dashboard/catalog/shipping-options')
 
 		// Wait for page to load
 		await expect(merchantPage.getByText('Worldwide Standard').first()).toBeVisible({ timeout: 15_000 })

@@ -132,7 +132,7 @@ async function dismissPiiDialog(page: Page): Promise<void> {
 
 /** Mark the product as a test listing from its dashboard edit page. */
 async function markAsTestFromDashboard(page: Page, productEventId: string): Promise<void> {
-	await safeGoto(page, `/dashboard/products/products/${productEventId}`)
+	await safeGoto(page, `/dashboard/catalog/products/${productEventId}`)
 	await dismissPiiDialog(page)
 
 	const markButton = page.getByTestId('mark-test-label-product-button')
@@ -150,7 +150,7 @@ async function markAsTestFromDashboard(page: Page, productEventId: string): Prom
 
 /** Unmark the product from its dashboard edit page. */
 async function unmarkAsTestFromDashboard(page: Page, productEventId: string): Promise<void> {
-	await safeGoto(page, `/dashboard/products/products/${productEventId}`)
+	await safeGoto(page, `/dashboard/catalog/products/${productEventId}`)
 	await dismissPiiDialog(page)
 
 	const unmarkButton = page.getByTestId('unmark-test-label-product-button')

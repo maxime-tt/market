@@ -112,7 +112,7 @@ function ProductListItem({
 	)
 }
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/products')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/products')({
 	component: ProductsOverviewComponent,
 })
 
@@ -145,11 +145,11 @@ function ProductsOverviewComponent() {
 	// Check if we're on a child route (editing or creating a product)
 	const isOnChildRoute =
 		matchRoute({
-			to: '/dashboard/products/products/$productId',
+			to: '/dashboard/catalog/products/$productId',
 			fuzzy: true,
 		}) ||
 		matchRoute({
-			to: '/dashboard/products/products/new',
+			to: '/dashboard/catalog/products/new',
 			fuzzy: true,
 		})
 
@@ -194,13 +194,13 @@ function ProductsOverviewComponent() {
 
 	const handleAddProductClick = () => {
 		navigate({
-			to: '/dashboard/products/products/new',
+			to: '/dashboard/catalog/products/new',
 		})
 	}
 
 	const handleEditProductClick = (productId: string) => {
 		navigate({
-			to: '/dashboard/products/products/$productId',
+			to: '/dashboard/catalog/products/$productId',
 			params: { productId },
 		})
 	}
@@ -251,7 +251,7 @@ function ProductsOverviewComponent() {
 					</Select>
 					{/* Migration Tool (NIP-15 → NIP-99 listings) left the sidebar (ADR-0041); it lives here now. */}
 					<Link
-						to="/dashboard/products/migration-tool"
+						to="/dashboard/catalog/migration-tool"
 						className={cn(buttonVariants({ variant: 'outline' }), 'flex items-center gap-2 text-sm')}
 						data-testid="products-migration-tool"
 					>
@@ -289,7 +289,7 @@ function ProductsOverviewComponent() {
 						<span className="w-5 h-5 i-product" /> Add A Product
 					</Button>
 					<Link
-						to="/dashboard/products/migration-tool"
+						to="/dashboard/catalog/migration-tool"
 						className={cn(buttonVariants({ variant: 'outline' }), 'flex w-full justify-center items-center gap-2')}
 						data-testid="products-migration-tool-mobile"
 					>

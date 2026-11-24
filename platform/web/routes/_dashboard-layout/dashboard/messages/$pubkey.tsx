@@ -1,6 +1,11 @@
-import { ConsoleConversationDetailRoute } from '@platform/web/messages/ConversationDetailRoute'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/**
+ * `/dashboard/messages/$pubkey` → `/dashboard/home/messages/$pubkey`.
+ * The redirect carries the counterparty's pubkey to the new path.
+ */
 export const Route = createFileRoute('/_dashboard-layout/dashboard/messages/$pubkey')({
-	component: ConsoleConversationDetailRoute,
+	beforeLoad: ({ params }) => {
+		throw redirect({ to: '/dashboard/home/messages/$pubkey', params: { pubkey: params.pubkey }, replace: true })
+	},
 })

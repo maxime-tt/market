@@ -152,7 +152,7 @@ Before you begin, make sure you have:
   - Query options
   - Usage in components
 
-- [ ] **Route Pattern**: Review `src/routes/dashboard/products/`
+- [ ] **Route Pattern**: Review `src/routes/dashboard/catalog/`
   - Route loaders
   - Type-safe params
   - Data prefetching

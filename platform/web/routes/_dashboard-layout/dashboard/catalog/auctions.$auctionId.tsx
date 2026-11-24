@@ -1,5 +1,5 @@
 /**
- * `/dashboard/products/auctions/$auctionId` — one 1440 lot, read from relays,
+ * `/dashboard/catalog/auctions/$auctionId` — one 1440 lot, read from relays,
  * **read-only**.
  *
  * The route param is the auction's **`d` tag**, not a 30408 event id: a `d` is
@@ -36,7 +36,7 @@ const sellerAuctionDetailSearchSchema = z.object({
 	seller: z.string().optional(),
 })
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/auctions/$auctionId')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/auctions/$auctionId')({
 	validateSearch: sellerAuctionDetailSearchSchema,
 	component: DashboardAuctionDetailRoute,
 })

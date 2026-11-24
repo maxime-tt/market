@@ -248,7 +248,7 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 	// Handle add product
 	const handleAddProduct = () => {
 		productFormActions.reset()
-		navigate({ to: '/dashboard/products/products/new' })
+		navigate({ to: '/dashboard/catalog/products/new' })
 	}
 
 	// Handle message button

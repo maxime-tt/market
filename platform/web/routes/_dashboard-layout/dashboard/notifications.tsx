@@ -1,6 +1,8 @@
-import { NotificationsScreen } from '@platform/web/notifications/NotificationsScreen'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/** `/dashboard/notifications` → `/dashboard/home/notifications`. */
 export const Route = createFileRoute('/_dashboard-layout/dashboard/notifications')({
-	component: NotificationsScreen,
+	beforeLoad: () => {
+		throw redirect({ to: '/dashboard/home/notifications', replace: true })
+	},
 })

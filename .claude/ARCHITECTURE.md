@@ -550,8 +550,8 @@ routes/
         ├── index.tsx       → /dashboard
         ├── account/
         │   └── profile.tsx → /dashboard/account/profile
-        └── products/
-            └── new.tsx     → /dashboard/products/new
+        └── catalog/products/
+            └── new.tsx     → /dashboard/catalog/products/new
 ```
 
 ### Route Configuration

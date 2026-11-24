@@ -1128,7 +1128,7 @@ function ShippingOptionForm({ shippingOption, isOpen, onOpenChange, onSuccess }:
 	)
 }
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/shipping-options')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/shipping-options')({
 	component: ShippingOptionsComponent,
 })
 

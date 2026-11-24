@@ -16,7 +16,7 @@ export interface ConversationItemData {
 
 /**
  * The conversation-row href for a given route prefix. `detailBase` is where the
- * detail route is mounted: `/messages` in browse, `/dashboard/messages` in the
+ * detail route is mounted: `/messages` in browse, `/dashboard/home/messages` in the
  * seller console (ADR-0049 §5).
  */
 export const conversationHrefFor = (pubkey: string, detailBase = '/messages') => `${detailBase}/${pubkey}`
@@ -28,7 +28,7 @@ interface ConversationListItemHostProps {
 	conversation: ConversationItemData
 	/**
 	 * Route prefix the row links into. Browse uses `/messages` (the default);
-	 * the seller console passes `/dashboard/messages` (ADR-0049 §5).
+	 * the seller console passes `/dashboard/home/messages` (ADR-0049 §5).
 	 */
 	detailBase?: string
 }

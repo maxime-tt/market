@@ -17,8 +17,8 @@ export function MessagesScreen({
 	detailBase,
 }: {
 	/** The detail route to match: `/messages/$pubkey` or its console twin. */
-	detailTo: '/messages/$pubkey' | '/dashboard/messages/$pubkey'
-	/** Where the rows link: `/messages` or `/dashboard/messages`. */
+	detailTo: '/messages/$pubkey' | '/dashboard/home/messages/$pubkey'
+	/** Where the rows link: `/messages` or `/dashboard/home/messages`. */
 	detailBase: string
 }) {
 	const matchRoute = useMatchRoute()
@@ -42,7 +42,7 @@ export function BrowseMessagesScreen() {
 	return <MessagesScreen detailTo="/messages/$pubkey" detailBase="/messages" />
 }
 
-/** Seller `/dashboard/messages` — the same list and detail switch, console address. */
+/** Seller `/dashboard/home/messages` — the same list and detail switch, console address. */
 export function ConsoleMessagesScreen() {
-	return <MessagesScreen detailTo="/dashboard/messages/$pubkey" detailBase="/dashboard/messages" />
+	return <MessagesScreen detailTo="/dashboard/home/messages/$pubkey" detailBase="/dashboard/home/messages" />
 }

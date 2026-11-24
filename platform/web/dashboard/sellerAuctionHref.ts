@@ -1,7 +1,7 @@
 /**
  * `sellerAuctionHref.ts` — the dashboard's address for one of the seller's lots.
  *
- * `/dashboard/products/auctions/<d>?seller=<seller>`.
+ * `/dashboard/catalog/auctions/<d>?seller=<seller>`.
  *
  * A `d` is scoped to its seller, so the seller key rides along and the address
  * is unambiguous without the detail page having to guess a seller. This is the
@@ -10,5 +10,5 @@
  * definition without importing each other.
  */
 export function sellerAuctionHref(d: string, seller: string): string {
-	return `/dashboard/products/auctions/${encodeURIComponent(d)}?seller=${encodeURIComponent(seller)}`
+	return `/dashboard/catalog/auctions/${encodeURIComponent(d)}?seller=${encodeURIComponent(seller)}`
 }

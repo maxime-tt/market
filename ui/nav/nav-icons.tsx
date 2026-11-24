@@ -37,23 +37,23 @@ import {
  * The emoji stay in the model as data for the surfaces that still use them.
  */
 export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
-	'/dashboard/sales/sales': Banknote,
+	'/dashboard/home/sales': Banknote,
 	'/messages': MessagesSquare,
-	'/dashboard/messages': MessagesSquare,
-	'/dashboard/notifications': Bell,
-	'/dashboard/sales/circular-economy': Recycle,
-	'/dashboard/products/products': Package,
-	'/dashboard/products/auctions': Gavel,
+	'/dashboard/home/messages': MessagesSquare,
+	'/dashboard/home/notifications': Bell,
+	'/dashboard/home/circular-economy': Recycle,
+	'/dashboard/catalog/products': Package,
+	'/dashboard/catalog/auctions': Gavel,
 	'/bids': Receipt,
-	'/dashboard/products/collections': FolderOpen,
-	'/dashboard/products/migration-tool': ArrowRightLeft,
-	'/dashboard/products/shipping-options': Truck,
+	'/dashboard/catalog/collections': FolderOpen,
+	'/dashboard/catalog/migration-tool': ArrowRightLeft,
+	'/dashboard/catalog/shipping-options': Truck,
 	'/dashboard/account/vanity-url': Link,
 	'/dashboard/account/nostr-address': AtSign,
 	'/dashboard/account/profile': User,
-	'/dashboard/account/profile-page': Palette,
+	'/dashboard/catalog/storefront': Palette,
 	'/dashboard/account/receiving-payments': HandCoins,
-	'/dashboard/preferences': SlidersHorizontal,
+	'/dashboard/other/preferences': SlidersHorizontal,
 	'/dashboard/profile': User,
 	'/purchases': ShoppingBag,
 	'/notifications': Bell,
@@ -67,7 +67,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/admin/routes': Route,
 	'/admin/pages': FileText,
 	'/admin/pages/home': House,
-	'/dashboard/about': Info,
+	'/dashboard/other/about': Info,
 }
 
 /** The icon for a nav path, with a neutral dot for any path added later without one. */

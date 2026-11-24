@@ -7,7 +7,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useEffect } from 'react'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/collections/$collectionId')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/collections/$collectionId')({
 	component: EditCollectionComponent,
 })
 

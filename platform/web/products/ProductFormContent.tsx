@@ -186,7 +186,7 @@ export function ProductFormContent({
 
 						// Navigate to product list when updating, to specific product when creating
 						if (editingProductId) {
-							navigate({ to: '/dashboard/products/products' })
+							navigate({ to: '/dashboard/catalog/products' })
 						} else {
 							// Only the new event id is known here; its old-style path redirects to the clean URL (ADR-0047).
 							navigate({ href: legacyProductPath(result) })

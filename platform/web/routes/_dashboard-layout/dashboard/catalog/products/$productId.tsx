@@ -15,7 +15,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export const Route = createFileRoute('/_dashboard-layout/dashboard/products/products/$productId')({
+export const Route = createFileRoute('/_dashboard-layout/dashboard/catalog/products/$productId')({
 	component: EditProductComponent,
 })
 

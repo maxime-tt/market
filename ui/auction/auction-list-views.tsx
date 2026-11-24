@@ -14,7 +14,7 @@ import { AuctionActivityRow } from './auction-overview-views'
 
 /**
  * Auction **list** presentations, lifted out of the dashboard auctions route
- * (`platform/web/routes/_dashboard-layout/dashboard/products/auctions.tsx`).
+ * (`platform/web/routes/_dashboard-layout/dashboard/catalog/auctions.tsx`).
  *
  * The route is an assembler and must not define components. Everything that
  * acquires data — the notification store, the comments / live-chat /

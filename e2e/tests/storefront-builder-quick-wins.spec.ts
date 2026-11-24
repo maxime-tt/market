@@ -12,7 +12,7 @@ import { expect, test } from '../fixtures'
  * it; nothing here presses Publish.
  */
 
-const BUILDER_PATH = '/dashboard/account/profile-page'
+const BUILDER_PATH = '/dashboard/catalog/storefront'
 
 test.describe('website builder sign-in', () => {
 	test.use({ scenario: 'merchant', recordVideo: true })
@@ -33,7 +33,7 @@ test.describe('website builder sign-in', () => {
 	})
 
 	test('other dashboard pages keep the generic prompt', async ({ unauthenticatedPage: page }) => {
-		await page.goto('/dashboard/products/products')
+		await page.goto('/dashboard/catalog/products')
 		await expect(page.getByText('Please log in to view')).toBeVisible({ timeout: 20_000 })
 		await expect(page.getByTestId('storefront-sign-in')).toHaveCount(0)
 	})
@@ -47,7 +47,7 @@ test.describe('website builder editor', () => {
 		await page.goto(BUILDER_PATH)
 		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 
-		await expect(page.getByTestId('dashboard-workspace-title')).toContainText('My page')
+		await expect(page.getByTestId('dashboard-workspace-title')).toContainText('Storefront')
 
 		// Category titles in drawer order. Magazine and Zine are home-page
 		// furniture and are not offered on a seller's own page.

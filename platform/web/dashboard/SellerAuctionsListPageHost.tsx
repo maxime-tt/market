@@ -1,5 +1,5 @@
 /**
- * `SellerAuctionsListPageHost.tsx` — the seller's `/dashboard/products/auctions`
+ * `SellerAuctionsListPageHost.tsx` — the seller's `/dashboard/catalog/auctions`
  * list page: the one whole-arena 1440 read, projected to the signed-in seller's
  * own lots, behind the page chrome (the header and the create affordances).
  *

@@ -32,9 +32,9 @@ test('projects the dashboard model into sections, in model order', async ({ page
 	await expect(sidebar.locator('[data-slot="sidebar-nav"]')).toHaveCount(1)
 
 	const headings = sidebar.locator('h3')
-	await expect(headings.first()).toHaveText('SALES')
+	await expect(headings.first()).toHaveText('HOME')
 	// Model order, and only non-admin sections for a non-admin viewer.
-	expect(await headings.allTextContents()).toEqual(['SALES', 'PRODUCTS', 'ACCOUNT', 'WEBSITE'])
+	expect(await headings.allTextContents()).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER'])
 	await expect(sidebar).not.toContainText('APP SETTINGS')
 
 	// The emoji and title are joined by the renderer, never parsed out of one string.

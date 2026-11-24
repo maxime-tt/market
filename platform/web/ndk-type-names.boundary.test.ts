@@ -69,7 +69,7 @@ const BOUNDARY_LEAK_ALLOWLIST = new Set([
 	'platform/web/messaging/Comments.tsx',
 	'platform/web/messaging/SocialInteractionsHost.tsx',
 	'platform/web/orders/ordersQuery.ts',
-	'platform/web/routes/_dashboard-layout/dashboard/products/migration-tool.tsx',
+	'platform/web/routes/_dashboard-layout/dashboard/catalog/migration-tool.tsx',
 	// collections (batch 3): the only blocker left is the app-relay fetch entry point —
 	// `fetchEventsByFilter(filter: NDKFilter)` in the transport boundary takes the NDK filter type,
 	// and its branded `kinds` is not satisfiable from a structural `EventFilter`. The read context's

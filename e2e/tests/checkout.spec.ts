@@ -116,7 +116,7 @@ test.describe('Checkout', () => {
 		expect(receiptEvents.length).toBeGreaterThanOrEqual(1)
 
 		// ─── 9. Verify seller sees the order ─────────────────────────
-		await merchantPage.goto('/dashboard/sales/sales')
+		await merchantPage.goto('/dashboard/home/sales')
 		await expect(merchantPage.getByText('Loading sales...')).toBeVisible({ timeout: 15_000 })
 
 		// Wait for order rows to render (innerText only returns visible text,

@@ -51,7 +51,7 @@ function renderBlock<T extends StorefrontBlockType>(type: T) {
 }
 
 /** Where the editor sends an author to list a product. */
-export const ADD_PRODUCT_HREF = '/dashboard/products/products/new'
+export const ADD_PRODUCT_HREF = '/dashboard/catalog/products/new'
 
 const productGridSourceOptions = [
 	{ label: 'All my products', value: 'all' },

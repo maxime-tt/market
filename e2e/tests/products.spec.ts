@@ -65,7 +65,7 @@ async function createFreshUserPage(browser: Browser) {
 
 test.describe('Product Management', () => {
 	test('products list page shows seeded products', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products')
+		await merchantPage.goto('/dashboard/catalog/products')
 
 		// Seeded products should appear in the list
 		await expect(merchantPage.getByText('Bitcoin Hardware Wallet')).toBeVisible({ timeout: 10_000 })
@@ -73,7 +73,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('can navigate to create product page', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products')
+		await merchantPage.goto('/dashboard/catalog/products')
 
 		// Click "Add A Product" button
 		await merchantPage.getByRole('button', { name: /add.*product/i }).click()
@@ -83,7 +83,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('cannot advance from name tab when title is missing', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 
 		await merchantPage.getByTestId('product-description-input').fill('Description without a title')
@@ -97,7 +97,7 @@ test.describe('Product Management', () => {
 		const { context, page } = await createFreshUserPage(browser)
 
 		try {
-			await page.goto('/dashboard/products/products/new')
+			await page.goto('/dashboard/catalog/products/new')
 			await waitForProductForm(page)
 
 			await expect(page.getByTestId('product-name-input')).toBeVisible({ timeout: 10_000 })
@@ -109,7 +109,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('required indicators match the workflow validation model', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 
 		await expect(merchantPage.getByTestId('product-tab-name')).toContainText('*')
@@ -121,7 +121,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('cannot select later tabs when earlier required tabs are incomplete', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 
 		const imagesTab = merchantPage.getByRole('tab', { name: /Images/i })
@@ -132,7 +132,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('missing required fields block progression on detail and category steps', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 
 		await merchantPage.getByTestId('product-name-input').fill('Step Blocking Product')
@@ -158,7 +158,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('backward navigation still works', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 
 		await merchantPage.getByTestId('product-name-input').fill('Back Nav Product')
@@ -174,7 +174,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('publish remains disabled until the full required set is valid', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 
 		await fillRequiredStepsUntilShipping(merchantPage, 'Publish Guard Product')
@@ -190,7 +190,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('last step uses final action semantics instead of wrapping to the first tab', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 		await fillRequiredStepsUntilShipping(merchantPage, 'Terminal Step Product')
 
@@ -201,7 +201,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('images tab uses a single effective scroll container', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 		await waitForProductForm(merchantPage)
 		await fillRequiredStepsUntilShipping(merchantPage, 'Images Scroll Product')
 
@@ -233,7 +233,7 @@ test.describe('Product Management', () => {
 	})
 
 	test('can create a new product', async ({ merchantPage }) => {
-		await merchantPage.goto('/dashboard/products/products/new')
+		await merchantPage.goto('/dashboard/catalog/products/new')
 
 		// Wait for product-form initialization to settle before interacting.
 		const productForm = merchantPage.locator('[data-testid="product-form"]')
@@ -323,7 +323,7 @@ test.describe('Product Management', () => {
 	test('can edit an existing product', async ({ merchantPage }) => {
 		test.setTimeout(60_000)
 
-		await merchantPage.goto('/dashboard/products/products')
+		await merchantPage.goto('/dashboard/catalog/products')
 
 		// Wait for seeded products to load
 		await expect(merchantPage.getByText('Bitcoin Hardware Wallet')).toBeVisible({ timeout: 10_000 })
@@ -363,7 +363,7 @@ test.describe('Product Management', () => {
 	test('can delete a product', async ({ merchantPage }) => {
 		test.setTimeout(60_000)
 
-		await merchantPage.goto('/dashboard/products/products')
+		await merchantPage.goto('/dashboard/catalog/products')
 
 		// Wait for seeded product to load
 		await expect(merchantPage.getByText('Nostr T-Shirt')).toBeVisible({ timeout: 10_000 })
