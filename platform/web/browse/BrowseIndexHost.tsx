@@ -51,6 +51,7 @@ import { ProductDetailPanel, type ProductDetailOption, type ProductDetailPanelSt
 import { formatPriceUnit } from '@ui/utils/format'
 import { recordListingEvent } from '@platform/web/analytics/listingEvents'
 import { useBrowseSearch, useBrowseFacets, useBrowseProductDetail, useBrowseFamilyChildren } from '@platform/web/browse/browseQuery'
+import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
 import { materialForPubkey, readProductPrice, type BrowseFacet, type BrowseProduct } from '@platform/web/browse/browseProductMap'
 import { getProductFamilyPriceRange, getVariationDTag, resolveProductVariation } from '@sdk/commerce/discovery'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
@@ -455,6 +456,12 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	const handleCardSelect = (id: string) => {
 		// The open card's own click is the panel's close affordance (the selected
 		// card reads "· open"); any other card opens that product.
+		const opening = p !== id
+		// Report the OPEN, never the close: the beacon says which result was
+		// picked from the rendered list, and `products` is that list in render
+		// order. Fire-and-forget — navigation below never waits on it, and a
+		// failed beacon never reaches React (see `browseClickBeacon.ts`).
+		if (opening) recordBrowseResultClick(browseResultClickPayload(products, id, q))
 		onNavigate({ q, p: p === id ? undefined : id })
 	}
 
