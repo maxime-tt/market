@@ -1,0 +1,49 @@
+diff --git a/dist/index.js b/dist/index.js
+index 7ad9dcf7721b68c43dfcddd98e87e25d7b759a07..e4fda8721a6d21a83f37a5924e958ed50c03e8e8 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -655,6 +655,17 @@ async function ensureSchema(db) {
+ 			});
+ 		}
+ 	});
++	// Dexie cannot change an object store's primary key in place. Stage the old
++	// quotes, remove the old store, and recreate it in the same upgrade transaction.
++	db.version(27.1).stores({
++		coco_cashu_melt_quotes_migration: "&[mintUrl+quote]"
++	}).upgrade(async (tx) => {
++		const rows = await tx.table("coco_cashu_melt_quotes").toArray();
++		await tx.table("coco_cashu_melt_quotes_migration").bulkAdd(rows);
++	});
++	db.version(27.2).stores({
++		coco_cashu_melt_quotes: null
++	});
+ 	db.version(28).stores({
+ 		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
+ 		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",
+@@ -674,14 +685,16 @@ async function ensureSchema(db) {
+ 		coco_cashu_payment_request_receive_attempts: "&id, requestOperationId, requestId, state, &[requestOperationId+payloadHash], [requestId+payloadHash], &transportMessageId, &receiveOperationId"
+ 	}).upgrade(async (tx) => {
+ 		const now = Date.now();
+-		await tx.table("coco_cashu_melt_quotes").toCollection().modify((row) => {
++		const rows = await tx.table("coco_cashu_melt_quotes_migration").toArray();
++		for (const row of rows) {
+ 			row.method = row.method ?? "bolt11";
+ 			row.quoteId = row.quoteId ?? row.quote ?? "";
+ 			row.lastObservedRemoteState = row.lastObservedRemoteState ?? row.state;
+ 			row.lastObservedRemoteStateAt = row.lastObservedRemoteStateAt ?? now;
+ 			row.createdAt = row.createdAt ?? now;
+ 			row.updatedAt = row.updatedAt ?? now;
+-		});
++		}
++		await tx.table("coco_cashu_melt_quotes").bulkAdd(rows);
+ 		const operations = await tx.table("coco_cashu_melt_operations").toArray();
+ 		for (const op of operations) {
+ 			if (!op.mintUrl || !op.method || !op.quoteId || op.amount == null || op.fee_reserve == null) continue;
+@@ -716,6 +729,7 @@ async function ensureSchema(db) {
+ 		}
+ 	});
+ 	db.version(29).stores({
++		coco_cashu_melt_quotes_migration: null,
+ 		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
+ 		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",
+ 		coco_cashu_counters: "&[mintUrl+keysetId]",

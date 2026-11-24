@@ -119,6 +119,7 @@
 		"@types/react-dom": "^19.2.3",
 		"@types/ws": "^8.18.1",
 		"bun": "1.4.2",
+		"fake-indexeddb": "^6.2.4",
 		"mini-svg-data-uri": "^1.4.4",
 		"playwright": "^1.60.0",
 		"prettier": "^3.8.3",
@@ -131,6 +132,7 @@
 		"nostr-tools": "2.23.3"
 	},
 	"patchedDependencies": {
-		"@puckeditor/core@0.23.0": "patches/@puckeditor%2Fcore@0.23.0.patch"
+		"@puckeditor/core@0.23.0": "patches/@puckeditor%2Fcore@0.23.0.patch",
+		"@cashu/coco-indexeddb@2.0.0": "patches/@cashu%2Fcoco-indexeddb@2.0.0.patch"
 	}
 }

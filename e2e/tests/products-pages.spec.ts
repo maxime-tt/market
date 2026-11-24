@@ -55,6 +55,20 @@ test.describe('products browse and product page', () => {
 		await expect(page).toHaveURL(/\/products\/food-and-drink$/)
 	})
 
+	test('zap is available on the product page, not on product cards', async ({ page }) => {
+		await page.route(/^https?:\/\/(?!localhost(?::|\/)|127\.0\.0\.1(?::|\/)).*/, (route) => route.abort())
+		await page.goto('/products')
+
+		const cards = page.getByTestId('product-card')
+		const wallet = cards.filter({ hasText: 'Bitcoin Hardware Wallet' })
+		await expect(wallet).toBeVisible({ timeout: 15_000 })
+		await expect(cards.getByTestId('zap-button')).toHaveCount(0)
+		await wallet.getByRole('heading', { name: 'Bitcoin Hardware Wallet' }).click()
+
+		await expect(page.getByRole('heading', { name: 'Bitcoin Hardware Wallet', level: 1 })).toBeVisible({ timeout: 15_000 })
+		await expect(page.getByTestId('social-interactions').first().getByTestId('zap-button')).toBeVisible()
+	})
+
 	test('product page shows the buy card and adds to cart', async ({ page }) => {
 		await page.goto('/products')
 		const wallet = page.locator('[data-testid="product-card"]').filter({ hasText: 'Bitcoin Hardware Wallet' })
