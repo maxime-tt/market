@@ -106,7 +106,7 @@ function RootLayout() {
 		<div className={arena ? 'relative flex flex-col min-h-screen arena-chrome' : 'relative flex flex-col min-h-screen'}>
 			<AppBar />
 
-			<div className="flex flex-1">
+			<div className="flex flex-1 min-w-0">
 				{showBrowsePanel && (
 					<aside
 						data-testid="browse-nav-panel"
@@ -115,7 +115,7 @@ function RootLayout() {
 						<NavPanelHost experience="browse" />
 					</aside>
 				)}
-				<main className="flex flex-col flex-grow">
+				<main className="flex min-w-0 flex-col flex-grow">
 					{appPage ? <BoundPathPage payload={appPage} /> : served ? <ServedPage payload={served} /> : <Outlet />}
 				</main>
 			</div>
