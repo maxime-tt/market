@@ -8,6 +8,8 @@ To install dependencies:
 bun install
 ```
 
+The pinned Coco IndexedDB adapter includes a local migration patch for existing Cashu wallets. Do not remove the patch without verifying an upstream replacement against existing wallet data; clearing browser storage can delete wallet recovery state.
+
 To start a development server:
 
 ```bash

@@ -3,7 +3,7 @@
  * retired `src/components/ProductCard.tsx` moved verbatim onto its platform/sdk
  * homes: the cart store and ui store, the product query cache seeding, the
  * auth read, the test-label coordinate helper, and the platform
- * PriceDisplay/TestListingNotice/ZapButton hosts. The router Link wrapper (the
+ * PriceDisplay/TestListingNotice hosts. The router Link wrapper (the
  * card is navigable) stays here because routing is app wiring, not
  * presentation. The add-to-cart guard is extracted as `canAddToCart` so the
  * stock/ownership rules have one behaviour test.
@@ -19,7 +19,6 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 import { PriceDisplayHost } from './PriceDisplayHost'
 import { useAuth } from '@platform/web/auth/authStore'
-import { ZapButtonHost } from '@platform/web/payments/ZapButtonHost'
 import { cn } from '@ui/utils/cn'
 import { getItemTestLabelCoordinate } from '@sdk/config/testLabelFilters'
 import { TestListingNoticeHost } from '@platform/web/config/testListingNoticeHost'
@@ -118,7 +117,6 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 						<TestListingNoticeHost coordinate={testLabelCoordinate} variant="icon" className="absolute top-2 right-2" />
 					) : null
 				}
-				renderSecondaryAction={<ZapButtonHost event={product} />}
 			/>
 		</Link>
 	)

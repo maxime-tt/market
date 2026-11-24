@@ -60,7 +60,7 @@ mock.module('./PriceDisplayHost', () => ({
 }))
 
 mock.module('@platform/web/payments/ZapButtonHost', () => ({
-	ZapButtonHost: () => null,
+	ZapButtonHost: () => <button data-testid="zap-button">Zap</button>,
 }))
 
 mock.module('@platform/web/config/testListingNoticeHost', () => ({
@@ -111,5 +111,13 @@ describe('ProductCardHost with a DB-sourced plain row', () => {
 		expect(html).not.toContain('Your Product')
 		expect(html).toContain('Add to Cart')
 		expect(SIGNED_IN_OTHER_USER).not.toBe(PLAIN_ROW.pubkey)
+	})
+
+	test('does not render a zap button on a product card', async () => {
+		const { ProductCardHost } = await import('./ProductCardHost')
+		const html = renderToString(React.createElement(ProductCardHost, { product: PLAIN_ROW as never }))
+
+		expect(html).not.toContain('data-testid="zap-button"')
+		expect(html).toContain('Add to Cart')
 	})
 })
