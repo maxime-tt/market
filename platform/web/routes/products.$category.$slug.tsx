@@ -778,7 +778,7 @@ function ProductPage({ productId }: { productId: string }) {
 					<ImageCarousel images={formattedImages} title={title} onImageClick={handleImageClick} />
 				</div>
 
-				<div className="pp-buy">
+				<div className="pp-buy" data-testid="product-buy-box">
 					<ProductBuyPills visibility={visibility} stock={stock} productType={productType} category={category} />
 
 					<div className="pp-title-row">
