@@ -443,7 +443,10 @@ describe('S4/S4b — compiled-in paths: unchanged while unbound, superseded whil
 	 */
 	test('unbound compiled-in paths answer exactly as before: 200 with the shell', async () => {
 		const harness = start()
-		for (const path of ['/dashboard', '/auctions', '/products']) {
+		// `/admin` is here because it regressed: it was reserved but not
+		// compiled in, so a one-segment `/admin` matched no rung and answered the
+		// plain-text 404 while `/admin/team` served the shell.
+		for (const path of ['/dashboard', '/auctions', '/products', '/admin']) {
 			expect(await status(harness, path)).toBe(200)
 			// ADR-0048: `/products` gets its page meta; the rest are the shell byte for byte.
 			expect(await body(harness, path)).toBe(withCompiledInPageMeta(SHELL_HTML, path))

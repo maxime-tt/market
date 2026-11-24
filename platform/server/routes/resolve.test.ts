@@ -77,6 +77,18 @@ describe('resolve — the three rungs', () => {
 		})
 	})
 
+	test('rung 1b: the admin console index is compiled in, so /admin serves the shell', () => {
+		// The regression this pins: `/admin` was a RESERVED name only, so the
+		// one-segment rung skipped it and /admin 404'd while /admin/team (a later
+		// rung) served the app.
+		expect(resolve(file(), '/admin', NOW)).toEqual({
+			status: 200,
+			outcome: 'compiled-in',
+			path: 'admin',
+			warning: 'compiled-in-path',
+		})
+	})
+
 	test('a binding on a compiled-in name wins over the compiled-in page', () => {
 		const bound = file({ bindings: [binding('dashboard')] })
 		expect(resolve(bound, '/dashboard', NOW).outcome).toBe('page')

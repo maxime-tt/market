@@ -157,6 +157,16 @@ describe('routeFile — load and validate', () => {
 		expect(warnings.map((warning) => warning.code)).toEqual(['compiled-in-path'])
 	})
 
+	test('an `admin` binding warns rather than refusing: the console index is compiled in', () => {
+		// `admin` is still in RESERVED_NAMES, but the console's index route is now
+		// compiled in too, so URL_SPACE_NAMES — reserved minus compiled-in — no
+		// longer holds it: an operator may re-point it, with the same warning a
+		// `dashboard` binding gets.
+		const { file, warnings } = validateRoutesFile(base({ bindings: [binding('admin')] }))
+		expect(file.bindings[0].path).toBe('admin')
+		expect(warnings.map((warning) => warning.code)).toEqual(['compiled-in-path'])
+	})
+
 	test('a lease on a subpath is refused', () => {
 		const candidate = base({ bindings: [binding('shop/featured', { meaning: 'lease', expiresAt: 1900000000 })] })
 		try {

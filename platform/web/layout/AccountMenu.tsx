@@ -41,6 +41,7 @@ import {
 	MessagesSquare,
 	PackageCheck,
 	Receipt,
+	ShieldCheck,
 	ShoppingBag,
 	SlidersHorizontal,
 	User,
@@ -50,6 +51,7 @@ import { nip19 } from 'nostr-tools'
 import { lazy, Suspense, useRef, useState, type FC, type ReactNode } from 'react'
 import { CURRENCIES } from '@sdk/config/constants'
 import type { AuthSignerType } from '@sdk/core/auth'
+import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { uiActions, uiStore, type SupportedCurrency } from '@platform/web/app/uiStore'
 import { authActions, authStore } from '@platform/web/auth/authStore'
 import { cartStore } from '@platform/web/cart/cartStore'
@@ -163,6 +165,9 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 	// menu is where a buyer becomes a seller or returns to selling.
 	const { data: config } = useConfigQuery()
 	const { amISeller } = useAmISeller(config?.appPublicKey)
+	// The admin console's door (ADR-0049 §3): the same role read the console
+	// gate uses, so a non-admin is never shown a row the gate would bounce.
+	const { amIAdmin, isLoading: isLoadingAdmin } = useAmIAdmin(config?.appPublicKey)
 
 	/**
 	 * The wallet panel is its own surface (a popover on this trigger), not a menu body — see the file header.
@@ -345,6 +350,19 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 									<RowCount count={unseenTotal} />
 								</Link>
 							</DropdownMenuItem>
+
+							{/* The admin console's door (ADR-0049 §3), beside the seller
+							    door: both are consoles an account may hold. Hidden while
+							    the role read is in flight, and for every non-admin, so the
+							    row never appears before the answer does. */}
+							{amIAdmin && !isLoadingAdmin && (
+								<DropdownMenuItem asChild className={ITEM_CLASS}>
+									<Link to="/admin" data-testid="admin-dashboard-button">
+										<ShieldCheck className={ICON_CLASS} aria-hidden />
+										<span>Admin dashboard</span>
+									</Link>
+								</DropdownMenuItem>
+							)}
 
 							{/* The buyer's control surface: the screens that left the dashboard
 							    (ADR-0049 §6) are reached from here. */}

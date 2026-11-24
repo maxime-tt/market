@@ -90,13 +90,16 @@ export const RESERVED_NAMES: readonly string[] = [
  * top-level segment, leaving 8; `/faqs` (the footer's FAQ page) was added
  * later, making these 9. ADR-0049 added the buyer's own screens — `/bids`,
  * `/messages`, `/notifications`, `/preferences` and `/purchases` — and the
- * full-screen `/wallet`, for 15.
+ * full-screen `/wallet`, for 15. The admin console's `/admin` index — the
+ * landing page of the experience that left the `/dashboard` prefix in ADR-0049
+ * item 5 — makes these 16.
  *
  * Increment 2 replaces this hand-kept list with a generated artefact and a
  * drift test (`sdk/config/compiledInSegments.ts`). Until then the split logic
  * — which is what the validator needs — is already the final shape.
  */
 export const COMPILED_IN_NAMES: readonly string[] = [
+	'admin',
 	'auctions',
 	'bids',
 	'checkout',

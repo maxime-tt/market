@@ -36,6 +36,7 @@ import { Route as CollectionCollectionIdRouteImport } from './routes/collection.
 import { Route as AuctionsAuctionIdRouteImport } from './routes/auctions.$auctionId'
 import { Route as ProductsCategoryIndexRouteImport } from './routes/products.$category.index'
 import { Route as DashboardLayoutDashboardIndexRouteImport } from './routes/_dashboard-layout/dashboard/index'
+import { Route as AdminLayoutAdminIndexRouteImport } from './routes/_admin-layout/admin/index'
 import { Route as ProductsCategorySlugRouteImport } from './routes/products.$category.$slug'
 import { Route as DashboardLayoutDashboardPreferencesRouteImport } from './routes/_dashboard-layout/dashboard/preferences'
 import { Route as DashboardLayoutDashboardOnboardingRouteImport } from './routes/_dashboard-layout/dashboard/onboarding'
@@ -229,6 +230,11 @@ const DashboardLayoutDashboardIndexRoute = DashboardLayoutDashboardIndexRouteImp
 	id: '/dashboard/',
 	path: '/dashboard/',
 	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const AdminLayoutAdminIndexRoute = AdminLayoutAdminIndexRouteImport.update({
+	id: '/admin/',
+	path: '/admin/',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const ProductsCategorySlugRoute = ProductsCategorySlugRouteImport.update({
 	id: '/products/$category/$slug',
@@ -569,6 +575,7 @@ export interface FileRoutesByFullPath {
 	'/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
 	'/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
 	'/products/$category/$slug': typeof ProductsCategorySlugRoute
+	'/admin/': typeof AdminLayoutAdminIndexRoute
 	'/dashboard/': typeof DashboardLayoutDashboardIndexRoute
 	'/products/$category/': typeof ProductsCategoryIndexRoute
 	'/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
@@ -656,6 +663,7 @@ export interface FileRoutesByTo {
 	'/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
 	'/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
 	'/products/$category/$slug': typeof ProductsCategorySlugRoute
+	'/admin': typeof AdminLayoutAdminIndexRoute
 	'/dashboard': typeof DashboardLayoutDashboardIndexRoute
 	'/products/$category': typeof ProductsCategoryIndexRoute
 	'/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
@@ -746,6 +754,7 @@ export interface FileRoutesById {
 	'/_dashboard-layout/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
 	'/_dashboard-layout/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
 	'/products/$category/$slug': typeof ProductsCategorySlugRoute
+	'/_admin-layout/admin/': typeof AdminLayoutAdminIndexRoute
 	'/_dashboard-layout/dashboard/': typeof DashboardLayoutDashboardIndexRoute
 	'/products/$category/': typeof ProductsCategoryIndexRoute
 	'/_admin-layout/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
@@ -835,6 +844,7 @@ export interface FileRouteTypes {
 		| '/dashboard/onboarding'
 		| '/dashboard/preferences'
 		| '/products/$category/$slug'
+		| '/admin/'
 		| '/dashboard/'
 		| '/products/$category/'
 		| '/admin/pages/$d'
@@ -922,6 +932,7 @@ export interface FileRouteTypes {
 		| '/dashboard/onboarding'
 		| '/dashboard/preferences'
 		| '/products/$category/$slug'
+		| '/admin'
 		| '/dashboard'
 		| '/products/$category'
 		| '/admin/pages/$d'
@@ -1011,6 +1022,7 @@ export interface FileRouteTypes {
 		| '/_dashboard-layout/dashboard/onboarding'
 		| '/_dashboard-layout/dashboard/preferences'
 		| '/products/$category/$slug'
+		| '/_admin-layout/admin/'
 		| '/_dashboard-layout/dashboard/'
 		| '/products/$category/'
 		| '/_admin-layout/admin/pages/$d'
@@ -1281,6 +1293,13 @@ declare module '@tanstack/react-router' {
 			fullPath: '/dashboard/'
 			preLoaderRoute: typeof DashboardLayoutDashboardIndexRouteImport
 			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_admin-layout/admin/': {
+			id: '/_admin-layout/admin/'
+			path: '/admin'
+			fullPath: '/admin/'
+			preLoaderRoute: typeof AdminLayoutAdminIndexRouteImport
+			parentRoute: typeof AdminLayoutRoute
 		}
 		'/products/$category/$slug': {
 			id: '/products/$category/$slug'
@@ -1735,6 +1754,7 @@ interface AdminLayoutRouteChildren {
 	AdminLayoutAdminRelaysRoute: typeof AdminLayoutAdminRelaysRoute
 	AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
 	AdminLayoutAdminTeamRoute: typeof AdminLayoutAdminTeamRoute
+	AdminLayoutAdminIndexRoute: typeof AdminLayoutAdminIndexRoute
 }
 
 const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
@@ -1745,6 +1765,7 @@ const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
 	AdminLayoutAdminRelaysRoute: AdminLayoutAdminRelaysRoute,
 	AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
 	AdminLayoutAdminTeamRoute: AdminLayoutAdminTeamRoute,
+	AdminLayoutAdminIndexRoute: AdminLayoutAdminIndexRoute,
 }
 
 const AdminLayoutRouteWithChildren = AdminLayoutRoute._addFileChildren(AdminLayoutRouteChildren)

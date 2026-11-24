@@ -20,6 +20,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { createContext, createElement, Fragment, useContext, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { INITIAL_AUTH_STATE } from '@sdk/core/auth'
+import * as appSettingsQueryModule from '@platform/web/app-settings/appSettingsQuery'
 import * as sellerQueryModule from '@platform/web/seller/sellerQuery'
 
 // ---------------------------------------------------------------------------
@@ -113,6 +114,14 @@ mock.module('@ui/primitives/popover', () => ({
 let amISeller = false
 mock.module('@platform/web/seller/sellerQuery', () => ({ ...sellerQueryModule, useAmISeller: () => ({ amISeller, isLoading: false }) }))
 
+/** The admin role read (ADR-0049 §3): the console door renders only when it answers true. */
+let amIAdmin = false
+let isLoadingAdmin = false
+mock.module('@platform/web/app-settings/appSettingsQuery', () => ({
+	...appSettingsQueryModule,
+	useAmIAdmin: () => ({ amIAdmin, amIOwner: false, isLoading: isLoadingAdmin, adminSettings: undefined, currentUserPubkey: '' }),
+}))
+
 afterAll(() => {
 	mock.restore()
 })
@@ -143,6 +152,8 @@ async function renderMenu(): Promise<string> {
 		createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/profile/$profileId', component: () => null }),
+		// The admin console door links to `/admin`; the gate itself is covered elsewhere.
+		createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
 	await router.load()
@@ -174,6 +185,8 @@ beforeEach(() => {
 	authStore.setState(() => INITIAL_AUTH_STATE)
 	uiActions.setCurrency('USD')
 	amISeller = false
+	amIAdmin = false
+	isLoadingAdmin = false
 })
 
 // ---------------------------------------------------------------------------
@@ -277,6 +290,31 @@ describe('AccountMenu — signed in', () => {
 		expect(markup).toContain('href="/purchases"')
 		expect(markup).toContain('href="/messages"')
 		expect(markup).toContain('href="/preferences"')
+	})
+
+	test('an admin gets the console door beside the seller door, pointing at /admin', async () => {
+		amIAdmin = true
+		amISeller = true
+		signIn()
+		const markup = await renderMenu()
+
+		expect(markup).toContain('data-testid="admin-dashboard-button"')
+		expect(markup).toContain('href="/admin"')
+		expect(markup).toContain('Admin dashboard')
+		// Beside the seller door, not instead of it: an account may hold both.
+		expect(markup).toContain('data-testid="seller-door"')
+	})
+
+	test('no admin door for a non-admin, and none while the role read is in flight', async () => {
+		signIn()
+		const asNonAdmin = await renderMenu()
+		expect(asNonAdmin).not.toContain('data-testid="admin-dashboard-button"')
+		expect(asNonAdmin).not.toContain('Admin dashboard')
+
+		amIAdmin = true
+		isLoadingAdmin = true
+		const whileLoading = await renderMenu()
+		expect(whileLoading).not.toContain('data-testid="admin-dashboard-button"')
 	})
 
 	test('links profile to the signed-in pubkey', async () => {
