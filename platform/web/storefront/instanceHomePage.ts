@@ -112,8 +112,7 @@ export function homePageLoading(state: {
 }): boolean {
 	if (!state.configReady || state.adminsLoading) return true
 	if (state.ownLoading.some(Boolean)) return true
-	if (!state.ownChoice) return false
-	return false
+	return !state.ownChoice && state.legacyLoading
 }
 
 /**
