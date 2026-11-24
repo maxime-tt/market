@@ -59,6 +59,8 @@ describe('cart store persistence orchestration', () => {
 		cartTestUtils.resetSyncDependencies()
 		cartTestUtils.setPublishDebounceMs(0)
 		cartTestUtils.resetStore()
+		// No network rate source in tests (ADR-0039): the cart reads these from its cache.
+		cartTestUtils.seedExchangeRates({ USD: 100_000 })
 		cartTestUtils.setSyncDependencies({
 			now: () => 100,
 			getSigner: () => ({ user: async () => ({ pubkey: 'buyer' }) }) as any,
@@ -405,6 +407,8 @@ describe('reconcileRemoteCartForUser – guest session', () => {
 		cartTestUtils.resetSyncDependencies()
 		cartTestUtils.setPublishDebounceMs(0)
 		cartTestUtils.resetStore()
+		// No network rate source in tests (ADR-0039): the cart reads these from its cache.
+		cartTestUtils.seedExchangeRates({ USD: 100_000 })
 	})
 
 	test('guest cart is preserved when remote is empty', async () => {
@@ -525,6 +529,8 @@ describe('reconcileRemoteCartForUser – auto-login', () => {
 		cartTestUtils.resetSyncDependencies()
 		cartTestUtils.setPublishDebounceMs(0)
 		cartTestUtils.resetStore()
+		// No network rate source in tests (ADR-0039): the cart reads these from its cache.
+		cartTestUtils.seedExchangeRates({ USD: 100_000 })
 	})
 
 	test('newer remote cart is adopted when local is older', async () => {

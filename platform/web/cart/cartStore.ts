@@ -1681,6 +1681,14 @@ export const cartTestUtils = {
 	setPublishDebounceMs: (value: number) => {
 		cartRemotePublishDebounceMs = value
 	},
+	/**
+	 * Serve the BTC rates from the cart's cache instead of ContextVM. The browser
+	 * has no other rate source (ADR-0039), so without this a test's rate read
+	 * fails and is retried, and the test waits on the retries.
+	 */
+	seedExchangeRates: (rates: Partial<Record<SupportedCurrency, number>>) => {
+		cartQueryClient.setQueryData(btcExchangeRatesQueryOptions.queryKey, rates as Record<SupportedCurrency, number>)
+	},
 	clearScheduledRemotePublish: () => {
 		clearRemotePublishTimeout()
 	},

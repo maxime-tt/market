@@ -31,6 +31,9 @@ const ndkStoreMock = () => ({
 		state: { ndk: null, explicitRelayUrls: [], writeRelayUrls: [], health: 'unknown', connectedRelayCount: 0 },
 	},
 	getWriteRelays: () => [],
+	// `applesauceIo` imports these too (APP_RELAY_WRITES_ONLY, ADR-0032).
+	isAppRelayWritesOnly: () => false,
+	isRelayAllowed: () => true,
 	getWriteRelaySet: () => undefined,
 	ndkActions: {
 		// The moved query reads through `@platform/web/ndkReadContext`'s
