@@ -64,11 +64,7 @@ import { buildArenaBidContent, diagnosePublishedBid, publishArenaBid } from '@sd
 import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
 import { auctionEndsAt, endSourceOf, findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
-import {
-	createArenaReceiptClaims,
-	loadArenaReceiptClaimRecord,
-	saveArenaReceiptClaimRecord,
-} from '@sdk/commerce/auctions/arena'
+import { createArenaReceiptClaims, loadArenaReceiptClaimRecord, saveArenaReceiptClaimRecord } from '@sdk/commerce/auctions/arena'
 import { parseArenaRefusalEvent } from '@sdk/commerce/auctions/arena'
 import {
 	buildAuctionClaimPublicMarkerTags,
@@ -257,6 +253,7 @@ describe('live lifecycle (chain + mint + relay)', () => {
 				const createResult = await publishArenaCreate(createForm, {
 					sellerPubkey,
 					sellerWallet,
+					mintUrl,
 					signer: {
 						pubkey: sellerPubkey,
 						sign: async (template: { kind: number; created_at: number; tags: string[][]; content: string }) =>
@@ -289,7 +286,22 @@ describe('live lifecycle (chain + mint + relay)', () => {
 				// The model the bids are assembled against, from the app's own projection.
 				const createRaw = await fetchRawById(pool, createResult.eventId)
 				if (createRaw === null) throw new Error(`the relay did not serve back the create ${createResult.eventId}`)
-				const createView = findAuction(projectRaws([createRaw]).snapshot, coordinate)
+				// The chain's ACCEPTANCE is a separate anchored fact (kind 1449, schema
+				// `arena.createadmit.v1`, tagged `e` with the lot's root). The app's bid gate
+				// refuses a listing the chain has not accepted, and the fact lands about one
+				// publish pass after the lot commits — so wait for it before building a model.
+				let admitRaw: RawRelayEvent | null = null
+				const admitDeadline = Date.now() + CREATE_COMMIT_DEADLINE_MS
+				while (Date.now() < admitDeadline) {
+					const found = await pool.querySync([RELAY], { kinds: [1449], '#e': [createResult.eventId], limit: 5 }, { maxWait: 6000 })
+					admitRaw = (found as unknown as RawRelayEvent[]).find((event) => String(event.content).includes('arena.createadmit.v1')) ?? null
+					if (admitRaw !== null) break
+					await sleep(1000)
+				}
+				if (admitRaw === null) {
+					throw new Error(`the chain published no create-admission (kind 1449) for ${createResult.eventId}`)
+				}
+				const createView = findAuction(projectRaws([createRaw, admitRaw]).snapshot, coordinate)
 				if (createView === null) throw new Error(`the projection did not deliver ${coordinate}`)
 				const model = toAuctionDetailModel(createView, { now: nowSec(), status: 'settled' })
 
@@ -808,6 +820,7 @@ describe('live lifecycle (chain + mint + relay)', () => {
 				const refusedCreate = await publishArenaCreate(refusedForm, {
 					sellerPubkey,
 					sellerWallet,
+					mintUrl,
 					signer: {
 						pubkey: sellerPubkey,
 						sign: async (template: { kind: number; created_at: number; tags: string[][]; content: string }) =>

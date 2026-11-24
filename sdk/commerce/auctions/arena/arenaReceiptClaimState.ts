@@ -30,8 +30,15 @@ import type { ParsedArenaReceipt } from './arenaReceiptsRead'
 /**
  * What the wins surface says and offers for one receipt.
  *
- * - `no-receipt` — the read delivered no receipt for the move; the surface keeps
- *   its "no receipt read" wording, never "not paid".
+ * - `no-receipt` — the read delivered no receipt for the move and no committed
+ *   template can recover it; the surface keeps its "no receipt read" wording,
+ *   never "not paid".
+ * - `recovering-from-mint` — no receipt, but a committed template exists, so the
+ *   wallet can NUT-09-restore the payout from the mint. Actionable.
+ * - `claimed-by-restore` — the move is recorded in the at-most-once record **and
+ *   was recovered from the mint**, not from a receipt.
+ * - `restore-found-nothing` — a restore ran and the mint signed none of the
+ *   committed `B_`: the swap did not happen; the committee signature is next.
  * - `wallet-unavailable` — the wallet's own P2PK key is not known yet, so no
  *   entry can be matched and no action is offered (never a spinner).
  * - `claimed` — the move is recorded in the persisted at-most-once record.
@@ -40,6 +47,9 @@ import type { ParsedArenaReceipt } from './arenaReceiptsRead'
  */
 export type ArenaReceiptClaimState =
 	| { readonly kind: 'no-receipt' }
+	| { readonly kind: 'recovering-from-mint'; readonly moveKey: string }
+	| { readonly kind: 'claimed-by-restore'; readonly moveKey: string }
+	| { readonly kind: 'restore-found-nothing'; readonly moveKey: string }
 	| { readonly kind: 'wallet-unavailable' }
 	| { readonly kind: 'claimed' }
 	| { readonly kind: 'claimable'; readonly amountSats: number; readonly moveKey: string; readonly keysetId: string }
@@ -52,6 +62,12 @@ export interface ArenaReceiptClaimStateInput {
 	record: ArenaReceiptClaimRecord
 	/** This wallet's own P2PK key (compressed secp256k1 hex), or `null` when it is not known yet. */
 	walletP2pk: string | null
+	/** The move identity, when the receipt is absent but a recorded move may match it. */
+	moveKey?: string
+	/** A committed outcome template exists for this move's leg, so a restore is possible. */
+	restoreAvailable?: boolean
+	/** The last restore attempt's outcome, when one has run for this move. */
+	lastRestoreOutcome?: 'found-nothing' | null
 	/** The keyset the chain's params name, or `null` to skip the keyset check. */
 	expectedKeysetId?: string | null
 	/** The mint the chain's params name, when the app holds one. */
@@ -72,28 +88,44 @@ export interface ArenaReceiptClaimStateInput {
  * The order is the honesty order: a missing receipt and a missing wallet key are
  * stated before anything is claimed or refused, an already-recorded move reads
  * "Claimed" whatever else the entries would say, and only a genuinely unclaimable
- * move earns a refusal name.
+ * move earns a refusal name. A missing receipt with no restore path is
+ * `no-receipt`, never "not paid".
  */
 export function arenaReceiptClaimStateFor(input: ArenaReceiptClaimStateInput): ArenaReceiptClaimState {
-	const { receipt, record, walletP2pk } = input
-	if (receipt === null) return { kind: 'no-receipt' }
+	const { receipt, record, walletP2pk, moveKey } = input
+	const recordedMove = moveKey === undefined ? undefined : record.find((move) => move.moveKey === moveKey)
+
+	if (receipt === null) {
+		if (recordedMove !== undefined) {
+			return recordedMove.source === 'restore' ? { kind: 'claimed-by-restore', moveKey: moveKey ?? '' } : { kind: 'claimed' }
+		}
+		if (input.lastRestoreOutcome === 'found-nothing') return { kind: 'restore-found-nothing', moveKey: moveKey ?? '' }
+		if (input.restoreAvailable === true) return { kind: 'recovering-from-mint', moveKey: moveKey ?? '' }
+		return { kind: 'no-receipt' }
+	}
 	if (walletP2pk === null || walletP2pk === '') return { kind: 'wallet-unavailable' }
 
 	const claimedMoveKeys = new Set(record.map((move) => move.moveKey))
 	const { moves, refusals } = planArenaReceiptClaims([receipt], {
 		walletP2pk,
 		expectedKeysetId: input.expectedKeysetId ?? null,
-		isClaimed: (moveKey) => claimedMoveKeys.has(moveKey),
+		isClaimed: (key) => claimedMoveKeys.has(key),
 	})
 
 	const move = moves[0]
 	if (move === undefined) {
-		if (refusals.some((refusal) => refusal.refusal === ARENA_CLAIM_REFUSAL_ALREADY_CLAIMED)) return { kind: 'claimed' }
+		if (refusals.some((refusal) => refusal.refusal === ARENA_CLAIM_REFUSAL_ALREADY_CLAIMED)) {
+			return recordedMove?.source === 'restore' ? { kind: 'claimed-by-restore', moveKey: moveKey ?? '' } : { kind: 'claimed' }
+		}
 		const first = refusals[0]
 		if (first !== undefined) return { kind: 'refused', refusal: first.refusal, detail: first.detail }
 		// Unreachable for a verified receipt: the read refuses a receipt with no
 		// `out` entries, so every output yields a claimable entry or a refusal.
-		return { kind: 'refused', refusal: ARENA_CLAIM_REFUSAL_MALFORMED_P2PK, detail: 'the receipt carries no destination this wallet can claim' }
+		return {
+			kind: 'refused',
+			refusal: ARENA_CLAIM_REFUSAL_MALFORMED_P2PK,
+			detail: 'the receipt carries no destination this wallet can claim',
+		}
 	}
 
 	const candidates = input.expectedMintUrl ? [input.expectedMintUrl] : (input.walletMints ?? [])

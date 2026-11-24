@@ -57,12 +57,7 @@ import { MintQuoteState, Wallet, schnorrSignDigest, type P2PKOptions, type Proof
 import type { Event } from '@sdk/core/nostr-io'
 import type { NostrEventLike } from '@sdk/core'
 import { createEventReadContext, createMemoryEventStore, type EventReadContext } from '@sdk/core/event-store'
-import {
-	ARENA_ESCROW_TAG_ORDER,
-	arenaWalletPubkey,
-	parseArenaEscrowLock,
-	type ArenaWalletSpendSigner,
-} from '@sdk/commerce/auctions/arena'
+import { ARENA_ESCROW_TAG_ORDER, arenaWalletPubkey, parseArenaEscrowLock, type ArenaWalletSpendSigner } from '@sdk/commerce/auctions/arena'
 import { readArenaParams } from '@platform/web/auctions/relay/arenaParamsRead'
 import type { ArenaParamsTerms } from '@sdk/commerce/auctions/arena'
 import { publishArenaCreate } from '@sdk/commerce/auctions/arena'
@@ -72,11 +67,7 @@ import { publishArenaBid, type ArenaBidPublisher, type ArenaBidSigner } from '@s
 import { decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
 import { findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
-import {
-	createArenaReceiptClaims,
-	loadArenaReceiptClaimRecord,
-	saveArenaReceiptClaimRecord,
-} from '@sdk/commerce/auctions/arena'
+import { createArenaReceiptClaims, loadArenaReceiptClaimRecord, saveArenaReceiptClaimRecord } from '@sdk/commerce/auctions/arena'
 
 // =========================================================================
 // Live configuration (opt-in)
@@ -297,7 +288,7 @@ describe('live funded bid (chain + mint + relay)', () => {
 						durationSec: DURATION_SEC,
 						v4vSplit: [],
 					},
-					{ sellerPubkey, sellerWallet, signer: createSigner, publisher, relays: [RELAY], now: nowSec() },
+					{ sellerPubkey, sellerWallet, mintUrl: terms.mint_url, signer: createSigner, publisher, relays: [RELAY], now: nowSec() },
 				)
 				report.lot = {
 					eventId: createResult.eventId,
@@ -598,6 +589,7 @@ describe('live funded bid — the recipient claims the refund the validators min
 					{
 						sellerPubkey,
 						sellerWallet,
+						mintUrl: terms.mint_url,
 						signer: {
 							pubkey: sellerPubkey,
 							sign: async (template: { kind: number; created_at: number; tags: string[][]; content: string }) =>

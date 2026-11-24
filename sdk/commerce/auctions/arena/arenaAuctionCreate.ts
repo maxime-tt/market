@@ -112,6 +112,15 @@ export interface ArenaCreateWireContent {
 	/** The wallet spend key's pubkey, compressed-hex or x-only hex as the seam reports it. */
 	sellerWallet: string
 	v4vSplit: ArenaV4vSplitRow[]
+	/**
+	 * The mint this lot escrows against. The chain's rule: a ROOT create MUST name the
+	 * mint the chain trusts (`Params.MintURL`, read from the relay's kind-1448 params) or
+	 * it is refused by name — a validator will not escrow a bidder's proofs at a mint it
+	 * does not trust. A supersession carries the root's own value and may not change it.
+	 */
+	mintUrl?: string
+	/** The relays the lot's facts are offered to. The chain validates them when present. */
+	relays?: string[]
 }
 
 /** The fields frozen at first publish: an edit may not move any of them. */
@@ -151,6 +160,14 @@ export interface ArenaCreateBuildOptions {
 	sellerWallet: string | null
 	/** Present for a supersession: the root this version claims to replace. */
 	editOf?: ArenaCreateEditRoot | null
+	/**
+	 * The chain's trusted mint (`Params.MintURL` from the relay's kind-1448 params). A
+	 * root create must carry it: the chain refuses a lot that does not name its mint, and
+	 * without this the app published creates the chain dropped by name.
+	 */
+	mintUrl?: string | null
+	/** The relays the create is offered to. Written to the content so the lot announces them. */
+	relays?: readonly string[]
 }
 
 const isHex64 = (value: unknown): value is string => typeof value === 'string' && HEX64.test(value)
@@ -210,6 +227,8 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 					durationSec: value.durationSec,
 					sellerWallet: value.sellerWallet,
 					v4vSplit: value.v4vSplit,
+					...(options.mintUrl ? { mintUrl: options.mintUrl } : {}),
+					...(options.relays && options.relays.length > 0 ? { relays: [...options.relays] } : {}),
 				}
 			: {
 					// Display is mutable; money, time and cryptography are not.
@@ -221,6 +240,10 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 					category: value.category,
 					name: value.name,
 					...immutableFieldsOf(edit.content, edit.eventId),
+					// A supersession announces the SAME mint as its root: the chain refuses a
+					// version that names a different one, and omitting it would lose the terms.
+					...(edit.content.mintUrl ? { mintUrl: edit.content.mintUrl } : {}),
+					...(edit.content.relays && edit.content.relays.length > 0 ? { relays: [...edit.content.relays] } : {}),
 				}
 
 	const tags: string[][] =

@@ -93,6 +93,11 @@ export type ArenaCreateRefusal =
 	| 'create.bad-split-recipient'
 	/** No wallet spend key was available. The create is refused, never faked. */
 	| 'create.no-seller-wallet'
+	/**
+	 * The chain's trusted mint could not be read, so the create would not name one — and
+	 * the chain refuses a root create that does not name its mint. Refused here instead.
+	 */
+	| 'create.no-chain-mint'
 	/** The title is longer than the chain's published `max_title_chars`. */
 	| 'create.title-too-long'
 	/** The description is longer than the chain's published `max_description_chars`. */

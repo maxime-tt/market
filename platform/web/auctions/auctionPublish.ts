@@ -115,11 +115,29 @@ export const publishAuctionCreate = async (formData: AuctionFormData): Promise<A
 		)
 	}
 
+	// The chain's trusted mint: a ROOT create must name it, and the chain drops a create that
+	// does not ("create must name a mint (mintUrl)"). Read the same kind-1448 params the
+	// editor's rules come from, and refuse here rather than publish a lot the chain discards.
+	const paramsRead = createWebArenaParamsRead({
+		relays: [...webRelayPolicy('query')],
+		store: getReadContext().store as unknown as EventStorePort<Event>,
+		deadlineMs: 8000,
+	})
+	const { params } = await paramsRead()
+	const mintUrl = params?.terms.mint_url ?? null
+	if (mintUrl === null) {
+		throw new ArenaCreateRefusalError(
+			'create.no-chain-mint',
+			"The chain's auction terms (kind 1448) could not be read, so this lot would not name a mint and the chain would drop it by name. Try again in a moment.",
+		)
+	}
+
 	// `NostrIo` is never closed: it shares the app's pool (`sdkNostrIo.ts`).
 	const io = createWebNostrIo()
 	return publishArenaCreate(auctionFormToCreateInput(formData), {
 		sellerPubkey,
 		sellerWallet: walletSigner.pubkey,
+		mintUrl,
 		signer: {
 			pubkey: sellerPubkey,
 			sign: async (template) => (await capability.signEvent({ ...template, pubkey: sellerPubkey })) as unknown as Event,

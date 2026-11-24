@@ -100,6 +100,8 @@ describe('ARENA_AUCTION_KINDS', () => {
 			params: 1448,
 			lotState: 1449,
 			refused: 1450,
+			committeeSignature: 1451,
+			settlementCarrier: 1452,
 		})
 		expect(ARENA_VERDICT_KIND).toBe(1445)
 		expect(ARENA_STATE_COMMITMENT_KIND).toBe(1447)

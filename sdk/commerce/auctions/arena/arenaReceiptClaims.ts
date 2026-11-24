@@ -57,7 +57,7 @@
  * separated from the one impure step (`createArenaReceiptClaims`), so every
  * refusal can be tested without a mint or a network.
  */
-import { Amount, getEncodedToken, type Proof } from '@cashu/cashu-ts'
+import { Amount, getEncodedToken, type Proof, type ProofState } from '@cashu/cashu-ts'
 import { auctionP2pkPubkeysMatch, getAuctionP2pkLockPubkeyFromSecret } from '@sdk/commerce/auctions/auctionP2pk'
 import { receiveTokenWithPrivkey, type AuctionFundsMintAccess, type AuctionFundsWallet } from '@sdk/commerce/payments/wallet/auctionFunds'
 import { loadUserData, saveUserData } from '@sdk/commerce/payments/wallet/storage'
@@ -78,6 +78,8 @@ export const ARENA_CLAIM_REFUSAL_FOREIGN_MINT = 'arena.claim.foreign_mint' as co
 export const ARENA_CLAIM_REFUSAL_KEYSET_MISMATCH = 'arena.claim.keyset_mismatch' as const
 /** The move `(bid_id, outcome)` is already recorded as claimed. */
 export const ARENA_CLAIM_REFUSAL_ALREADY_CLAIMED = 'arena.claim.already_claimed' as const
+/** NUT-07 reports an entry already spent or pending: the money already moved. */
+export const ARENA_CLAIM_REFUSAL_SPENT = 'arena.claim.spent' as const
 
 export type ArenaReceiptClaimRefusalName =
 	| typeof ARENA_CLAIM_REFUSAL_FOREIGN_KEY
@@ -85,6 +87,7 @@ export type ArenaReceiptClaimRefusalName =
 	| typeof ARENA_CLAIM_REFUSAL_FOREIGN_MINT
 	| typeof ARENA_CLAIM_REFUSAL_KEYSET_MISMATCH
 	| typeof ARENA_CLAIM_REFUSAL_ALREADY_CLAIMED
+	| typeof ARENA_CLAIM_REFUSAL_SPENT
 
 /** The one error type every refusal can be raised as, carrying its stable name. */
 export class ArenaReceiptClaimError extends Error {
@@ -282,6 +285,37 @@ export function planArenaReceiptClaims(
 }
 
 // =========================================================================
+// Claim order — receipt → restore → swap
+// =========================================================================
+
+/** The one behaviour to run for a move, in the fixed order. */
+export type ArenaClaimStrategy = 'receipt' | 'restore' | 'swap' | 'none'
+
+/**
+ * Pick the strategy for one move from observed facts, in the handover's fixed
+ * order (§3.2): a receipt if one is claimable; otherwise a NUT-09 restore if the
+ * committed template exists; otherwise an executed swap when the escrow is still
+ * `UNSPENT` and a 1451 committee signature exists. A recorded move is `none`.
+ *
+ * `escrowUnspent` is the NUT-07 answer for the escrow proofs: `true`/`false` are
+ * the mint's own answer, `null` an unknown — an unknown is not an invitation to
+ * swap, so it does not select `swap`.
+ */
+export function nextArenaClaimStrategy(input: {
+	alreadyClaimed: boolean
+	hasReceipt: boolean
+	hasTemplate: boolean
+	escrowUnspent: boolean | null
+	hasCommitteeSignature: boolean
+}): ArenaClaimStrategy {
+	if (input.alreadyClaimed) return 'none'
+	if (input.hasReceipt) return 'receipt'
+	if (input.hasTemplate) return 'restore'
+	if (input.escrowUnspent === true && input.hasCommitteeSignature) return 'swap'
+	return 'none'
+}
+
+// =========================================================================
 // The at-most-once record — the wallet's own persisted state
 // =========================================================================
 
@@ -299,6 +333,8 @@ export interface ArenaReceiptClaimRecordedMove {
 	amount: number
 	/** The identity of the proofs spent: the secrets of the swapped-in outputs. */
 	spentSecrets: string[]
+	/** How the move was claimed: a receipt, a NUT-09 restore, or an executed swap. */
+	source?: 'receipt' | 'restore' | 'swap'
 	/** Unix ms the claim was recorded. */
 	claimedAt: number
 }
@@ -346,6 +382,12 @@ export interface ArenaReceiptClaimsHost {
 	getWalletMints(): string[]
 	/** The keyset the chain's params name, or null to skip the keyset check. */
 	getExpectedKeysetId(): string | null
+	/**
+	 * NUT-07 proof-state check, when the host wires it. Called before any receive;
+	 * a proof the mint reports SPENT/PENDING is refused `arena.claim.spent`, so the
+	 * app never re-swaps money that already moved (another device or a stranger).
+	 */
+	checkProofStates?(input: { mintUrl: string; proofs: Array<{ secret: string; id: string }> }): Promise<ProofState[]>
 	/** The persisted claim record. */
 	getClaimRecord(): ArenaReceiptClaimRecord
 	/** Persist the claim record. */
@@ -475,6 +517,23 @@ export const createArenaReceiptClaims = (host: ArenaReceiptClaimsHost): ArenaRec
 				continue
 			}
 
+			// NUT-07 before any money moves: an entry the mint reports spent or
+			// pending is refused, so the app never re-swaps money that already moved.
+			if (host.checkProofStates) {
+				const entries = move.entries.map((entry) => ({ secret: entry.output.secret as string, id: entry.keysetId }))
+				const states = await host.checkProofStates({ mintUrl, proofs: entries })
+				if (states.some((state) => state.state === 'SPENT' || state.state === 'PENDING')) {
+					refusals.push({
+						eventId: move.eventId,
+						bidId: move.bidId,
+						outcome: move.outcome,
+						refusal: ARENA_CLAIM_REFUSAL_SPENT,
+						detail: 'the mint reports an entry already spent or pending',
+					})
+					continue
+				}
+			}
+
 			const token = getEncodedToken({ mint: mintUrl, proofs: toCashuProofs(move.entries) })
 			// No try/catch, no retry: a receive that throws is surfaced, and the
 			// move is NOT recorded, because the money did not provably move.
@@ -490,6 +549,7 @@ export const createArenaReceiptClaims = (host: ArenaReceiptClaimsHost): ArenaRec
 					auctionId: move.auctionId,
 					amount: move.amount,
 					spentSecrets: move.entries.map((entry) => entry.output.secret as string),
+					source: 'receipt',
 					claimedAt: now,
 				},
 			]

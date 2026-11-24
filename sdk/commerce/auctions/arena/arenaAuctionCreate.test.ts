@@ -533,3 +533,35 @@ describe('nextCreateAcceptanceState — one transition, never a guess', () => {
 		expect(nextCreateAcceptanceState({ previous: accepted, view: auctionView([create]), createEventId: create.id })).toBe(accepted)
 	})
 })
+
+// ---------- The chain's mint ----------------------------------------------
+
+describe("the chain's trusted mint", () => {
+	const MINT = 'http://127.0.0.1:3338'
+
+	test("a root create names the mint and its relays; a supersession carries the root's", () => {
+		const draft = buildArenaCreateDraft(form({}), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			mintUrl: MINT,
+			relays: [RELAY_A],
+		})
+		// The chain refuses a root create that does not name its mint, so these two fields are
+		// the difference between a listed lot and one the chain drops by name.
+		expect(draft.content.mintUrl).toBe(MINT)
+		expect(draft.content.relays).toEqual([RELAY_A])
+
+		const edited = buildArenaCreateDraft(form({ title: 'Edited title' }), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			editOf: { eventId: 'ab'.repeat(32), content: draft.content },
+		})
+		// An edit may not name a different mint, so it republishes its root's terms verbatim.
+		expect(edited.content.mintUrl).toBe(MINT)
+		expect(edited.content.relays).toEqual([RELAY_A])
+	})
+
+	test('a create built without a mint omits the field rather than guessing one', () => {
+		expect('mintUrl' in build().content).toBe(false)
+	})
+})
