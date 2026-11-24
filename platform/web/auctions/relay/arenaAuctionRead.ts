@@ -238,10 +238,15 @@ export type ArenaReadStreamItem =
 export interface ArenaAuctionRead {
 	/**
 	 * Live read: opens synchronously, delivers decoded events in batches as
-	 * relays produce them (optimistic lazy-loading), and ends at its deadline — or
-	 * a caller abort — with one final `caught-up` carrying the health. Every relay
-	 * connection stays open until then, so a relay that has signalled EOSE is
-	 * still read and a late event is still applied to the model. A relay the
+	 * relays produce them (optimistic lazy-loading), emits **one** `caught-up`
+	 * marker at its settled boundary — every subscribed REQ has reached its end:
+	 * the relay's own EOSE, a refusal, or an unreachable classification, or, for
+	 * a relay that connected but stayed silent, the deadline — and then ends at
+	 * its deadline (or a caller abort). The marker is not the end: every relay
+	 * connection stays open until the deadline, so a relay that has signalled
+	 * EOSE is still read and a late event is still applied to the model. A page
+	 * surface consumes one live read to the marker and stops; a caller that keeps
+	 * consuming keeps receiving events until the read itself ends. A relay the
 	 * transport gave up on but which then answers is counted as answered.
 	 *
 	 * The deadline ends the read's **wait**, not its **consumption**: what each
@@ -295,6 +300,34 @@ export interface ArenaAuctionRead {
 export const DEFAULT_MISSING_ADMISSION_DEADLINE_MS = 1500
 
 const DEFAULT_DEADLINE_MS = 8000
+
+/**
+ * How long a read waits before it asks the transport's connect truth about a
+ * relay that has said nothing, and classifies the ones with no socket
+ * `unreachable` — the one-shot grace.
+ *
+ * A relay whose socket never opened cannot answer, so it is a settled fact
+ * about the relay rather than a pending guess, and the read already rules that
+ * way at its deadline (`init.relayConnected?.(url) === false`). Asking only at
+ * the deadline meant a page surface — which consumes one live read to its
+ * caught-up marker — could not settle before the read's full 8 s bound even
+ * though every relay had already answered or plainly could not, and the marker
+ * then waited on the transport's own (later) settle bound. The grace asks the
+ * same question earlier; it does not change what the answer means, and a relay
+ * that connected but stayed silent is untouched (it still holds to the
+ * deadline and its `timeout`).
+ *
+ * 1500 ms is the same order as {@link DEFAULT_MISSING_ADMISSION_DEADLINE_MS}
+ * (1500), which this codebase already treats as "long enough for one REQ on a
+ * live link, short enough that a page must not wait past it", and it leaves
+ * room for a slow TCP + TLS + WebSocket handshake on a bad mobile link
+ * (measured cold-load handshakes run to ~1 s). It is under a fifth of the
+ * default 8 s read deadline, so a page surface's marker is not held to the
+ * transport's bound. A relay that opens its socket only after the grace and
+ * then answers is still upgraded to `ok` by `answer()` — the give-up was the
+ * guess, the answer is the fact.
+ */
+export const ARENA_READ_UNREACHABLE_GRACE_MS = 1500
 
 /**
  * How long a pump keeps taking what the transport hands over before it gives up
@@ -505,11 +538,27 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 					push({ kind: 'settled', relay: url })
 				}
 
-				/** Mark one subscription's boundary reached; the caught-up gate counts these. */
+				/**
+				 * Mark one subscription's boundary reached; the caught-up gate counts these.
+				 * The last one to settle is a fact the read loop must see even when the
+				 * transport has queued nothing: a live read whose final REQ settles while
+				 * the queue is empty would otherwise sleep until the deadline to notice it,
+				 * and emit its caught-up marker there instead of at the boundary.
+				 */
 				function markSubscriptionSettled(subscription: { url: string; settled: boolean }): void {
 					if (subscription.settled) return
 					subscription.settled = true
 					settledSubscriptions += 1
+					if (settledSubscriptions >= openSubscriptions) push({ kind: 'wake' })
+				}
+
+				/**
+				 * Every subscription opened on one relay that has not settled yet — the
+				 * grace below settles them together with the relay, so the caught-up gate
+				 * is not held open by a REQ whose relay plainly cannot answer it.
+				 */
+				function settleRelaySubscriptions(url: string): void {
+					for (const subscription of subscriptions) if (subscription.url === url) markSubscriptionSettled(subscription)
 				}
 
 				/**
@@ -736,6 +785,27 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 					push({ kind: 'wake' })
 				}, deadlineMs)
 
+				// The one-shot grace: ask the transport's connect truth about every relay
+				// that has still said nothing, and settle the ones with no socket
+				// `unreachable` — a settled fact about the relay, the same rule the
+				// deadline applies, asked early so a never-connected relay does not hold
+				// the caught-up marker to the transport's bound. `null` is never a
+				// verdict: a relay the transport cannot speak for keeps the silence
+				// reading, and a relay that connected but stayed silent is untouched (it
+				// still holds to the deadline). The classification is not an end: the
+				// relay's subscription stays open and a late answer still upgrades it to
+				// `ok` (`answer()`), so the marker's health is a snapshot, not a verdict
+				// the read refuses to revise.
+				const grace = setTimeout(() => {
+					if (deadlineFired || controller.signal.aborted) return
+					for (const entry of mutable.values()) {
+						if (entry.settled) continue
+						if (init.relayConnected?.(entry.url) !== false) continue
+						classify(entry.url, 'unreachable')
+						settleRelaySubscriptions(entry.url)
+					}
+				}, ARENA_READ_UNREACHABLE_GRACE_MS)
+
 				const baseFilters = init.filters ?? arenaAuctionFilters()
 				openedFilters.add(JSON.stringify(baseFilters))
 				for (const url of relays) pump(url, baseFilters)
@@ -773,19 +843,40 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 						if (events.length > 0) yield { type: 'events', events }
 						if (refusals.length > 0) yield { type: 'refused', refusals }
 
-						// The **bounded** read is the one that ends on a marker: a paginated
-						// snapshot has no live budget to spend, and every subscription that
-						// was opened — the base one per relay and any follow-up — reaching
-						// its boundary is its completeness signal. The live read does not
-						// end here: a relay that has signalled EOSE may still deliver, so its
-						// connection stays open and the read ends at its deadline (or a
-						// caller abort). No subscription ending shortens a live read.
+						// The **boundary** — every subscribed REQ has reached its end: the
+						// relay's own EOSE, a refusal, an unreachable classification, or the
+						// deadline's own mark for a relay that connected and stayed silent —
+						// is a settled fact, and the live read emits its one `caught-up`
+						// marker **there**, whether the relays reached it themselves or the
+						// deadline completed it.
 						//
-						// Once the deadline has fired the marker *is* settled for every
-						// subscription (the deadline marks them), and the drain of what the
-						// transports already delivered is still running: a snapshot must not
-						// lose that tail either, so from then on it ends with its pumps.
-						if (bounded && !deadlineFired && settledSubscriptions >= openSubscriptions) break
+						// The marker is the boundary, not the read's end. A bounded read ends
+						// at it only when the relays reached it before the deadline: after the
+						// deadline its drain of what the transports already delivered must
+						// still run, so it ends with its pumps and emits its marker from the
+						// end-of-read path below. A live read does not end at the marker
+						// either — every connection stays open to the deadline, the drain
+						// included — but a page surface consumes one live read to the marker
+						// and stops, so the marker must not wait for the drain.
+						//
+						// Measured on the deployed build, 2026-11-24: the reachable relays
+						// EOSE the arena REQ in ~1.2 s (relay.playday.it 1143 ms, minibits
+						// 1239 ms, primal 1474 ms), but a relay that connected and stayed
+						// silent holds its subscription, so the **deadline** completes the
+						// boundary; gating the live marker on `!deadlineFired` meant the
+						// browse /auctions list stayed on its loading copy ~12.1 s (deadline
+						// + drain + the caller's own admission REQ) instead of settling at the
+						// deadline. The health carried is as of this moment, and a caller that
+						// keeps consuming keeps receiving events — drained tail included —
+						// until the read itself ends.
+						if (settledSubscriptions >= openSubscriptions) {
+							if (bounded) {
+								if (!deadlineFired) break
+							} else if (!caughtUpEmitted) {
+								caughtUpEmitted = true
+								yield { type: 'caught-up', health: healthSnapshot() }
+							}
+						}
 					}
 
 					if (!caughtUpEmitted) {
@@ -794,6 +885,7 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 					}
 				} finally {
 					clearTimeout(deadline)
+					clearTimeout(grace)
 					clearTimeout(drainCeilingTimer)
 					clearTimeout(drainEndTimer)
 					controller.abort()

@@ -144,6 +144,12 @@ interface FakeRelayOptions {
 	 * throws on open. `false` + `hang` is the measured never-connected relay.
 	 */
 	connected?: boolean
+	/**
+	 * A live relay: emit the caught-up marker, then hold the stream open until the
+	 * read aborts it, instead of ending. This is the production shape, and it is
+	 * what separates the read's **boundary** from its **deadline**.
+	 */
+	live?: boolean
 }
 
 function commitmentEvent(over: { height?: number; appHash?: string; validator?: string; time?: number | null } = {}): NostrEventLike {
@@ -275,6 +281,11 @@ function fakeRelay(url: string, options: FakeRelayOptions): ArenaRelayOpen {
 				return
 			}
 			yield { type: 'caught-up', info: { eose: [url], pending: [], complete: false } }
+			if (options.live && !opts.signal?.aborted) {
+				const { promise, resolve } = Promise.withResolvers<void>()
+				opts.signal?.addEventListener('abort', () => resolve())
+				await promise
+			}
 		},
 	})
 }
@@ -761,6 +772,35 @@ describe('collectArenaSurfacesRead', () => {
 		expect(state.relayHealth).toEqual({ answered: 1, total: 1 })
 		expect(state.snapshot?.auctions).toHaveLength(1)
 		expect(state.snapshot?.health.pending).toEqual([])
+	})
+
+	test('the surface settles at the relays’ boundary, not at the read’s deadline', async () => {
+		// The measured defect (2026-11-24): this collector stops at the caught-up
+		// marker, and the marker used to be emitted only at the very end of the read,
+		// so the auctions route stayed on its loading copy until the deadline and the
+		// drain even though every relay had answered. The marker is the settled
+		// boundary now, so the surface settles as soon as the last REQ does — while
+		// the relays themselves keep their sockets open.
+		const deadlineMs = 800
+		const create = createEvent({ id: 'create-1' })
+		const read = readFrom(
+			{
+				'wss://a': { events: [create, makeCreateAdmitEvent(create)], live: true },
+				'wss://b': { events: [], live: true },
+			},
+			deadlineMs,
+		)
+
+		const started = Date.now()
+		const state = await collectArenaSurfacesRead(read)
+		const elapsed = Date.now() - started
+
+		expect(state.status).toBe('settled')
+		expect(state.relayHealth).toEqual({ answered: 2, total: 2 })
+		expect(state.snapshot?.auctions).toHaveLength(1)
+		// Both relays EOSE in microtasks, so the marker — and the surface — is nowhere
+		// near the 800 ms bound.
+		expect(elapsed).toBeLessThan(deadlineMs / 4)
 	})
 
 	test('a relay whose socket never opened settles the surface, with the count short of the total', async () => {

@@ -15,7 +15,7 @@
  * The create button is unchanged: it opens the `createAuction` drawer, which
  * already mounts the kind-1440 create form.
  *
- * **The whole-arena read is mounted by the list page, not by this route.** The
+ * **The seller-scoped read is mounted by the list page, not by this route.** The
  * child route (`auctions.$auctionId`) owns its own lot-scoped read, so mounting
  * the list read here as well opened two arena subscriptions per detail page for
  * nothing (the detail's lot does not come from the list read). The read lives in

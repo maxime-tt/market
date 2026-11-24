@@ -38,6 +38,8 @@ import {
 	arenaLotCreateEventFilters,
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
+	arenaSellerFilters,
+	arenaSellerFollowUpFilters,
 	decodeArenaEvent,
 	findImmutableChange,
 	followedAuctionViews,
@@ -50,6 +52,7 @@ import {
 import {
 	ARENA_READ_DRAIN_CEILING_MS,
 	ARENA_READ_DRAIN_QUIET_MS,
+	ARENA_READ_UNREACHABLE_GRACE_MS,
 	createArenaAuctionRead,
 	type ArenaAuctionRead,
 	type ArenaRelayOpen,
@@ -403,6 +406,13 @@ interface FakeRelayOptions {
 	 * arrives too late to be seen.
 	 */
 	connected?: boolean
+	/**
+	 * A live relay: emit the caught-up marker, then stay open until the read lets
+	 * go of it, instead of ending. This is the production shape (the transport
+	 * keeps a live stream open for the whole read), and it is what lets a test
+	 * separate the read's **boundary** from its **deadline**.
+	 */
+	live?: boolean
 }
 
 function fakeRelay(url: string, options: FakeRelayOptions): ArenaRelayOpen {
@@ -431,6 +441,11 @@ function fakeRelay(url: string, options: FakeRelayOptions): ArenaRelayOpen {
 								? { eose: [], pending: [url], complete: false }
 								: { eose: [url], pending: [], complete: false },
 			} as EventStreamItem<NostrEventLike>
+			if (options.live && !opts.signal?.aborted) {
+				const { promise, resolve } = Promise.withResolvers<void>()
+				opts.signal?.addEventListener('abort', () => resolve())
+				await promise
+			}
 		},
 	})
 }
@@ -466,6 +481,28 @@ async function collect(stream: AsyncIterable<ArenaReadStreamItem>): Promise<Aren
 	const items: ArenaReadStreamItem[] = []
 	for await (const item of stream) items.push(item)
 	return items
+}
+
+/**
+ * Consume a live read only as far as its caught-up marker — what a page surface's
+ * collector does — and report when it landed. Breaking out of the `for await`
+ * runs the read's own teardown, exactly as `collectArenaSurfacesRead`'s `break`
+ * plus `read.close()` does; the returned items are everything before the marker.
+ */
+async function collectToMarker(
+	stream: AsyncIterable<ArenaReadStreamItem>,
+): Promise<{ items: ArenaReadStreamItem[]; marker: Extract<ArenaReadStreamItem, { type: 'caught-up' }> | null; elapsedMs: number }> {
+	const started = Date.now()
+	const items: ArenaReadStreamItem[] = []
+	let marker: Extract<ArenaReadStreamItem, { type: 'caught-up' }> | null = null
+	for await (const item of stream) {
+		if (item.type === 'caught-up') {
+			marker = item
+			break
+		}
+		items.push(item)
+	}
+	return { items, marker, elapsedMs: Date.now() - started }
 }
 
 // =========================================================================
@@ -1243,11 +1280,14 @@ describe('the live stream', () => {
 	})
 
 	test('an event arriving after a relay’s EOSE, before the deadline, is still applied', async () => {
-		// The ruling: EOSE is a boundary for the relay's own backlog, not for the
-		// read. The connection stays open for the whole deadline, so a bid that
-		// arrives *after* the relay said "caught up" is still delivered and still
-		// lands in the model. The early settle gate this replaced ended the read at
-		// EOSE, and that late bid was lost.
+		// The ruling: EOSE is the relay's **boundary** — where the caught-up marker
+		// lands — but not the read's end. The connection stays open for the whole
+		// deadline, so a bid that arrives *after* the relay said "caught up" is still
+		// delivered and still lands in the model for a caller that keeps consuming.
+		// (A page surface stops at the marker and closes the read; this caller does
+		// not, which is what proves the marker is not the read's end.) The early
+		// settle gate this replaced ended the read at EOSE, and that late bid was
+		// lost even to a caller that kept reading.
 		const create = createEvent({ id: 'root-1' })
 		const lateBid = bidEvent({ auctionId: 'lot-1', amount: 500, e: 'root-1', id: 'late-bid' })
 		// Nothing in this test waits on a clock: the relay holds the bid back until
@@ -1291,10 +1331,143 @@ describe('the live stream', () => {
 		// And the read ran to its deadline: EOSE ended no part of it.
 		expect(elapsed).toBeGreaterThanOrEqual(250)
 
-		const caughtUp = items.at(-1)
+		// The marker is the settled **boundary**, not the read's end: it lands at
+		// the relay's EOSE, and this caller — which does not break on it — keeps
+		// receiving, so the late bid arrives *after* it.
+		const caughtUpIndex = items.findIndex((item) => item.type === 'caught-up')
+		expect(items.filter((item) => item.type === 'caught-up')).toHaveLength(1)
+		const lateBidIndex = items.findIndex(
+			(item) => item.type === 'events' && item.events.some((event) => event.id === 'late-bid'),
+		)
+		expect(lateBidIndex).toBeGreaterThan(caughtUpIndex)
+
+		const caughtUp = items[caughtUpIndex]
 		if (caughtUp?.type !== 'caught-up') throw new Error('no caught-up marker')
+		// Health is as of the boundary: the relay had answered, so it is answered.
 		expect(caughtUp.health.answered).toEqual(['wss://slow-tail'])
 		expect(caughtUp.health.pending).toEqual([])
+	})
+
+	test('the marker lands at the relays’ boundary, not at the deadline', async () => {
+		// Measured on the live instance, 2026-11-24: the seller dashboard's auctions
+		// route stayed on its loading copy until the read settled at ~12.6 s, while
+		// the footer meanwhile reported 5 of 5 relays answered. The marker is the
+		// settled boundary, so it lands when the last subscribed REQ reaches its end —
+		// a whole deadline before the read itself ends.
+		const deadlineMs = 800
+		const read = readFrom(
+			{
+				'wss://a': { events: [createEvent({ id: 'root-1' })], live: true },
+				'wss://b': { events: [createEvent({ id: 'root-2' })], live: true },
+			},
+			deadlineMs,
+		)
+
+		const { marker, elapsedMs } = await collectToMarker(read.events())
+
+		if (marker === null) throw new Error('no caught-up marker')
+		expect(marker.health.answered).toEqual(['wss://a', 'wss://b'])
+		expect(marker.health.pending).toEqual([])
+		// Both relays EOSE in microtasks, so the marker is nowhere near the 800 ms
+		// bound. A quarter of the deadline is the headroom, which scheduler jitter
+		// cannot eat.
+		expect(elapsedMs).toBeLessThan(deadlineMs / 4)
+	})
+
+	test('a relay that connected and stayed silent holds the marker to the deadline', async () => {
+		// The other half of the rule: an open socket that says nothing could still
+		// answer, so nothing settles it early — not its own boundary, not the grace.
+		// The read stops waiting at its own deadline, and the marker is there.
+		const deadlineMs = 120
+		const read = readFrom(
+			{
+				'wss://a': { events: [createEvent({ id: 'root-1' })], live: true },
+				'wss://mute': { connected: true, silent: true, hang: true },
+			},
+			deadlineMs,
+		)
+
+		const { marker, elapsedMs } = await collectToMarker(read.events())
+
+		if (marker === null) throw new Error('no caught-up marker')
+		expect(elapsedMs).toBeGreaterThanOrEqual(deadlineMs)
+		expect(marker.health.relays.find((r) => r.url === 'wss://mute')?.status).toBe('timeout')
+		expect(marker.health.pending).toEqual(['wss://mute'])
+		expect(marker.health.answered).toEqual(['wss://a'])
+	})
+
+	test('a relay whose socket never opened is settled by the grace, not held to the deadline', async () => {
+		// The measured cold-load shape: the never-connected relays were classified
+		// only at the read's own deadline, so the marker waited the full bound. The
+		// grace asks the transport's connect truth early and settles them
+		// `unreachable` — a settled fact, not `pending` — so the marker lands there.
+		const deadlineMs = 5000
+		const read = readFrom(
+			{
+				'wss://never': { connected: false, hang: true },
+				'wss://a': { events: [createEvent({ id: 'root-1' })], live: true },
+			},
+			deadlineMs,
+		)
+
+		const { marker, elapsedMs } = await collectToMarker(read.events())
+
+		if (marker === null) throw new Error('no caught-up marker')
+		expect(marker.health.relays.find((r) => r.url === 'wss://never')?.status).toBe('unreachable')
+		expect(marker.health.unreachable).toEqual(['wss://never'])
+		expect(marker.health.pending).toEqual([])
+		expect(marker.health.answered).toEqual(['wss://a'])
+		// It is the grace that settled it: the marker is at the grace, not the bound.
+		expect(elapsedMs).toBeGreaterThanOrEqual(ARENA_READ_UNREACHABLE_GRACE_MS - 150)
+		expect(elapsedMs).toBeLessThan(deadlineMs)
+	})
+
+	test('when only the deadline completes the boundary, the marker lands at the deadline, not after the drain', async () => {
+		// The deployed shape, 2026-11-24: the reachable relays EOSE the arena REQ in
+		// ~1.2 s, but a relay that connected and stayed silent holds its REQ, so the
+		// **deadline** is what completes the boundary. The marker must land there —
+		// before the drain of what the transports already delivered — not at the end
+		// of the read; that gap is what kept the browse /auctions list on its loading
+		// copy after every answer it was going to get had arrived or been ruled out.
+		const deadlineMs = 150
+		const read = readFrom(
+			{
+				'wss://a': { events: [createEvent({ id: 'root-1' })], live: true },
+				// An open socket that says nothing: neither its own boundary nor the
+				// grace settles it, so the deadline is the only thing that does.
+				'wss://mute': { connected: true, silent: true, hang: true },
+			},
+			deadlineMs,
+		)
+
+		const started = Date.now()
+		let markerAt = -1
+		let marker: Extract<ArenaReadStreamItem, { type: 'caught-up' }> | null = null
+		let markers = 0
+		for await (const item of read.events()) {
+			if (item.type === 'caught-up') {
+				markers += 1
+				markerAt = Date.now() - started
+				marker = item
+			}
+		}
+		const endedAt = Date.now() - started
+
+		if (marker === null) throw new Error('no caught-up marker')
+		expect(markers).toBe(1)
+		// The deadline completed the boundary, so the marker is at the bound, not a
+		// drain's quiet window later…
+		expect(markerAt).toBeGreaterThanOrEqual(deadlineMs)
+		expect(markerAt).toBeLessThan(deadlineMs + ARENA_READ_DRAIN_QUIET_MS)
+		// …while the read itself outlives it: the drain of what the transports had
+		// already delivered keeps running after the marker, for a caller that keeps
+		// consuming.
+		expect(endedAt).toBeGreaterThanOrEqual(markerAt + ARENA_READ_DRAIN_QUIET_MS / 2)
+		// The silent relay is the honest partial answer as of the boundary: `pending`,
+		// so a surface reads `incomplete` ("N of M relays answered so far") rather
+		// than a false "no auctions yet".
+		expect(marker.health.pending).toEqual(['wss://mute'])
+		expect(marker.health.answered).toEqual(['wss://a'])
 	})
 
 	test('a relay that never stops delivering is cut at the drain’s cap', async () => {
@@ -1324,12 +1497,15 @@ describe('the live stream', () => {
 		const elapsed = Date.now() - started
 		expect(elapsed).toBeGreaterThanOrEqual(ARENA_READ_DRAIN_CEILING_MS)
 		expect(elapsed).toBeLessThan(ARENA_READ_DRAIN_CEILING_MS + ARENA_READ_DRAIN_QUIET_MS + 500)
-		expect(items.filter((i) => i.type === 'caught-up')).toHaveLength(1)
-		// The drain really did keep reading past the deadline: this is the chatter it
+		// One marker, at the boundary the deadline completed — and the read then kept
+		// going: the drain really did keep reading past it, which is the chatter it
 		// consumed before the cap stopped it.
-		const caughtUp = items.at(-1)
-		if (caughtUp?.type !== 'caught-up') throw new Error('no caught-up marker')
-		expect(caughtUp.health.relays[0]?.refusals ?? 0).toBeGreaterThan(1)
+		const markerIndex = items.findIndex((i) => i.type === 'caught-up')
+		expect(items.filter((i) => i.type === 'caught-up')).toHaveLength(1)
+		expect(markerIndex).toBeGreaterThan(-1)
+		const refusals = items.filter((i) => i.type === 'refused').flatMap((i) => i.refusals)
+		expect(refusals.length).toBeGreaterThan(1)
+		expect(markerIndex).toBeLessThan(items.length - 1)
 	})
 
 	test('close() ends an open read that would otherwise wait forever', async () => {
@@ -1915,6 +2091,116 @@ describe('a lot read whose bids are only findable by #e', () => {
 		})
 		await read.snapshot()
 		expect(relay.calls).toHaveLength(1)
+	})
+})
+
+// =========================================================================
+// A seller's own lots: one seller, not the whole-arena firehose
+// =========================================================================
+
+/**
+ * A relay shaped like the measured one for a seller's dashboard: it answers a
+ * create REQ by the **`authors`** it indexes, and a bid only by the create's own
+ * `#e` (a bid's `a` coordinate is 106 chars, which its store refuses to index).
+ * Another seller's create and bid are held and never answered to a REQ that
+ * names only `SELLER_A`.
+ */
+function sellerRelay(options: { creates: NostrEventLike[]; bids: NostrEventLike[] }): {
+	open: ArenaRelayOpenFactory
+	calls: (readonly EventFilter[])[]
+} {
+	const calls: (readonly EventFilter[])[] = []
+	const open: ArenaRelayOpenFactory =
+		(url: string): ArenaRelayOpen =>
+		(filters: readonly EventFilter[]) => ({
+			async *[Symbol.asyncIterator](): AsyncIterator<EventStreamItem<NostrEventLike>> {
+				calls.push(filters)
+				const authors = new Set(filters.flatMap((filter) => filter.authors ?? []))
+				// Only a kind-1441 `#e` REQ reaches a bid: the `#a` coordinate is not
+				// in this relay's index (see `lotRelay`).
+				const wantedIds = new Set(
+					filters.flatMap((filter) => ((filter.kinds ?? []).includes(1441) ? (filter['#e'] ?? []) : [])),
+				)
+				const answer: NostrEventLike[] = []
+				for (const create of options.creates) if (authors.has(create.pubkey)) answer.push(create)
+				for (const bid of options.bids) {
+					const id = bid.tags.find((tag) => tag[0] === 'e')?.[1] ?? ''
+					if (wantedIds.has(id)) answer.push(bid)
+				}
+				for (const event of answer) yield { type: 'event', event } as EventStreamItem<NostrEventLike>
+				yield { type: 'caught-up', info: { eose: [url], pending: [], complete: false } } as EventStreamItem<NostrEventLike>
+			},
+		})
+	return { open, calls }
+}
+
+describe('a seller-scoped read: one seller’s lots, not the whole-arena firehose', () => {
+	const D = 'lot-1'
+	const COORD = `1440:${SELLER_A}:${D}`
+	const create = createEvent({ id: 'seller-create', pubkey: SELLER_A, d: D })
+	const otherCreate = createEvent({ id: 'other-create', pubkey: SELLER_B, d: 'their-lot' })
+	const bid = bidEvent({ auctionId: D, amount: 700, a: COORD, e: 'seller-create' })
+	const otherBid = bidEvent({ auctionId: 'their-lot', amount: 900, a: `1440:${SELLER_B}:their-lot`, e: 'other-create' })
+
+	test('the base REQ names the seller as the create author, and is not the whole-arena filter', () => {
+		const filters = arenaSellerFilters(SELLER_A)
+		expect(filters).toContainEqual({ kinds: [1440], authors: [SELLER_A] })
+		// The whole-arena filter asks for every kind unconstrained; this one names
+		// the seller for the one kind a create is addressed by.
+		expect(filters).not.toEqual(arenaAuctionFilters())
+		expect(arenaAuctionFilters()).toContainEqual({ kinds: [1440], limit: 500 })
+		for (const filter of filters) if ((filter.kinds ?? []).includes(1440)) expect(filter.authors).toEqual([SELLER_A])
+	})
+
+	test('a seller’s own bids arrive via the create’s #e follow-up, and another seller’s never do', async () => {
+		const relay = sellerRelay({ creates: [create, otherCreate], bids: [bid, otherBid] })
+		const read = createArenaAuctionRead({
+			relays: ['wss://limited'],
+			deadlineMs: 500,
+			filters: arenaSellerFilters(SELLER_A),
+			followUpFilters: arenaSellerFollowUpFilters,
+			openRelay: relay.open,
+		})
+		const items = await collect(read.events())
+
+		// The base REQ (call 0) is the seller-scoped set, and carries no bid filter
+		// and nothing unnamed: it is not the whole-arena REQ the relay is slow to
+		// answer.
+		expect(relay.calls[0]).toEqual(arenaSellerFilters(SELLER_A))
+		expect(relay.calls[0]).toContainEqual({ kinds: [1440], authors: [SELLER_A] })
+		expect(relay.calls[0]?.some((filter) => (filter.kinds ?? []).includes(1441))).toBe(false)
+		expect(relay.calls[0]).not.toEqual(arenaAuctionFilters())
+
+		// The follow-up (call 1) is the create's own `#e` — a bid's only indexed
+		// address — beside the lot's #auction coordinate.
+		expect(relay.calls[1]).toContainEqual({ kinds: [1441], '#e': ['seller-create'] })
+
+		const events = items.filter((item) => item.type === 'events').flatMap((item) => item.events)
+		const ids = events.map((event) => event.id)
+		expect(ids).toContain('seller-create')
+		// Scoping does not lose the seller's own bid count: the bid is read.
+		expect(events.filter((event) => event.kind === 1441).map((event) => event.id)).toEqual([bid.id])
+		// …and another seller's create and bid never enter the read at all.
+		expect(ids).not.toContain('other-create')
+		expect(ids).not.toContain(otherBid.id)
+
+		// A page's collector stops at caught-up, so the bid precedes it.
+		const types = items.map((item) => item.type)
+		expect(types.lastIndexOf('events')).toBeLessThan(types.indexOf('caught-up'))
+	})
+
+	test('the seller’s snapshot carries its own bid count, and none of another seller’s lot', async () => {
+		const read = createArenaAuctionRead({
+			relays: ['wss://limited'],
+			deadlineMs: 500,
+			filters: arenaSellerFilters(SELLER_A),
+			followUpFilters: arenaSellerFollowUpFilters,
+			openRelay: sellerRelay({ creates: [create, otherCreate], bids: [bid, otherBid] }).open,
+		})
+		const snapshot = await read.snapshot()
+
+		expect(snapshot.auctions.map((auction) => auction.coordinate)).toEqual([COORD])
+		expect(snapshot.auctions[0]?.bids.map((entry) => entry.eventId)).toEqual([bid.id])
 	})
 })
 

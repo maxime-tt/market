@@ -332,6 +332,93 @@ export function arenaLotFollowUpFilters(
 }
 
 /**
+ * The subscription filters for **one seller's lots** — the seller dashboard's
+ * own-lots list — so it reads that seller's creates instead of subscribing to
+ * the whole-arena firehose, which is the subscription the app relay is slow to
+ * answer (measured: the unconstrained 1440/1441/1445/1447 REQ answers in
+ * ~8-13 s in a browser; the same REQ with `-a <seller>` is a handful of events
+ * in well under a second).
+ *
+ * A 1440 is signed by its seller, so `authors` is the one indexed selector that
+ * names "this seller's lots" without also naming every other seller's. The lot
+ * detail's `#d` is not available here: the dashboard lists *all* of one
+ * seller's lots, and a `#d` filter needs the single `d` in hand.
+ *
+ * What this REQ can **not** carry is everything whose identity a create is the
+ * first event to make addressable — a bid and a create's refusal by the create's
+ * `#e`, and every coordinate-tagged kind by the lot's `auction` coordinate. Those
+ * are the follow-up ({@link arenaSellerFollowUpFilters}), and a seller-scoped
+ * read that stopped here would lose them (a bid carries no seller tag).
+ *
+ * The chain clock is not seller-scoped (a 1447 names only its height and hash),
+ * and the dashboard's surfaces still show it, so the same small window the lot
+ * read keeps is kept here. An empty seller is treated the way the lot helpers
+ * treat one: the selector that can no longer be scoped is dropped, never emitted
+ * empty (`authors: ['']` is not a key a relay indexes). The clock stays, because
+ * a REQ with **no** filter at all would be the whole-arena firehose this exists
+ * to avoid.
+ */
+export function arenaSellerFilters(seller: string): EventFilter[] {
+	const filters: EventFilter[] = []
+	if (seller !== '') filters.push({ kinds: [ARENA_AUCTION_CREATE_KIND], authors: [seller] })
+	filters.push({ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 60 })
+	return filters
+}
+
+/**
+ * The second subscription a **seller-scoped** read needs: every address that
+ * reaches one of the seller's lots' activity, once the creates have been read.
+ *
+ * - A bid's `#e` tag names the create's **event id**, and a kind-1450 refusal of
+ *   that same create carries the same id and no coordinate at all — so both are
+ *   asked for by the creates read so far, through the same helper the lot read
+ *   uses ({@link arenaLotCreateEventFilters}).
+ * - Every coordinate-tagged kind (a receipt's / verdict's / committed end's
+ *   `auction`) names the create's **`(seller, d)` coordinate**, which the create
+ *   itself is the first event to make addressable. One filter carries every
+ *   distinct coordinate read so far.
+ *
+ * ## Why these are the only addresses that reach a seller's lots
+ *
+ * A bid carries **no seller tag**: its `p` is the bid admission's / validator's
+ * tag, not the seller's, so `authors` cannot find a seller's lots' bids — a
+ * seller-scoped read that stopped at the base REQ would lose every bid count on
+ * its own lots. The create's `#e` (its bids, its refusal) and the lot's
+ * `#auction` (its receipts, verdicts and committed end) are therefore the only
+ * two addresses that reach a seller's own lots' activity, and both are retired
+ * in this REQ.
+ *
+ * Ids and coordinates are deduped and **sorted**, so repeated calls with the
+ * same creates return a byte-identical array (the read subscribes a follow-up
+ * once per distinct filter set — a stable order is a stable subscription key).
+ * No create yet → no extra filter, never an empty one, and never an empty
+ * `'#e'`/`'#auction'`.
+ */
+export function arenaSellerFollowUpFilters(events: readonly ArenaAuctionEvent[]): EventFilter[] {
+	const ids: string[] = []
+	const coordinates: string[] = []
+	for (const event of events) {
+		if (event.type !== 'create') continue
+		if (!ids.includes(event.id)) ids.push(event.id)
+		// `event.pubkey` is the seller the create was signed by: the same value
+		// `projectArenaEvents` groups the lot under (`entry.root.pubkey`).
+		const coordinate = arenaAuctionCoordinate(event.pubkey, event.d)
+		if (!coordinates.includes(coordinate)) coordinates.push(coordinate)
+	}
+	ids.sort()
+	coordinates.sort()
+	const filters = arenaLotCreateEventFilters(ids)
+	if (coordinates.length === 0) return filters
+	return [
+		...filters,
+		{
+			kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
+			'#auction': coordinates,
+		},
+	]
+}
+
+/**
  * The creates this read read that carry **no create-admission** yet — the
  * positive fact {@link isFollowedAuction} gates every discovery surface on.
  *

@@ -82,7 +82,6 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 	 * check already avoids.
 	 */
 	const panelReady = experience === 'browse' || (experience === 'admin' ? !isAdminLoading && amIAdmin : !isSellerLoading && amISeller)
-	if (!panelReady) return null
 
 	const ledgerCounts = useStore(appNotificationsBinding.store, (snapshot) => snapshot.ledger.counts)
 	const {
@@ -156,6 +155,15 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 		unseenBidUpdates,
 	])
 
+	// Folded sections are remembered per browser (ADR-0041).
+	const [collapsedSections, toggleSection] = useCollapsedNavSections()
+
+	// Every hook above this line runs on every render. The gate must stay below
+	// them: a role read that resolves from "loading" to "yes" re-renders this
+	// component, and a hook that only runs once the panel is ready would change
+	// the hook count between those renders (React #310).
+	if (!panelReady) return null
+
 	// The sign-out row is the console's (ADR-0049 §3). It rides the section
 	// titled OTHER: the seller's model has one (About's section), the admin's
 	// does not — so an admin gets a trailing "Other" section of its own, with no
@@ -196,9 +204,6 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 			: navSections.some((section) => section.title === 'OTHER')
 				? navSections.map((section) => (section.title === 'OTHER' ? { ...section, actions: signOutRow } : section))
 				: [...navSections, { title: 'Other', items: [], actions: signOutRow }]
-
-	// Folded sections are remembered per browser (ADR-0041).
-	const [collapsedSections, toggleSection] = useCollapsedNavSections()
 
 	// One panel at two depths: on a compact viewport it is the overlay, so a
 	// selection closes it; on a wide viewport it is inline and stays.

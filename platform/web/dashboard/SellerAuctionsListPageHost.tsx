@@ -1,7 +1,9 @@
 /**
  * `SellerAuctionsListPageHost.tsx` — the seller's `/dashboard/catalog/auctions`
- * list page: the one whole-arena 1440 read, projected to the signed-in seller's
- * own lots, behind the page chrome (the header and the create affordances).
+ * list page: the one **seller-scoped** 1440 read (`useSellerArenaRead`, not the
+ * whole-arena firehose the app relay answers slowly), projected to the signed-in
+ * seller's own lots, behind the page chrome (the header and the create
+ * affordances).
  *
  * ## Why a host and not the route
  *
@@ -26,7 +28,7 @@
  */
 
 import type { ArenaListSort } from '@platform/web/auctions/relay/ArenaAuctionsListHost'
-import { useArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { useSellerArenaRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { SellerAuctionsListHost } from '@platform/web/dashboard/SellerAuctionsListHost'
 import { uiActions } from '@platform/web/app/uiStore'
 import { Button } from '@ui/wrappers/button'
@@ -40,15 +42,18 @@ export interface SellerAuctionsListPageHostProps {
 	seller: string
 }
 
-/** The list page: the one live whole-arena read, projected to the seller's own lots. */
+/** The list page: the one live seller-scoped read, projected to the seller's own lots. */
 export function SellerAuctionsListPageHost({ seller }: SellerAuctionsListPageHostProps) {
 	const [sort, setSort] = useState<ArenaListSort>('newest')
 	const [hideEnded, setHideEnded] = useState(false)
 
-	// The arena read: one live 1440 read, projected to the seller's own lots by
-	// the host. `now` is projection input, fixed for this render, so the read is
-	// not reopened when the clock ticks.
-	const read = useArenaSurfacesRead()
+	// The arena read: the signed-in seller's own creates, read seller-scoped
+	// (`useSellerArenaRead`) rather than from the whole-arena firehose, and
+	// projected to the seller's own lots by the host (which keeps its own
+	// `sellerAuctionsSnapshot` filter as a redundant, cheap safety net). `now` is
+	// projection input, fixed for this render, so the read is not reopened when
+	// the clock ticks.
+	const read = useSellerArenaRead(seller)
 	const now = Math.floor(Date.now() / 1000)
 
 	const handleCreateAuction = () => {

@@ -29,6 +29,8 @@ import { getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import {
 	arenaChainClock,
+	arenaSellerFilters,
+	arenaSellerFollowUpFilters,
 	arenaSurfaceRelayCounts,
 	arenaSurfaceStatus,
 	projectArenaEvents,
@@ -196,6 +198,80 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
 			read.close()
 		}
 	}, [relays, relaysKey])
+
+	return state
+}
+
+/**
+ * The React seam for a **seller-scoped** list: the seller dashboard's own-lots
+ * page reads its seller's creates instead of the whole-arena firehose.
+ *
+ * A near-twin of {@link useArenaSurfacesRead} with one difference — the filters
+ * are seller-scoped ({@link arenaSellerFilters}), so the app relay is asked for
+ * a handful of events instead of the whole arena (which it answers slowly:
+ * measured at ~8-13 s to leave the loading state in a browser for the
+ * unconstrained REQ, against well under a second for `-a <seller>`). The read
+ * logic is **not** duplicated: both hooks call the same
+ * {@link collectArenaSurfacesRead} over the same `createWebArenaAuctionRead`.
+ *
+ * A bid carries no seller tag (its `p` is the bid admission's / validator's
+ * tag), and a receipt / verdict / committed end names the lot only by its
+ * 106-char coordinate — which the relay's event store refuses to index. So both
+ * identities are only knowable **after** the create has arrived, and the
+ * follow-up REQ is where they are asked for: a bid by the create's `#e`, the
+ * coordinate-tagged kinds by the lot's `auction` ({@link arenaSellerFollowUpFilters}).
+ * Without it the seller's own bid counts would never arrive.
+ *
+ * The browse index and its featured lot, the home page, `/bids`, `/purchases`
+ * and the admin featured-items surface still use the whole arena
+ * ({@link useArenaSurfacesRead}); only a seller's own list is scoped.
+ */
+export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
+	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_STATE)
+
+	const relays = useMemo(() => [...webRelayPolicy('query')], [])
+	const relaysKey = relays.join('|')
+
+	useEffect(() => {
+		const controller = new AbortController()
+		let cancelled = false
+
+		const read = createWebArenaAuctionRead({
+			relays,
+			store: getReadContext().store as unknown as EventStorePort<Event>,
+			filters: arenaSellerFilters(seller),
+			// A bid's `a` value is 106 chars (…:uuid), which the relay's index
+			// refuses, so its bids are only findable by the bid's `e` = the create's
+			// event id — knowable only after the create arrives. The same id is a
+			// create's kind-1450 refusal's only address, and the coordinate-tagged
+			// kinds are only addressable once the create names its seller. All of
+			// them ride in this second REQ. The create-admissions the gate reads are
+			// not a follow-up either: the read asks for the missing ones when it has
+			// reported (`ArenaAuctionRead.missingCreateAdmissions`).
+			followUpFilters: arenaSellerFollowUpFilters,
+		})
+
+		void collectArenaSurfacesRead(read, {
+			signal: controller.signal,
+			onProgress: (progress) => {
+				if (!cancelled) setState(progress)
+			},
+		})
+			.then((result) => {
+				if (!cancelled) setState(result)
+			})
+			.catch(() => {
+				if (!cancelled) setState((previous) => ({ ...previous, status: 'error' }))
+			})
+
+		return () => {
+			cancelled = true
+			controller.abort()
+			read.close()
+		}
+		// `relays` is memoized (stable); `relaysKey` re-subscribes if the set
+		// itself changes; the seller decides which filters are asked for.
+	}, [relays, relaysKey, seller])
 
 	return state
 }
