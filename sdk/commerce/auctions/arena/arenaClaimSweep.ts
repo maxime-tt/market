@@ -82,13 +82,6 @@ export interface ArenaClaimMoveFacts {
 	committeeSignature: string | null
 	/** NUT-07 for the escrow proofs: `true`/`false` the mint's answer, `null` unknown. */
 	escrowUnspent: boolean | null
-	/**
-	 * Whether a NUT-09 restore is still worth attempting for this move. `true`
-	 * for a fresh move (the default), `false` once a prior attempt found the mint
-	 * signed none of the committed `B_` — which is what selects the swap instead
-	 * of another futile restore. It is the pure function's `hasTemplate` fact.
-	 */
-	restoreAttemptable?: boolean
 }
 
 // =========================================================================
@@ -245,7 +238,7 @@ export async function runArenaClaimSweep(facts: readonly ArenaClaimMoveFacts[], 
 		const strategy = nextArenaClaimStrategy({
 			alreadyClaimed,
 			hasReceipt: move.receipt !== null,
-			hasTemplate: move.restoreAttemptable !== false,
+			hasTemplate: move.template !== null,
 			escrowUnspent: move.escrowUnspent,
 			hasCommitteeSignature: move.committeeSignature !== null,
 		})

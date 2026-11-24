@@ -608,7 +608,6 @@ async function readArenaClaimFacts(
 			escrow: null,
 			committeeSignature: null,
 			escrowUnspent: null,
-			restoreAttemptable: true,
 		}
 
 		// The committed 1441: the outcome template and the escrow proofs the swap needs.

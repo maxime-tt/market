@@ -264,6 +264,13 @@ export async function restoreBlindSignatures(input: RestoreBlindSignaturesInput)
 	const echoedOutputs = Array.isArray(response.outputs) ? response.outputs : []
 	if (signatures.length === 0)
 		refuse(RESTORE_REFUSAL_NOTHING_SIGNED, `the mint signed none of the ${input.outputs.length} requested outputs`)
+	// Every requested output must come back. A shorter response is a PARTIAL swap, and a
+	// caller that recorded the full move from it would claim money the wallet never
+	// received — and, because the claim is at-most-once, permanently block the rest from
+	// a later restore.
+	if (signatures.length !== input.outputs.length) {
+		refuse(RESTORE_REFUSAL_NOTHING_SIGNED, `the mint signed ${signatures.length} of the ${input.outputs.length} requested outputs`)
+	}
 	// The mint echoes the messages it signed in the same order as the signatures.
 	if (echoedOutputs.length !== signatures.length) {
 		refuse(

@@ -126,7 +126,6 @@ function facts(over: Partial<ArenaClaimMoveFacts> = {}): ArenaClaimMoveFacts {
 		escrow: over.escrow ?? null,
 		committeeSignature: over.committeeSignature ?? null,
 		escrowUnspent: over.escrowUnspent ?? null,
-		...(over.restoreAttemptable === undefined ? {} : { restoreAttemptable: over.restoreAttemptable }),
 	}
 }
 
@@ -289,6 +288,10 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 		const published: ArenaSettlementCarrierEventLike[] = []
 		const mint = fakeMintAccess()
 		const { host, calls } = makeHost({
+			// The restore leg is attempted first (a template exists) and finds nothing —
+			// the swap then arrives through the handover's fall-through, which is the only
+			// way it is reachable when a committed template exists.
+			restoreRun: 'found-nothing',
 			execute: (input) =>
 				executeArenaSettlement(executeHost(mint, published), {
 					bid: input.bidId,
@@ -305,12 +308,11 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 					escrow: ESCROW,
 					committeeSignature: 'f'.repeat(128),
 					escrowUnspent: true,
-					restoreAttemptable: false,
 				}),
 			],
 			host,
 		)
-		expect(run.moves[0].strategy).toBe('swap')
+		expect(run.moves[0].strategy).toBe('restore')
 		expect(run.moves[0].executed).toBe(true)
 		expect(run.claimed).toHaveLength(1)
 		expect(calls.execute).toHaveLength(1)

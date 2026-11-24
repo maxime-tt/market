@@ -66,6 +66,7 @@ function fixture(amount = 2, over: { r?: string; secret?: string } = {}): Fixtur
 function fakeMint(
 	over: {
 		signatures?: (fx: Fixture, payload: { outputs: { id: string; B_: string; amount: Amount }[] }) => unknown[]
+		outputs?: (fx: Fixture, payload: { outputs: { id: string; B_: string; amount: Amount }[] }) => unknown[]
 		keys?: Record<string, string>
 		keysetId?: string
 		states?: { Y: string; state: string; witness: string | null }[]
@@ -80,7 +81,7 @@ function fakeMint(
 				cashuWallet: {
 					mint: {
 						restore: async (payload: { outputs: { id: string; B_: string; amount: Amount }[] }) => ({
-							outputs: payload.outputs,
+							outputs: over.outputs ? over.outputs(fx, payload) : payload.outputs,
 							signatures: over.signatures ? over.signatures(fx, payload) : [fx.signature],
 						}),
 						getKeys: async () => ({ keysets: [{ id: over.keysetId ?? KEYSET, keys: over.keys ?? KEYS }] }),
@@ -144,6 +145,25 @@ describe('restoreBlindSignatures', () => {
 				keysetId: KEYSET,
 				keys: KEYS,
 				outputs: [fixture().output],
+			}),
+		)
+		expect(refusal).toBe(RESTORE_REFUSAL_NOTHING_SIGNED)
+	})
+
+	test('a partial response — fewer signatures than requested outputs — is restore.nothing_signed', async () => {
+		// Two outputs requested, one signed and echoed: a caller that recorded the full
+		// move from this would claim money the wallet never received and, because the
+		// claim is at-most-once, block the second output from a later restore forever.
+		const fx = fixture()
+		const refusal = await refusalOf(async () =>
+			restoreBlindSignatures({
+				// The mint signs and echoes ONE of the two requested outputs: the pairing is
+				// self-consistent, so only the completeness guard can catch it.
+				mint: fakeMint({ signatures: (f) => [f.signature], outputs: (_f, payload) => payload.outputs.slice(0, 1) }),
+				mintUrl: MINT_URL,
+				keysetId: KEYSET,
+				keys: KEYS,
+				outputs: [fx.output, fx.output],
 			}),
 		)
 		expect(refusal).toBe(RESTORE_REFUSAL_NOTHING_SIGNED)

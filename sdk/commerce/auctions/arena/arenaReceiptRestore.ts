@@ -333,8 +333,8 @@ export const createArenaReceiptRestore = (host: ArenaReceiptRestoreHost): ArenaR
 			const token = getEncodedToken({ mint: mintUrl, proofs })
 			await receiveTokenWithPrivkey({ wallet, mint: host.mint, token, privkey, mintUrl })
 
-			const spentSecrets = entries.map((entry) => entry.secret)
-			const total = entries.reduce((sum, entry) => sum + entry.amount, 0)
+			const spentSecrets = proofs.map((proof) => proof.secret)
+			const total = proofs.reduce((sum, proof) => sum + proof.amount.toNumber(), 0)
 			const recorded: ArenaReceiptClaimRecordedMove = {
 				moveKey: input.moveKey,
 				bidId: input.bidId,
