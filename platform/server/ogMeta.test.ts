@@ -29,32 +29,32 @@ const connectDeferreds: Array<{ resolve: (relay: unknown) => void; reject: (reas
 // event is discarded (the untrusted-relay-data trust-boundary regression).
 let lastSubscribeOpts: { onevent?: (e: unknown) => void; oneose?: () => void } | null = null
 
-mock.module('nostr-tools', () => ({
-	Relay: {
-		connect: (url: string) => {
-			connectCount++
-			connectUrls.push(url)
-			return new Promise((resolve, reject) => {
-				const deferred = { resolve, reject }
-				connectDeferreds.push(deferred)
-				resolveConnect = resolve
-				rejectConnect = reject
-			})
-		},
-	},
-}))
-mock.module('nostr-tools/pure', () => ({
-	verifyEvent: () => true,
-}))
+const fakeRelayConnect = (url: string) => {
+	connectCount++
+	connectUrls.push(url)
+	return new Promise((resolve, reject) => {
+		const deferred = { resolve, reject }
+		connectDeferreds.push(deferred)
+		resolveConnect = resolve
+		rejectConnect = reject
+	})
+}
 
-import { getProductOgMeta, pickFallbackRelays } from '@platform/server/ogMeta'
+import { getProductOgMeta, ogMetaTestUtils, pickFallbackRelays } from '@platform/server/ogMeta'
 
 /** Drain the microtask queue so promise chains (race settlement, late-close handlers) complete. */
 const flushMicrotasks = async () => {
 	for (let i = 0; i < 10; i++) await Promise.resolve()
 }
 
+beforeEach(() => {
+	// The mock's verifyEvent is a tautology; it is scoped to this file through
+	// the module's seam, not a process-wide mock.module.
+	ogMetaTestUtils.setRelayIo({ connect: fakeRelayConnect as (url: string) => Promise<Relay>, verifyEvent: () => true })
+})
+
 afterEach(() => {
+	ogMetaTestUtils.reset()
 	jest.useRealTimers()
 	closeMock.mockClear()
 	resolveConnect = null

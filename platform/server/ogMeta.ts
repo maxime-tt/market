@@ -49,6 +49,28 @@
 import { Relay } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools'
+
+/**
+ * The two nostr-tools calls this module makes, behind one seam so a test can
+ * drive a fake relay without `mock.module('nostr-tools…')`. A module mock is
+ * process-wide in a non-isolated `bun test` run and leaked a tautological
+ * `verifyEvent` into every later file (e.g. pagesHttp's bad-signature test).
+ */
+const defaultOgRelayIo = {
+	connect: (url: string): Promise<Relay> => Relay.connect(url),
+	verifyEvent: (event: Parameters<typeof verifyEvent>[0]): boolean => verifyEvent(event),
+}
+let ogRelayIo = defaultOgRelayIo
+
+/** Test seam only: swap the relay connect / signature check, then `reset()`. */
+export const ogMetaTestUtils = {
+	setRelayIo(io: Partial<typeof defaultOgRelayIo>): void {
+		ogRelayIo = { ...defaultOgRelayIo, ...io }
+	},
+	reset(): void {
+		ogRelayIo = defaultOgRelayIo
+	},
+}
 import { buildOgProductMeta, type OgProductMeta, type OgTagSourceEvent } from '@sdk/commerce/products/ogTags'
 import {
 	PRODUCT_CODE_LENGTH,
@@ -245,7 +267,7 @@ export interface RelayEvent {
 
 /** Untrusted relay data: only a valid-signed kind 30402 event counts. */
 export function isVerifiedProduct(event: RelayEvent): boolean {
-	return event.kind === PRODUCT_KIND && verifyEvent(event as Parameters<typeof verifyEvent>[0])
+	return event.kind === PRODUCT_KIND && ogRelayIo.verifyEvent(event as Parameters<typeof verifyEvent>[0])
 }
 
 /** Most of the lookup budget a seller's profile may use; a slow profile never costs the product. */
@@ -269,7 +291,7 @@ export async function fetchProfileEvent(relay: Relay, pubkey: string, deadline: 
 			timeout,
 		])
 		const verified = events
-			.filter((event) => verifyEvent(event as Parameters<typeof verifyEvent>[0]))
+			.filter((event) => ogRelayIo.verifyEvent(event as Parameters<typeof verifyEvent>[0]))
 			.sort((a, b) => b.created_at - a.created_at)
 		return verified[0] ?? null
 	} catch {
@@ -384,7 +406,7 @@ export async function withRelay<T>(
 		// connect even after the race is over, so a connect that
 		// resolves late can never leak an open socket.
 		const connectTimeout = rejectAfter(Math.max(deadline - Date.now(), 1), 'og: relay connect timeout')
-		const connectPromise = Relay.connect(relayUrl)
+		const connectPromise = ogRelayIo.connect(relayUrl)
 		try {
 			relay = await Promise.race([connectPromise, connectTimeout.promise])
 		} catch (error) {
