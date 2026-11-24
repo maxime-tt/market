@@ -52,6 +52,11 @@ function testLabel(address: string, key = admin): RelayEvent {
 	) as unknown as RelayEvent
 }
 
+/** A NIP-09 request deleting a listing by its coordinate. */
+function addressDeletion(address: string, key = seller, createdAt = clock++): RelayEvent {
+	return finalizeEvent({ kind: 5, created_at: createdAt, content: '', tags: [['a', address]] }, key) as unknown as RelayEvent
+}
+
 function deletion(labelId: string, key = admin): RelayEvent {
 	return finalizeEvent({ kind: 5, created_at: clock++, content: '', tags: [['e', labelId]] }, key) as unknown as RelayEvent
 }
@@ -73,6 +78,8 @@ function fakeRelays(byRelay: Record<string, RelayEvent[]>, opts: { hang?: string
 			if (!filter.kinds?.includes(event.kind)) return false
 			if (filter['#t'] && !event.tags.some((t) => t[0] === 't' && filter['#t']!.includes(t[1]!))) return false
 			if (filter['#e'] && !event.tags.some((t) => t[0] === 'e' && filter['#e']!.includes(t[1]!))) return false
+			if (filter['#a'] && !event.tags.some((t) => t[0] === 'a' && filter['#a']!.includes(t[1]!))) return false
+			if (filter.authors && !filter.authors.includes(event.pubkey)) return false
 			return true
 		})
 	}
@@ -213,5 +220,58 @@ describe('seo catalog: deadlines, caches and single flight', () => {
 		await catalog.sitemapListings()
 		const urls = new Set(calls.map((c) => c.url))
 		expect([...urls].sort()).toEqual([APP_RELAY, 'wss://a', 'wss://b', 'wss://c'].sort())
+	})
+})
+
+describe('seo catalog: counts what the browser counts (ADR-0048 §6b)', () => {
+	test('a listing its author deleted (NIP-09) is gone; a stranger cannot delete it; a later edit survives', async () => {
+		const deleted = product('deleted', [], seller, 1_000)
+		const strangerDeleted = product('stranger-deleted', [], seller, 1_001)
+		const republished = product('republished', [], seller, 3_000)
+		const { fetchEvents } = fakeRelays({
+			[APP_RELAY]: [deleted, strangerDeleted, republished, addressDeletion(productAddress(sellerPk, 'stranger-deleted'), stranger)],
+			// The deletion sits on a public relay only: the browser would see it there too.
+			[PUBLIC[1]!]: [addressDeletion(productAddress(sellerPk, 'deleted'), seller, 2_000)],
+			[PUBLIC[0]!]: [addressDeletion(productAddress(sellerPk, 'republished'), seller, 2_000)],
+		})
+		const catalog = createSeoCatalog(deps(fetchEvents))
+		const browse = (await catalog.browseListings())!.map((l) => l.address)
+		const sitemap = (await catalog.sitemapListings()).map((l) => l.address)
+		for (const addresses of [browse, sitemap]) {
+			expect(addresses).not.toContain(productAddress(sellerPk, 'deleted'))
+			expect(addresses).toContain(productAddress(sellerPk, 'stranger-deleted'))
+			expect(addresses).toContain(productAddress(sellerPk, 'republished'))
+		}
+	})
+
+	test('the browse read asks every public relay the browser reads; the sitemap keeps three', async () => {
+		const { fetchEvents, calls } = fakeRelays({})
+		const many = ['wss://a', 'wss://b', 'wss://c', 'wss://d', 'wss://e', 'not-a-relay', APP_RELAY]
+		await createSeoCatalog(deps(fetchEvents, { publicRelays: () => many })).browseListings()
+		const urls = new Set(calls.filter((c) => c.filter.kinds?.includes(30402)).map((c) => c.url))
+		expect([...urls].sort()).toEqual([APP_RELAY, 'wss://a', 'wss://b', 'wss://c', 'wss://d', 'wss://e'].sort())
+	})
+
+	test('two versions with the same created_at: the lower id wins, as in the event store', async () => {
+		const a = product('tie', [['title', 'One']], seller, 5_000)
+		const b = product('tie', [['title', 'Two']], seller, 5_000)
+		const lower = a.id < b.id ? a : b
+		const { fetchEvents } = fakeRelays({ [APP_RELAY]: [a], [PUBLIC[0]!]: [b] })
+		const { fetchEvents: reversed } = fakeRelays({ [APP_RELAY]: [b], [PUBLIC[0]!]: [a] })
+		for (const fetch of [fetchEvents, reversed]) {
+			const listings = (await createSeoCatalog(deps(fetch)).browseListings())!
+			expect(listings.map((l) => l.event.id)).toEqual([lower.id])
+		}
+	})
+
+	test('the 500 cut comes before the visitor filters, as productsQueryOptions(500) reads', async () => {
+		const events: RelayEvent[] = []
+		for (let i = 0; i < 500; i++) events.push(product(`w${i}`, [], seller, 10_000 + i))
+		// The newest is hidden, so the browser's newest 500 hold 499 listed ones; one older listing falls outside.
+		events.push(product('hidden-newest', [['visibility', 'hidden']], seller, 20_000))
+		const { fetchEvents } = fakeRelays({ [APP_RELAY]: events })
+		const listings = (await createSeoCatalog(deps(fetchEvents)).browseListings())!
+		expect(listings).toHaveLength(499)
+		expect(listings.map((l) => l.address)).not.toContain(productAddress(sellerPk, 'w0'))
 	})
 })

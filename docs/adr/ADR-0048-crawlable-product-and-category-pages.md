@@ -297,7 +297,7 @@ not part of this change.
 - `platform/server/seo/*.test.ts`: the browse scan, sitemap, routes and the
   render deadline.
   `catalog.test.ts` also covers §6b: NIP-09 deletions, the relay set, the
-  tie-break and the 500 cut. `ProductsBrowsePage.test.tsx`: the tiles
+  tie-break and the 500 cut. `ProductsBrowsePage.test.ts`: the tiles
   follow the NSFW preference.
 - `platform/server/ogMeta.test.ts`, `sdk/commerce/products/*.test.ts`: the
   lookups, the seller profile and the JSON-LD.
