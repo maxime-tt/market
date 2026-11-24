@@ -21,6 +21,7 @@ import {
 	createAuctionLock,
 	createAuctionReclaim,
 	createAuctionReceipt,
+	checkProofStates,
 	DEV_TEST_MINT_URL,
 	deriveAuctionChildPrivkey,
 	getSpendableProofsForMint,
@@ -369,6 +370,15 @@ const arenaReceiptClaimsHost: ArenaReceiptClaimsHost = {
 	getExpectedMintUrl: () => cashuStore.state.defaultMint,
 	getWalletMints: () => cashuStore.state.mints ?? [],
 	getExpectedKeysetId: () => null,
+	// NUT-07 before any receive: a transient mint read answers "unknown, not a
+	// refusal" (an empty list), so it never strands a genuinely claimable move.
+	checkProofStates: async ({ mintUrl, proofs }) => {
+		try {
+			return await checkProofStates({ mint: auctionFundsMintAccess, mintUrl, proofs })
+		} catch {
+			return []
+		}
+	},
 	getClaimRecord: () => loadArenaReceiptClaimRecord(getCurrentPubkey()),
 	setClaimRecord: (record) => saveArenaReceiptClaimRecord(record, getCurrentPubkey()),
 	refresh: () => refreshBalanceProjection(),

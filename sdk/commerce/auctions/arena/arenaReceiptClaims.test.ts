@@ -20,6 +20,7 @@ import {
 	ARENA_CLAIM_REFUSAL_KEYSET_MISMATCH,
 	ARENA_CLAIM_REFUSAL_MALFORMED_P2PK,
 	createArenaReceiptClaims,
+	nextArenaClaimStrategy,
 	planArenaReceiptClaims,
 	selectArenaReceiptClaim,
 	type ArenaReceiptClaimRecord,
@@ -363,5 +364,79 @@ describe('arenaReceiptClaimStateFor — the claim state before any claim runs', 
 		expect(arenaReceiptClaimStateFor({ receipt: parsed, record: [], walletP2pk: null, walletMints: [MINT] })).toEqual({
 			kind: 'wallet-unavailable',
 		})
+	})
+})
+
+// =========================================================================
+// The restore states and the claim order (settlement-facilitator increment)
+// =========================================================================
+
+describe('arenaReceiptClaimStateFor — restore states', () => {
+	const moveKey = 'bid-1\u0000settle'
+	const restoredRecord = (): ArenaReceiptClaimRecord => [
+		{ moveKey, bidId: 'bid-1', outcome: 'settle', eventId: '', auctionId: '1440:seller:d1', amount: 96, spentSecrets: ['s'], source: 'restore', claimedAt: 1 },
+	]
+
+	test('no receipt, no record, but a committed template reads recovering-from-mint', () => {
+		expect(arenaReceiptClaimStateFor({ receipt: null, record: [], walletP2pk: K, moveKey, restoreAvailable: true })).toEqual({
+			kind: 'recovering-from-mint',
+			moveKey,
+		})
+	})
+
+	test('a restore that found nothing reads restore-found-nothing', () => {
+		expect(arenaReceiptClaimStateFor({ receipt: null, record: [], walletP2pk: K, moveKey, lastRestoreOutcome: 'found-nothing' })).toEqual({
+			kind: 'restore-found-nothing',
+			moveKey,
+		})
+	})
+
+	test('a move recorded by a restore reads claimed-by-restore', () => {
+		expect(arenaReceiptClaimStateFor({ receipt: null, record: restoredRecord(), walletP2pk: K, moveKey })).toEqual({
+			kind: 'claimed-by-restore',
+			moveKey,
+		})
+	})
+
+	test('a restore-recorded move stays claimed-by-restore even when a receipt arrives', () => {
+		const parsed = receipt({ outcome: 'settle', outputs: [out({ amount: 64 })] })
+		const state = arenaReceiptClaimStateFor({ receipt: parsed, record: restoredRecord(), walletP2pk: K, moveKey, walletMints: [MINT] })
+		expect(state).toEqual({ kind: 'claimed-by-restore', moveKey })
+	})
+
+	test('a missing receipt with no restore path is no-receipt, never "not paid"', () => {
+		expect(arenaReceiptClaimStateFor({ receipt: null, record: [], walletP2pk: K, moveKey })).toEqual({ kind: 'no-receipt' })
+	})
+})
+
+describe('nextArenaClaimStrategy — receipt → restore → swap', () => {
+	test('a recorded move is none', () => {
+		expect(
+			nextArenaClaimStrategy({ alreadyClaimed: true, hasReceipt: true, hasTemplate: true, escrowUnspent: true, hasCommitteeSignature: true }),
+		).toBe('none')
+	})
+
+	test('a receipt wins over the restore and the swap', () => {
+		expect(
+			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: true, hasTemplate: true, escrowUnspent: true, hasCommitteeSignature: true }),
+		).toBe('receipt')
+	})
+
+	test('a template without a receipt is a restore', () => {
+		expect(
+			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: false, hasTemplate: true, escrowUnspent: true, hasCommitteeSignature: true }),
+		).toBe('restore')
+	})
+
+	test('an unspent escrow with a committee signature is a swap', () => {
+		expect(
+			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: false, hasTemplate: false, escrowUnspent: true, hasCommitteeSignature: true }),
+		).toBe('swap')
+	})
+
+	test('an unknown escrow state never selects a swap', () => {
+		expect(
+			nextArenaClaimStrategy({ alreadyClaimed: false, hasReceipt: false, hasTemplate: false, escrowUnspent: null, hasCommitteeSignature: true }),
+		).toBe('none')
 	})
 })

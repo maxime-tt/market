@@ -319,6 +319,23 @@ export const ARENA_LOT_STATE_KIND = 1449 as AuctionKind
 export const ARENA_REFUSED_KIND = 1450 as AuctionKind
 
 /**
+ * Kind 1451 — the committee (FROST) signature over one committed outcome's
+ * `SIG_ALL` digest (`arena.committee_signature.v1`), published by the elected
+ * coordinator validator under its own verdict key. Anchor (height + hash of a
+ * committed block) is MANDATORY. This is what lets anyone (facilitator, or the
+ * recipient's wallet) execute the committed swap at the mint.
+ */
+export const ARENA_COMMITTEE_SIGNATURE_KIND = 1451 as AuctionKind
+
+/**
+ * Kind 1452 — a carried settlement transaction (`arena.settlement.v1`), signed
+ * by any key (the courier). **No anchor**: the chain's acceptance is the
+ * `settle:` transaction the carrier commits. It carries the unblinded results
+ * of the committed swap and the committee signature.
+ */
+export const ARENA_SETTLEMENT_CARRIER_KIND = 1452 as AuctionKind
+
+/**
  * The arena 1440-series kinds in one frozen record — the single place the
  * numbers are written, so a future renumber is one edit. Matches the
  * "one exported map" rule in the decision note.
@@ -335,6 +352,8 @@ export const ARENA_AUCTION_KINDS = {
 	params: ARENA_PARAMS_KIND,
 	lotState: ARENA_LOT_STATE_KIND,
 	refused: ARENA_REFUSED_KIND,
+	committeeSignature: ARENA_COMMITTEE_SIGNATURE_KIND,
+	settlementCarrier: ARENA_SETTLEMENT_CARRIER_KIND,
 } as const
 
 export type ArenaAuctionKind = (typeof ARENA_AUCTION_KINDS)[keyof typeof ARENA_AUCTION_KINDS]
@@ -379,6 +398,16 @@ export const ARENA_BID_ADMIT_SCHEMA = 'arena.bidadmit.v1'
  * root event id, `auction` = the coordinate, `p` = the signing validator.
  */
 export const ARENA_CREATE_ADMIT_SCHEMA = 'arena.createadmit.v1'
+
+/** `schema` value inside a kind-1451 committee-signature event's JSON content. */
+export const ARENA_COMMITTEE_SIGNATURE_SCHEMA = 'arena.committee_signature.v1'
+
+/**
+ * `schema` value inside a kind-1452 settlement-carrier event's JSON content.
+ * Distinct from {@link ARENA_SETTLE_SCHEMA} (the 1444 receipt): the carrier
+ * carries the unblinded swap results, the receipt the chain's own record.
+ */
+export const ARENA_SETTLEMENT_CARRIER_SCHEMA = 'arena.settlement.v1'
 
 /** `schema` value inside a kind-1450 refusal event's JSON content. */
 export const ARENA_REFUSED_SCHEMA = 'arena.refused.v1'

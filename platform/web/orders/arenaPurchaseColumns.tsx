@@ -73,15 +73,20 @@ export function ArenaClaimCellView({ state, isClaiming, runRefusal, onClaim }: A
 			</span>
 		)
 	}
-	if (state.kind === 'claimed') return <span className="text-xs font-medium text-text-mid">Claimed</span>
+	if (state.kind === 'claimed' || state.kind === 'claimed-by-restore') {
+		return <span className="text-xs font-medium text-text-mid">{state.kind === 'claimed-by-restore' ? 'Recovered' : 'Claimed'}</span>
+	}
 	if (state.kind === 'no-receipt') return <span className="text-xs text-text-mid">{ARENA_NO_RECEIPT_LABEL}</span>
+	// The mint signed none of the committed outputs: the swap did not happen, and
+	// the committee signature is the next path. Never "not paid".
+	if (state.kind === 'restore-found-nothing') return <span className="text-xs text-text-mid">Recovery: nothing at the mint</span>
 	// The wallet's own key is not known yet: there is nothing to match against, so
 	// the cell offers no action — deliberately not a spinner on an unknowable.
 	if (state.kind === 'wallet-unavailable') return null
 
 	return (
 		<Button size="sm" variant="outline" disabled={isClaiming} onClick={onClaim}>
-			{isClaiming ? 'Claiming…' : 'Claim'}
+			{isClaiming ? 'Claiming…' : state.kind === 'recovering-from-mint' ? 'Recover' : 'Claim'}
 		</Button>
 	)
 }
