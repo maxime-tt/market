@@ -239,7 +239,11 @@ required to ship relay-assisted collection resolution.
 Products (P1–P3) and scope coverage (P4) landed on `feat/index-assisted-resolve` (app) and
 `feat/index-resolve` (service), local only, not pushed.
 
-Measured on a branch instance at port 3462 against the live service:
+Deployed 2026-11-25 to the e2e instance (`market-e2e.service`, port 3460) serving
+`https://market-e2e.playday.it`: the branch was fast-forwarded into the live tree and the service
+restarted; the separate port-3462 instance was stopped. Measurements below were taken on the branch
+instance against the live service; on the deployed instance the failing URL first-paints in 969 ms
+and the other three targets in 0.56–3.0 s.
 
 | surface | before | after |
 |---|---|---|
