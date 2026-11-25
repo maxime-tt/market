@@ -2,14 +2,16 @@
  * platform/web/lists/listPublish.ts — the create / update / delete mutations for user lists.
  *
  * Same shape as `platform/web/wallet/walletPublish.ts` and `platform/web/collections/collectionPublish.ts`:
- * `createSignerPublishContext` + `getActiveSignerCapability()` for signing/publishing, plus a
- * NIP-44-to-self `encryptToSelf` for private lists. The mutations invalidate `listsKeys` on success.
+ * `createSignerPublishContext` + `getActiveSignerCapability()` for signing, with the publish half routed
+ * through the `sdkNostrIo` seam so every relay ack is reported, plus a NIP-44-to-self `encryptToSelf`
+ * for private lists. The mutations invalidate `listsKeys` on success.
  */
-import { getAppNdk, publishAppNostrEvent, type NdkClient, type NostrEvent } from '@platform/web/ndkPublishContext'
+import { getWriteRelays } from '@platform/web/ndkPublishContext'
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { asEncryptingSigner } from '@sdk/core'
-import type { SignerCapability } from '@sdk/core/signer'
+import type { NostrEvent, SignerCapability } from '@sdk/core/signer'
 import { createSignerPublishContext } from '@platform/web/sdkSigner'
+import { createWebNostrIo } from '@platform/web/sdkNostrIo'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { listsKeys } from '@sdk/core/query/queryKeyFactory'
@@ -42,20 +44,27 @@ export interface UpdateListParams extends ListFormData {
 const PRIVATE_LIST_UNSUPPORTED_MESSAGE =
 	'This signer cannot create private lists: it does not support NIP-44 encryption. Create a public list instead.'
 
-function getPublishDeps() {
-	const ndk = getAppNdk()
-	if (!ndk) throw new Error('NDK not initialized')
+function getPublishSigner(): SignerCapability {
 	const signer = getActiveSignerCapability()
 	if (!signer) throw new Error('No signer available')
-	return { ndk, signer }
+	return signer
 }
 
-const publishToRelays =
-	(ndk: NdkClient) =>
-	async (event: NostrEvent): Promise<void> => {
-		const published = await publishAppNostrEvent(ndk, event)
-		if (published.size === 0) throw new Error('Failed to publish the list to any relay.')
+/** Publish through the SDK relay seam; dial once and retry once before failing closed. */
+async function publishToRelays(event: NostrEvent): Promise<void> {
+	if (getWriteRelays().length === 0) throw new Error('No relay is configured to publish to.')
+	let outcome = await createWebNostrIo().publish(event)
+	if (!outcome.acks.some((ack) => ack.accepted)) {
+		// Right after sign-in the shared pool may not have dialled yet; connect once and retry once.
+		await createWebNostrIo().connect()
+		outcome = await createWebNostrIo().publish(event)
 	}
+	if (!outcome.acks.some((ack) => ack.accepted)) {
+		throw new Error(
+			`No relay accepted the list — ${outcome.acks.map((ack) => `${ack.url}: ${ack.message ?? ack.reason ?? 'no answer'}`).join('; ')}`,
+		)
+	}
+}
 
 /** R3: probe the signer before a private publish; fail with an explicit, user-facing message. */
 async function resolveEncryptToSelf(
@@ -78,15 +87,15 @@ const toInput = (params: ListFormData) => ({
 })
 
 export const createList = async (params: CreateListParams): Promise<ListPublishOutcome<NostrEvent>> => {
-	const { ndk, signer } = getPublishDeps()
+	const signer = getPublishSigner()
 	const ownerPubkey = await signer.getPublicKey()
 	const encryptToSelf = await resolveEncryptToSelf(signer, ownerPubkey, params.visibility)
-	const context = await createSignerPublishContext(signer, publishToRelays(ndk))
+	const context = await createSignerPublishContext(signer, publishToRelays)
 	return publishListWorkflow({ ...context, encryptToSelf }, toInput(params))
 }
 
 export const updateList = async (params: UpdateListParams): Promise<ListPublishOutcome<NostrEvent>> => {
-	const { ndk, signer } = getPublishDeps()
+	const signer = getPublishSigner()
 	const ownerPubkey = await signer.getPublicKey()
 	// R2: read the freshest version before clobbering it; a newer relay version is a conflict, not a merge.
 	const current = await fetchListByCoordinate(ownerPubkey, params.listId)
@@ -94,13 +103,13 @@ export const updateList = async (params: UpdateListParams): Promise<ListPublishO
 		throw new Error('This list was changed on another device. Reload it and try again.')
 	}
 	const encryptToSelf = await resolveEncryptToSelf(signer, ownerPubkey, params.visibility)
-	const context = await createSignerPublishContext(signer, publishToRelays(ndk))
+	const context = await createSignerPublishContext(signer, publishToRelays)
 	return publishListWorkflow({ ...context, encryptToSelf }, toInput(params), params.listId)
 }
 
 export const deleteList = async (listId: string): Promise<boolean> => {
-	const { ndk, signer } = getPublishDeps()
-	await deleteListWorkflow(await createSignerPublishContext(signer, publishToRelays(ndk)), listId)
+	const signer = getPublishSigner()
+	await deleteListWorkflow(await createSignerPublishContext(signer, publishToRelays), listId)
 	// The SDK read merges NIP-09 deletions through the event store, so the next lists read hides it.
 	return true
 }
