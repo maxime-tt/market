@@ -111,6 +111,14 @@ browsers, never anything taken from the request. The app relay gets at most
 legacy id or address lookups, but no broad scan, because they hold far more
 than this shop. A miss everywhere still serves the plain shell.
 
+**Amendment (2026-11-25): index-assisted resolution.** The cost paragraph above assumed no central
+index would exist. It does now, in deployments that run the search service, and ADR-0054 adds it as
+an address book: the service resolves a code to `30402:<pubkey>:<d>` from its own index and fetches
+the event from the relay where it observed that listing. The app never dials a relay named by index
+data; it asks the service. The relay-only order above is unchanged and remains the floor when the
+service is absent or has not seen the listing. This amendment does not make the index a dependency
+of resolution, and the 8-character code, prefix matching and tie-break stay as decided here.
+
 **Cost.** Steps 1 and 2 cover the common cases with no extra relay load. A
 cold step 3 downloads up to 500 listings (about 1 MB at 2 KB each) instead of
 one, and step 4 up to 1,000, only when the server hint is missing (server
