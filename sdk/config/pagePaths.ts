@@ -1,4 +1,4 @@
-import { isValidRouteName } from '@sdk/config/routeNames'
+import { isValidRouteName } from './routeNames'
 
 /**
  * Per-page identity, the page-path grammar, and the one *opt-in* series
