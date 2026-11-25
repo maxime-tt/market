@@ -1,6 +1,8 @@
 import { ProductCardHost } from '@platform/web/products/ProductCardHost'
 import { nip05ValidationQueryOptions, getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
+import { listByCoordinateQueryOptions } from '@platform/web/lists/listQuery'
 import { productsByPubkeyQueryOptions } from '@platform/web/products/productQuery'
+import { LIST_PRODUCT_KIND } from '@sdk/commerce/lists'
 import type { NDKEvent } from '@platform/web/readContext'
 import { getReadContext } from '@platform/web/readContext'
 import {
@@ -93,31 +95,95 @@ function FeaturedProductSlot(props: FeaturedProductBlockProps) {
 }
 
 /**
- * The hand-picked product row.
+ * A list item coordinate, split into the author and the `d` a read resolves it
+ * by. Returns null for anything that is not a product coordinate — e.g. a
+ * `1440:` auction item, which a v1 `ProductRow` does not render.
+ */
+function splitProductCoordinate(coordinate: string): { author: string; dTag: string } | null {
+	const parts = coordinate.split(':')
+	if (parts.length < 3 || parts[0] !== String(LIST_PRODUCT_KIND)) return null
+	const author = parts[1]
+	const dTag = parts.slice(2).join(':')
+	return author && dTag ? { author, dTag } : null
+}
+
+/**
+ * Flattens a list's admitted coordinates into the filter a product row reads:
+ * the unique authors and `d` tags. A list holds product and auction
+ * coordinates; a v1 row renders products only, so `1440:` items are skipped —
+ * not rendered as broken cards (R9).
+ */
+export function productRowListSource(items: string[] | undefined): { authors: string[]; dTags: string[] } {
+	const authors = new Set<string>()
+	const dTags: string[] = []
+	for (const item of items ?? []) {
+		const parsed = splitProductCoordinate(item)
+		if (!parsed) continue
+		authors.add(parsed.author)
+		if (!dTags.includes(parsed.dTag)) dTags.push(parsed.dTag)
+	}
+	return { authors: [...authors], dTags }
+}
+
+/**
+ * The product row, in either source.
  *
- * The block stores explicit `d` tags of listings the editor chose, and a home
- * page is authored by the app key — which owns no listings. Resolving the row
- * against the author's own set would therefore always be empty, so the read is
- * the explicit addresses themselves: one `#d` query for exactly the tags in the
- * document. The page can only show what the editor named, which is the property
- * that matters; it is not a free-form query.
+ * **Manual** (the pre-list behaviour, unchanged): the block stores explicit `d`
+ * tags of listings the editor chose, and a home page is authored by the app key
+ * — which owns no listings. Resolving the row against the author's own set
+ * would therefore always be empty, so the read is the explicit addresses
+ * themselves: one `#d` query for exactly the tags in the document. This
+ * market-wide read is ADR-0052's documented exception; the page can only show
+ * what the editor named, so it is not a free-form query.
+ *
+ * **List**: the row is filled from one of the author's own public lists.
+ * `listByCoordinateQueryOptions` reads that list by its `d`; its admitted
+ * product coordinates become the filter (`authors` + `#d`), so the read is
+ * author-scoped rather than market-wide. The block then receives the list's
+ * `d` tags, exactly as if the editor had hand-picked them.
  */
 function ProductRowSlot(props: ProductRowBlockProps) {
-	const { data, isLoading, isError } = useQuery({
+	const { pubkey } = useStorefrontContext()
+	const isList = props.source === 'list'
+
+	const manual = useQuery({
 		queryKey: ['storefront', 'product-row', props.productDTags.join(',')],
-		enabled: props.productDTags.length > 0,
+		enabled: !isList && props.productDTags.length > 0,
 		queryFn: async () => {
 			const context = getReadContext()
 			return await context.fetch([{ kinds: [30402], '#d': props.productDTags }])
 		},
 	})
 
+	// Read the author's list by the `d` in the document. `enabled` is false for
+	// a manual row, so a manual row costs no extra read.
+	const list = useQuery({
+		...listByCoordinateQueryOptions(pubkey, props.listRef),
+		enabled: isList && props.listRef.length > 0,
+	})
+
+	const { authors, dTags } = productRowListSource(list.data?.items)
+
+	// The list's listings, fetched precisely from the coordinates: author-scoped
+	// (`authors`) as well as `d`-scoped, never the market-wide manual read.
+	const listed = useQuery({
+		queryKey: ['storefront', 'product-row-list', props.listRef, pubkey, dTags.join(',')],
+		enabled: isList && dTags.length > 0,
+		queryFn: async () => {
+			const context = getReadContext()
+			return await context.fetch([{ kinds: [30402], authors, '#d': dTags }])
+		},
+	})
+
 	return (
 		<ProductRowBlock
 			{...props}
-			products={(data ?? null) as never}
-			isLoading={isLoading}
-			isError={isError}
+			// A list row hands the block the list's `d` tags, in list order, so the
+			// block resolves and renders them exactly like hand-picked ones.
+			productDTags={isList ? dTags : props.productDTags}
+			products={(isList ? (listed.data ?? null) : (manual.data ?? null)) as never}
+			isLoading={isList ? list.isLoading || listed.isLoading : manual.isLoading}
+			isError={isList ? list.isError || listed.isError : manual.isError}
 			renderProduct={(product) => <ProductCardHost product={product as NDKEvent} />}
 		/>
 	)

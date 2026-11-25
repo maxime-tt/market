@@ -1,4 +1,5 @@
 import { collectionsByPubkeyQueryOptions, getCollectionId, getCollectionTitle } from '@platform/web/collections/collectionQuery'
+import { listsByPubkeyQueryOptions } from '@platform/web/lists/listQuery'
 import { getProductId, getProductTitle, productsByPubkeyQueryOptions, productsQueryOptions } from '@platform/web/products/productQuery'
 import { useStorefrontContext } from '@ui/storefront/StorefrontContext'
 import { useQuery } from '@tanstack/react-query'
@@ -101,6 +102,55 @@ export function CollectionPickerField({
 				))}
 			</select>
 			{!isLoading && options.length === 0 && <span className="text-[11px] font-normal">You have no collections yet.</span>}
+		</FieldShell>
+	)
+}
+
+/**
+ * The CMS list field: the author's own **public** lists only (D5). A list-sourced
+ * product row resolves against the page author's own lists, so an own-lists
+ * picker is the right scope here — and public-only keeps the choice to lists
+ * readable without a decrypt. Stores the list's random `d` (the list id), never
+ * its title.
+ *
+ * A private list is deliberately not offered: the picker cannot decrypt, and a
+ * row rendered from a private list would later fail to resolve for a visitor
+ * whose client does not hold the author's key.
+ */
+export function ListPickerField({
+	label,
+	value,
+	onChange,
+	readOnly,
+}: {
+	label: string
+	value: string
+	onChange: (value: string) => void
+	readOnly?: boolean
+}) {
+	const { pubkey } = useStorefrontContext()
+	const { data: lists, isLoading } = useQuery(listsByPubkeyQueryOptions(pubkey))
+
+	const options = (lists ?? [])
+		.filter((list) => list.visibility === 'public')
+		.map((list) => ({ value: list.id, label: list.title || list.id }))
+
+	// A reference to a list that was deleted or made private must stay visible,
+	// or opening the editor would silently rewrite the page to another list.
+	const hasCurrent = value.length > 0 && options.some((option) => option.value === value)
+
+	return (
+		<FieldShell label={label}>
+			<select className={selectClassName} value={value} disabled={readOnly} onChange={(event) => onChange(event.target.value)}>
+				<option value="">{isLoading ? 'Loading your lists…' : 'Select a list…'}</option>
+				{!hasCurrent && value.length > 0 && <option value={value}>{value} (not found)</option>}
+				{options.map((option) => (
+					<option key={option.value} value={option.value}>
+						{option.label}
+					</option>
+				))}
+			</select>
+			{!isLoading && options.length === 0 && <span className="text-[11px] font-normal">You have no lists yet.</span>}
 		</FieldShell>
 	)
 }

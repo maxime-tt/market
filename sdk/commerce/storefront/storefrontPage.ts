@@ -235,21 +235,40 @@ export const SpacerBlockSchema = z.object({
  * renderable, which is what keeps the renderer's switch exhaustive.
  */
 /**
- * A row of hand-picked products.
+ * A row of products.
  *
- * Explicit references only — the editor chose these listings and their order, so
- * rendering is never query-driven and the row cannot drift from what was
- * published. Each `d` tag resolves against the page author's own listing set,
- * exactly like `ProductGrid`: the document has no field that could name another
- * author, which is the property that keeps a page from pointing at someone
- * else's catalogue.
+ * Two sources, both author-scoped — the document has no field that could name
+ * another author, which is the property that keeps a page from pointing at
+ * someone else's catalogue:
+ *
+ *  - `manual` (the default, and every row published before lists existed):
+ *    the explicit `d` tags the editor chose, in the order the author placed
+ *    them, resolved against the author's own listing set exactly like
+ *    `ProductGrid`. Rendering is never query-driven and the row cannot drift
+ *    from what was published.
+ *  - `list`: the admitted product coordinates of one of the author's own
+ *    public lists (`listRef` is the list's `d`). The row still renders only
+ *    products, so a list's `1440:` auction items are ignored by the host.
+ *
+ * Both fields are additive-with-defaults, so a document published before the
+ * list source existed parses unchanged as `source: 'manual'` — no version bump.
+ * The "manual ⇒ at least one product" rule is deliberately NOT a `.min(1)`
+ * here: an omitted `productDTags` defaults to `[]` (short-circuiting past any
+ * `.min`), while the editor writes an explicit `[]` for a freshly-added row, so
+ * a `.min` would reject the editor's own output. The rule lives in
+ * `validateStorefrontPageForPublish` instead, where the author is told which
+ * block is wrong.
  */
 export const ProductRowBlockSchema = z.object({
 	type: z.literal('ProductRow'),
 	props: z.object({
 		...blockBase,
-		/** The product d-tags, in the exact order the author placed them. */
-		productDTags: z.array(dTagRef).min(1).max(STOREFRONT_LIMITS.maxProductsPerGrid).default([]),
+		/** Where the row's products come from. */
+		source: z.enum(['manual', 'list']).default('manual'),
+		/** The list's `d`, when `source` is `'list'`; empty otherwise. */
+		listRef: z.string().default(''),
+		/** The product d-tags, in the exact order the author placed them (manual source). */
+		productDTags: z.array(dTagRef).max(STOREFRONT_LIMITS.maxProductsPerGrid).default([]),
 	}),
 })
 
@@ -861,6 +880,26 @@ export function parseStorefrontPage(raw: string | null | undefined): StorefrontP
 }
 
 /**
+ * The rule a `ProductRow` cannot express in its Zod shape: a row must have
+ * something to show, whether hand-picked or list-sourced.
+ *
+ * The "manual ⇒ at least one product" half is here rather than a `.min(1)` on
+ * `productDTags` because an omitted array defaults to `[]` before any `.min`
+ * runs, while the editor writes an explicit `[]` for a freshly-added row — a
+ * `.min` would reject the editor's own output without ever guarding the
+ * omitted case. Reporting it here names the block, so the author fixes it in
+ * the editor instead of publishing a row that renders nothing.
+ */
+function productRowSourceError(block: StorefrontBlock, index: number): string | null {
+	if (block.type !== 'ProductRow') return null
+	const label = `Block ${index + 1} (ProductRow)`
+	if (block.props.source === 'list') {
+		return block.props.listRef.length > 0 ? null : `${label}: Choose a list for this row, or switch it to hand-picked.`
+	}
+	return block.props.productDTags.length > 0 ? null : `${label}: Add at least one product, or switch the row to a list.`
+}
+
+/**
  * Validates a page the *author* is about to publish.
  *
  * Unlike `parseStorefrontPage`, this is strict: a block that would be silently
@@ -883,6 +922,11 @@ export function validateStorefrontPageForPublish(page: unknown): { ok: true; pag
 	envelope.data.content.forEach((candidate, index) => {
 		const block = StorefrontBlockSchema.safeParse(candidate)
 		if (block.success) {
+			const sourceError = productRowSourceError(block.data, index)
+			if (sourceError) {
+				errors.push(sourceError)
+				return
+			}
 			content.push(block.data)
 			return
 		}
