@@ -11,6 +11,7 @@
  */
 import { ChevronDown, ChevronUp, ListPlus, Trash2 } from 'lucide-react'
 import { EmptyState } from '../shared/empty-state'
+import { Media } from '../shared/media'
 import { Notice } from '../shared/notice'
 import { Input } from '../primitives/input'
 import { Label } from '../primitives/label'
@@ -30,8 +31,10 @@ export interface ListEditorItemModel {
 	title: string
 	subtitle?: string
 	status: ListEditorItemStatus
-	/** The item's first image, when the host resolved one; the row shows it as a thumbnail. */
+	/** The item's first image, when the host resolved one; rows show it as a thumbnail. */
 	imageUrl?: string
+	/** Where the item lives, when the host resolved it; a row without it is not a link. */
+	href?: string
 }
 
 export interface ListEditorViewProps {
@@ -164,14 +167,12 @@ export function ListEditorView({
 								className="flex items-center gap-2 rounded-md border border-border-default p-2"
 							>
 								{item.imageUrl ? (
-									<img
-										src={item.imageUrl}
-										alt=""
-										loading="lazy"
-										decoding="async"
+									<span
 										data-testid={`list-editor-item-thumb-${index}`}
-										className="size-10 shrink-0 rounded-sm border border-border-default object-cover"
-									/>
+										className="size-10 shrink-0 overflow-hidden rounded-sm border border-border-default bg-surface-sunken"
+									>
+										<Media src={item.imageUrl} alt="" className="h-full w-full object-cover" fallbackClassName="bg-surface-sunken" />
+									</span>
 								) : null}
 								<div className="min-w-0 flex-1">
 									<span className="flex items-center gap-1.5">

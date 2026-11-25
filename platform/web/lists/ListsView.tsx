@@ -11,7 +11,8 @@
  * already produced. An item the read could not place carries no image, so the cover never invents
  * a product.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { ListPlus } from 'lucide-react'
 import { authStore } from '@platform/web/auth/authStore'
@@ -19,7 +20,7 @@ import { uiActions, type ListEditorTarget } from '@platform/web/app/uiStore'
 import { useDeleteListMutation } from '@platform/web/lists/listPublish'
 import { useLists, type UserList } from '@platform/web/lists/listQuery'
 import { useListItemModels } from '@platform/web/lists/listItemQuery'
-import { ListManagerView, type ListCardModel } from '@ui/lists'
+import { ListManagerView, type ListCardModel, type ListEditorItemModel } from '@ui/lists'
 import { Button } from '@ui/wrappers/button'
 import { EmptyState } from '@ui/shared/empty-state'
 import { ConfirmDialog } from '@ui/shared/confirm-dialog'
@@ -58,10 +59,21 @@ export function ListsView() {
 		itemCount: list.items.length,
 		contentReadable: list.contentReadable,
 		rejectedItems: list.rejectedItems,
+		updatedAt: list.createdAt,
 		previewItems: list.items.map(
 			(coordinate) => modelByCoordinate.get(coordinate) ?? { coordinate, title: '', status: 'missing' as const },
 		),
 	}))
+
+	/** A resolved member becomes a client-side link; an unresolved one stays an inert row. */
+	const renderItemLink = (item: ListEditorItemModel, className: string, children: ReactNode) => {
+		if (!item.href) return <span className={className}>{children}</span>
+		return (
+			<Link to={item.href} className={className} data-testid={`list-item-link-${item.coordinate}`}>
+				{children}
+			</Link>
+		)
+	}
 
 	if (!isAuthenticated || !pubkey) {
 		return (
@@ -86,6 +98,7 @@ export function ListsView() {
 				lists={cards}
 				isLoading={isLoading}
 				errorMessage={error instanceof Error ? error.message : null}
+				renderItemLink={renderItemLink}
 				onCreate={() => uiActions.openListEditor({})}
 				onEdit={(id) => {
 					const list = lists.find((candidate) => candidate.id === id)

@@ -1,19 +1,22 @@
 /**
  * `ui/lists/list-manager-view.tsx` — the user's lists, as a shelf of cards.
  *
- * One view at the `/lists`, seller and admin hosts. The lists sit side by side in a horizontal,
- * snapping shelf rather than a vertical grid: a list is a cover plus a count, and a row of covers
- * reads at a glance where a stacked grid reads like a table. Each card's cover is a mosaic of the
- * item images the host resolved, so the shelf previews what is inside without opening anything.
+ * One view at the `/lists`, seller and admin hosts. The lists themselves sit side by side in a
+ * horizontal, snapping shelf; inside a card the members are **rows** — a thumbnail, the item's
+ * title, and the whole row is a link to the product or auction lot — so a card previews more of
+ * what it holds than a cover mosaic could, and everything in it is reachable in one click.
  *
- * Presentational only: the host owns the read, the editor and the delete confirm (see
- * `platform/web/lists/ListsView.tsx`). Cards never render an unresolved coordinate as a product —
- * a coordinate the host could not place contributes no image.
+ * Presentational only: the host owns the read, the item resolution, the router link and the
+ * delete confirm (see `platform/web/lists/ListsView.tsx`). A row is only ever rendered as a link
+ * when the host resolved an `href`; an unresolved coordinate never becomes a clickable product.
  */
+import type { ReactNode } from 'react'
 import type { ListItemRejection } from '@sdk/commerce/lists'
 import { Globe, ListChecks, ListPlus, Lock, Pencil, Trash2 } from 'lucide-react'
 import type { ListEditorItemModel } from './list-editor-view'
+import { formatUpdatedAt } from './relative-time'
 import { Badge } from '../primitives/badge'
+import { Media } from '../shared/media'
 import { EmptyState } from '../shared/empty-state'
 import { ErrorState } from '../shared/error-state'
 import { LoadingState } from '../shared/loading-state'
@@ -24,7 +27,12 @@ import { cn } from '../utils/cn'
 /** Public (`market_list`) or private (`market_list_private`) — the D9 marker class. */
 export type ListVisibilityValue = 'public' | 'private'
 
-/** One list as the manager renders it. The host projects it from a `ListRecord`. */
+/**
+ * One list as the manager renders it. The host projects it from a `ListRecord`.
+ *
+ * `previewItems` is the same resolved model the editor shows, in list order; the card renders the
+ * first {@link VISIBLE_ITEMS} as rows. `updatedAt` is the surviving event's `created_at`.
+ */
 export interface ListCardModel {
 	id: string
 	title: string
@@ -35,9 +43,14 @@ export interface ListCardModel {
 	contentReadable: boolean
 	/** Coordinates the read-time admission refused, each with its failing constraint (R9). */
 	rejectedItems: readonly ListItemRejection[]
-	/** The members the host resolved, in list order; the cover uses their images. */
+	/** The members the host resolved, in list order. */
 	previewItems: readonly ListEditorItemModel[]
+	/** Epoch seconds of the list's last publish. */
+	updatedAt: number
 }
+
+/** Render one member row. The host supplies the router link so a click is client-side navigation. */
+export type RenderItemLink = (item: ListEditorItemModel, className: string, children: ReactNode) => ReactNode
 
 export interface ListManagerViewProps {
 	lists: readonly ListCardModel[]
@@ -47,11 +60,13 @@ export interface ListManagerViewProps {
 	onCreate?: () => void
 	onEdit?: (id: string) => void
 	onDelete?: (id: string) => void
+	/** Wrap a member row in a link. A row without this stays an inert row (no navigation to invent). */
+	renderItemLink?: RenderItemLink
 	className?: string
 }
 
-/** How many images a card's cover shows before the count carries the rest. */
-const COVER_TILES = 4
+/** How many member rows a card shows before the rest collapse into a count. */
+const VISIBLE_ITEMS = 4
 
 /** Human copy for the admission parser's rejection reasons (R9). */
 const REJECTION_LABEL: Record<ListItemRejection['reason'], string> = {
@@ -62,7 +77,9 @@ const REJECTION_LABEL: Record<ListItemRejection['reason'], string> = {
 }
 
 const CARD_CLASS =
-	'group flex w-[19rem] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md'
+	'group flex w-[21rem] shrink-0 snap-start flex-col rounded-xl border border-border-default bg-surface-raised p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md'
+
+const ROW_CLASS = 'flex items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-accent'
 
 /** The public/private pill. The class comes from the list event's `l` marker (D9), never a guess. */
 function VisibilityBadge({ visibility }: { visibility: ListVisibilityValue }) {
@@ -71,47 +88,6 @@ function VisibilityBadge({ visibility }: { visibility: ListVisibilityValue }) {
 			{visibility === 'private' ? <Lock aria-hidden /> : <Globe aria-hidden />}
 			{visibility === 'private' ? 'Private' : 'Public'}
 		</Badge>
-	)
-}
-
-/**
- * The cover: one image full-bleed, two side by side, three or four in a 2×2 mosaic (an empty cell
- * stays surface). No images at all is a placeholder, not a broken tile.
- */
-function CoverMosaic({ images }: { images: readonly string[] }) {
-	if (images.length === 0) {
-		return (
-			<div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-sunken via-surface-raised to-surface-sunken">
-				<ListChecks className="size-8 text-text-mid opacity-60" aria-hidden />
-			</div>
-		)
-	}
-
-	const tiles = images.slice(0, COVER_TILES)
-	const tileImage = (src: string, index: number) => (
-		<img
-			key={`${index}-${src}`}
-			src={src}
-			alt=""
-			loading="lazy"
-			decoding="async"
-			data-testid="list-card-cover-image"
-			className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-		/>
-	)
-
-	if (tiles.length === 1) return tileImage(tiles[0], 0)
-
-	// Two images share the width; three or four fill a 2×2 grid (three leaves one surface cell).
-	const blanks = tiles.length === 3 ? 1 : 0
-
-	return (
-		<div className={cn('grid h-full w-full gap-px bg-border-default', tiles.length === 2 ? 'grid-cols-2' : 'grid-cols-2 grid-rows-2')}>
-			{tiles.map(tileImage)}
-			{Array.from({ length: blanks }, (_, index) => (
-				<span key={`blank-${index}`} className="bg-surface-sunken" aria-hidden />
-			))}
-		</div>
 	)
 }
 
@@ -136,6 +112,33 @@ function UnreadableNotice() {
 	)
 }
 
+/** One member row: its thumbnail, its title, and the host's link around both. */
+function ItemRow({ item, renderItemLink }: { item: ListEditorItemModel; renderItemLink?: RenderItemLink }) {
+	const imageUrl = item.status === 'ready' ? item.imageUrl : undefined
+	const body = (
+		<>
+			<span className="size-11 shrink-0 overflow-hidden rounded-md border border-border-default bg-surface-sunken">
+				{imageUrl ? (
+					<Media src={imageUrl} alt="" className="h-full w-full object-cover" fallbackClassName="bg-surface-sunken" />
+				) : (
+					<span className="flex h-full w-full items-center justify-center" aria-hidden>
+						<ListChecks className="size-4 text-text-mid opacity-60" />
+					</span>
+				)}
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="block truncate text-sm text-text-high">
+					{item.status === 'missing' ? 'Unavailable item' : item.title || 'Untitled item'}
+				</span>
+				{item.subtitle ? <span className="block truncate text-[11px] text-text-mid">{item.subtitle}</span> : null}
+			</span>
+		</>
+	)
+
+	if (renderItemLink) return renderItemLink(item, ROW_CLASS, body)
+	return <span className={ROW_CLASS}>{body}</span>
+}
+
 const itemCountLabel = (count: number) => (count === 1 ? '1 item' : `${count} items`)
 
 export function ListManagerView({
@@ -145,6 +148,7 @@ export function ListManagerView({
 	onCreate,
 	onEdit,
 	onDelete,
+	renderItemLink,
 	className,
 }: ListManagerViewProps) {
 	if (isLoading) return <LoadingState label="Loading your lists…" variant="skeleton" rows={3} className={className} />
@@ -189,58 +193,76 @@ export function ListManagerView({
 			<div data-slot="list-manager-shelf" className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3 pt-1">
 				{lists.map((list) => {
 					const title = list.title || (list.visibility === 'private' ? 'Private list' : 'Untitled list')
-					const images = list.contentReadable
-						? list.previewItems.flatMap((item) => (item.status === 'ready' && item.imageUrl ? [item.imageUrl] : []))
-						: []
+					const items = list.contentReadable ? list.previewItems : []
+					const visible = items.slice(0, VISIBLE_ITEMS)
+					const hidden = items.length - visible.length
 
 					return (
 						<article key={list.id} data-testid={`list-card-${list.id}`} data-visibility={list.visibility} className={CARD_CLASS}>
-							<div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-sunken">
-								<CoverMosaic images={images} />
-								<div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/0 to-black/0" />
-							</div>
-
-							<div className="flex flex-1 flex-col gap-3 p-4">
+							<div className="flex items-start justify-between gap-2">
 								<div className="min-w-0">
 									<h3 className="truncate text-sm font-semibold text-text-high" data-testid={`list-card-title-${list.id}`}>
 										{title}
 									</h3>
-									{list.description ? <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-text-mid">{list.description}</p> : null}
+									{list.description ? <p className="mt-0.5 line-clamp-1 text-xs text-text-mid">{list.description}</p> : null}
 								</div>
+								<VisibilityBadge visibility={list.visibility} />
+							</div>
 
-								{!list.contentReadable ? <UnreadableNotice /> : null}
-								<RejectedItemsNotice rejectedItems={list.rejectedItems} />
+							<ul className="mt-3 flex flex-col gap-0.5" data-testid={`list-card-items-${list.id}`}>
+								{visible.map((item) => (
+									<li key={item.coordinate}>
+										<ItemRow item={item} renderItemLink={renderItemLink} />
+									</li>
+								))}
 
-								<div className="mt-auto flex items-center gap-2">
-									<VisibilityBadge visibility={list.visibility} />
-									<span className="text-xs text-text-mid" data-testid={`list-card-count-${list.id}`}>
-										{itemCountLabel(list.itemCount)}
-									</span>
-									<span className="ml-auto flex items-center gap-0.5">
-										{onEdit ? (
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												aria-label={`Edit ${title}`}
-												onClick={() => onEdit(list.id)}
-												data-testid={`list-card-edit-${list.id}`}
-											>
-												<Pencil aria-hidden />
-											</Button>
-										) : null}
-										{onDelete ? (
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												aria-label={`Delete ${title}`}
-												onClick={() => onDelete(list.id)}
-												data-testid={`list-card-delete-${list.id}`}
-											>
-												<Trash2 aria-hidden />
-											</Button>
-										) : null}
-									</span>
-								</div>
+								{hidden > 0 ? (
+									<li className="px-1.5 py-1 text-xs text-text-mid" data-testid={`list-card-more-${list.id}`}>
+										{`+${hidden} more`}
+									</li>
+								) : null}
+
+								{items.length === 0 ? (
+									<li className="px-1.5 py-2 text-xs text-text-mid" data-testid={`list-card-empty-${list.id}`}>
+										No items yet
+									</li>
+								) : null}
+							</ul>
+
+							{!list.contentReadable ? <UnreadableNotice /> : null}
+							<RejectedItemsNotice rejectedItems={list.rejectedItems} />
+
+							<div className="mt-auto flex items-center gap-2 pt-3">
+								<span className="text-xs text-text-mid" data-testid={`list-card-count-${list.id}`}>
+									{itemCountLabel(list.itemCount)}
+								</span>
+								<span className="text-xs text-text-mid" data-testid={`list-card-updated-${list.id}`}>
+									{`· Updated ${formatUpdatedAt(list.updatedAt)}`}
+								</span>
+								<span className="ml-auto flex items-center gap-0.5">
+									{onEdit ? (
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Edit ${title}`}
+											onClick={() => onEdit(list.id)}
+											data-testid={`list-card-edit-${list.id}`}
+										>
+											<Pencil aria-hidden />
+										</Button>
+									) : null}
+									{onDelete ? (
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Delete ${title}`}
+											onClick={() => onDelete(list.id)}
+											data-testid={`list-card-delete-${list.id}`}
+										>
+											<Trash2 aria-hidden />
+										</Button>
+									) : null}
+								</span>
 							</div>
 						</article>
 					)

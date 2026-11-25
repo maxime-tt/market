@@ -5,9 +5,12 @@
  * items themselves, so a surface that renders membership must resolve each one (R9). Products are
  * resolved through the shared product read; an unresolvable product is reported as `missing`, never
  * rendered as a broken card. Arena lots are labelled from the coordinate alone — this file does not
- * claim a lot exists, only what the list points at.
+ * claim a lot exists, only what the list points at (its link goes to the lot address that
+ * coordinate names).
  */
 import { LIST_AUCTION_KIND, LIST_PRODUCT_KIND } from '@sdk/commerce/lists'
+import { lotHref } from '@sdk/commerce/auctions/arena'
+import { productPath } from '@sdk/commerce/products/productUrls'
 import type { ListEditorItemModel } from '@ui/lists'
 import { getProductImages, getProductTitle, productByATagQueryOptions } from '@platform/web/products/productQuery'
 import { useQueries } from '@tanstack/react-query'
@@ -58,11 +61,18 @@ export function useListItemModels(items: readonly string[]): ListEditorItemModel
 				subtitle: 'Product',
 				status: 'ready',
 				imageUrl: getProductImages(result.data)[0]?.[1],
+				href: productPath(result.data),
 			}
 		}
 
 		if (parsed.kind === LIST_AUCTION_KIND) {
-			return { coordinate, title: 'Auction lot', subtitle: `${parsed.author.slice(0, 8)}… / ${parsed.dTag}`, status: 'ready' }
+			return {
+				coordinate,
+				title: 'Auction lot',
+				subtitle: `${parsed.author.slice(0, 8)}… / ${parsed.dTag}`,
+				status: 'ready',
+				href: lotHref(parsed.dTag, parsed.author),
+			}
 		}
 
 		return { coordinate, title: '', status: 'missing' }

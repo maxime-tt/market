@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { AddToListOptionRow, canAddToList, listOptionTitle } from './add-to-list-menu'
 import { ListEditorView } from './list-editor-view'
 import { ListManagerView, type ListCardModel } from './list-manager-view'
+import { formatUpdatedAt } from './relative-time'
 
 const noop = () => {}
 
@@ -20,6 +21,7 @@ const publicList: ListCardModel = {
 	contentReadable: true,
 	rejectedItems: [],
 	previewItems: [],
+	updatedAt: 1_700_000_000,
 }
 
 describe('ListManagerView', () => {
@@ -40,13 +42,12 @@ describe('ListManagerView', () => {
 		expect(markup).toContain('overflow-x-auto')
 		expect(markup).toContain('snap-start')
 		expect(markup).toContain('2 lists')
-		expect(markup).not.toContain('grid-cols-3')
 	})
 
-	test('renders a card with its visibility, item count and actions', () => {
+	test('renders a card with its visibility, item count, last-modified time and actions', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListManagerView, {
-				lists: [publicList],
+				lists: [{ ...publicList, updatedAt: Math.floor(Date.now() / 1000) - 7200 }],
 				onCreate: noop,
 				onEdit: noop,
 				onDelete: noop,
@@ -56,57 +57,85 @@ describe('ListManagerView', () => {
 		expect(markup).toContain('data-testid="list-visibility-public"')
 		expect(markup).toContain('data-testid="list-card-count-d-public"')
 		expect(markup).toContain('3 items')
+		expect(markup).toContain('data-testid="list-card-updated-d-public"')
+		expect(markup).toContain('Updated 2 hours ago')
 		expect(markup).toContain('data-testid="list-card-edit-d-public"')
 		expect(markup).toContain('data-testid="list-card-delete-d-public"')
 	})
 
-	test('previews the resolved member products as a cover mosaic', () => {
+	test('lists each member as a row whose thumbnail and link the host supplies', () => {
+		const items = [
+			{
+				coordinate: '30402:aaa:mug',
+				title: 'Mug',
+				status: 'ready' as const,
+				imageUrl: 'https://img.test/mug.jpg',
+				href: '/products/home/mug-abc',
+			},
+			{
+				coordinate: '1440:bbb:lot',
+				title: 'Auction lot',
+				subtitle: 'bbb / lot',
+				status: 'ready' as const,
+				href: '/auctions/lot?seller=bbb',
+			},
+		]
+		const markup = renderToStaticMarkup(
+			createElement(ListManagerView, {
+				lists: [{ ...publicList, previewItems: items }],
+				renderItemLink: (item, className, children) =>
+					createElement('a', { className, href: item.href, 'data-testid': `list-item-link-${item.coordinate}` }, children),
+			}),
+		)
+
+		expect(markup).toContain('data-testid="list-card-items-d-public"')
+		expect(markup).toContain('data-testid="list-item-link-30402:aaa:mug"')
+		expect(markup).toContain('href="/products/home/mug-abc"')
+		expect(markup).toContain('href="/auctions/lot?seller=bbb"')
+		expect(markup).toContain('https://img.test/mug.jpg')
+		expect(markup).toContain('Mug')
+		expect(markup).toContain('Auction lot')
+	})
+
+	test('collapses everything past the fourth row into a count', () => {
+		const items = Array.from({ length: 7 }, (_, index) => ({
+			coordinate: `30402:aaa:item${index}`,
+			title: `Item ${index}`,
+			status: 'ready' as const,
+			href: `/products/x/item${index}`,
+		}))
+		const markup = renderToStaticMarkup(createElement(ListManagerView, { lists: [{ ...publicList, previewItems: items }] }))
+
+		expect(markup.match(/Item \d/g)?.length).toBe(4)
+		expect(markup).toContain('Item 3')
+		expect(markup).not.toContain('Item 4')
+		expect(markup).toContain('data-testid="list-card-more-d-public"')
+		expect(markup).toContain('+3 more')
+	})
+
+	test('keeps an unresolved member visible but inert, never an invented link', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListManagerView, {
 				lists: [
 					{
 						...publicList,
-						previewItems: [
-							{ coordinate: '30402:aaa:mug', title: 'Mug', status: 'ready', imageUrl: 'https://img.test/mug.jpg' },
-							{ coordinate: '30402:aaa:pot', title: 'Pot', status: 'ready', imageUrl: 'https://img.test/pot.jpg' },
-							{ coordinate: '1440:bbb:lot', title: 'Auction lot', status: 'ready' },
-							{ coordinate: '30402:aaa:gone', title: '', status: 'missing', imageUrl: 'https://img.test/stale.jpg' },
-						],
+						previewItems: [{ coordinate: '30402:aaa:gone', title: '', status: 'missing' as const, imageUrl: 'https://img.test/stale.jpg' }],
 					},
 				],
 			}),
 		)
-		expect(markup).toContain('data-testid="list-card-cover-image"')
-		expect(markup).toContain('https://img.test/mug.jpg')
-		expect(markup).toContain('https://img.test/pot.jpg')
-		// An unresolved product contributes no image, even if the model carried one.
+		expect(markup).toContain('Unavailable item')
 		expect(markup).not.toContain('https://img.test/stale.jpg')
+		expect(markup).not.toContain('href=')
 	})
 
-	test('gives two images the full width and pads a three-image grid', () => {
-		const image = (name: string) => ({
-			coordinate: `30402:aaa:${name}`,
-			title: name,
-			status: 'ready' as const,
-			imageUrl: `https://img.test/${name}.jpg`,
-		})
-		const cover = (names: string[]) =>
-			renderToStaticMarkup(createElement(ListManagerView, { lists: [{ ...publicList, previewItems: names.map(image) }] }))
-
-		// Two images: one row of two, no blank cell and no second row to split the height with.
-		const two = cover(['a', 'b'])
-		expect(two.match(/list-card-cover-image/g)?.length).toBe(2)
-		expect(two).not.toContain('grid-rows-2')
-		expect(two).not.toContain('<span class="bg-surface-sunken"')
-
-		// Three images: 2×2 with the fourth cell left as surface.
-		const three = cover(['a', 'b', 'c'])
-		expect(three.match(/list-card-cover-image/g)?.length).toBe(3)
-		expect(three).toContain('grid-rows-2')
-		expect(three).toContain('<span class="bg-surface-sunken"')
+	test('shows a card with no members as empty rather than blank', () => {
+		const markup = renderToStaticMarkup(createElement(ListManagerView, { lists: [{ ...publicList, itemCount: 0 }] }))
+		expect(markup).toContain('data-testid="list-card-empty-d-public"')
+		expect(markup).toContain('No items yet')
 	})
 
-	test('never paints an unreadable private list from its undecoded items', () => {
+	test('never renders an unreadable private list from its undecoded items', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListManagerView, {
 				lists: [
@@ -115,13 +144,16 @@ describe('ListManagerView', () => {
 						id: 'd-locked',
 						visibility: 'private',
 						contentReadable: false,
-						previewItems: [{ coordinate: '30402:aaa:mug', title: 'Mug', status: 'ready', imageUrl: 'https://img.test/secret.jpg' }],
+						previewItems: [
+							{ coordinate: '30402:aaa:mug', title: 'Mug', status: 'ready' as const, imageUrl: 'https://img.test/secret.jpg' },
+						],
 					},
 				],
 			}),
 		)
 		expect(markup).toContain('data-testid="list-unreadable-notice"')
 		expect(markup).not.toContain('https://img.test/secret.jpg')
+		expect(markup).not.toContain('Mug')
 	})
 
 	test('surfaces rejected items as a notice instead of rendering them (R9)', () => {
@@ -272,5 +304,23 @@ describe('AddToListMenu', () => {
 		expect(markup).toContain('Workshop plans')
 		expect(markup).toContain('Public')
 		expect(markup).not.toContain('add-to-list-reason-pub')
+	})
+})
+
+describe('formatUpdatedAt', () => {
+	const now = 1_700_000_000_000
+	const at = (secondsAgo: number) => formatUpdatedAt(Math.floor(now / 1000) - secondsAgo, now)
+
+	test('counts up through the coarse units, then stops at the minute', () => {
+		expect(at(5)).toBe('just now')
+		expect(at(600)).toBe('10 minutes ago')
+		expect(at(7_200)).toBe('2 hours ago')
+		expect(at(172_800)).toBe('2 days ago')
+		expect(at(1_209_600)).toBe('2 weeks ago')
+		expect(at(5_184_000)).toBe('2 months ago')
+	})
+
+	test('says unknown rather than inventing a date for a missing timestamp', () => {
+		expect(formatUpdatedAt(0, now)).toBe('unknown')
 	})
 })
