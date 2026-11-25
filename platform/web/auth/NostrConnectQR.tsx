@@ -5,6 +5,7 @@ import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import NDK, { NDKEvent, NDKKind, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk'
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { CUSTOM_RELAY_OPTION, NostrConnectQRView } from '@ui/auth/nostr-connect-qr-view'
+import { buildNostrConnectUri } from '@sdk/core/signer/ts/uri'
 
 interface NostrConnectQRProps {
 	onError?: (error: string) => void
@@ -101,20 +102,22 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 		if (!localPubkey || !config) return null
 		if (isCustomRelay && !customRelay) return null
 
-		const params = new URLSearchParams()
-		params.set('relay', activeRelay)
-		params.set(
-			'metadata',
-			JSON.stringify({
-				name: config.displayName || config.name,
-				description: `Connect with ${config.displayName || config.name}`,
-				url: config.siteUrl || window.location.origin,
-				icons: config.picture ? [config.picture] : [],
-			}),
-		)
-		params.set('token', tempSecret)
-
-		return `nostrconnect://${localPubkey}?` + params.toString()
+		// Spec `secret=` param (signers reject the legacy `token=`), and only the
+		// name and url as metadata: every extra character makes the QR denser
+		// and harder for a camera to read.
+		try {
+			return buildNostrConnectUri({
+				clientPubkey: localPubkey,
+				relay: activeRelay,
+				secret: tempSecret,
+				metadata: {
+					name: config.displayName || config.name,
+					url: config.siteUrl || window.location.origin,
+				},
+			})
+		} catch {
+			return null // e.g. a custom relay that is still being typed
+		}
 	}, [localPubkey, config, tempSecret, activeRelay, isCustomRelay, customRelay])
 
 	const constructBunkerUrl = useCallback(
@@ -271,7 +274,9 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 								}
 							}
 						}
-					} else if (request.result === 'ack') {
+					} else if (request.result === tempSecret || request.result === 'ack') {
+						// NIP-46: the signer answers with the connection secret; older
+						// signers answer 'ack'.
 						if (processedAckIds.has(event.id)) {
 							return
 						}
