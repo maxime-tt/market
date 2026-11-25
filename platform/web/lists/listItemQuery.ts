@@ -69,7 +69,7 @@ export function useListItemModels(items: readonly string[]): ListEditorItemModel
 			return {
 				coordinate,
 				title: 'Auction lot',
-				subtitle: `${parsed.author.slice(0, 8)}… / ${parsed.dTag}`,
+				subtitle: `${parsed.author.slice(0, 8)}…`,
 				status: 'ready',
 				href: lotHref(parsed.dTag, parsed.author),
 			}
