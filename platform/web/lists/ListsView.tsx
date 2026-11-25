@@ -20,7 +20,8 @@ import { uiActions, type ListEditorTarget } from '@platform/web/app/uiStore'
 import { useDeleteListMutation } from '@platform/web/lists/listPublish'
 import { useLists, type UserList } from '@platform/web/lists/listQuery'
 import { useListItemModels } from '@platform/web/lists/listItemQuery'
-import { ListManagerView, type ListCardModel, type ListEditorItemModel } from '@ui/lists'
+import { formatUpdatedAt, ListDetailView, ListManagerView, type ListCardModel, type ListEditorItemModel } from '@ui/lists'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@ui/primitives/dialog'
 import { Button } from '@ui/wrappers/button'
 import { EmptyState } from '@ui/shared/empty-state'
 import { ConfirmDialog } from '@ui/shared/confirm-dialog'
@@ -45,6 +46,8 @@ export function ListsView() {
 	const lists = data ?? []
 	const deleteMutation = useDeleteListMutation()
 	const [pendingDelete, setPendingDelete] = useState<UserList | null>(null)
+	/** The list whose full view is open; derived from `cards` so it tracks a live update. */
+	const [openListId, setOpenListId] = useState<string | null>(null)
 
 	// One coordinate list for the whole screen; `useListItemModels` resolves it in one query set.
 	const coordinates = useMemo(() => lists.flatMap((list) => list.items), [lists])
@@ -74,6 +77,9 @@ export function ListsView() {
 			</Link>
 		)
 	}
+
+	const openList = openListId ? (cards.find((card) => card.id === openListId) ?? null) : null
+	const openListTitle = openList ? openList.title || (openList.visibility === 'private' ? 'Private list' : 'Untitled list') : ''
 
 	if (!isAuthenticated || !pubkey) {
 		return (
@@ -108,7 +114,43 @@ export function ListsView() {
 					const list = lists.find((candidate) => candidate.id === id)
 					if (list) setPendingDelete(list)
 				}}
+				onOpen={setOpenListId}
 			/>
+
+			{/*
+			 * The list's full view: every member, not the card's first four. The scroll region is the
+			 * dialog body (`min-h-0` + `overflow-y-auto`), so a long list is read by scrolling it, and
+			 * the header stays put. Rows are the same rows the card shows, with the same links.
+			 */}
+			<Dialog open={openList !== null} onOpenChange={(open) => (!open ? setOpenListId(null) : undefined)}>
+				{openList ? (
+					<DialogContent
+						className="flex max-h-[85vh] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+						data-testid="list-detail-dialog"
+					>
+						<DialogHeader className="gap-1 border-b border-border-default px-6 py-4 pr-12 text-left">
+							<DialogTitle data-testid="list-detail-title">{openListTitle}</DialogTitle>
+							<DialogDescription data-testid="list-detail-meta">
+								{[
+									openList.visibility === 'private' ? 'Private' : 'Public',
+									openList.itemCount === 1 ? '1 item' : `${openList.itemCount} items`,
+									`Updated ${formatUpdatedAt(openList.updatedAt)}`,
+								].join(' · ')}
+								{openList.description ? ` — ${openList.description}` : ''}
+							</DialogDescription>
+						</DialogHeader>
+
+						<div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+							<ListDetailView
+								items={openList.previewItems}
+								contentReadable={openList.contentReadable}
+								rejectedItems={openList.rejectedItems}
+								renderItemLink={renderItemLink}
+							/>
+						</div>
+					</DialogContent>
+				) : null}
+			</Dialog>
 
 			<ConfirmDialog
 				open={pendingDelete !== null}

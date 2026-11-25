@@ -10,19 +10,20 @@
  * delete confirm (see `platform/web/lists/ListsView.tsx`). A row is only ever rendered as a link
  * when the host resolved an `href`; an unresolved coordinate never becomes a clickable product.
  */
-import type { ReactNode } from 'react'
 import type { ListItemRejection } from '@sdk/commerce/lists'
-import { Globe, ListChecks, ListPlus, Lock, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Globe, ListPlus, Lock, Pencil, Trash2 } from 'lucide-react'
 import type { ListEditorItemModel } from './list-editor-view'
+import { ListItemRow, type RenderItemLink } from './list-item-row'
 import { formatUpdatedAt } from './relative-time'
 import { Badge } from '../primitives/badge'
-import { Media } from '../shared/media'
 import { EmptyState } from '../shared/empty-state'
 import { ErrorState } from '../shared/error-state'
 import { LoadingState } from '../shared/loading-state'
 import { Notice } from '../shared/notice'
 import { Button } from '../wrappers/button'
 import { cn } from '../utils/cn'
+
+export type { RenderItemLink } from './list-item-row'
 
 /** Public (`market_list`) or private (`market_list_private`) — the D9 marker class. */
 export type ListVisibilityValue = 'public' | 'private'
@@ -49,9 +50,6 @@ export interface ListCardModel {
 	updatedAt: number
 }
 
-/** Render one member row. The host supplies the router link so a click is client-side navigation. */
-export type RenderItemLink = (item: ListEditorItemModel, className: string, children: ReactNode) => ReactNode
-
 export interface ListManagerViewProps {
 	lists: readonly ListCardModel[]
 	isLoading?: boolean
@@ -60,6 +58,8 @@ export interface ListManagerViewProps {
 	onCreate?: () => void
 	onEdit?: (id: string) => void
 	onDelete?: (id: string) => void
+	/** Open a list's full view (every member, scrollable). The card title and "+N more" call it. */
+	onOpen?: (id: string) => void
 	/** Wrap a member row in a link. A row without this stays an inert row (no navigation to invent). */
 	renderItemLink?: RenderItemLink
 	className?: string
@@ -78,8 +78,6 @@ const REJECTION_LABEL: Record<ListItemRejection['reason'], string> = {
 
 const CARD_CLASS =
 	'group flex w-[21rem] shrink-0 snap-start flex-col rounded-xl border border-border-default bg-surface-raised p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md'
-
-const ROW_CLASS = 'flex items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-accent'
 
 /** The public/private pill. The class comes from the list event's `l` marker (D9), never a guess. */
 function VisibilityBadge({ visibility }: { visibility: ListVisibilityValue }) {
@@ -112,33 +110,6 @@ function UnreadableNotice() {
 	)
 }
 
-/** One member row: its thumbnail, its title, and the host's link around both. */
-function ItemRow({ item, renderItemLink }: { item: ListEditorItemModel; renderItemLink?: RenderItemLink }) {
-	const imageUrl = item.status === 'ready' ? item.imageUrl : undefined
-	const body = (
-		<>
-			<span className="size-11 shrink-0 overflow-hidden rounded-md border border-border-default bg-surface-sunken">
-				{imageUrl ? (
-					<Media src={imageUrl} alt="" className="h-full w-full object-cover" fallbackClassName="bg-surface-sunken" />
-				) : (
-					<span className="flex h-full w-full items-center justify-center" aria-hidden>
-						<ListChecks className="size-4 text-text-mid opacity-60" />
-					</span>
-				)}
-			</span>
-			<span className="min-w-0 flex-1">
-				<span className="block truncate text-sm text-text-high">
-					{item.status === 'missing' ? 'Unavailable item' : item.title || 'Untitled item'}
-				</span>
-				{item.subtitle ? <span className="block truncate text-[11px] text-text-mid">{item.subtitle}</span> : null}
-			</span>
-		</>
-	)
-
-	if (renderItemLink) return renderItemLink(item, ROW_CLASS, body)
-	return <span className={ROW_CLASS}>{body}</span>
-}
-
 const itemCountLabel = (count: number) => (count === 1 ? '1 item' : `${count} items`)
 
 export function ListManagerView({
@@ -148,6 +119,7 @@ export function ListManagerView({
 	onCreate,
 	onEdit,
 	onDelete,
+	onOpen,
 	renderItemLink,
 	className,
 }: ListManagerViewProps) {
@@ -200,25 +172,56 @@ export function ListManagerView({
 					return (
 						<article key={list.id} data-testid={`list-card-${list.id}`} data-visibility={list.visibility} className={CARD_CLASS}>
 							<div className="flex items-start justify-between gap-2">
-								<div className="min-w-0">
-									<h3 className="truncate text-sm font-semibold text-text-high" data-testid={`list-card-title-${list.id}`}>
-										{title}
-									</h3>
-									{list.description ? <p className="mt-0.5 line-clamp-1 text-xs text-text-mid">{list.description}</p> : null}
-								</div>
+								{onOpen ? (
+									<button
+										type="button"
+										onClick={() => onOpen(list.id)}
+										data-testid={`list-card-open-${list.id}`}
+										aria-label={`View all items in ${title}`}
+										className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+									>
+										<h3
+											className="truncate text-sm font-semibold text-text-high group-hover:underline"
+											data-testid={`list-card-title-${list.id}`}
+										>
+											{title}
+										</h3>
+										{list.description ? <p className="mt-0.5 line-clamp-1 text-xs text-text-mid">{list.description}</p> : null}
+									</button>
+								) : (
+									<div className="min-w-0">
+										<h3 className="truncate text-sm font-semibold text-text-high" data-testid={`list-card-title-${list.id}`}>
+											{title}
+										</h3>
+										{list.description ? <p className="mt-0.5 line-clamp-1 text-xs text-text-mid">{list.description}</p> : null}
+									</div>
+								)}
 								<VisibilityBadge visibility={list.visibility} />
 							</div>
 
 							<ul className="mt-3 flex flex-col gap-0.5" data-testid={`list-card-items-${list.id}`}>
 								{visible.map((item) => (
 									<li key={item.coordinate}>
-										<ItemRow item={item} renderItemLink={renderItemLink} />
+										<ListItemRow item={item} renderItemLink={renderItemLink} />
 									</li>
 								))}
 
 								{hidden > 0 ? (
-									<li className="px-1.5 py-1 text-xs text-text-mid" data-testid={`list-card-more-${list.id}`}>
-										{`+${hidden} more`}
+									<li>
+										{onOpen ? (
+											<button
+												type="button"
+												onClick={() => onOpen(list.id)}
+												data-testid={`list-card-more-${list.id}`}
+												className="w-full rounded-md px-1.5 py-1 text-left text-xs font-medium text-text-mid transition-colors hover:bg-accent hover:text-text-high"
+											>
+												{`+${hidden} more`}
+											</button>
+										) : (
+											<p className="px-1.5 py-1 text-xs text-text-mid" data-testid={`list-card-more-${list.id}`}>
+												{`+${hidden} more`}
+											</p>
+										)}
 									</li>
 								) : null}
 
@@ -233,9 +236,22 @@ export function ListManagerView({
 							<RejectedItemsNotice rejectedItems={list.rejectedItems} />
 
 							<div className="mt-auto flex items-center gap-2 pt-3">
-								<span className="text-xs text-text-mid" data-testid={`list-card-count-${list.id}`}>
-									{itemCountLabel(list.itemCount)}
-								</span>
+								{onOpen ? (
+									<button
+										type="button"
+										onClick={() => onOpen(list.id)}
+										data-testid={`list-card-count-${list.id}`}
+										className="flex items-center gap-0.5 rounded-sm text-xs text-text-mid transition-colors hover:text-text-high"
+										aria-label={`View all items in ${title}`}
+									>
+										{itemCountLabel(list.itemCount)}
+										<ChevronRight className="size-3" aria-hidden />
+									</button>
+								) : (
+									<span className="text-xs text-text-mid" data-testid={`list-card-count-${list.id}`}>
+										{itemCountLabel(list.itemCount)}
+									</span>
+								)}
 								<span className="text-xs text-text-mid" data-testid={`list-card-updated-${list.id}`}>
 									{`· Updated ${formatUpdatedAt(list.updatedAt)}`}
 								</span>

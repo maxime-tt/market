@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AddToListOptionRow, canAddToList, listOptionTitle } from './add-to-list-menu'
 import { ListEditorView } from './list-editor-view'
+import { ListDetailView } from './list-detail-view'
 import { ListManagerView, type ListCardModel } from './list-manager-view'
 import { formatUpdatedAt } from './relative-time'
 
@@ -129,6 +130,23 @@ describe('ListManagerView', () => {
 		expect(markup).not.toContain('href=')
 	})
 
+	test('opens the full view from the title, the count and the "+N more" row', () => {
+		const items = Array.from({ length: 6 }, (_, index) => ({
+			coordinate: `30402:aaa:item${index}`,
+			title: `Item ${index}`,
+			status: 'ready' as const,
+		}))
+		const markup = renderToStaticMarkup(
+			createElement(ListManagerView, {
+				lists: [{ ...publicList, previewItems: items }],
+				onOpen: noop,
+			}),
+		)
+		expect(markup).toContain('data-testid="list-card-open-d-public"')
+		expect(buttonTag(markup, 'list-card-count-d-public')).toContain('type="button"')
+		expect(buttonTag(markup, 'list-card-more-d-public')).toContain('type="button"')
+	})
+
 	test('shows a card with no members as empty rather than blank', () => {
 		const markup = renderToStaticMarkup(createElement(ListManagerView, { lists: [{ ...publicList, itemCount: 0 }] }))
 		expect(markup).toContain('data-testid="list-card-empty-d-public"')
@@ -195,6 +213,57 @@ describe('ListManagerView', () => {
 		expect(markup).toContain('data-testid="list-unreadable-notice"')
 		expect(markup).toContain('Private list')
 		expect(markup).toContain('data-testid="list-visibility-private"')
+	})
+})
+
+describe('ListDetailView', () => {
+	const many = Array.from({ length: 30 }, (_, index) => ({
+		coordinate: `30402:aaa:item${index}`,
+		title: `Item ${index}`,
+		status: 'ready' as const,
+		imageUrl: `https://img.test/${index}.jpg`,
+		href: `/products/x/item${index}`,
+	}))
+
+	test('renders every member without the card cap, linked through the host', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListDetailView, {
+				items: many,
+				contentReadable: true,
+				rejectedItems: [],
+				renderItemLink: (item, className, children) =>
+					createElement('a', { className, href: item.href, 'data-testid': `item-link-${item.coordinate}` }, children),
+			}),
+		)
+		expect(markup).toContain('data-testid="list-detail-items"')
+		expect(markup.match(/item-link-/g)?.length).toBe(30)
+		expect(markup).toContain('Item 29')
+		expect(markup).toContain('href="/products/x/item29"')
+		expect(markup).not.toContain('more')
+	})
+
+	test('an empty readable list says so', () => {
+		const markup = renderToStaticMarkup(createElement(ListDetailView, { items: [], contentReadable: true, rejectedItems: [] }))
+		expect(markup).toContain('data-testid="list-detail-empty"')
+		expect(markup).toContain('No items in this list yet.')
+	})
+
+	test('an unreadable private list names the reason and shows no rows', () => {
+		const markup = renderToStaticMarkup(createElement(ListDetailView, { items: [], contentReadable: false, rejectedItems: [] }))
+		expect(markup).toContain('data-testid="list-detail-unreadable"')
+		expect(markup).not.toContain('data-testid="list-detail-items"')
+	})
+
+	test('carries the admission refusal into the full view', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListDetailView, {
+				items: many.slice(0, 2),
+				contentReadable: true,
+				rejectedItems: [{ item: '9999:' + 'a'.repeat(64) + ':d', reason: 'unknown-item-kind' }],
+			}),
+		)
+		expect(markup).toContain('data-testid="list-detail-rejected"')
+		expect(markup).toContain('unsupported item type')
 	})
 })
 
