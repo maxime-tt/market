@@ -474,7 +474,7 @@ export function useBrowseFacets(query: string, enabled: boolean) {
 
 /** A seller's listings plus the seam's relay verdict for that read. */
 export interface SellerListingsResult {
-	/** Current, non-deleted, purchasable listings from this author, newest first. */
+	/** Current, non-deleted, visible listings from this author (out-of-stock included), newest first. */
 	listings: BrowseProduct[]
 	/** Relays that answered before the caught-up marker. */
 	eose: string[]
@@ -485,8 +485,10 @@ export interface SellerListingsResult {
 /**
  * A seller's listings: the SDK read seam's kind-30402 **stream** for this author,
  * built with the products module's own filter (`buildProductListFilter`), under
- * the same rules the seller's product list applies — `purchasable` visibility,
- * the blacklist, and NIP-09 deletions. A list is a stream (never a `fetch`);
+ * the same rules the browse feed applies — visible (not hidden), the blacklist,
+ * and NIP-09 deletions. Out-of-stock listings stay: a storefront that hides them
+ * says "nothing listed" about a seller with a full catalogue, while the browse
+ * card already states the availability. A list is a stream (never a `fetch`);
  * breaking at the caught-up marker is what bounds it and what gives the
  * seller-profile frame's status line a real relay verdict instead of an assumed
  * one.
@@ -507,11 +509,11 @@ export async function fetchSellerListings(pubkey: string, limit = 50): Promise<S
 				{ baseUrl: getBrowseSearchBaseUrl() },
 			)
 			// The same post-processing the local read applies: one event per listing
-			// address, deleted and blacklisted excluded, only purchasable listings,
+			// address, deleted and blacklisted excluded, hidden listings excluded,
 			// and one row per product family.
 			const latest = dedupeByCoordinate(result.events)
 			const listings = collapseProductFamilyEvents(
-				filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'purchasable')),
+				filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'not-hidden')),
 			)
 			return { listings, eose: result.eose, pending: result.pending }
 		} catch {
@@ -541,7 +543,7 @@ export async function fetchSellerListings(pubkey: string, limit = 50): Promise<S
 	// Collapse each product family to ONE row (preferring the parent) before
 	// mapping — presentation grouping, not a second stock or ranking filter.
 	const listings = collapseProductFamilyEvents(
-		filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'purchasable')),
+		filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'not-hidden')),
 	)
 
 	return { listings, eose: caughtUpInfo?.eose ?? [], pending: caughtUpInfo?.pending ?? [] }

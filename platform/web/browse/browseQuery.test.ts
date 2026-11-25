@@ -30,7 +30,9 @@ import type { EventStreamItem } from '@sdk/core/event-store/read'
 const localEvents: NostrEventLike[] = [
 	{
 		id: 'local-mug',
-		pubkey: 'b'.repeat(64),
+		// A different author from the seller-listings fixtures: the seller read
+		// filters by author, and the stub now honours that filter.
+		pubkey: 'd'.repeat(64),
 		kind: 30402,
 		created_at: 1_700_000_000,
 		content: 'A local ceramic mug.',
@@ -56,8 +58,13 @@ mock.module('@platform/web/readContext', () => ({
 		stream: async function* (filters: readonly EventFilter[]): AsyncIterable<EventStreamItem<NostrEventLike>> {
 			localStreamCalls++
 			lastStreamFilters = filters
-			// Yield the canned local events, then the caught-up marker.
-			for (const event of [...localEvents, ...extraStreamEvents]) yield { type: 'event', event }
+			// The seam applies an `authors` filter; the stub does too, so a read for
+			// one seller cannot be handed another author's events.
+			const authors = new Set(filters.flatMap((filter) => filter.authors ?? []))
+			for (const event of [...localEvents, ...extraStreamEvents]) {
+				if (authors.size > 0 && !authors.has(event.pubkey)) continue
+				yield { type: 'event', event }
+			}
 			yield { type: 'caught-up', info: { eose: ['wss://local'], pending: [], complete: true } }
 		},
 		fetch: async (filters: readonly EventFilter[]) => {
@@ -495,9 +502,9 @@ function familyEvents(): NostrEventLike[] {
 }
 
 describe('seller listings read', () => {
-	// The canned `local-events` fixture carries no `stock` tag, which the
-	// products module's own `purchasable` rule treats as out of stock — so the
-	// seller read drops it too. The listing under test is an in-stock one.
+	// The seller read keeps out-of-stock and stockless listings, exactly as the
+	// browse feed does; only `visibility: hidden` is excluded. The listing under
+	// test is an in-stock one.
 	test('streams this author only, and reports the seam verdict verbatim', async () => {
 		const seller = 'b'.repeat(64)
 		extraStreamEvents = [listingEvent('in-stock')]
@@ -565,7 +572,7 @@ describe('seller listings read', () => {
 		expect(result.listings.map((listing) => listing.id)).toEqual(['live'])
 	})
 
-	test('drops hidden, sold-out and stockless listings, as the product list does', async () => {
+	test('drops hidden listings, keeps sold-out and stockless ones', async () => {
 		extraStreamEvents = [
 			listingEvent('live'),
 			listingEvent('hidden', [['visibility', 'hidden']]),
@@ -589,7 +596,7 @@ describe('seller listings read', () => {
 		]
 
 		const result = await fetchSellerListings('b'.repeat(64))
-		expect(result.listings.map((listing) => listing.id)).toEqual(['live'])
+		expect(result.listings.map((listing) => listing.id)).toEqual(['live', 'sold-out', 'no-stock-tag'])
 	})
 
 	test('shows one row per listing address, the newest version', async () => {
