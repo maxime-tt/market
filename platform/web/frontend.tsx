@@ -9,7 +9,8 @@ import { bootApp, bootStore } from '@platform/web/boot'
 import { syncEventStoresToQueryClient } from '@platform/web/eventStoreQuerySync'
 import { useServiceWorker } from '@platform/web/app/useServiceWorker'
 import { AppTree } from '@platform/web/app/AppTree'
-import { readSsrPayload, seedQueryClient, type SsrPayload } from '@platform/web/ssr/ssrPayload'
+import { bindSeededEvents, readSsrPayload, seedQueryClient, type SsrPayload } from '@platform/web/ssr/ssrPayload'
+import { ndkActions } from '@platform/web/ndk/ndkStore'
 
 if (process.env.NODE_ENV !== 'development') {
 	console.log = () => {}
@@ -46,6 +47,13 @@ function App() {
 			// doesn't see an unhandled promise rejection.
 		})
 	}, [])
+
+	// ADR-0048: after hydration (effects run once the server's HTML is adopted),
+	// bind the server-seeded events to the browser's NDK so the buttons gated on
+	// `event.ndk` turn on. Before hydration it would change the first render.
+	useEffect(() => {
+		if (status === 'ready' && ssrPayload) bindSeededEvents(queryClient, ssrPayload, ndkActions.getNDK() ?? undefined)
+	}, [status])
 
 	if (status === 'error') {
 		return (

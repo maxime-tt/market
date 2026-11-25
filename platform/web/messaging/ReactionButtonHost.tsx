@@ -1,4 +1,5 @@
 import { useAuth } from '@platform/web/auth/authStore'
+import { useHydrated } from '@platform/web/ssr/useHydrated'
 import { usePublishDeletionMutation, usePublishReactionMutation } from '@platform/web/messaging/reactionPublish'
 import { useEventReactions } from '@platform/web/messaging/reactionQuery'
 import { ReactionButtonView } from '@ui/community/social-buttons'
@@ -19,6 +20,8 @@ interface ReactionButtonHostProps extends ButtonProps {
  */
 export function ReactionButtonHost({ event, onClick: _onClick, ...props }: ReactionButtonHostProps) {
 	const { user, isAuthenticated } = useAuth()
+	// ADR-0048: the server renders this disabled (no NDK there); match it while hydrating.
+	const hydrated = useHydrated()
 	const { data: reactionsAll } = useEventReactions(event)
 	const mutationPublish = usePublishReactionMutation()
 	const mutationDelete = usePublishDeletionMutation()
@@ -48,7 +51,7 @@ export function ReactionButtonHost({ event, onClick: _onClick, ...props }: React
 				void (latestReaction ? handleDeleteReaction() : handlePublishReaction('❤️'))
 			}}
 			onSelectEmoji={(emoji) => void handlePublishReaction(emoji)}
-			disabled={!event.ndk}
+			disabled={!hydrated || !event.ndk}
 			tooltip={isAuthenticated ? undefined : 'React'}
 		/>
 	)
