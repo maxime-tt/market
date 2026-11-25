@@ -99,6 +99,16 @@ All this settings and preferences should be decrypted and initialized in the app
 - For app's featured collections: App's NIP-51 (kind `30003`) with `d: "featured_collections"` and one or multiple `a` tags pointing to collection coordinates
 - For user's featured collections: User's NIP-51 (kind `30003`) with `d: "featured_collections"` and one or multiple `a` tags pointing to collection coordinates
 
+## User Lists (kind `30003`)
+
+A user's list of products and auction lots is a NIP-51 bookmark set (kind `30003`), discriminated by a random `d` (revealing nothing about the contents) and recognised by an `l` marker. The marker is both the read filter (`#l`) and the public/private discriminator.
+
+- Public list: `l: "market_list"`, with metadata (`title`, `description`, `image`) and item coordinates as tags, and empty `content`.
+- Private list: `l: "market_list_private"`, with only `d` and the marker public; `content` is a NIP-44 ciphertext to the author's own pubkey of a JSON array of tag arrays (`title`, `description`, `image`, and the item `a` tags).
+- Items: `a: "30402:<seller>:<d>"` (product) or `a: "1440:<seller>:<d>"` (arena auction lot). A lot is a regular kind, so the `a` value is our own coordinate convention: the lot is resolved by its author plus `#d`, the first event for `(seller, d)` being the root (ADR-0050).
+- A list with no items is valid. A malformed item is reported with the constraint it failed and skipped; it never invalidates the list.
+- A foreign `30003` bookmark set carries neither marker and is not a market list.
+
 ---
 
 ## User's settings and preferences

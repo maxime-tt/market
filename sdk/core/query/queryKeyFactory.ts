@@ -73,6 +73,13 @@ export const collectionsKeys = {
 	byPubkey: (pubkey: string) => [...collectionsKeys.all, 'byPubkey', pubkey] as const,
 } as const
 
+export const listsKeys = {
+	all: ['lists'] as const,
+	details: (id: string) => [...listsKeys.all, id] as const,
+	byPubkey: (pubkey: string) => [...listsKeys.all, 'byPubkey', pubkey] as const,
+	byATag: (pubkey: string, dTag: string) => [...listsKeys.all, 'byATag', pubkey, dTag] as const,
+} as const
+
 export const profileKeys = {
 	all: ['profiles'] as const,
 	details: (p: string) => [...profileKeys.all, p] as const,
