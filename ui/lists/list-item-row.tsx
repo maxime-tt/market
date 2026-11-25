@@ -32,8 +32,12 @@ export interface ListEditorItemModel {
 	href?: string
 }
 
-/** The row's own classes; the host's link wrapper gets exactly these, so the hit area matches. */
-export const LIST_ITEM_ROW_CLASS = 'flex min-w-0 items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-accent'
+/**
+ * The row's own classes; the host's link wrapper gets exactly these. `flex-1` is load-bearing in the
+ * full view: the row body must take the whole width it can, so the trailing controls sit on the
+ * row's right edge instead of trailing the text at whatever width that text happens to have.
+ */
+export const LIST_ITEM_ROW_CLASS = 'flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-accent'
 
 /** Render one member row. The host supplies the router link so a click is client-side navigation. */
 export type RenderItemLink = (item: ListEditorItemModel, className: string, children: ReactNode) => ReactNode
