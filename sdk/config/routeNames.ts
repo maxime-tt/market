@@ -50,6 +50,8 @@ export const RESERVED_NAMES: readonly string[] = [
 	'preferences',
 	'purchases',
 	'wallet',
+	// The user-lists screen (ADR-0053): `/lists`, the buyer's own lists.
+	'lists',
 	'settings',
 	'support',
 	'help',
@@ -92,7 +94,9 @@ export const RESERVED_NAMES: readonly string[] = [
  * `/messages`, `/notifications`, `/preferences` and `/purchases` — and the
  * full-screen `/wallet`, for 15. The admin console's `/admin` index — the
  * landing page of the experience that left the `/dashboard` prefix in ADR-0049
- * item 5 — makes these 16.
+ * item 5 — makes these 16. ADR-0053 added `/lists` (the user-lists screen, the
+ * seller's `/dashboard/catalog/lists` and the admin's `/admin/lists` being
+ * prefix-served), for 17.
  *
  * Increment 2 replaces this hand-kept list with a generated artefact and a
  * drift test (`sdk/config/compiledInSegments.ts`). Until then the split logic
@@ -106,6 +110,7 @@ export const COMPILED_IN_NAMES: readonly string[] = [
 	'community',
 	'dashboard',
 	'faqs',
+	'lists',
 	'messages',
 	'nostr',
 	'notifications',
