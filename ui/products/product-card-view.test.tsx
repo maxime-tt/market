@@ -57,4 +57,17 @@ describe('ProductCardView', () => {
 		expect(markup).toContain('Out of stock')
 		expect(markup).toContain('disabled=""')
 	})
+
+	test('a listing with no stock tag states the absence instead of inventing stock: 0', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ProductCardView, {
+				...commonProps,
+				product: { ...product, tags: product.tags.filter((tag) => tag[0] !== 'stock') },
+			}),
+		)
+
+		expect(markup).not.toContain('Out of stock')
+		expect(markup).toContain('Stock not stated')
+		expect(markup).toContain('disabled=""')
+	})
 })

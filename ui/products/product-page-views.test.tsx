@@ -46,6 +46,16 @@ describe('product page views', () => {
 		expect(renderToStaticMarkup(<ProductPurchasePanel {...base} stock={undefined} />)).not.toContain('Add to cart')
 	})
 
+	test('an unstated stock count is stated as such, never as sold out', () => {
+		const panel = renderToStaticMarkup(<ProductPurchasePanel {...base} stock={undefined} />)
+		expect(panel).toContain('Stock not stated')
+		expect(panel).not.toContain('Out of stock')
+
+		const pill = renderToStaticMarkup(<ProductBuyPills visibility="on-sale" stock={undefined} />)
+		expect(pill).toContain('Stock not stated')
+		expect(pill).not.toContain('Out of stock')
+	})
+
 	test('status states link back to the product list through the host link', () => {
 		expect(renderToStaticMarkup(<ProductNotFoundState />)).toContain('href="/products"')
 		expect(renderToStaticMarkup(<AdultContentGate onEnable={() => {}} />)).toContain('Enable adult content')

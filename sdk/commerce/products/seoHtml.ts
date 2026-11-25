@@ -84,9 +84,12 @@ export type SchemaAvailability = 'https://schema.org/PreOrder' | 'https://schema
 export function productAvailability(
 	visibility: string | undefined,
 	stock: number | undefined,
-): { label: string; schema: SchemaAvailability } {
+): { label: string; schema?: SchemaAvailability } {
 	if (visibility === 'pre-order') return { label: 'Pre-order', schema: 'https://schema.org/PreOrder' }
-	if (stock !== undefined && stock > 0) return { label: `${stock} in stock`, schema: 'https://schema.org/InStock' }
+	// No stock data is not a sold-out claim: state the absence and leave the
+	// schema.org availability out rather than asserting OutOfStock.
+	if (stock === undefined) return { label: 'Stock not stated' }
+	if (stock > 0) return { label: `${stock} in stock`, schema: 'https://schema.org/InStock' }
 	return { label: 'Out of stock', schema: 'https://schema.org/OutOfStock' }
 }
 
@@ -111,7 +114,7 @@ export function buildProductJsonLd(meta: OgProductMeta, canonicalUrl: string, or
 			url: canonicalUrl,
 			price: price.offer.price,
 			priceCurrency: price.offer.priceCurrency,
-			availability: availability.schema,
+			...(availability.schema ? { availability: availability.schema } : {}),
 		}
 	}
 

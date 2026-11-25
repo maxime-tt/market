@@ -539,10 +539,12 @@ function ProductPage({ productId }: { productId: string }) {
 
 	// Derived data from tags
 	const price = priceTag ? parseFloat(priceTag[1]) : 0
-	const stock = stockTag ? parseInt(stockTag[1]) : undefined
+	const parsedStock = stockTag ? Number.parseInt(stockTag[1], 10) : undefined
+	const stock = parsedStock !== undefined && Number.isFinite(parsedStock) ? parsedStock : undefined
 	const visibility = visibilityTag?.[1] || 'on-sale'
-	// Out of stock if stock is explicitly 0 or undefined (no stock tag), but not for pre-order items
-	const isOutOfStock = visibility !== 'pre-order' && (stock === undefined || stock === 0)
+	// Missing stock data is not zero: only an explicit non-positive count is out
+	// of stock, and the panel renders "Stock not stated" for the absence.
+	const isOutOfStock = visibility !== 'pre-order' && stock !== undefined && stock <= 0
 	const productType = typeTag
 		? {
 				product: typeTag[1],

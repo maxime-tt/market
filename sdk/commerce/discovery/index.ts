@@ -1,5 +1,5 @@
-export { isProductInStock } from './productAvailability'
-export type { ProductAvailabilityEvent } from './productAvailability'
+export { isProductInStock, productStockState } from './productAvailability'
+export type { ProductAvailabilityEvent, ProductStockState } from './productAvailability'
 export { filterAndSortProductSearchResults } from './productSearch'
 export type { ProductSearchEvent, ProductSearchSort } from './productSearch'
 export {

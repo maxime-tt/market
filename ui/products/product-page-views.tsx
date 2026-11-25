@@ -138,8 +138,12 @@ export function ProductPurchasePanel({
 		<>
 			{buyBox ? null : visibility === 'pre-order' ? (
 				<Badge className="bg-info">Pre-order</Badge>
+			) : stock === undefined ? (
+				// No stock tag is not `stock: 0`: state the absence rather than
+				// telling a visitor the item sold out.
+				<Badge>Stock not stated</Badge>
 			) : (
-				<Badge>{stock !== undefined ? `${stock} in stock` : 'Out of stock'}</Badge>
+				<Badge>{stock > 0 ? `${stock} in stock` : 'Out of stock'}</Badge>
 			)}
 
 			{notice}
@@ -224,7 +228,14 @@ export interface ProductBuyPillsProps {
 /** ADR-0044: stock, category and type as small pills at the top of the buy card. */
 export function ProductBuyPills({ visibility, stock, productType, category }: ProductBuyPillsProps) {
 	const showType = productType?.product === 'simple' || productType?.product === 'variable'
-	const stockLabel = visibility === 'pre-order' ? 'Pre-order' : stock !== undefined && stock > 0 ? `${stock} in stock` : 'Out of stock'
+	const stockLabel =
+		visibility === 'pre-order'
+			? 'Pre-order'
+			: stock === undefined
+				? 'Stock not stated'
+				: stock > 0
+					? `${stock} in stock`
+					: 'Out of stock'
 	const inStock = visibility === 'pre-order' || (stock !== undefined && stock > 0)
 	return (
 		<div className="pp-pills" data-testid="product-buy-pills">

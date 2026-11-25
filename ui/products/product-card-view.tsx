@@ -3,11 +3,10 @@ import { useState } from 'react'
 import {
 	getProductImages,
 	getProductPrice,
-	getProductStock,
 	getProductTitle,
 	getProductVisibility,
 	isNSFWProduct,
-	isProductInStock,
+	productStockState,
 	type ProductReadEvent,
 } from '@sdk/commerce/discovery'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
@@ -85,11 +84,13 @@ export function ProductCardView({
 	const title = getProductTitle(product)
 	const imageUrl = getProductImages(product)[0]?.[1]
 	const priceTag = getProductPrice(product)
-	const stockTag = getProductStock(product)
-	const parsedStock = stockTag ? Number.parseInt(stockTag[1], 10) : undefined
-	const stockQuantity = parsedStock !== undefined && Number.isFinite(parsedStock) ? parsedStock : undefined
+	const stockState = productStockState(product)
+	const stockQuantity = stockState.kind === 'in-stock' ? stockState.quantity : undefined
 	const visibility = getProductVisibility(product)?.[1] || 'on-sale'
-	const isOutOfStock = visibility !== 'pre-order' && !isProductInStock(product)
+	const isOutOfStock = stockState.kind === 'out-of-stock'
+	// No stock tag is not `stock: 0`: the card states the absence and leaves the
+	// item unpurchasable until the seller provides a count.
+	const canOrder = stockState.kind === 'in-stock' || stockState.kind === 'pre-order'
 	const isNsfw = isNSFWProduct(product)
 	const cartAtLimit = stockQuantity !== undefined && cartQuantity >= stockQuantity
 
@@ -158,14 +159,16 @@ export function ProductCardView({
 						<button
 							type="button"
 							onClick={handleAddClick}
-							disabled={isOwnProduct || isAddingToCart || visibility === 'hidden' || isOutOfStock}
+							disabled={isOwnProduct || isAddingToCart || visibility === 'hidden' || !canOrder}
 							className={cn('pp-card__btn', isAddingToCart && 'scale-95 opacity-75')}
 						>
 							{visibility === 'hidden'
 								? 'Not Available'
 								: isOutOfStock
 									? 'Out of Stock'
-									: showConfirmation
+									: !canOrder
+										? 'Stock not stated'
+										: showConfirmation
 										? 'Added!'
 										: isAddingToCart
 											? 'Adding...'

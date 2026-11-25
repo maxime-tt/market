@@ -85,7 +85,7 @@ describe('productAvailability', () => {
 		expect(productAvailability('pre-order', 0)).toEqual({ label: 'Pre-order', schema: 'https://schema.org/PreOrder' })
 		expect(productAvailability('on-sale', 4)).toEqual({ label: '4 in stock', schema: 'https://schema.org/InStock' })
 		expect(productAvailability('on-sale', 0)).toEqual({ label: 'Out of stock', schema: 'https://schema.org/OutOfStock' })
-		expect(productAvailability(undefined, undefined).label).toBe('Out of stock')
+		expect(productAvailability(undefined, undefined)).toEqual({ label: 'Stock not stated' })
 	})
 })
 

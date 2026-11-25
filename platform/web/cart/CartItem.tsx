@@ -54,7 +54,10 @@ export default function CartItem({
 	// Parse data
 	const price = priceTag ? parseFloat(priceTag[1]) : 0
 	const currency = priceTag ? priceTag[2] : 'USD'
-	const stockQuantity = stockTag ? parseInt(stockTag[1]) : 0
+	const parsedStock = stockTag ? Number.parseInt(stockTag[1], 10) : undefined
+	// No stock tag is not `stock: 0`: an unstated count must not cap the cart at zero.
+	const stockQuantity = parsedStock !== undefined && Number.isFinite(parsedStock) ? parsedStock : undefined
+	const stockLimit = stockQuantity ?? Infinity
 	const subtotal = price * amount
 
 	// Get current shipping method
@@ -125,7 +128,7 @@ export default function CartItem({
 	// Handle immediate button-based quantity changes
 	const handleIncrementClick = () => {
 		if (!isEditable) return
-		const newAmount = Math.min(amount + 1, stockQuantity)
+		const newAmount = Math.min(amount + 1, stockLimit)
 		if (newAmount !== amount) {
 			onQuantityChange(productId, newAmount)
 		}
@@ -262,7 +265,7 @@ export default function CartItem({
 								size="icon"
 								className="h-8 w-8"
 								onClick={handleIncrementClick}
-								disabled={!isEditable || amount >= stockQuantity}
+								disabled={!isEditable || (stockQuantity !== undefined && amount >= stockQuantity)}
 							>
 								<Plus size={14} />
 							</Button>
