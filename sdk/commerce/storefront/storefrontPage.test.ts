@@ -182,6 +182,27 @@ describe('parseStorefrontPage — valid documents', () => {
 		expect(parseStorefrontPage(raw).page?.content[0]?.props).toMatchObject({ fullScreen: true })
 	})
 
+	// S8: a ProductRow published before the list source existed carries only
+	// `productDTags`. It must still parse, defaulting to the manual source —
+	// never dropped for a field it does not know about. This is the plan's
+	// "not measured" backwards-parse proof.
+	test('a product row published before the list source defaults to hand-picked', () => {
+		const raw = documentWith([block('ProductRow', { productDTags: ['a', 'b'] })])
+		expect(parseStorefrontPage(raw).page?.content[0]).toEqual({
+			type: 'ProductRow',
+			props: { id: 'ProductRow-1', source: 'manual', listRef: '', productDTags: ['a', 'b'] },
+		})
+	})
+
+	// The publish rule is deliberately not a schema `.min(1)`: the editor writes
+	// an explicit `[]` for a fresh row, so a `.min` would drop the editor's own
+	// output at read time. An explicit empty array must therefore parse.
+	test('an explicit empty product list still parses — the publish rule lives in the validator', () => {
+		const parsed = parseStorefrontPage(documentWith([block('ProductRow', { source: 'manual', productDTags: [] })]))
+		expect(parsed.droppedBlocks).toBe(0)
+		expect(parsed.page?.content[0]).toMatchObject({ type: 'ProductRow', props: { productDTags: [] } })
+	})
+
 	test('preserves the enabled flag, which decides whether the page is shown', () => {
 		expect(parseStorefrontPage(documentWith([], { enabled: false })).page?.enabled).toBe(false)
 		expect(parseStorefrontPage(documentWith([], { enabled: true })).page?.enabled).toBe(true)
@@ -347,6 +368,45 @@ describe('validateStorefrontPageForPublish — the author is told, not silently 
 			content: Array.from({ length: STOREFRONT_LIMITS.maxBlocks + 1 }, (_, i) => ({ type: 'Divider', props: { id: `d-${i}` } })),
 		}
 		expect(validateStorefrontPageForPublish(page).ok).toBe(false)
+	})
+
+	// S8: the "manual ⇒ at least one product" rule cannot be a `.min(1)` on the
+	// schema — the editor writes an explicit `[]` for a freshly-added row, which
+	// would then fail. It is enforced at publish instead, naming the block.
+	test('rejects a hand-picked product row with no products, naming the block', () => {
+		const page = {
+			...createEmptyStorefrontPage(),
+			content: [block('ProductRow', { source: 'manual', productDTags: [] })],
+		}
+
+		const result = validateStorefrontPageForPublish(page)
+		expect(result.ok).toBe(false)
+		if (!result.ok) {
+			expect(result.errors).toHaveLength(1)
+			expect(result.errors[0]).toContain('Block 1 (ProductRow)')
+		}
+	})
+
+	test('accepts a product row filled from a list, with no hand-picked tags', () => {
+		const page = {
+			...createEmptyStorefrontPage(),
+			content: [block('ProductRow', { source: 'list', listRef: 'a-random-list-d', productDTags: [] })],
+		}
+
+		const result = validateStorefrontPageForPublish(page)
+		expect(result.ok).toBe(true)
+		if (result.ok) expect(result.page.content[0].props).toMatchObject({ source: 'list', listRef: 'a-random-list-d' })
+	})
+
+	test('rejects a list-sourced product row with no list chosen', () => {
+		const page = {
+			...createEmptyStorefrontPage(),
+			content: [block('ProductRow', { source: 'list', listRef: '', productDTags: [] })],
+		}
+
+		const result = validateStorefrontPageForPublish(page)
+		expect(result.ok).toBe(false)
+		if (!result.ok) expect(result.errors[0]).toContain('Block 1 (ProductRow)')
 	})
 })
 

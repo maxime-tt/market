@@ -10,7 +10,7 @@ import { STOREFRONT_THEMES } from '@sdk/config/storefront/storefrontThemes'
 import { StorefrontBlockView, StorefrontRoot } from '@ui/storefront'
 import { AutoField, FieldLabel, usePuck, type Config, type Data } from '@puckeditor/core'
 import { storefrontBlockSlots } from './StorefrontBlockSlots'
-import { CollectionPickerField, ProductPickerField, ProductRowPickerField } from './fields/ItemPickerField'
+import { CollectionPickerField, ListPickerField, ProductPickerField, ProductRowPickerField } from './fields/ItemPickerField'
 import { AuctionPickerField } from './fields/AuctionPickerField'
 import { ThemeColourList, ThemeTunePanel } from './fields/ThemePickerField'
 import { ImageUrlField } from './fields/ImageUrlField'
@@ -56,6 +56,11 @@ export const ADD_PRODUCT_HREF = '/dashboard/catalog/products/new'
 const productGridSourceOptions = [
 	{ label: 'All my products', value: 'all' },
 	{ label: 'One collection', value: 'collection' },
+]
+
+const productRowSourceOptions = [
+	{ label: 'Hand-picked', value: 'manual' },
+	{ label: 'From a list', value: 'list' },
 ]
 
 const alignOptions = [
@@ -460,6 +465,18 @@ export const storefrontCmsConfig: Config = {
 		ProductRow: {
 			label: 'Product row',
 			fields: {
+				source: {
+					type: 'radio',
+					label: 'Show',
+					options: productRowSourceOptions,
+				},
+				listRef: {
+					type: 'custom',
+					label: 'List',
+					render: ({ value, onChange, readOnly }) => (
+						<ListPickerField label="List" value={(value as string) ?? ''} onChange={onChange} readOnly={readOnly} />
+					),
+				},
 				productDTags: {
 					type: 'custom',
 					label: 'Products (ordered)',
@@ -473,7 +490,7 @@ export const storefrontCmsConfig: Config = {
 					),
 				},
 			},
-			defaultProps: { productDTags: [] },
+			defaultProps: { source: 'manual', listRef: '', productDTags: [] },
 			render: renderBlock('ProductRow'),
 		},
 
