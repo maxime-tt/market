@@ -19,19 +19,14 @@ import { getCoordsFromATag, getATagFromCoords } from '@sdk/core/utils/coords'
 import { discoverNip50Relays } from '@sdk/core/relays/nip50'
 import { filterBlacklistedEvents, filterBlacklistedPubkeys } from '@sdk/config/blacklist'
 import { excludeTestLabeledEvents } from '@platform/web/config/testLabelsBinding'
-import { naddrFromAddress } from '@sdk/core/nostr/naddr'
-import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
+import type { EventFilter, EventReadContext, EventStorePort, NostrEventLike } from '@sdk/core'
+import type { Event } from '@sdk/core/nostr-io'
 import { isValidHexKey } from '@sdk/core/utils/utils'
-import {
-	type NDKEvent,
-	type NDKFilter,
-	createNdkReadContext,
-	isAppRelayReady,
-	getConfiguredRelayUrls,
-	connectAppRelays,
-	fetchEventByNaddr,
-	addAppExplicitRelays,
-} from '@platform/web/readContext'
+// `NDKEvent` stays a TYPE here only: the public return types below are still consumed as
+// NDK events by the product pages (their social hosts read `event.ndk`), but every relay
+// read in this module goes through the applesauce read seam (`productReadSeam`).
+import { type NDKEvent, getRawEventStore, getReadContext } from '@platform/web/readContext'
+import { createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import {
 	excludeDeletedProducts,
 	isProductInStock as isProductInStockFromSdk,
@@ -66,17 +61,51 @@ import {
 // Re-export productKeys for use in other query files
 export { productKeys }
 
+/**
+ * The listing event these reads hand back to the app. It is still spelled as the
+ * relay client's event type because the product pages' social hosts read
+ * `event.ndk` and their migration is a separate slice; the values themselves
+ * come from the applesauce seam.
+ */
+export type ProductListingEvent = NDKEvent
+
+/**
+ * Every relay read this module opens, in one injectable place, so a unit test can
+ * swap them for an in-memory context (ADR-0005) without opening a socket.
+ * Production never assigns to this object.
+ *
+ * Relay I/O here is applesauce-only: `app` is the app-wide read port, and
+ * `boundedFetch` is the SDK `nostr-io` port seam (`platform/web/sdkNostrIo.ts`)
+ * for the reads that own a deadline. NDK is retired from this module, so there
+ * is no readiness gate: the applesauce pool exists from boot and connects on
+ * demand, where the NDK client's readiness check used to fail these reads
+ * closed before that client had been constructed.
+ */
+export const productReadSeam = {
+	/** The app-wide read port (applesauce). */
+	app: (): EventReadContext<NostrEventLike> => getReadContext(),
+	/** A bounded read over explicit relays; resolves with what arrived by its deadline, never rejects on the network. */
+	boundedFetch: (relayUrls: readonly string[], deadlineMs: number, filters: readonly EventFilter[]): Promise<NostrEventLike[]> =>
+		createWebRelayReadContext(
+			// The port seam's store type is the SDK's raw-event store; the app's raw-event store is that port.
+			getRawEventStore() as unknown as EventStorePort<Event>,
+			relayUrls,
+			{ deadlineMs },
+		).fetch(filters),
+}
+
 // Deleted and superseded listings are dropped by the shared event store (NIP-09, author-only).
 const listProducts = async (
 	query: { limit: number; tag?: string; until?: number; author?: string },
 	visibility: ProductListingVisibility,
 	options: { excludeTestLabeled: boolean },
 ): Promise<NDKEvent[]> => {
-	const events = await readProductListWorkflow(createNdkReadContext(), query)
+	const events = await readProductListWorkflow(productReadSeam.app(), query)
 	const notBlacklisted = filterBlacklistedEvents(events)
 	// ADR-0009: test labels are filtered beside the delete and blacklist checks
 	const visible = options.excludeTestLabeled ? await excludeTestLabeledEvents(notBlacklisted) : notBlacklisted
-	return visible.filter((event) => isProductListed(event, visibility))
+	// The seam speaks `NostrEventLike`; the public surface still returns the app's event type.
+	return visible.filter((event) => isProductListed(event, visibility)) as unknown as NDKEvent[]
 }
 
 // Helper to check if an ID looks like a Nostr event ID (64-hex characters)
@@ -102,11 +131,6 @@ export const isProductInStock = (event: NostrEventLike): boolean => {
  * @returns Array of product events sorted by creation date (blacklist filtered, optionally hidden products excluded)
  */
 export const fetchProducts = async (limit: number = 500, tag?: string, includeHidden: boolean = false) => {
-	if (!isAppRelayReady()) {
-		console.warn('NDK not ready, returning empty product list')
-		return []
-	}
-
 	return listProducts({ limit, tag }, includeHidden ? 'all' : 'purchasable', { excludeTestLabeled: true })
 }
 
@@ -119,13 +143,17 @@ export const fetchProducts = async (limit: number = 500, tag?: string, includeHi
  * @returns Array of product events sorted by creation date (blacklist filtered, optionally hidden products excluded)
  */
 export const fetchProductsPaginated = async (limit: number = 20, until?: number, tag?: string, includeHidden: boolean = false) => {
-	if (!isAppRelayReady()) {
-		console.warn('NDK not ready, returning empty paginated product list')
-		return []
-	}
-
 	return listProducts({ limit, until, tag }, includeHidden ? 'all' : 'not-hidden', { excludeTestLabeled: true })
 }
+
+/** How long a single-listing read waits for the relays it asks (the detail page's own bound). */
+const SINGLE_PRODUCT_DEADLINE_MS = 8000
+/** How long the addressable-listing lookup waits (matches the retired naddr read's 6 s bound). */
+const PRODUCT_ADDRESS_DEADLINE_MS = 6000
+
+/** Newest version wins when several relays answer one filter. */
+const newestFirst = <E extends NostrEventLike>(events: readonly E[]): E | null =>
+	[...events].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))[0] ?? null
 
 /**
  * Fetches a single product listing
@@ -133,27 +161,19 @@ export const fetchProductsPaginated = async (limit: number = 20, until?: number,
  * @returns The product listing event
  */
 export const fetchProduct = async (id: string) => {
-	if (!isAppRelayReady()) {
-		console.warn('NDK not ready, cannot fetch product')
-		return null
-	}
 	if (!id) return null
 
-	// Kick off (or join) relay connection, but keep this fetch bounded.
-	// React Query retries handle the eventual-consistency / propagation side.
-	connectAppRelays(10000)
-
-	const filter: NDKFilter = {
+	const filter: EventFilter = {
 		kinds: [30402],
 		ids: [id],
 		limit: 1,
 	}
 
 	// fetch: product detail by id (single-entity — justified)
-	const events = await createNdkReadContext(8000).fetch([filter])
-	const event = Array.from(events)[0] ?? null
+	const events = await productReadSeam.boundedFetch([...webRelayPolicy('query')], SINGLE_PRODUCT_DEADLINE_MS, [filter])
+	const event = newestFirst(events)
 	if (event) {
-		return event
+		return event as unknown as NDKEvent
 	}
 
 	throw new Error('Product not found')
@@ -169,21 +189,19 @@ export const fetchProduct = async (id: string) => {
 export const fetchProductsByPubkey = async (pubkey: string, includeHidden: boolean = false, limit: number = 50) => {
 	if (!isValidHexKey(pubkey)) throw new Error('fetchProductsByPubkey: invalid seller pubkey')
 
-	if (!isAppRelayReady()) {
-		console.warn('NDK not ready, returning empty products by pubkey list')
-		return []
-	}
-
 	// Owner views pass includeHidden and keep test-labeled items visible.
 	return listProducts({ limit, author: pubkey }, includeHidden ? 'all' : 'purchasable', { excludeTestLabeled: false })
 }
 
 export const fetchProductByATag = async (pubkey: string, dTag: string) => {
-	if (!isAppRelayReady()) throw new Error('NDK not initialized')
 	if (!pubkey || !dTag) return null
 
-	const naddr = naddrFromAddress(30402, pubkey, dTag)
-	return await fetchEventByNaddr(naddr)
+	// fetch: one addressable listing by coordinate (single entity — justified).
+	// The coordinate is asked as kind+author+`#d` because the read seam's filter
+	// vocabulary is NIP-01's; the naddr wrapper was the NDK client's own.
+	const filter: EventFilter = { kinds: [30402], authors: [pubkey], '#d': [dTag], limit: 1 }
+	const events = await productReadSeam.boundedFetch([...webRelayPolicy('query')], PRODUCT_ADDRESS_DEADLINE_MS, [filter])
+	return newestFirst(events) as unknown as NDKEvent | null
 }
 
 /**
@@ -263,10 +281,7 @@ export const productsQueryOptions = (limit: number = 500, tag?: string) =>
 export const newestProductsQueryOptions = (limit: number) =>
 	queryOptions({
 		queryKey: [...productKeys.all, 'newest', limit],
-		queryFn: async () => {
-			if (!isAppRelayReady()) return []
-			return listProducts({ limit }, 'purchasable', { excludeTestLabeled: true })
-		},
+		queryFn: () => listProducts({ limit }, 'purchasable', { excludeTestLabeled: true }),
 		staleTime: 60_000,
 		refetchInterval: (query) => (query.state.data?.length === 0 && query.state.dataUpdateCount < 4 ? 5_000 : false),
 	})
@@ -281,7 +296,6 @@ export const productsByTagsQueryOptions = (limit: number, tags: readonly string[
 	queryOptions({
 		queryKey: [...productKeys.all, 'tags', [...tags].sort().join(','), limit],
 		queryFn: async () => {
-			if (!isAppRelayReady()) return []
 			const perTag = await Promise.all(tags.map((tag) => listProducts({ limit, tag }, 'purchasable', { excludeTestLabeled: true })))
 			const byId = new Map(perTag.flat().map((event) => [event.id, event]))
 			return [...byId.values()].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
@@ -374,15 +388,16 @@ export const fetchProductsByCollection = async (collectionEvent: NDKEvent): Prom
 	})
 
 	const results = await Promise.all(productPromises)
-	const allProducts = results.filter((event) => event !== null) as NDKEvent[]
+	// The seam speaks `NostrEventLike`; the public reads above spell their result as the app's event type.
+	const allProducts = results.filter((event) => event !== null) as unknown as NostrEventLike[]
 
-	const notDeleted = await excludeDeletedProducts(createNdkReadContext(), filterBlacklistedEvents(allProducts))
+	const notDeleted = await excludeDeletedProducts(productReadSeam.app(), filterBlacklistedEvents(allProducts))
 
 	// Filter out test-labeled items (ADR-0009: runs beside the delete and blacklist checks)
 	const nonTestLabeledProducts = await excludeTestLabeledEvents(notDeleted)
 
 	// Filter out out-of-stock products from collection views
-	return nonTestLabeledProducts.filter(isProductInStock)
+	return nonTestLabeledProducts.filter(isProductInStock) as unknown as NDKEvent[]
 }
 
 /**
@@ -880,44 +895,51 @@ const PRODUCT_SEARCH_RELAYS = [
 ]
 
 /**
+ * NIP-50 `search` is a relay-extension filter field; the SDK's structural filter
+ * vocabulary is NIP-01's, so the extension is added at the edge that asks for it.
+ */
+type SearchFilter = EventFilter & { search: string }
+
+/**
  * Search for product listing events (kind 30402) by free-text query.
  * Uses NIP-50 `search` on relays that support it.
  */
 export const fetchProductsBySearch = async (query: string, limit: number = 20) => {
-	if (!isAppRelayReady()) throw new Error('NDK not initialized')
 	if (!query?.trim()) return []
 
-	// Discover relays that claim NIP-50 support via NIP-11 and connect to them
+	// Discover relays that claim NIP-50 support via NIP-11.
 	let relays: string[] = []
 	try {
-		relays = await discoverNip50Relays(PRODUCT_SEARCH_RELAYS, getConfiguredRelayUrls())
+		relays = await discoverNip50Relays(PRODUCT_SEARCH_RELAYS, [...webRelayPolicy('query')])
 	} catch (e) {
 		console.warn('NIP-11 discovery failed, falling back to static search relays')
 	}
 	if (!relays || relays.length === 0) {
 		relays = PRODUCT_SEARCH_RELAYS
 	}
-	try {
-		addAppExplicitRelays(relays)
-	} catch (error) {
-		console.error('Failed to add discovered search relays:', error)
-	}
+	// The discovered relays go straight to the bounded read: the seam takes the
+	// relay set per read, so there is no app-wide relay list to mutate (the NDK
+	// client needed an explicit-relay add; applesauce does not).
 
-	const filter: NDKFilter = {
+	const filter: SearchFilter = {
 		kinds: [30402],
 		search: query,
 		limit,
 	}
 
-	// In some deployments, ndk.fetchEvents may hang if relays are slow/unresponsive.
-	// Race the fetch with a timeout so the UI can recover gracefully.
+	// A relay that is slow or unresponsive must not hold the search open.
 	const SEARCH_TIMEOUT_MS = 15000
+	const { promise: timeoutPromise, resolve: onTimeout } = Promise.withResolvers<never[]>()
+	const timer = setTimeout(() => {
+		console.warn(`Search timed out after ${SEARCH_TIMEOUT_MS}ms`, { query })
+		onTimeout([])
+	}, SEARCH_TIMEOUT_MS)
 	try {
-		const fetchPromise = createNdkReadContext(SEARCH_TIMEOUT_MS)
+		const fetchPromise = productReadSeam
+			.boundedFetch(relays, SEARCH_TIMEOUT_MS, [filter])
 			// fetch: product search results (list — stream is the default; bounded for now, rev 2.22)
-			.fetch([filter])
 			.then((events) => filterBlacklistedEvents(Array.from(events)))
-			.then((events) => excludeDeletedProducts(createNdkReadContext(), events))
+			.then((events) => excludeDeletedProducts(productReadSeam.app(), events))
 			.then((events) => excludeTestLabeledEvents(events)) // Filter out test-labeled items (ADR-0009)
 			.then((events) => events.filter(isProductInStock)) // Filter out out-of-stock products
 			.catch((err) => {
@@ -925,17 +947,12 @@ export const fetchProductsBySearch = async (query: string, limit: number = 20) =
 				return []
 			})
 
-		const timeoutPromise = new Promise<NDKEvent[]>((resolve) => {
-			setTimeout(() => {
-				console.warn(`Search timed out after ${SEARCH_TIMEOUT_MS}ms`, { query })
-				resolve([])
-			}, SEARCH_TIMEOUT_MS)
-		})
-
-		return await Promise.race([fetchPromise, timeoutPromise])
+		return (await Promise.race([fetchPromise, timeoutPromise])) as unknown as NDKEvent[]
 	} catch (e) {
 		console.error('Search error:', e)
 		return []
+	} finally {
+		clearTimeout(timer)
 	}
 }
 
@@ -945,53 +962,47 @@ export const fetchProductsBySearch = async (query: string, limit: number = 20) =
  * Returns pubkeys of matching profiles.
  */
 export const fetchSellersBySearch = async (query: string, limit: number = 10): Promise<string[]> => {
-	if (!isAppRelayReady()) throw new Error('NDK not initialized')
 	if (!query?.trim()) return []
 
 	// Use the same relay discovery as product search
 	let relays: string[] = []
 	try {
-		relays = await discoverNip50Relays(PRODUCT_SEARCH_RELAYS, getConfiguredRelayUrls())
+		relays = await discoverNip50Relays(PRODUCT_SEARCH_RELAYS, [...webRelayPolicy('query')])
 	} catch (e) {
 		console.warn('NIP-11 discovery failed for profile search, falling back to static search relays')
 	}
 	if (!relays || relays.length === 0) {
 		relays = PRODUCT_SEARCH_RELAYS
 	}
-	try {
-		addAppExplicitRelays(relays)
-	} catch (error) {
-		console.error('Failed to add discovered search relays for profile search:', error)
-	}
 
-	const filter: NDKFilter = {
+	const filter: SearchFilter = {
 		kinds: [0], // Profile events
 		search: query,
 		limit,
 	}
 
 	const SEARCH_TIMEOUT_MS = 10000 // Profile search timeout
+	const { promise: timeoutPromise, resolve: onTimeout } = Promise.withResolvers<never[]>()
+	const timer = setTimeout(() => {
+		console.warn(`Profile search timed out after ${SEARCH_TIMEOUT_MS}ms`, { query })
+		onTimeout([])
+	}, SEARCH_TIMEOUT_MS)
 	try {
-		const fetchPromise = createNdkReadContext(SEARCH_TIMEOUT_MS)
+		const fetchPromise = productReadSeam
+			.boundedFetch(relays, SEARCH_TIMEOUT_MS, [filter])
 			// fetch: seller search results (list — stream is the default; bounded for now, rev 2.22)
-			.fetch([filter])
 			.then((events) => filterBlacklistedPubkeys(Array.from(events).map((e) => e.pubkey)))
 			.catch((err) => {
 				console.error('Profile search fetch failed:', err)
 				return []
 			})
 
-		const timeoutPromise = new Promise<string[]>((resolve) => {
-			setTimeout(() => {
-				console.warn(`Profile search timed out after ${SEARCH_TIMEOUT_MS}ms`, { query })
-				resolve([])
-			}, SEARCH_TIMEOUT_MS)
-		})
-
-		return await Promise.race([fetchPromise, timeoutPromise])
+		return (await Promise.race([fetchPromise, timeoutPromise])) as string[]
 	} catch (e) {
 		console.error('Profile search error:', e)
 		return []
+	} finally {
+		clearTimeout(timer)
 	}
 }
 
@@ -1000,7 +1011,6 @@ export const fetchSellersBySearch = async (query: string, limit: number = 10): P
  * Returns products matching the query directly OR products from sellers whose name matches.
  */
 export const fetchProductsBySearchWithSellers = async (query: string, limit: number = 20): Promise<NDKEvent[]> => {
-	if (!isAppRelayReady()) throw new Error('NDK not initialized')
 	if (!query?.trim()) return []
 
 	// Run product search and seller search in parallel

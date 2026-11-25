@@ -22,13 +22,16 @@ import {
 	type LegacyProductRef,
 	type ProductUrlSource,
 } from '@sdk/commerce/products/productUrls'
-import { createNdkReadContext, connectAppRelays, isAppRelayReady } from '@platform/web/readContext'
-import { fetchProduct, fetchProductByATag } from '@platform/web/products/productQuery'
+import type { EventFilter, EventStorePort } from '@sdk/core'
+import type { Event } from '@sdk/core/nostr-io'
+import { getRawEventStore } from '@platform/web/readContext'
+import { createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { type ProductListingEvent, fetchProduct, fetchProductByATag } from '@platform/web/products/productQuery'
 
 /** The read layer's listing event (what `fetchProduct` returns). */
-export type ProductEvent = NonNullable<Awaited<ReturnType<typeof fetchProduct>>>
-/** The read layer's filter shape. */
-type ReadFilter = Parameters<ReturnType<typeof createNdkReadContext>['fetch']>[0][number]
+export type ProductEvent = ProductListingEvent
+/** The read layer's filter shape (the SDK read seam's structural filter). */
+type ReadFilter = EventFilter
 
 /** Name of the meta tag the server writes when it resolved the listing. */
 import { PRODUCT_ADDRESS_META_NAME } from '@sdk/commerce/products/ogTags'
@@ -36,6 +39,9 @@ export const PRODUCT_ADDRESS_META = PRODUCT_ADDRESS_META_NAME
 
 export const CATEGORY_SCAN_LIMIT = 500
 export const BROAD_SCAN_LIMIT = 1000
+
+/** How long a URL code lookup waits for the app relays (the retired read's own bound). */
+const CODE_SCAN_DEADLINE_MS = 8000
 
 type ResolvableEvent = ProductUrlSource & { kind?: number; created_at?: number; id?: string }
 
@@ -68,9 +74,16 @@ export async function resolveProductByCode<E extends ResolvableEvent>(ref: CodeR
 
 	// 3. Category scan, then 4. broad scan.
 	if (ref.categorySlug) {
+		// A seller's event carries the category as the space-separated name
+		// (`ropa de mujer`) while the URL slug is hyphenated, and the canonical
+		// mapping only covers the app's own category list. Ask for both spellings,
+		// deduped, so a seller-created category is not an empty scan.
+		const slugTag = categoryTagFromSlug(ref.categorySlug)
+		const spacedTag = ref.categorySlug.replace(/-/g, ' ').toLowerCase()
+		const categoryTags = [...new Set([slugTag, spacedTag])]
 		const inCategory = await deps.fetchMany({
 			kinds: [PRODUCT_KIND],
-			'#t': [categoryTagFromSlug(ref.categorySlug)],
+			'#t': categoryTags,
 			limit: CATEGORY_SCAN_LIMIT,
 		})
 		const found = pickProductForCode(ref.code, inCategory, hints)
@@ -126,12 +139,18 @@ export function liveProductResolveDeps(queryClient: QueryClient): ProductResolve
 				.getQueryCache()
 				.findAll({ queryKey: productKeys.all })
 				.flatMap((query) => collectProductEvents(query.state.data)),
-		fetchByAddress: async (pubkey, d) => (isAppRelayReady() ? ((await fetchProductByATag(pubkey, d)) as ProductEvent | null) : null),
+		// `fetchByAddress` now reads over the applesauce seam inside `fetchProductByATag`;
+		// there is no relay-readiness gate to consult (the pool exists from boot).
+		fetchByAddress: async (pubkey, d) => (await fetchProductByATag(pubkey, d)) as ProductEvent | null,
 		fetchMany: async (filter) => {
-			if (!isAppRelayReady()) throw new Error('Relays not ready')
-			connectAppRelays(10000)
 			// fetch: product URL code lookup (ADR-0047) — no relay filter can match a hash
-			return Array.from(await createNdkReadContext(8000).fetch([filter]))
+			const read = createWebRelayReadContext(
+				// The port seam's store type is the SDK raw-event store; the app's raw-event store is that port.
+				getRawEventStore() as unknown as EventStorePort<Event>,
+				[...webRelayPolicy('query')],
+				{ deadlineMs: CODE_SCAN_DEADLINE_MS },
+			)
+			return (await read.fetch([filter])) as unknown as ProductEvent[]
 		},
 	}
 }

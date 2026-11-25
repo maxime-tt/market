@@ -50,6 +50,13 @@ interface RabbitHoleHit {
 	category_tags?: string[]
 	relays_seen?: string[]
 	has_image?: boolean
+	/**
+	 * The listing's first plausible `image` tag URL, as the index restates it.
+	 * Absent when the listing has no image the index could state — `has_image`
+	 * alone says a photo EXISTS, never which, and that gap is why a card whose
+	 * relays never answer kept the art tile.
+	 */
+	image_url?: string
 	created_at?: number
 }
 
@@ -178,6 +185,15 @@ function isRabbitHoleFrame(value: unknown): value is RabbitHoleFrame {
 // ---------------------------------------------------------------------------
 
 /**
+ * What the index counts as a listing's image: the first `image` tag whose value
+ * is an absolute http(s) URL. The service applies the same rule when it derives
+ * `image_url` (`src/harvest/pointer.ts`), so what arrives here is already
+ * filtered — the check is repeated because the wire is untrusted and a card must
+ * never be handed a `src` that is not a URL.
+ */
+const IMAGE_URL_PATTERN = /^https?:\/\//
+
+/**
  * The `d` tag inside a listing coordinate (`30402:<pubkey>:<d>`).
  *
  * The index documents carry the real `d` tag — the coordinate is built from it
@@ -211,9 +227,13 @@ function coordinateDTag(coordinate: string | undefined): string | undefined {
  * hit.
  *
  * Deliberately ABSENT, never invented: any field the index does not carry
- * (`stock`, `location`, the image URL — the hit states only `has_image`). They
- * stay absent on the painted card and are filled in when the real event lands;
- * fabricating them would be a claim the settled card then has to retract.
+ * (`stock`, `location`). They stay absent on the painted card and are filled in
+ * when the real event lands; fabricating them would be a claim the settled card
+ * then has to retract. The image is the one exception, and only because the
+ * index now STATES it: `has_image` alone says a photo exists but not which, so
+ * that boolean stays unread; `image_url` is restated as the same `image` tag the
+ * real event carries, which is what lets the index-painted card show the photo
+ * at first paint instead of waiting for a relay that may never answer.
  *
  * A hit with no `event_id` or no `pubkey` is not paintable: it could not be
  * correlated with the event that later enriches it, so it would paint a card
@@ -226,6 +246,11 @@ function indexHitToEvent(hit: RabbitHoleHit): NostrEventLike | undefined {
 	const dTag = coordinateDTag(hit.coordinate)
 	if (dTag) tags.push(['d', dTag])
 	if (hit.title) tags.push(['title', hit.title])
+	// The service states the listing's FIRST plausible image — the same tag the
+	// real event carries. Only an absolute http(s) URL is an image a card can
+	// paint; anything else (empty, a bare filename, a `data:` blob) is dropped
+	// rather than handed to the renderer as a source.
+	if (hit.image_url && IMAGE_URL_PATTERN.test(hit.image_url)) tags.push(['image', hit.image_url])
 	if (typeof hit.price_amount === 'number') {
 		// The price tag's third element is the unit. A null currency states
 		// none — the same shape as a listing whose tag omits it — so the card
@@ -345,10 +370,36 @@ export interface RabbitHolePartialResult {
 	products: BrowseProduct[]
 	/** Raw `event` frames accepted before the read stopped. */
 	eventsDelivered: number
+	/**
+	 * The raw relay `event` frames the read accepted, in arrival order — the same
+	 * payloads the products were mapped from. NEVER the index's restated hits: a
+	 * slim hit has no content or tags, so caching one as a product would hand a
+	 * reader a listing it cannot parse.
+	 *
+	 * WHY they ride along: the caller paints cards from these payloads, and the
+	 * product detail page resolves a card's URL code against the product query
+	 * cache. A listing only ever seen on relays that never answered has no other
+	 * way to reach that cache, and its card's link was dead because of it.
+	 */
+	events: NostrEventLike[]
 	/** Relays that had answered. */
 	relaysAnswered: string[]
 	/** Every relay seen on the wire (the not-answered ones are the honest `pending`). */
 	relaysSeen: string[]
+}
+
+/**
+ * The settled RabbitHole read: the seam's `BrowseSearchResult` plus the raw
+ * relay `event` frames it accepted.
+ *
+ * `events` is deliberately the RELAY payloads only — never a hit restated from
+ * the index. The caller uses it to seed the product query cache (so a card's
+ * detail link resolves without a relay read); an index-restated hit has no
+ * content or tags and would seed a listing the reader rejects.
+ */
+export interface RabbitHoleResult extends BrowseSearchResult {
+	/** The accepted raw `event` frames, first-seen order, unique by id. */
+	events: NostrEventLike[]
 }
 
 export interface RabbitHoleSearchOptions {
@@ -445,9 +496,12 @@ export function clampRabbitHoleLimit(limit: number | undefined): number {
 /**
  * Query RabbitHole and read the whole streamed NDJSON response.
  *
- * Resolves with the seam's `BrowseSearchResult`: the delivered kind-30402
- * payloads mapped to `BrowseProduct`, plus the relay verdict — `eose` (the
- * relays that answered) and `pending` (the relays that did not, i.e. failed).
+ * Resolves with {@link RabbitHoleResult}: the seam's `BrowseSearchResult` — the
+ * delivered kind-30402 payloads mapped to `BrowseProduct`, plus the relay
+ * verdict — extended with the raw relay payloads themselves (`events`), so the
+ * caller can seed the product query cache from exactly the listings it painted.
+ * `eose` holds the relays that answered and `pending` the relays that did not,
+ * i.e. failed.
  * A `partial` outcome therefore keeps its failed relays in `pending` (the
  * relay-failure state) and is never flattened into `eose`.
  *
@@ -465,7 +519,7 @@ export function clampRabbitHoleLimit(limit: number | undefined): number {
 export async function rabbitholeSearch(
 	request: RabbitHoleSearchRequest,
 	options: RabbitHoleSearchOptions = {},
-): Promise<BrowseSearchResult> {
+): Promise<RabbitHoleResult> {
 	const fetchImpl = options.fetchImpl ?? fetch
 	const timeoutMs = options.timeoutMs ?? RABBITHOLE_DEFAULT_TIMEOUT_MS
 	const baseUrl = (options.baseUrl ?? RABBITHOLE_DEFAULT_BASE).replace(/\/$/, '')
@@ -553,7 +607,7 @@ type ReadChunk = { done: boolean; value?: Uint8Array }
  * several frames yields them all. A `partial` verdict keeps its failed relays in
  * `pending` (the relay-failure state) and is never flattened into `eose`.
  */
-async function readRabbitHoleStream(response: Response, ctx: StreamReadContext): Promise<BrowseSearchResult> {
+async function readRabbitHoleStream(response: Response, ctx: StreamReadContext): Promise<RabbitHoleResult> {
 	const { timeoutMs, callerSignal, deadline } = ctx
 	const reader = response.body!.getReader()
 	const decoder = new TextDecoder()
@@ -704,6 +758,9 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	const partialResult = (): RabbitHolePartialResult => ({
 		products: toProducts(settledEvents()),
 		eventsDelivered: deliveredEvents.length,
+		// The relay payloads themselves, never the index's restated hits: only a
+		// real payload can seed the product cache a detail read resolves against.
+		events: [...deliveredEvents],
 		relaysAnswered: relaysAnswered(),
 		relaysSeen: [...relayOrder],
 	})
@@ -867,6 +924,8 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				products: ranked,
 				eose: [],
 				pending: [],
+				// An `indexOnly` probe dials no relay, so it accepted no payload.
+				events: [...deliveredEvents],
 				suggested,
 				buckets: frameBuckets,
 				truncated: frameTruncated,
@@ -876,11 +935,16 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 		truncated.partial = partialResult()
 		throw truncated
 	}
-	return toBrowseSearchResult(outcome, ranked, relayOrder, relayState, suggested, {
-		buckets: frameBuckets,
-		truncated: frameTruncated,
-		scanned: frameScanned,
-	})
+	return {
+		...toBrowseSearchResult(outcome, ranked, relayOrder, relayState, suggested, {
+			buckets: frameBuckets,
+			truncated: frameTruncated,
+			scanned: frameScanned,
+		}),
+		// The raw payloads the read accepted — the caller seeds the product cache
+		// from these so a painted card's detail link resolves without a relay read.
+		events: [...deliveredEvents],
+	}
 }
 
 /**

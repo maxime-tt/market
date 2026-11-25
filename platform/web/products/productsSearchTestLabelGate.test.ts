@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { ndkActions } from '@platform/web/ndk/ndkStore'
 import { testLabelActions } from '@platform/web/config/testLabelsStore'
-import type { EventFilter, NostrEventLike } from '@sdk/core'
+import {
+	createEventReadContext,
+	streamFromFetch,
+	type EventFilter,
+	type EventReadContext,
+	type NostrEventLike,
+} from '@sdk/core'
+import { getRawEventStore } from '@platform/web/applesauceReadContext'
 import { invalidateTestLabelCache, setCachedTestLabel } from '@platform/web/config/testLabelsBinding'
-import { fetchProductsBySearch, fetchProductsBySearchWithSellers, productsSearchQueryOptions } from '@platform/web/products/productQuery'
+import {
+	fetchProductsBySearch,
+	fetchProductsBySearchWithSellers,
+	productReadSeam,
+	productsSearchQueryOptions,
+} from '@platform/web/products/productQuery'
 
 /**
  * ADR-0009 regression: the seller-name half of product search is a browsing
@@ -21,11 +32,12 @@ import { fetchProductsBySearch, fetchProductsBySearchWithSellers, productsSearch
  * browsing, search and collections" promise and the copy the mark/unmark
  * dialogs show the labeler.
  *
- * Stub boundary: `ndkActions` (getNDK + fetchEventsWithTimeout) plus a rejecting
- * global fetch so NIP-11 relay discovery stays offline (ADR-0005). Label truth is
- * seeded through `setCachedTestLabel` for EVERY coordinate the search can return:
- * with all coordinates cache-fresh, `fetchTestLabels` resolves from cache and
- * never reaches the relay or the admin/editor settings reads.
+ * Stub boundary: `productReadSeam` (the module's applesauce read seam) answers
+ * every relay read in memory, plus a rejecting global fetch so NIP-11 relay
+ * discovery stays offline (ADR-0005). Label truth is seeded through
+ * `setCachedTestLabel` for EVERY coordinate the search can return: with all
+ * coordinates cache-fresh, `fetchTestLabels` resolves from cache and never
+ * reaches the relay or the admin/editor settings reads.
  */
 
 const SELLER_PUBKEY = 'a'.repeat(64)
@@ -79,31 +91,38 @@ const SELLER_REAL_ITEM = makeProduct({ id: '3'.repeat(64), pubkey: SELLER_PUBKEY
 const ALL_COORDINATES = [DIRECT_HIT_COORD, SELLER_TEST_COORD, SELLER_REAL_COORD]
 const UNGATED_IDS = [DIRECT_HIT.id, SELLER_TEST_ITEM.id, SELLER_REAL_ITEM.id]
 
-/** NIP-50 product hits plus a seller whose profile name matches the query. */
-const makeStubNdk = (directHits: NostrEventLike[] = [DIRECT_HIT]) => ({
-	addExplicitRelay: () => {},
-	fetchEvents: async (filter: EventFilter) => {
-		if (filter.kinds?.includes(0)) return [makeProfile(SELLER_PUBKEY)]
-		if (filter.kinds?.includes(30402)) return directHits
-		return []
-	},
-})
+/** NIP-50 adds `search` to a filter; the SDK's structural filter type has no field for it. */
+type SearchableFilter = EventFilter & { search?: string }
 
 // --- stub plumbing ---
 
-const realGetNDK = ndkActions.getNDK
-const realFetchEventsWithTimeout = ndkActions.fetchEventsWithTimeout
 const realFetch = globalThis.fetch
+const realBoundedFetch = productReadSeam.boundedFetch
+const realApp = productReadSeam.app
 
 /** Catalogue returned for the by-author read the seller expansion performs. */
 let sellerCatalogue: NostrEventLike[] = []
 let byAuthorFilters: EventFilter[] = []
 let directSearchHits: NostrEventLike[] = [DIRECT_HIT]
 
-const stubNdk = (directHits?: NostrEventLike[]) => {
-	directSearchHits = directHits ?? [DIRECT_HIT]
-	;(ndkActions as { getNDK: () => unknown }).getNDK = () => makeStubNdk(directHits)
+/** The in-memory relay answer for every read the search opens, by filter. */
+const stubRelayFetch = async (filters: readonly EventFilter[]): Promise<NostrEventLike[]> => {
+	const filter: SearchableFilter = filters[0] ?? {}
+	// Only the by-author product read is stubbed; label/deletion reads yield nothing.
+	if (filter.kinds?.includes(30402) && filter.authors?.length) {
+		byAuthorFilters.push(filter)
+		return sellerCatalogue
+	}
+	// Search queries (kind 30402 with a search term) return the direct hits.
+	if (filter.kinds?.includes(30402) && filter.search) return directSearchHits
+	// Profile search (kind 0) returns the matching seller profile.
+	if (filter.kinds?.includes(0) && filter.search) return [makeProfile(SELLER_PUBKEY)]
+	return []
 }
+
+/** The app-wide read port over the same store the real seam uses, with the fake transport. */
+const inMemoryContext = (): EventReadContext<NostrEventLike> =>
+	createEventReadContext({ store: getRawEventStore(), stream: streamFromFetch(getRawEventStore(), stubRelayFetch) })
 
 /**
  * Seed label truth for the whole coordinate set. `setCachedTestLabel(coord, null)`
@@ -119,35 +138,21 @@ const seedLabels = (labeled: string[] = []) => {
 beforeEach(() => {
 	sellerCatalogue = [SELLER_TEST_ITEM, SELLER_REAL_ITEM]
 	byAuthorFilters = []
+	directSearchHits = [DIRECT_HIT]
 
 	// NIP-11 discovery probes relays over HTTP; the unit suite must stay offline.
 	globalThis.fetch = (() => Promise.reject(new Error('ADR-0005: unit tests make no network calls'))) as unknown as typeof fetch
 
-	stubNdk()
-	;(ndkActions as { fetchEventsWithTimeout: unknown }).fetchEventsWithTimeout = (async (filter: EventFilter) => {
-		// Only the by-author product read is stubbed; label/deletion reads yield nothing.
-		if (filter.kinds?.includes(30402) && filter.authors?.length) {
-			byAuthorFilters.push(filter)
-			return sellerCatalogue
-		}
-		// Search queries (kind 30402 with a search term) return the direct hits.
-		if (filter.kinds?.includes(30402) && (filter as { search?: string }).search) {
-			return directSearchHits
-		}
-		// Profile search (kind 0) returns the matching seller profile.
-		if (filter.kinds?.includes(0) && (filter as { search?: string }).search) {
-			return [makeProfile(SELLER_PUBKEY)]
-		}
-		return []
-	}) as unknown as typeof ndkActions.fetchEventsWithTimeout
+	productReadSeam.boundedFetch = async (_relayUrls, _deadlineMs, filters) => stubRelayFetch(filters)
+	productReadSeam.app = inMemoryContext
 
 	testLabelActions.clearLabels()
 	invalidateTestLabelCache()
 })
 
 afterEach(() => {
-	;(ndkActions as { getNDK: () => unknown }).getNDK = realGetNDK as () => unknown
-	;(ndkActions as { fetchEventsWithTimeout: unknown }).fetchEventsWithTimeout = realFetchEventsWithTimeout
+	productReadSeam.boundedFetch = realBoundedFetch
+	productReadSeam.app = realApp
 	globalThis.fetch = realFetch
 	testLabelActions.clearLabels()
 	invalidateTestLabelCache()
@@ -259,7 +264,7 @@ describe('fetchProductsBySearchWithSellers — gate fidelity vs the direct half'
 	test('a coordinate returned by both halves is deduplicated, then dropped once', async () => {
 		seedLabels([SELLER_TEST_COORD])
 		// The direct NIP-50 half also returns the seller's labeled item.
-		stubNdk([SELLER_TEST_ITEM, DIRECT_HIT])
+		directSearchHits = [SELLER_TEST_ITEM, DIRECT_HIT]
 
 		const results = await fetchProductsBySearchWithSellers(SEARCH_QUERY, 20)
 

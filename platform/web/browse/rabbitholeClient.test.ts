@@ -915,6 +915,9 @@ describe('rabbitholeSearch — progressive delivery', () => {
 		// The products are real and must survive the cut.
 		expect(error.partial?.products.map((product) => product.id)).toEqual(['e1'])
 		expect(error.partial?.eventsDelivered).toBe(1)
+		// The raw payload rides along too — the caller seeds the product cache
+		// from it, so a card painted from a cut read still has a resolvable link.
+		expect(error.partial?.events.map((event) => event.id)).toEqual(['e1'])
 	})
 
 	test('a read that outlives its deadline keeps what arrived too', async () => {
@@ -1097,5 +1100,112 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 		expect(optedIn.products.map((product) => product.id)).toEqual(['e1', 'ghost'])
 		// The verdict itself is untouched by the opt-in.
 		expect(optedIn.eose).toEqual(optedOut.eose)
+	})
+
+	/**
+	 * The photo the index now states, restated as the `image` tag the shared
+	 * mapper reads.
+	 *
+	 * WHY: a card paints from the index hit, and the hit used to state only
+	 * `has_image`. A listing whose relays never answered therefore kept the art
+	 * tile for good — measured ~18% of hits on the live page. `image_url` closes
+	 * that gap at first paint, and the mapper needs no change: the restated hit
+	 * carries the same tag the real event carries.
+	 */
+	test('restates the hit’s image URL as the image tag, so the painted card shows the photo', async () => {
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [indexHit('e1', 'Photo Mug', { image_url: 'https://example.test/mug.png' })],
+			}),
+			// No `event` frame at all: this is the dead-relay case.
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const painted: BrowseProduct[] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(ndjsonResponse(lines)),
+				onProducts: (products) => {
+					if (products.length > 0 && painted.length === 0) painted.push({ ...products[0]! })
+				},
+			},
+		)
+
+		// First paint, from the index alone.
+		expect(painted[0]?.image).toBe('https://example.test/mug.png')
+		// And the settled card keeps it, because the index is the only source
+		// that ever stated it.
+		expect(result.products[0]?.image).toBe('https://example.test/mug.png')
+	})
+
+	test('states no image when the hit carries none — `has_image` is never read as a URL', async () => {
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 2,
+				hits: [
+					indexHit('no-url', 'Bare Mug', { has_image: true }),
+					indexHit('not-a-url', 'Odd Mug', { image_url: 'assets/mug.png' }),
+				],
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.products.map((product) => product.id)).toEqual(['no-url', 'not-a-url'])
+		// `has_image: true` says a photo exists, never which — and a relative
+		// path is not an image source a card may paint.
+		expect(result.products.every((product) => product.image === undefined)).toBe(true)
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The raw relay payloads the read accepted
+// ---------------------------------------------------------------------------
+
+describe('rabbitholeSearch — delivered payloads ride along', () => {
+	test('exposes the accepted relay events, and never an index hit no relay delivered', async () => {
+		// Two hits, one of which no relay ever answers for (`ghost`). The
+		// settled result is exactly what the relay said: the real payload, not
+		// the slim restatement.
+		const lines = [
+			JSON.stringify({ type: 'search', candidateCount: 2, hits: [indexHit('e1', 'Index Mug'), indexHit('ghost', 'Ghost Mug')] }),
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		// The opted-in card set still paints the ghost row…
+		expect(result.products.map((product) => product.id)).toEqual(['e1', 'ghost'])
+		// …but the payload set is the WIRE's: a restated hit has no content or
+		// tags, so caching it as a product would seed a listing no reader accepts.
+		expect(result.events.map((event) => event.id)).toEqual(['e1'])
+		expect(result.events).toEqual([productEvent('e1', 'Index Mug')])
+	})
+
+	test('one payload per id, even when a relay re-sends it', async () => {
+		const lines = [
+			JSON.stringify({ type: 'search', candidateCount: 0, hits: [] }),
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Mug') }),
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Mug') }),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
+		expect(result.events.map((event) => event.id)).toEqual(['e1'])
+	})
+
+	test('an indexOnly probe accepted no payload at all', async () => {
+		const lines = [
+			JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Index Mug')] }),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
+		expect(result.events).toEqual([])
 	})
 })

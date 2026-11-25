@@ -24,6 +24,7 @@
  */
 
 import { queryOptions, useQuery, keepPreviousData } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
 import { getReadContext } from '../readContext'
 import type { EventFilter } from '@sdk/core/event-store/filter'
@@ -42,6 +43,8 @@ import {
 } from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
 import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/commerce/discovery'
+// The product cache's own key set — the detail page resolves a URL code against it.
+import { productKeys } from '@sdk/core/query/queryKeyFactory'
 import { dedupeByCoordinate, rabbitholeSearch, RabbitHoleError } from './rabbitholeClient'
 
 // Re-exported so existing consumers (`BrowseIndexHost`) keep their imports.
@@ -267,6 +270,27 @@ async function searchLocal(query: string, limit: number): Promise<BrowseSearchRe
 	return { products, eose: caughtUpInfo?.eose ?? [], pending: caughtUpInfo?.pending ?? [] }
 }
 
+/**
+ * Seed the product cache from the raw relay payloads a search delivered.
+ *
+ * WHY this lives in the search read at all: the browse grid paints cards from
+ * the read, and a card's link is `/products/<category>/<title>-<code>` where
+ * `code` identifies the listing's address. The detail page resolves that code
+ * by walking the product query cache (`productKeys.all`) — it does not know
+ * which relays the listing was seen on, and its own relay scan reads only the
+ * app's own relays. A listing the index found on a seller's relay therefore had
+ * a card that navigated to "Product Not Found" even though the payload had
+ * arrived. Caching the payload under `productKeys.details(id)` — the key the
+ * detail read itself uses — is what makes the card's link resolvable.
+ *
+ * Only REAL relay payloads are seeded, never a hit restated from the index: a
+ * slim hit has no content or tags, so a cached one would be a listing the
+ * detail reader cannot parse.
+ */
+function seedProductCacheFromDeliveredEvents(client: QueryClient, events: readonly NostrEventLike[]): void {
+	for (const event of events) client.setQueryData(productKeys.details(event.id), event)
+}
+
 // ---------------------------------------------------------------------------
 // Search/results stream
 // ---------------------------------------------------------------------------
@@ -314,7 +338,7 @@ export function browseSearchQueryOptions(query: string, limit = 100) {
 					// The term is the whole read. No filter: a tag browsed from a row or
 					// a pill arrives as the keyword, and the service's relevance
 					// ranking orders the result set.
-					return await rabbitholeSearch(
+					const result = await rabbitholeSearch(
 						{ q: term, limit },
 						{
 							signal: context.signal,
@@ -332,6 +356,12 @@ export function browseSearchQueryOptions(query: string, limit = 100) {
 								}),
 						},
 					)
+					// A card painted from this read must navigate to a listing the
+					// detail page can resolve, so the delivered payloads seed the
+					// product cache rather than waiting for a relay read the detail
+					// page cannot aim.
+					seedProductCacheFromDeliveredEvents(context.client, result.events)
+					return result
 				} catch (err) {
 					// A caller abort (react-query cancel) is not a provider failure —
 					// propagate it so the query is cancelled, not retried locally.
@@ -346,6 +376,11 @@ export function browseSearchQueryOptions(query: string, limit = 100) {
 						const partial = err.partial
 						const answered = partial?.relaysAnswered ?? []
 						const products = partial?.products ?? []
+						// The products are shown, so their cards are clickable: the
+						// payloads that did arrive seed the cache exactly as a settled
+						// read's do. This is the path a dead-relay listing most often
+						// comes down — real products, no verdict.
+						seedProductCacheFromDeliveredEvents(context.client, partial?.events ?? [])
 						publishBrowseSearchProgress(progressStoreKey, {
 							products,
 							eventsDelivered: partial?.eventsDelivered ?? 0,

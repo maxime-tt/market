@@ -18,6 +18,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { QueryClient } from '@tanstack/react-query'
+import { productKeys } from '@sdk/core/query/queryKeyFactory'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import type { EventFilter } from '@sdk/core/event-store/filter'
 import type { EventStreamItem } from '@sdk/core/event-store/read'
@@ -120,9 +122,19 @@ function rhOutcome(status: 'complete' | 'partial', answered: string[], failed: s
 const realFetch = globalThis.fetch
 let fetchStub: typeof fetch | null = null
 
+/**
+ * The client the queryFn writes into. React Query hands the query its own
+ * `client`; the helper threads a real one so the cache-write path the search
+ * read uses is exercised rather than skipped.
+ */
+let queryClient: QueryClient
+
 async function runQueryFn(query: string, signal?: AbortSignal): Promise<BrowseSearchResult> {
 	const options = browseSearchQueryOptions(query, 100)
-	return await options.queryFn!({ signal: signal ?? new AbortController().signal } as Parameters<NonNullable<typeof options.queryFn>>[0])
+	return await options.queryFn!({
+		signal: signal ?? new AbortController().signal,
+		client: queryClient,
+	} as Parameters<NonNullable<typeof options.queryFn>>[0])
 }
 
 beforeEach(() => {
@@ -133,6 +145,7 @@ beforeEach(() => {
 	extraStreamEvents = []
 	deletedEventIds = {}
 	deletionEvents = []
+	queryClient = new QueryClient()
 })
 
 afterEach(() => {
@@ -309,6 +322,112 @@ describe('browse search provider switch', () => {
 		expect(result.products[0]?.id).toBe('trail-runner')
 		expect(result.products[0]?.familyRole).toBe('parent')
 		expect(result.products[0]?.variantCount).toBe(3)
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The product cache a card's detail link resolves against
+// ---------------------------------------------------------------------------
+
+/**
+ * A card's link names a listing by its address code, and the detail page
+ * resolves that code by walking the product query cache — its own relay scan
+ * reads only the app's relays, so it cannot see a listing the index found on a
+ * seller's relay. Measured: a card whose image rendered (so its relay payload
+ * HAD arrived) navigated to "Product Not Found". Seeding the cache with the
+ * payloads the read painted is what makes that link resolvable.
+ */
+describe('browse search seeds the product cache', () => {
+	/** A second real payload, so the test can tell N writes from one. */
+	const rhBowl: NostrEventLike = {
+		id: 'rh-bowl',
+		pubkey: 'c'.repeat(64),
+		kind: 30402,
+		created_at: 1_700_000_000,
+		content: 'A rabbithole bowl.',
+		tags: [
+			['d', 'rh-bowl'],
+			['title', 'Ceramic Bowl'],
+			['price', '500', 'SATS'],
+		],
+	}
+
+	/** A slim index hit, as the service states it — no content, no tags. */
+	function indexHit(id: string, title: string): Record<string, unknown> {
+		return {
+			coordinate: `30402:${'c'.repeat(64)}:${id}`,
+			event_id: id,
+			title,
+			pubkey: 'c'.repeat(64),
+			price_amount: 999,
+			currency: 'SATS',
+			category_tags: [],
+			relays_seen: ['wss://a'],
+			has_image: true,
+			created_at: 1_700_000_000,
+		}
+	}
+
+	test('caches each delivered relay payload under the product detail key', async () => {
+		configureBrowseSearch({ provider: 'rabbithole' })
+		stubFetch(async () =>
+			ndjsonResponse([
+				JSON.stringify({ type: 'search', candidateCount: 2, hits: [] }),
+				JSON.stringify({ type: 'event', event: rhEvent }),
+				JSON.stringify({ type: 'event', event: rhBowl }),
+				rhOutcome('complete', ['wss://a'], []),
+			]),
+		)
+
+		await runQueryFn('ceramic mug')
+
+		// The SAME key the detail read uses, so `cachedEvents()` finds them.
+		expect(queryClient.getQueryData<NostrEventLike>(productKeys.details('rh-mug'))).toEqual(rhEvent)
+		expect(queryClient.getQueryData<NostrEventLike>(productKeys.details('rh-bowl'))).toEqual(rhBowl)
+		// Both live under `productKeys.all` — the prefix the code resolver walks.
+		expect(queryClient.getQueryCache().findAll({ queryKey: productKeys.all })).toHaveLength(2)
+	})
+
+	test('never caches an index-restated hit that no relay delivered', async () => {
+		// `ghost-mug` is painted from the index and never arrives as a payload.
+		// A slim hit has no content or tags, so caching it would seed the product
+		// cache with a listing no reader accepts — a detail page for a listing
+		// that cannot be parsed.
+		configureBrowseSearch({ provider: 'rabbithole' })
+		stubFetch(async () =>
+			ndjsonResponse([
+				JSON.stringify({
+					type: 'search',
+					candidateCount: 2,
+					hits: [indexHit('rh-mug', 'Ceramic Mug'), indexHit('ghost-mug', 'Ghost Mug')],
+				}),
+				JSON.stringify({ type: 'event', event: rhEvent }),
+				rhOutcome('complete', ['wss://a'], []),
+			]),
+		)
+
+		const result = await runQueryFn('ceramic mug')
+
+		expect(result.products.map((product) => product.id)).toEqual(['rh-mug', 'ghost-mug'])
+		expect(queryClient.getQueryData<NostrEventLike>(productKeys.details('rh-mug'))).toEqual(rhEvent)
+		expect(queryClient.getQueryData(productKeys.details('ghost-mug'))).toBeUndefined()
+	})
+
+	test('a read cut before its verdict still seeds the payloads it delivered', async () => {
+		configureBrowseSearch({ provider: 'rabbithole' })
+		stubFetch(async () =>
+			ndjsonResponse([
+				JSON.stringify({ type: 'search', candidateCount: 1, hits: [] }),
+				JSON.stringify({ type: 'event', event: rhEvent }),
+				// The stream ends without its outcome frame: the products shown
+				// are real, so their cards must still resolve.
+			]),
+		)
+
+		const result = await runQueryFn('ceramic mug')
+
+		expect(result.incomplete?.reason).toBe('truncated')
+		expect(queryClient.getQueryData<NostrEventLike>(productKeys.details('rh-mug'))).toEqual(rhEvent)
 	})
 })
 

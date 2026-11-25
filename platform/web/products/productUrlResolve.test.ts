@@ -33,8 +33,9 @@ function deps(overrides: Partial<ProductResolveDeps<TestEvent>> & { scans?: Reco
 			overrides.fetchMany ??
 			(async (filter) => {
 				calls.fetchMany.push(filter)
-				const tag = (filter as { '#t'?: string[] })['#t']?.[0]
-				return scans[tag ?? '*'] ?? []
+				const tags = filter['#t'] ?? []
+				const hit = tags.map((tag) => scans[tag]).find((events) => events !== undefined)
+				return hit ?? scans['*'] ?? []
 			}),
 	}
 	return { value, calls }
@@ -63,11 +64,28 @@ describe('resolveProductByCode', () => {
 		expect(calls.fetchMany).toEqual([])
 	})
 
-	test('scans the URL category first, using the category name as the #t value', async () => {
+	test('scans the URL category first, asking both the canonical name and the space-separated slug', async () => {
 		const wanted = listing('cake', ['Food & Drink'])
 		const { value, calls } = deps({ scans: { 'Food & Drink': [listing('tea', ['Food & Drink']), wanted] } })
 		expect(await resolveProductByCode({ code: productCode(SELLER, 'cake'), categorySlug: 'food-and-drink' }, value)).toBe(wanted)
-		expect(calls.fetchMany).toEqual([{ kinds: [30402], '#t': ['Food & Drink'], limit: CATEGORY_SCAN_LIMIT }])
+		expect(calls.fetchMany).toEqual([{ kinds: [30402], '#t': ['Food & Drink', 'food and drink'], limit: CATEGORY_SCAN_LIMIT }])
+	})
+
+	test('a seller-created category is reachable by its space-separated tag', async () => {
+		// The URL says `ropa-de-mujer`; the event's own `t` tag is `ropa de mujer`.
+		const wanted = listing('vestido', ['ropa de mujer'])
+		const { value, calls } = deps({ scans: { 'ropa de mujer': [wanted] } })
+		expect(await resolveProductByCode({ code: productCode(SELLER, 'vestido'), categorySlug: 'ropa-de-mujer' }, value)).toBe(
+			wanted,
+		)
+		expect(calls.fetchMany).toEqual([{ kinds: [30402], '#t': ['ropa-de-mujer', 'ropa de mujer'], limit: CATEGORY_SCAN_LIMIT }])
+	})
+
+	test('a single-word unknown category asks its one tag once', async () => {
+		const wanted = listing('lampara', ['ropa'])
+		const { value, calls } = deps({ scans: { ropa: [wanted] } })
+		expect(await resolveProductByCode({ code: productCode(SELLER, 'lampara'), categorySlug: 'ropa' }, value)).toBe(wanted)
+		expect(calls.fetchMany).toEqual([{ kinds: [30402], '#t': ['ropa'], limit: CATEGORY_SCAN_LIMIT }])
 	})
 
 	test('falls back to a broad scan when the category in the URL is stale', async () => {
@@ -75,7 +93,7 @@ describe('resolveProductByCode', () => {
 		const { value, calls } = deps({ scans: { Bitcoin: [listing('other')], '*': [moved] } })
 		expect(await resolveProductByCode({ code: productCode(SELLER, 'miner'), categorySlug: 'bitcoin' }, value)).toBe(moved)
 		expect(calls.fetchMany).toEqual([
-			{ kinds: [30402], '#t': ['Bitcoin'], limit: CATEGORY_SCAN_LIMIT },
+			{ kinds: [30402], '#t': ['Bitcoin', 'bitcoin'], limit: CATEGORY_SCAN_LIMIT },
 			{ kinds: [30402], limit: BROAD_SCAN_LIMIT },
 		])
 	})

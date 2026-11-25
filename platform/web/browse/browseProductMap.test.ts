@@ -9,7 +9,8 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
-import { collapseProductFamilyEvents, mapProduct, mapProductWithFamily, readProductPrice } from './browseProductMap'
+import { legacyProductPath, productPathFromParts } from '@sdk/commerce/products/productUrls'
+import { browseProductHref, collapseProductFamilyEvents, mapProduct, mapProductWithFamily, readProductPrice } from './browseProductMap'
 
 const PUBKEY = 'a'.repeat(64)
 
@@ -222,5 +223,64 @@ describe('family mapper and collapse', () => {
 		expect(rows[0]?.variantCount).toBe(3)
 		expect(rows[0]?.priceMin).toBe(12)
 		expect(rows[0]?.priceMax).toBe(18)
+	})
+})
+
+// ---------------------------------------------------------------------------
+// Card links — the canonical address path, or the legacy form for a d-less listing
+// ---------------------------------------------------------------------------
+
+/**
+ * A card whose link cannot resolve is worse than a card with no link: measured
+ * on the live page, a listing published without a `d` tag produced a code
+ * hashed from its EVENT ID, which can never match any `30402:<pubkey>:<d>` —
+ * so the link was dead for good, not merely for a slow relay.
+ */
+describe('browseProductHref', () => {
+	const DANGLING_ID = 'c'.repeat(64)
+
+	/** A listing published with no `d` tag at all — no address, so no code can name it. */
+	function dlessListing(): NostrEventLike {
+		return {
+			id: DANGLING_ID,
+			pubkey: PUBKEY,
+			kind: 30402,
+			created_at: 1_700_000_000,
+			content: 'A listing body.',
+			tags: [
+				['title', 'Legacy Mug'],
+				['price', '2500', 'SATS'],
+				['t', 'pottery'],
+			],
+		}
+	}
+
+	test('links the legacy event-id path for a listing with no `d` tag', () => {
+		const product = mapProduct(dlessListing())!
+		// `id` fell back to the event id: hashing it as a `d` is the dead link.
+		expect(product.id).toBe(product.eventId)
+
+		const href = browseProductHref(product)
+		expect(href).toBe(`/products/${DANGLING_ID}`)
+		expect(href).toBe(legacyProductPath(product.eventId))
+	})
+
+	test('keeps the canonical address path when the listing carries a `d` tag', () => {
+		const product = mapProduct(
+			listing('mug', [
+				['title', 'Ceramic Mug'],
+				['price', '2500', 'SATS'],
+				['t', 'pottery'],
+			]),
+		)!
+
+		// The address is real, so the code names it.
+		expect(product.id).not.toBe(product.eventId)
+
+		const href = browseProductHref(product)
+		expect(href).toBe(productPathFromParts({ pubkey: product.pubkey, d: 'mug', title: 'Ceramic Mug', categories: ['pottery'] }))
+		// `/products/pottery/ceramic-mug-<8-char code>` — never the event-id form.
+		expect(href).toMatch(/^\/products\/pottery\/ceramic-mug-[0-9a-z]{8}$/)
+		expect(href).not.toBe(legacyProductPath(product.eventId))
 	})
 })

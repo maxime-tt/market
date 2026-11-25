@@ -32,7 +32,7 @@ import {
 } from '@sdk/commerce/discovery'
 // The family container the injected SDK aggregators read from.
 import type { ProductFamily, ProductFamilyVariation } from '@sdk/commerce/discovery'
-import { productPathFromParts } from '@sdk/commerce/products/productUrls'
+import { legacyProductPath, productPathFromParts } from '@sdk/commerce/products/productUrls'
 import { PRODUCT_SYMBOL_IDS, type MaterialClass, type ProductSymbolId } from '@ui/browse/art'
 
 // ---------------------------------------------------------------------------
@@ -251,8 +251,16 @@ export function mapProduct(event: NostrEventLike): BrowseProduct | undefined {
  * so the slug and code rules live in exactly one place. `BrowseProduct.id` is
  * the `d` identifier (or the event id for a listing without one), `categories`
  * is `t`-tag order, and `title` is what the card shows.
+ *
+ * A listing published WITHOUT a `d` tag has no address: `id` fell back to the
+ * event id, and hashing that as a `d` yields a code that can never match any
+ * `30402:<pubkey>:<d>` — the card's link was dead for good. Such a card links
+ * the legacy event-id form instead, which resolves the event by id and (when it
+ * does carry an address the projection did not see) redirects to the canonical
+ * path.
  */
 export function browseProductHref(product: BrowseProduct): string {
+	if (product.id === product.eventId) return legacyProductPath(product.eventId)
 	return productPathFromParts({ pubkey: product.pubkey, d: product.id, title: product.title, categories: product.categories })
 }
 
