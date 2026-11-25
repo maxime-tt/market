@@ -265,14 +265,67 @@ describe('ListDetailView', () => {
 		expect(markup).toContain('data-testid="list-detail-rejected"')
 		expect(markup).toContain('unsupported item type')
 	})
+
+	test('offers up/down beside each row but not past the ends', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListDetailView, {
+				items: many.slice(0, 2),
+				contentReadable: true,
+				rejectedItems: [],
+				onMoveItem: noop,
+				onRemoveItem: noop,
+			}),
+		)
+		expect(buttonTag(markup, 'list-detail-item-up-0')).toMatch(/\sdisabled(=|\s|>)/)
+		expect(buttonTag(markup, 'list-detail-item-down-0')).not.toMatch(/\sdisabled(=|\s|>)/)
+		expect(buttonTag(markup, 'list-detail-item-up-1')).not.toMatch(/\sdisabled(=|\s|>)/)
+		expect(buttonTag(markup, 'list-detail-item-down-1')).toMatch(/\sdisabled(=|\s|>)/)
+		expect(markup).toContain('aria-label="Move Item 0 up"')
+		expect(markup).toContain('aria-label="Move Item 1 down"')
+		expect(markup).toContain('data-testid="list-detail-item-remove-0"')
+		expect(markup).toContain('data-testid="list-detail-item-remove-1"')
+		expect(markup).toContain('aria-label="Remove Item 0 from the list"')
+	})
+
+	test('renders no membership controls when the host supplies no callbacks', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListDetailView, { items: many.slice(0, 2), contentReadable: true, rejectedItems: [] }),
+		)
+		expect(markup).not.toMatch(/list-detail-item-(up|down|remove)-/)
+	})
+
+	test('surfaces a membership update error above the other notices', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListDetailView, {
+				items: many.slice(0, 1),
+				contentReadable: true,
+				rejectedItems: [{ item: '9999:' + 'a'.repeat(64) + ':d', reason: 'unknown-item-kind' }],
+				errorMessage: 'This list was changed on another device. Reload it and try again.',
+			}),
+		)
+		const errorAt = markup.indexOf('data-testid="list-detail-error"')
+		const rejectedAt = markup.indexOf('data-testid="list-detail-rejected"')
+		expect(errorAt).toBeGreaterThan(-1)
+		expect(errorAt).toBeLessThan(rejectedAt)
+		expect(markup).toContain('This list was changed on another device')
+	})
+
+	test('keeps a missing row removable, naming it as unavailable', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListDetailView, {
+				items: [{ coordinate: '30402:' + 'a'.repeat(64) + ':gone', title: '', status: 'missing' as const }],
+				contentReadable: true,
+				rejectedItems: [],
+				onRemoveItem: noop,
+			}),
+		)
+		expect(buttonTag(markup, 'list-detail-item-remove-0')).toContain('type="button"')
+		expect(markup).toContain('aria-label="Remove Unavailable item from the list"')
+		expect(markup).not.toMatch(/list-detail-item-(up|down)-/)
+	})
 })
 
 describe('ListEditorView', () => {
-	const items = [
-		{ coordinate: '30402:' + 'a'.repeat(64) + ':first', title: 'First product', status: 'ready' as const },
-		{ coordinate: '1440:' + 'b'.repeat(64) + ':lot', title: 'Auction lot', status: 'ready' as const },
-	]
-
 	test('renders the form and disables submit while the name is empty', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListEditorView, {
@@ -280,7 +333,6 @@ describe('ListEditorView', () => {
 				title: '',
 				description: '',
 				visibility: 'public',
-				items: [],
 				onChangeTitle: noop,
 				onChangeDescription: noop,
 				onChangeVisibility: noop,
@@ -289,35 +341,33 @@ describe('ListEditorView', () => {
 			}),
 		)
 		expect(markup).toContain('data-testid="list-editor-title"')
+		expect(markup).toContain('data-testid="list-editor-description"')
 		expect(markup).toContain('data-testid="list-editor-visibility-public"')
 		expect(markup).toContain('data-testid="list-editor-visibility-private"')
-		expect(markup).toContain('No items yet')
-		expect(buttonTag(markup, 'list-editor-submit')).toContain('disabled')
+		expect(markup).not.toContain('list-editor-item-')
+		expect(buttonTag(markup, 'list-editor-submit')).toMatch(/\sdisabled(=|\s|>)/)
 	})
 
-	test('renders ordered membership with reorder and remove controls', () => {
+	test('edits metadata only, leaving membership to the full view', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListEditorView, {
 				mode: 'edit',
 				title: 'Workshop plans',
 				description: 'keep',
 				visibility: 'private',
-				items,
 				onChangeTitle: noop,
 				onChangeDescription: noop,
 				onChangeVisibility: noop,
-				onRemoveItem: noop,
-				onMoveItem: noop,
 				onSubmit: noop,
 				onCancel: noop,
 			}),
 		)
-		expect(markup).toContain('data-testid="list-editor-item-0"')
-		expect(markup).toContain('data-testid="list-editor-item-1"')
-		expect(markup).toContain('data-testid="list-editor-item-remove-0"')
-		expect(markup).toContain('data-testid="list-editor-item-up-1"')
-		expect(markup).toContain('data-testid="list-editor-item-down-0"')
-		expect(markup).toContain('2 items')
+		expect(markup).toContain('value="Workshop plans"')
+		expect(markup).toContain('data-testid="list-editor-description"')
+		expect(markup).toContain('data-testid="list-editor-visibility-private"')
+		expect(markup).not.toContain('list-editor-item-count')
+		expect(markup).not.toMatch(/list-editor-item-(up|down|remove)-/)
+		expect(buttonTag(markup, 'list-editor-submit')).not.toMatch(/\sdisabled(=|\s|>)/)
 	})
 
 	test('renders a save-in-flight error banner', () => {
@@ -327,7 +377,6 @@ describe('ListEditorView', () => {
 				title: 'x',
 				description: '',
 				visibility: 'public',
-				items: [],
 				errorMessage: 'Failed to create list: offline',
 				onChangeTitle: noop,
 				onChangeDescription: noop,

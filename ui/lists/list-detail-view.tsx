@@ -3,13 +3,16 @@
  *
  * The shelf card shows the first few members; this view is the whole list. It is presented inside a
  * dialog whose header (title, description, count, last-modified) is the dialog's own, so the body
- * here is only the scroll region's content: the two notices, then the rows. There is no cap — the
- * dialog's scroll region grows with the list, so a long list is read by scrolling it.
+ * here is only the scroll region's content: the error, the two notices, then the rows. There is no
+ * cap — the dialog's scroll region grows with the list, so a long list is read by scrolling it.
+ *
+ * Membership is managed here and only here: when the host passes `onMoveItem`/`onRemoveItem`, each
+ * row carries up/down/remove buttons beside its link. Controls render for `missing`/`loading` rows
+ * too — the coordinate is still removable, even when its product could not be read.
  */
 import type { ListItemRejection } from '@sdk/commerce/lists'
-import { ListChecks } from 'lucide-react'
-import type { ListEditorItemModel } from './list-editor-view'
-import { ListItemRow, type RenderItemLink } from './list-item-row'
+import { ChevronDown, ChevronUp, ListChecks, Trash2 } from 'lucide-react'
+import { ListItemRow, type ListEditorItemModel, type RenderItemLink } from './list-item-row'
 import { Notice } from '../shared/notice'
 
 export interface ListDetailViewProps {
@@ -17,6 +20,11 @@ export interface ListDetailViewProps {
 	contentReadable: boolean
 	rejectedItems: readonly ListItemRejection[]
 	renderItemLink?: RenderItemLink
+	onMoveItem?: (from: number, to: number) => void
+	onRemoveItem?: (coordinate: string) => void
+	/** A membership update is in flight; move buttons are disabled while it settles. */
+	busy?: boolean
+	errorMessage?: string | null
 	className?: string
 }
 
@@ -28,11 +36,31 @@ const REJECTION_LABEL: Record<ListItemRejection['reason'], string> = {
 	'missing-d': 'missing address id',
 }
 
-export function ListDetailView({ items, contentReadable, rejectedItems, renderItemLink, className }: ListDetailViewProps) {
+const ICON_BUTTON_CLASS = 'shrink-0 rounded-sm p-1 text-text-mid hover:text-text-high disabled:opacity-30'
+const REMOVE_BUTTON_CLASS = 'shrink-0 rounded-sm p-1 text-text-mid hover:text-error'
+
+export function ListDetailView({
+	items,
+	contentReadable,
+	rejectedItems,
+	renderItemLink,
+	onMoveItem,
+	onRemoveItem,
+	busy = false,
+	errorMessage = null,
+	className,
+}: ListDetailViewProps) {
 	const constraints = [...new Set(rejectedItems.map((rejection) => REJECTION_LABEL[rejection.reason]))]
+	const canReorder = onMoveItem !== undefined && items.length > 1
 
 	return (
 		<div data-slot="list-detail-view" className={className}>
+			{errorMessage ? (
+				<Notice tone="error" compact data-testid="list-detail-error" className="mb-3">
+					{errorMessage}
+				</Notice>
+			) : null}
+
 			{!contentReadable ? (
 				<Notice tone="info" compact data-testid="list-detail-unreadable" className="mb-3">
 					Private list — sign in with a NIP-44 signer to read its contents.
@@ -57,11 +85,56 @@ export function ListDetailView({ items, contentReadable, rejectedItems, renderIt
 				</p>
 			) : (
 				<ul className="flex flex-col gap-0.5" data-testid="list-detail-items">
-					{items.map((item) => (
-						<li key={item.coordinate}>
-							<ListItemRow item={item} renderItemLink={renderItemLink} />
-						</li>
-					))}
+					{items.map((item, index) => {
+						// The same label the row paints, so the controls' aria-labels name what they act on.
+						const label = item.status === 'missing' ? 'Unavailable item' : item.title || 'Untitled item'
+						const actions =
+							canReorder || onRemoveItem ? (
+								<>
+									{canReorder ? (
+										<>
+											<button
+												type="button"
+												data-testid={`list-detail-item-up-${index}`}
+												aria-label={`Move ${label} up`}
+												disabled={busy || index === 0}
+												onClick={() => onMoveItem?.(index, index - 1)}
+												className={ICON_BUTTON_CLASS}
+											>
+												<ChevronUp className="size-4" />
+											</button>
+											<button
+												type="button"
+												data-testid={`list-detail-item-down-${index}`}
+												aria-label={`Move ${label} down`}
+												disabled={busy || index === items.length - 1}
+												onClick={() => onMoveItem?.(index, index + 1)}
+												className={ICON_BUTTON_CLASS}
+											>
+												<ChevronDown className="size-4" />
+											</button>
+										</>
+									) : null}
+									{onRemoveItem ? (
+										<button
+											type="button"
+											data-testid={`list-detail-item-remove-${index}`}
+											aria-label={`Remove ${label} from the list`}
+											onClick={() => onRemoveItem(item.coordinate)}
+											className={REMOVE_BUTTON_CLASS}
+										>
+											<Trash2 className="size-4" />
+										</button>
+									) : null}
+								</>
+							) : undefined
+
+						return (
+							<li key={item.coordinate}>
+								<ListItemRow item={item} renderItemLink={renderItemLink} actions={actions} />
+							</li>
+						)
+					})}
 				</ul>
 			)}
 

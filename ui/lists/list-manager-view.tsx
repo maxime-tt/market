@@ -12,7 +12,7 @@
  */
 import type { ListItemRejection } from '@sdk/commerce/lists'
 import { ChevronRight, Globe, ListPlus, Lock, Pencil, Trash2 } from 'lucide-react'
-import type { ListEditorItemModel } from './list-editor-view'
+import type { ListEditorItemModel } from './list-item-row'
 import { ListItemRow, type RenderItemLink } from './list-item-row'
 import { formatUpdatedAt } from './relative-time'
 import { Badge } from '../primitives/badge'
