@@ -1,4 +1,4 @@
-import { uiStore } from '@platform/web/app/uiStore'
+import { uiStore, uiActions, type ListEditorDialogRequest } from '@platform/web/app/uiStore'
 import { useStore } from '@tanstack/react-store'
 import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { authStore } from '@platform/web/auth/authStore'
@@ -13,6 +13,9 @@ const TermsConditionsDialog = lazy(() =>
 )
 const NSFWConfirmationDialog = lazy(() =>
 	import('@platform/web/dialogs/NSFWConfirmationDialog').then((m) => ({ default: m.NSFWConfirmationDialog })),
+)
+const ListEditorDialogContent = lazy(() =>
+	import('@platform/web/lists/ListEditorDialogContent').then((m) => ({ default: m.ListEditorDialogContent })),
 )
 
 /** Fetch the login dialog once the first screen is idle, so "Sign in" opens without a wait. */
@@ -41,6 +44,7 @@ export function DialogRegistry() {
 		if (dialogs['v4v-setup']) return 'v4v-setup'
 		if (dialogs.terms) return 'terms'
 		if (dialogs['nsfw-confirmation']) return 'nsfw-confirmation'
+		if (dialogs['list-editor']) return 'list-editor'
 		return null
 	}, [dialogs])
 
@@ -140,6 +144,15 @@ export function DialogRegistry() {
 		},
 		'nsfw-confirmation': {
 			content: <NSFWConfirmationDialog />,
+		},
+		'list-editor': {
+			// The target and `onSaved` ride the dialog callback channel, exactly like `v4v-setup`.
+			content: (
+				<ListEditorDialogContent
+					request={dialogCallbacks?.['list-editor'] as ListEditorDialogRequest | undefined}
+					onClose={() => uiActions.closeDialog('list-editor')}
+				/>
+			),
 		},
 	}
 

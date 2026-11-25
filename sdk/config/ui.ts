@@ -48,6 +48,33 @@ export interface DashboardHeaderAction {
 	onClick: () => void
 }
 
+/** One list as the `list-editor` dialog loads it for editing. Mirrors the read model's fields. */
+export interface ListEditorTarget {
+	/** The random `d` (D2). */
+	listId: string
+	title: string
+	description: string
+	image: string
+	visibility: 'public' | 'private'
+	items: string[]
+	/** `created_at` of the loaded version, so the update can refuse to clobber a newer one (R2). */
+	createdAt: number
+}
+
+/**
+ * The `list-editor` dialog's parameter. It rides the existing dialog callback channel
+ * (`openDialog(dialog, callback)` / `dialogCallbacks`), exactly like `scan-qr` and `v4v-setup`,
+ * so no new mechanism is introduced for a parameterised dialog.
+ */
+export interface ListEditorDialogRequest {
+	/** Present when editing an existing list; absent to create a new one. */
+	target?: ListEditorTarget
+	/** Items to seed a new list with (e.g. the coordinate the add-to-list drawer is acting on). */
+	initialItems?: string[]
+	/** Called after a successful save with the saved list's `d`. */
+	onSaved?: (listId: string) => void
+}
+
 // UI State interface
 export interface UIState {
 	drawers: Record<DrawerType, boolean>
@@ -77,6 +104,12 @@ export interface UIState {
 	navigation: NavigationState
 	selectedCurrency: SupportedCurrency
 	conversationPubkey: string | null // Track which conversation to open
+	/**
+	 * The coordinate the "Add to list" drawer acts on, as `30402:<seller>:<d>` or
+	 * `1440:<seller>:<d>`. Set by `openAddToList` (the `openConversation` pattern), cleared on
+	 * close, so one parameterised drawer serves every detail surface.
+	 */
+	addToListCoordinate: string | null
 	showNSFWContent: boolean // Whether to show NSFW/adult content
 }
 
@@ -98,8 +131,10 @@ const initialState: UIState = {
 		createAuction: false,
 		createCollection: false,
 		conversation: false,
+		'add-to-list': false,
 	},
 	conversationPubkey: null,
+	addToListCoordinate: null,
 	dialogs: {
 		login: false,
 		signup: false,
@@ -109,6 +144,7 @@ const initialState: UIState = {
 		'v4v-setup': false,
 		terms: false,
 		'nsfw-confirmation': false,
+		'list-editor': false,
 	},
 	toasts: [],
 	dialogCallbacks: {},
@@ -407,6 +443,37 @@ export const uiActions = {
 			},
 			activeElement: state.activeElement === 'drawer-conversation' ? undefined : state.activeElement,
 		}))
+	},
+
+	// Add-to-list drawer (D7). Parameterised exactly like `openConversation`: the coordinate is a
+	// store field, so a detail surface opens the drawer with the address it is showing.
+	openAddToList: (coordinate: string) => {
+		uiState.set((state) => ({
+			...state,
+			addToListCoordinate: coordinate,
+			drawers: {
+				...state.drawers,
+				'add-to-list': true,
+			},
+			activeElement: 'drawer-add-to-list',
+		}))
+	},
+
+	closeAddToList: () => {
+		uiState.set((state) => ({
+			...state,
+			addToListCoordinate: null,
+			drawers: {
+				...state.drawers,
+				'add-to-list': false,
+			},
+			activeElement: state.activeElement === 'drawer-add-to-list' ? undefined : state.activeElement,
+		}))
+	},
+
+	/** Open the list editor (D7: a dialog). The target/onSaved ride the dialog callback channel. */
+	openListEditor: (request: ListEditorDialogRequest = {}) => {
+		uiActions.openDialog('list-editor', request)
 	},
 
 	// NSFW content actions

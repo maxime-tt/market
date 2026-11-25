@@ -190,6 +190,10 @@ export const SELLER_NAV: readonly NavSection[] = [
 				hidesPageTitle: true,
 			}),
 			item('/dashboard/catalog/collections', '🗂️', 'Collections', { fullBleed: true, hidesPageTitle: true }),
+			// User-authored lists (D10: CATALOG, beside Collections/Storefront): saved products and
+			// auctions, public or private. Distinct from Collections (30405), which group the seller's
+			// own products for their storefront.
+			item('/dashboard/catalog/lists', '📋', 'Lists', { fullBleed: true, hidesPageTitle: true }),
 			item('/dashboard/catalog/shipping-options', '📫', 'Shipping Options', { fullBleed: true, hidesPageTitle: true }),
 			// The storefront page builder (CMS port, ADR-0006 use case 1), moved
 			// here from the old WEBSITE section. Full-bleed like the other editors:
@@ -256,6 +260,9 @@ export const ADMIN_NAV: readonly NavSection[] = [
 				hidesPageTitle: true,
 				hiddenInSidebar: true,
 			}),
+			// User-authored lists (D10: SITE, beside Pages). Lists are personal data, so this is the
+			// same manager an admin sees as a user, not a second curation concept.
+			item('/admin/lists', '📋', 'Lists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 		],
 	},
 	{

@@ -60,8 +60,9 @@ import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBid
 import { arenaChainAdvancing } from '@sdk/commerce/auctions/arena'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { AuctionFulfilmentHost } from '@platform/web/dashboard/AuctionFulfilmentHost'
-import { lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
+import { arenaAuctionCoordinate, lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
 import { LiveChatPanel } from '@platform/web/messaging/LiveChatPanel'
+import { AddToListButton } from '@platform/web/lists/AddToListButton'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 
@@ -289,7 +290,24 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 				chat={view === null ? undefined : <LiveChatPanel auctionEvent={lotAsCreateEvent(view.seller, view.d)} />}
 			/>
 			<AuctionFulfilmentHost view={view} />
+			<AuctionLotAddToList view={view} />
 		</>
+	)
+}
+
+/**
+ * The lot's ungated "Add to list" action (S6). `1440` is a regular kind, so the coordinate is
+ * formed with the frozen `arenaAuctionCoordinate` helper (ADR-0050); the view is guarded because
+ * an ambiguous or missing lot has no coordinate. Rendered as a sibling of `ArenaLotView` — the
+ * shared lot view (`ui/auctions/arena-lot/arena-lot-view`) exposes no action slot, and its own
+ * props are not this lane's to change.
+ */
+function AuctionLotAddToList({ view }: { view: ArenaAuctionView | null }) {
+	if (view === null) return null
+	return (
+		<div className="mx-auto w-full max-w-5xl px-4 pb-6" data-slot="auction-lot-add-to-list">
+			<AddToListButton coordinate={arenaAuctionCoordinate(view.seller, view.d)} />
+		</div>
 	)
 }
 

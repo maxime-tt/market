@@ -1,4 +1,5 @@
 import { EntityActionsMenu } from '@platform/web/permissions/EntityActionsMenu'
+import { AddToListButton } from '@platform/web/lists/AddToListButton'
 import { ImageCarousel } from '@ui/shared/image-carousel'
 import { ImageViewerModal } from '@ui/shared/image-viewer-modal'
 import { ItemGrid } from '@ui/shared/item-grid'
@@ -804,6 +805,10 @@ function ProductPage({ productId }: { productId: string }) {
 									permissions.canManageTestLabel && hasActiveTestLabel ? () => setTestLabelDialogMode('unmark') : undefined
 								}
 							/>
+
+							{/* Ungated bookmark action (S6): outside `EntityActionsMenu`, which is
+							    permission-gated; any signed-in user may keep this product in a list. */}
+							<AddToListButton coordinate={productCoords} />
 
 							{/* ADR-0009: shared test-label dialog, driven from the actions menu
 							    so an admin can curate a listing they do not own. */}

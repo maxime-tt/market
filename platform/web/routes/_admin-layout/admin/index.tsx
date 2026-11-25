@@ -35,6 +35,7 @@ const ADMIN_TILE_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'/admin/team': 'Manage administrators and editors',
 	'/admin/relays': 'Review relay health and selection',
 	'/admin/blacklists': 'Block products, tags or sellers',
+	'/admin/lists': 'Manage your saved lists',
 	'/admin/featured-items': 'Choose items featured on the site',
 }
 

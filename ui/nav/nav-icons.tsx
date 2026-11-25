@@ -14,6 +14,7 @@ import {
 	HandCoins,
 	Info,
 	Link,
+	ListChecks,
 	MessagesSquare,
 	Package,
 	Palette,
@@ -46,6 +47,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/dashboard/catalog/auctions': Gavel,
 	'/bids': Receipt,
 	'/dashboard/catalog/collections': FolderOpen,
+	'/dashboard/catalog/lists': ListChecks,
 	'/dashboard/catalog/migration-tool': ArrowRightLeft,
 	'/dashboard/catalog/shipping-options': Truck,
 	'/dashboard/account/vanity-url': Link,
@@ -67,6 +69,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/admin/routes': Route,
 	'/admin/pages': FileText,
 	'/admin/pages/home': House,
+	'/admin/lists': ListChecks,
 	'/dashboard/other/about': Info,
 }
 
