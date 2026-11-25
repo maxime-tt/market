@@ -234,3 +234,36 @@ required to ship relay-assisted collection resolution.
   both derived documents carry `relays_seen`; `/resolve` returns `found`/`absent`/`unknown` for a
   collection coordinate and a profile; a collection `d` that exists under two authors is reported as
   ambiguous, not guessed.
+## Implementation status (2026-11-25)
+
+Products (P1–P3) and scope coverage (P4) landed on `feat/index-assisted-resolve` (app) and
+`feat/index-resolve` (service), local only, not pushed.
+
+Measured on a branch instance at port 3462 against the live service:
+
+| surface | before | after |
+|---|---|---|
+| `/products/free-stuff/test-g9mej2he` | 13.8–14.8 s "Product Not Found", or never | **427 ms** first paint |
+| `/collection/5cYdzEQvPU` (bare `d`, ambiguous-capable) | ~2.1 s relay scan | 2.2 s before the service step; the index answers `ambiguous` for duplicate `d` in 80 ms |
+| collection coordinate (cold, no observations yet) | n/a | `found` in 3.7 s from the seed fallback |
+| code `g9mej2he` | n/a | `found` in 8 ms (memoised after the coordinate call) |
+| unknown coordinate / pubkey | n/a | `not_indexed` in 4–10 ms, zero relays dialled |
+
+Service gates: 439 tests pass, 0 fail; `bunx tsc --noEmit` clean. App gates: 66 targeted tests pass;
+repo tsc baseline 116 unchanged; NDK direction guard 3/1 unchanged.
+
+### Incident during the product_code backfill (read this before touching writes)
+
+The first version of the patch script wrote documents with `POST /indexes/{uid}/documents`, which
+**replaces** a document. That replaced 233 listing documents with `{id, product_code}`. Meilisearch
+1.56.1 semantics, verified against a scratch index: `POST` replaces, `PUT` merges. The client now
+has exactly one document write (`upsertDocuments`, PUT = partial) plus `patchDocuments` (also PUT);
+never add a POST document write.
+
+The 233 wiped listings were unrecoverable: their events are absent from every observed relay (by id
+and by address) and from the Nov-9 dataset, so the stripped rows were deleted rather than left as
+invisible entries (11,001 → 10,769 documents). A separate recovery attempt rewrote 9,217 documents
+from the Nov-9 snapshot before it was stopped; those documents carry stale titles/prices and no
+label path until a harvest pass re-observes them. Harvest passes run every 15 minutes and rewrite
+what they see from live relays, which is the self-healing path. No Meili dump existed before the
+first write; a snapshot before bulk index surgery is now a precondition, not a nicety.
