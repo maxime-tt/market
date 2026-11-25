@@ -83,6 +83,29 @@ describe('ListManagerView', () => {
 		expect(markup).not.toContain('https://img.test/stale.jpg')
 	})
 
+	test('gives two images the full width and pads a three-image grid', () => {
+		const image = (name: string) => ({
+			coordinate: `30402:aaa:${name}`,
+			title: name,
+			status: 'ready' as const,
+			imageUrl: `https://img.test/${name}.jpg`,
+		})
+		const cover = (names: string[]) =>
+			renderToStaticMarkup(createElement(ListManagerView, { lists: [{ ...publicList, previewItems: names.map(image) }] }))
+
+		// Two images: one row of two, no blank cell and no second row to split the height with.
+		const two = cover(['a', 'b'])
+		expect(two.match(/list-card-cover-image/g)?.length).toBe(2)
+		expect(two).not.toContain('grid-rows-2')
+		expect(two).not.toContain('<span class="bg-surface-sunken"')
+
+		// Three images: 2×2 with the fourth cell left as surface.
+		const three = cover(['a', 'b', 'c'])
+		expect(three.match(/list-card-cover-image/g)?.length).toBe(3)
+		expect(three).toContain('grid-rows-2')
+		expect(three).toContain('<span class="bg-surface-sunken"')
+	})
+
 	test('never paints an unreadable private list from its undecoded items', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListManagerView, {

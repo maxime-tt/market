@@ -102,10 +102,13 @@ function CoverMosaic({ images }: { images: readonly string[] }) {
 
 	if (tiles.length === 1) return tileImage(tiles[0], 0)
 
+	// Two images share the width; three or four fill a 2×2 grid (three leaves one surface cell).
+	const blanks = tiles.length === 3 ? 1 : 0
+
 	return (
 		<div className={cn('grid h-full w-full gap-px bg-border-default', tiles.length === 2 ? 'grid-cols-2' : 'grid-cols-2 grid-rows-2')}>
 			{tiles.map(tileImage)}
-			{Array.from({ length: COVER_TILES - tiles.length }, (_, index) => (
+			{Array.from({ length: blanks }, (_, index) => (
 				<span key={`blank-${index}`} className="bg-surface-sunken" aria-hidden />
 			))}
 		</div>
