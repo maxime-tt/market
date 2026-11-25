@@ -1,21 +1,20 @@
 /**
  * `AuctionWonModal.tsx` — the global "you won" surface.
  *
- * Mounted once above the router (`routes/__root.tsx`, `AppOverlays`), it renders
- * the active `auction-won` notification wherever the user is in the app. The win
- * is produced by the arena read (`useAuctionWinMonitor` → `arenaWinRead.ts`), so
- * this surface only presents it.
+ * Mounted once inside the router (`routes/__root.tsx` → `AuctionWonGate`), it
+ * renders the active `auction-won` notification wherever the user is in the app.
+ * The win is produced by the arena read (`useAuctionWinMonitor` →
+ * `arenaWinRead.ts`), so this surface only presents it.
  *
- * ## What changed from the retired pipeline
- *
- * The old modal was the winner's **settlement** seat: it verified a path release
- * had not been published, counted down the settlement window, and called
- * `settleAuctionAsWinner`. The arena has no winner-side settle action — the chain
- * settles — so the CTA now **opens the lot page**, where the claim/fulfilment
- * flow lives. Nothing here reads settlements, path releases or the 30408
- * pipeline; the only read is the arena lot read, for the lot's title and image.
+ * Its CTA is the **shipping form**, not the lot page: the winner's next action is
+ * to tell the seller where to send the item. The form is `AuctionClaimDialog`,
+ * switched in place. Dismissing records the dismissal in
+ * `auctionWinPromptState.ts` *before* dropping this notification, so the global
+ * monitor cannot queue the modal again — a floating reminder
+ * (`AuctionWinReminder.tsx`) takes over instead.
  */
-import { useLocation, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
+import { useLocation } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { Trophy, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@ui/primitives/dialog'
@@ -26,9 +25,19 @@ import { ConfettiBurst } from '@ui/shared/confetti-burst'
 import { appNotifications, auctionWonPayloadOf, useAppNotifications } from '@platform/web/notifications'
 import { authStore } from '@platform/web/auth/authStore'
 import { useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
-import { resolveArenaLot, type AuctionWonPayload } from '@sdk/commerce/auctions/arena'
+import { arenaAuctionCoordinate, resolveArenaLot, type AuctionWonPayload } from '@sdk/commerce/auctions/arena'
 import { shouldUseNonBlockingAuctionWinPrompt } from '@sdk/commerce/auctions/winPrompt'
 import { formatSats } from '@sdk/commerce/payments/display'
+import { AuctionClaimDialog } from '@platform/web/auctions/AuctionClaimDialog'
+import { markAuctionWinClaimed, markAuctionWinDismissed } from '@platform/web/auctions/auctionWinPromptState'
+
+/** Drop exactly this win from the shared queue — never the queue head, which may be unrelated. */
+function removeWinNotification(win: AuctionWonPayload): void {
+	appNotifications.queue.remove((notification) => {
+		const queued = auctionWonPayloadOf(notification)
+		return queued?.auctionRootEventId === win.auctionRootEventId && queued.bidderPubkey === win.bidderPubkey
+	})
+}
 
 /**
  * The globally-mounted entry point. It only decides whether the signed-in user
@@ -48,7 +57,7 @@ export function AuctionWonModal() {
 
 export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 	const location = useLocation()
-	const navigate = useNavigate()
+	const [showClaimForm, setShowClaimForm] = useState(false)
 
 	// The lot read is the only read this surface makes: the payload carries the
 	// lot's own address, so the title, image and seller come from the arena read
@@ -61,23 +70,57 @@ export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 	const imageUrl = view?.content.image ?? null
 	const sellerPubkey = view?.seller ?? win.lotSeller
 
-	const dismiss = () => appNotifications.queue.dismissActive()
-	const openLot = () => {
-		dismiss()
-		void navigate({ to: '/auctions/$auctionId', params: { auctionId: win.lotD }, search: { seller: win.lotSeller } })
+	// The claim order cites the winning verdict and the settled amount, so neither
+	// can be invented: a win the read could not state stays visible but its form
+	// cannot be opened yet. There is no "visit the lot instead" fallback.
+	const canClaim = win.bidAmount !== null && win.bidAmount > 0 && win.verdictEventId !== ''
+
+	const dismiss = () => {
+		markAuctionWinDismissed(win)
+		removeWinNotification(win)
+	}
+
+	const finishClaim = () => {
+		markAuctionWinClaimed(win)
+		removeWinNotification(win)
+		setShowClaimForm(false)
 	}
 
 	const bidLine = win.bidAmount === null ? 'amount not stated' : `${formatSats(win.bidAmount)} sats`
 
+	if (showClaimForm && canClaim) {
+		return (
+			<AuctionClaimDialog
+				open
+				onOpenChange={(open) => {
+					// Cancel (and X) returns to the celebration dialog; the queue entry is still active.
+					if (!open) setShowClaimForm(false)
+				}}
+				auctionEventId={win.auctionRootEventId}
+				auctionCoordinates={arenaAuctionCoordinate(win.lotSeller, win.lotD)}
+				verdictEventId={win.verdictEventId}
+				sellerPubkey={win.lotSeller}
+				finalAmount={win.bidAmount ?? 0}
+				onSubmitted={finishClaim}
+			/>
+		)
+	}
+
 	// On a lot/dashboard page a blocking dialog would cover the very page the CTA
-	// opens, so the prompt goes non-blocking there (the retired pipeline used the
-	// same route test for the same reason).
+	// lives on, so the prompt goes non-blocking there (the retired pipeline used
+	// the same route test for the same reason).
 	const useNonBlockingPrompt = shouldUseNonBlockingAuctionWinPrompt(location.pathname)
 
-	const viewLotButton = (
-		<Button size="lg" className="w-full" onClick={openLot}>
-			View lot &amp; claim
+	const claimButton = (
+		<Button size="lg" className="w-full" onClick={() => setShowClaimForm(true)} disabled={!canClaim}>
+			Fill out shipping form
 		</Button>
+	)
+
+	const unreadLine = !canClaim && (
+		<p className="text-xs text-muted-foreground">
+			The winning amount and verdict have not been read yet. The form will open once they arrive.
+		</p>
 	)
 
 	if (useNonBlockingPrompt) {
@@ -120,7 +163,8 @@ export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 							</div>
 						</div>
 
-						{viewLotButton}
+						{unreadLine}
+						{claimButton}
 					</div>
 				</aside>
 			</>
@@ -139,7 +183,7 @@ export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 					<div>
 						<DialogTitle className="text-2xl font-bold">You won!</DialogTitle>
 						<DialogDescription className="mt-1 text-sm text-muted-foreground">
-							Your bid was the highest when the auction closed. Open the lot to claim and arrange fulfilment.
+							Your bid was the highest when the auction closed. Fill out the shipping form so the seller can send you the item.
 						</DialogDescription>
 					</div>
 
@@ -163,7 +207,8 @@ export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 						<div className="text-xl font-bold">{bidLine}</div>
 					</div>
 
-					{viewLotButton}
+					{unreadLine}
+					{claimButton}
 				</div>
 			</DialogContent>
 		</Dialog>

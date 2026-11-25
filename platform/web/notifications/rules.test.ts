@@ -84,6 +84,7 @@ describe('the app rules — the active auction win', () => {
 			bidderPubkey: 'me',
 			auctionRootEventId: 'root-1',
 			bidEventId: 'bid-1',
+			verdictEventId: 'verdict-1',
 			bidAmount: 5000,
 			lotD: 'lot-1',
 			lotSeller: 'seller-1',
@@ -93,7 +94,15 @@ describe('the app rules — the active auction win', () => {
 			id: 'auction-won:root-1:me',
 			type: 'auction-won',
 			scope: 'auction-won:root-1',
-			payload: { bidderPubkey: 'me', auctionRootEventId: 'root-1', bidEventId: 'bid-1', bidAmount: 5000, lotD: 'lot-1', lotSeller: 'seller-1' },
+			payload: {
+				bidderPubkey: 'me',
+				auctionRootEventId: 'root-1',
+				bidEventId: 'bid-1',
+				verdictEventId: 'verdict-1',
+				bidAmount: 5000,
+				lotD: 'lot-1',
+				lotSeller: 'seller-1',
+			},
 		})
 	})
 
@@ -103,6 +112,7 @@ describe('the app rules — the active auction win', () => {
 			createdAt: 20,
 			auctionRootEventId: 'root-1',
 			bidEventId: 'bid-1',
+			verdictEventId: 'verdict-1',
 			bidAmount: 5000,
 			lotD: 'lot-1',
 			lotSeller: 'seller-1',
@@ -138,7 +148,17 @@ describe('the app rules — dispatch over the whole set', () => {
 			{ kind: 'auction-live', createdAt: 1, auctionKey: 'a' },
 			{ kind: 'auction-settlement', createdAt: 1, auctionKey: 'a' },
 			{ kind: 'bid-update', createdAt: 1 },
-			{ kind: 'auction-won', createdAt: 1, bidderPubkey: 'me', auctionRootEventId: 'r', bidEventId: 'b', bidAmount: 1, lotD: 'd', lotSeller: 's' },
+			{
+				kind: 'auction-won',
+				createdAt: 1,
+				bidderPubkey: 'me',
+				auctionRootEventId: 'r',
+				bidEventId: 'b',
+				verdictEventId: 'v',
+				bidAmount: 1,
+				lotD: 'd',
+				lotSeller: 's',
+			},
 		]
 		for (const event of events) {
 			expect(deriveFromRules<AppNotificationEvent>(appNotificationRules, event)).toHaveLength(1)

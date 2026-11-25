@@ -80,6 +80,7 @@ describe('arenaWinFactFor — a real winner verdict for the user’s own bid fir
 			coordinate: `1440:${SELLER}:lot-1`,
 			rootEventId: 'r'.repeat(64),
 			bidEventId: 'b1',
+			verdictEventId: 'v1',
 			bidAmount: 100,
 			d: 'lot-1',
 			seller: SELLER,

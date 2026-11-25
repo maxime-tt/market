@@ -37,6 +37,7 @@ export type AppNotificationEvent =
 			readonly bidderPubkey: string
 			readonly auctionRootEventId: string
 			readonly bidEventId: string
+			readonly verdictEventId: string
 			readonly bidAmount: number | null
 			readonly lotD: string
 			readonly lotSeller: string
@@ -242,6 +243,7 @@ export const auctionWonRule: AppNotificationRule = {
 							bidderPubkey: input.bidderPubkey,
 							auctionRootEventId: input.auctionRootEventId,
 							bidEventId: input.bidEventId,
+							verdictEventId: input.verdictEventId,
 							bidAmount: input.bidAmount,
 							lotD: input.lotD,
 							lotSeller: input.lotSeller,

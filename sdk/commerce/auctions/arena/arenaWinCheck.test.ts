@@ -127,6 +127,7 @@ describe('checkAuctionWins — a real arena winner verdict fires the modal', () 
 				bidderPubkey: BIDDER,
 				auctionRootEventId: ROOT_EVENT_ID,
 				bidEventId: 'b1',
+				verdictEventId: 'v1',
 				bidAmount: 100,
 				lotD: 'lot-1',
 				lotSeller: SELLER,
@@ -175,6 +176,9 @@ describe('checkAuctionWins — a read that has not delivered a verdict does not 
 		await checkAuctionWins(BIDDER, scripted.ports, new Set())
 
 		expect(scripted.enqueued).toEqual([])
+		// A delivered verdict is authoritative even on the first pass: a reminder
+		// persisted from an earlier session must not outlive it.
+		expect(scripted.removed).toEqual([ROOT_EVENT_ID])
 	})
 
 	test('a read that delivered no lot neither fires nor dismisses a queued win', async () => {
@@ -204,9 +208,25 @@ describe('auctionWinPayloadFor', () => {
 	test('maps the winning fact onto the payload fields the modal and the queue share', () => {
 		expect(
 			auctionWinPayloadFor(
-				{ coordinate: LOT.coordinate, rootEventId: ROOT_EVENT_ID, bidEventId: 'b1', bidAmount: null, d: 'lot-1', seller: SELLER },
+				{
+					coordinate: LOT.coordinate,
+					rootEventId: ROOT_EVENT_ID,
+					bidEventId: 'b1',
+					verdictEventId: 'v1',
+					bidAmount: null,
+					d: 'lot-1',
+					seller: SELLER,
+				},
 				BIDDER,
 			),
-		).toEqual({ bidderPubkey: BIDDER, auctionRootEventId: ROOT_EVENT_ID, bidEventId: 'b1', bidAmount: null, lotD: 'lot-1', lotSeller: SELLER })
+		).toEqual({
+			bidderPubkey: BIDDER,
+			auctionRootEventId: ROOT_EVENT_ID,
+			bidEventId: 'b1',
+			verdictEventId: 'v1',
+			bidAmount: null,
+			lotD: 'lot-1',
+			lotSeller: SELLER,
+		})
 	})
 })

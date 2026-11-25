@@ -16,6 +16,8 @@ interface AuctionClaimDialogProps {
 	verdictEventId: string
 	sellerPubkey: string
 	finalAmount: number
+	/** Called after the claim order publishes, before the dialog closes — the host marks the win claimed here. */
+	onSubmitted?: () => void
 }
 
 export function AuctionClaimDialog({
@@ -26,6 +28,7 @@ export function AuctionClaimDialog({
 	verdictEventId,
 	sellerPubkey,
 	finalAmount,
+	onSubmitted,
 }: AuctionClaimDialogProps) {
 	const claimMutation = usePublishAuctionClaimOrderMutation()
 
@@ -64,6 +67,7 @@ export function AuctionClaimDialog({
 
 		try {
 			await claimMutation.mutateAsync(data)
+			onSubmitted?.()
 			onOpenChange(false)
 		} catch {
 			// Error toast handled by mutation
