@@ -17,6 +17,15 @@ async function expectSignedIn(page: Page) {
 	await page.keyboard.press('Escape')
 }
 
+/** Signed out, "Sign in" is an item inside the account menu (ADR-0046 app bar), not a bar button. */
+async function expectSignedOut(page: Page) {
+	await expect(async () => {
+		await page.getByTestId('account-menu-trigger').click()
+		await expect(page.getByTestId('login-button')).toBeVisible({ timeout: 2_000 })
+	}).toPass({ timeout: 15_000 })
+	await page.keyboard.press('Escape')
+}
+
 type TestFixtures = {
 	/** Page with devUser1 logged in (merchant / app owner) */
 	merchantPage: Page
@@ -121,8 +130,7 @@ export const test = base.extend<TestFixtures>({
 
 		await page.goto('/')
 		await page.waitForLoadState('domcontentloaded')
-		// Verify we are NOT logged in (check for login button visibility)
-		await expect(page.getByTestId('login-button')).toBeVisible({ timeout: 10_000 })
+		await expectSignedOut(page)
 
 		await use(page)
 		await context.close()
