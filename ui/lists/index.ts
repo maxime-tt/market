@@ -1,5 +1,5 @@
 export { ListManagerView } from './list-manager-view'
-export type { ListCardModel, ListDepth, ListManagerViewProps, ListVisibilityValue } from './list-manager-view'
+export type { ListCardModel, ListManagerViewProps, ListVisibilityValue } from './list-manager-view'
 export { ListEditorView } from './list-editor-view'
 export type { ListEditorItemModel, ListEditorItemStatus, ListEditorViewProps } from './list-editor-view'
 export { AddToListMenu, AddToListOptionRow, canAddToList, listOptionTitle } from './add-to-list-menu'

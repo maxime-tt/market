@@ -9,7 +9,7 @@
  */
 import { LIST_AUCTION_KIND, LIST_PRODUCT_KIND } from '@sdk/commerce/lists'
 import type { ListEditorItemModel } from '@ui/lists'
-import { getProductTitle, productByATagQueryOptions } from '@platform/web/products/productQuery'
+import { getProductImages, getProductTitle, productByATagQueryOptions } from '@platform/web/products/productQuery'
 import { useQueries } from '@tanstack/react-query'
 
 interface ParsedCoordinate {
@@ -52,7 +52,13 @@ export function useListItemModels(items: readonly string[]): ListEditorItemModel
 			const result = productByCoordinate.get(coordinate)
 			if (!result || result.isLoading) return { coordinate, title: '', status: 'loading' }
 			if (!result.data) return { coordinate, title: '', status: 'missing' }
-			return { coordinate, title: getProductTitle(result.data), subtitle: 'Product', status: 'ready' }
+			return {
+				coordinate,
+				title: getProductTitle(result.data),
+				subtitle: 'Product',
+				status: 'ready',
+				imageUrl: getProductImages(result.data)[0]?.[1],
+			}
 		}
 
 		if (parsed.kind === LIST_AUCTION_KIND) {

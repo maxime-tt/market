@@ -19,36 +19,34 @@ const publicList: ListCardModel = {
 	itemCount: 3,
 	contentReadable: true,
 	rejectedItems: [],
+	previewItems: [],
 }
 
 describe('ListManagerView', () => {
-	test('renders an empty state with the create action at screen depth', () => {
-		const markup = renderToStaticMarkup(createElement(ListManagerView, { lists: [], depth: 'screen', onCreate: noop }))
+	test('renders an empty state with the create action', () => {
+		const markup = renderToStaticMarkup(createElement(ListManagerView, { lists: [], onCreate: noop }))
 		expect(markup).toContain('No lists yet')
 		expect(markup).toContain('data-testid="list-manager-create"')
 	})
 
-	test('hides the create/edit/delete actions at panel depth', () => {
+	test('lays the lists out as one horizontal, snapping shelf', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListManagerView, {
-				lists: [publicList],
-				depth: 'panel',
+				lists: [publicList, { ...publicList, id: 'd-second', title: 'Later buys' }],
 				onCreate: noop,
-				onEdit: noop,
-				onDelete: noop,
 			}),
 		)
-		expect(markup).toContain('data-depth="panel"')
-		expect(markup).not.toContain('data-testid="list-manager-create"')
-		expect(markup).not.toContain('data-testid="list-card-edit-d-public"')
-		expect(markup).not.toContain('data-testid="list-card-delete-d-public"')
+		expect(markup).toContain('data-slot="list-manager-shelf"')
+		expect(markup).toContain('overflow-x-auto')
+		expect(markup).toContain('snap-start')
+		expect(markup).toContain('2 lists')
+		expect(markup).not.toContain('grid-cols-3')
 	})
 
 	test('renders a card with its visibility, item count and actions', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ListManagerView, {
 				lists: [publicList],
-				depth: 'screen',
 				onCreate: noop,
 				onEdit: noop,
 				onDelete: noop,
@@ -60,6 +58,47 @@ describe('ListManagerView', () => {
 		expect(markup).toContain('3 items')
 		expect(markup).toContain('data-testid="list-card-edit-d-public"')
 		expect(markup).toContain('data-testid="list-card-delete-d-public"')
+	})
+
+	test('previews the resolved member products as a cover mosaic', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListManagerView, {
+				lists: [
+					{
+						...publicList,
+						previewItems: [
+							{ coordinate: '30402:aaa:mug', title: 'Mug', status: 'ready', imageUrl: 'https://img.test/mug.jpg' },
+							{ coordinate: '30402:aaa:pot', title: 'Pot', status: 'ready', imageUrl: 'https://img.test/pot.jpg' },
+							{ coordinate: '1440:bbb:lot', title: 'Auction lot', status: 'ready' },
+							{ coordinate: '30402:aaa:gone', title: '', status: 'missing', imageUrl: 'https://img.test/stale.jpg' },
+						],
+					},
+				],
+			}),
+		)
+		expect(markup).toContain('data-testid="list-card-cover-image"')
+		expect(markup).toContain('https://img.test/mug.jpg')
+		expect(markup).toContain('https://img.test/pot.jpg')
+		// An unresolved product contributes no image, even if the model carried one.
+		expect(markup).not.toContain('https://img.test/stale.jpg')
+	})
+
+	test('never paints an unreadable private list from its undecoded items', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ListManagerView, {
+				lists: [
+					{
+						...publicList,
+						id: 'd-locked',
+						visibility: 'private',
+						contentReadable: false,
+						previewItems: [{ coordinate: '30402:aaa:mug', title: 'Mug', status: 'ready', imageUrl: 'https://img.test/secret.jpg' }],
+					},
+				],
+			}),
+		)
+		expect(markup).toContain('data-testid="list-unreadable-notice"')
+		expect(markup).not.toContain('https://img.test/secret.jpg')
 	})
 
 	test('surfaces rejected items as a notice instead of rendering them (R9)', () => {
@@ -75,7 +114,6 @@ describe('ListManagerView', () => {
 						],
 					},
 				],
-				depth: 'screen',
 			}),
 		)
 		expect(markup).toContain('data-testid="list-rejected-notice"')
@@ -97,7 +135,6 @@ describe('ListManagerView', () => {
 						contentReadable: false,
 					},
 				],
-				depth: 'screen',
 			}),
 		)
 		expect(markup).toContain('data-testid="list-unreadable-notice"')

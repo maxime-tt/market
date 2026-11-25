@@ -59,7 +59,7 @@ import { cartStore } from '@platform/web/cart/cartStore'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { appNotificationsBinding, appUnseenCounts } from '@platform/web/notifications'
 import { NotificationsView } from '@platform/web/notifications/NotificationsView'
-import { ListsView } from '@platform/web/lists/ListsView'
+
 import { AvatarHost } from '@platform/web/profiles/userCardHosts'
 import { useAmISeller } from '@platform/web/seller/sellerQuery'
 import {
@@ -192,7 +192,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 	 * panel inside the same `DropdownMenuContent` keeps it in the anchored position and makes real navigation
 	 * away from the root close the menu as usual.
 	 */
-	const [panel, setPanel] = useState<'root' | 'notifications' | 'lists'>('root')
+	const [panel, setPanel] = useState<'root' | 'notifications'>('root')
 	/**
 	 * Opening the panel straight from the item's `onSelect` lost it: the menu then closed and returned focus
 	 * to its trigger, which sits outside the just-opened popover, so the popover's focus-outside dismissal
@@ -309,31 +309,6 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								</Link>
 							</DropdownMenuItem>
 						</div>
-					) : panel === 'lists' && isAuthenticated ? (
-						/* The lists panel, in place of the root rows (ADR-0049 §5/§8): the same `ListsView`
-						   the `/lists` screen mounts, at panel depth. A back control returns to the root;
-						   "See all" leaves for the screen. A row is not a link, so no close-on-navigate. */
-						<div data-testid="lists-panel" className="flex flex-col">
-							<DropdownMenuItem
-								data-testid="lists-back"
-								className={ITEM_CLASS}
-								onSelect={(event) => {
-									event.preventDefault()
-									setPanel('root')
-								}}
-							>
-								<ArrowLeft className={ICON_CLASS} aria-hidden />
-								<span>My Lists</span>
-							</DropdownMenuItem>
-							<div className="px-1 pb-1">
-								<ListsView depth="panel" />
-							</div>
-							<DropdownMenuItem asChild className={cn(ITEM_CLASS, 'justify-center font-semibold')}>
-								<Link to="/lists" data-testid="lists-see-all" onClick={() => setMenuOpen(false)}>
-									See all
-								</Link>
-							</DropdownMenuItem>
-						</div>
 					) : isAuthenticated && pubkey ? (
 						<>
 							{/* Identity: who, and how the session is signed in. */}
@@ -430,19 +405,14 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								<RowCount count={unseenTotal} />
 							</DropdownMenuItem>
 
-							{/* My Lists (D8): swaps the menu's content for the lists panel in place
-							    (ADR-0049 §5/§8), exactly as Notifications does. Available to any
-							    signed-in user — keeping a list is not a gated act. */}
-							<DropdownMenuItem
-								data-testid="lists-button"
-								className={ITEM_CLASS}
-								onSelect={(event) => {
-									event.preventDefault()
-									setPanel('lists')
-								}}
-							>
-								<ListChecks className={ICON_CLASS} aria-hidden />
-								<span>My Lists</span>
+							{/* My Lists (D8): the row leaves for the `/lists` screen — the shelf itself,
+							    not a panel inside the menu. Available to any signed-in user: keeping a
+							    list is not a gated act. */}
+							<DropdownMenuItem asChild className={ITEM_CLASS}>
+								<Link to="/lists" data-testid="lists-button" onClick={() => setMenuOpen(false)}>
+									<ListChecks className={ICON_CLASS} aria-hidden />
+									<span>My Lists</span>
+								</Link>
 							</DropdownMenuItem>
 
 							<DropdownMenuItem asChild className={ITEM_CLASS}>
