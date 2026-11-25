@@ -1,10 +1,15 @@
 /**
- * `platform/web/lists/ListEditorDialogContent.tsx` — the `list-editor` dialog (D7).
+ * `platform/web/lists/ListEditorDialogContent.tsx` — the `list-editor` dialog.
  *
  * Name, description, public/private and membership, over the create/update mutations. The target
  * and the `onSaved` callback ride the dialog's callback channel (`ListEditorDialogRequest`), the
- * same mechanism `scan-qr` and `v4v-setup` use. Both "New list…" from the add-to-list drawer and
+ * same mechanism `scan-qr` and `v4v-setup` use. Both "New list…" from the add-to-list menu and
  * "Edit" from the manager mount this one component.
+ *
+ * The shell is a fixed header, one scroll region (the form), and the form's own pinned action row.
+ * `min-h-0` on the scroll region and `min-w-0` on the form are load-bearing: the dialog is a CSS
+ * grid, so a grid item's default `min-width: auto` would size the column to the widest unbreakable
+ * content — the nowrap mono coordinate of an item — and push a horizontal scrollbar into the modal.
  */
 import { useEffect, useState } from 'react'
 import type { ListEditorDialogRequest } from '@platform/web/app/uiStore'
@@ -37,8 +42,8 @@ export function ListEditorDialogContent({ request, onClose }: ListEditorDialogCo
 	const itemModels = useListItemModels(items)
 
 	// The dialog is remounted per open by the registry, but the target can change under a live
-	// instance when the drawer opens a "New list…" over an already-open editor: keep the draft
-	// honest by resetting fields when the request identity changes.
+	// instance when a menu opens a "New list…" over an already-open editor: keep the draft honest by
+	// resetting fields when the request identity changes.
 	useEffect(() => {
 		setTitle(target?.title ?? '')
 		setDescription(target?.description ?? '')
@@ -77,29 +82,33 @@ export function ListEditorDialogContent({ request, onClose }: ListEditorDialogCo
 
 	return (
 		<Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" data-testid="list-editor-dialog">
-				<DialogHeader>
+			<DialogContent className="flex max-h-[90vh] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl" data-testid="list-editor-dialog">
+				<DialogHeader className="gap-1 border-b border-border-default px-6 py-4 pr-12 text-left">
 					<DialogTitle>{mode === 'edit' ? 'Edit list' : 'New list'}</DialogTitle>
 					<DialogDescription>
 						{mode === 'edit' ? 'Change the name, visibility or items, then save.' : 'Name the list and choose who can read it.'}
 					</DialogDescription>
 				</DialogHeader>
-				<ListEditorView
-					mode={mode}
-					title={title}
-					description={description}
-					visibility={visibility}
-					items={itemModels}
-					isSaving={isSaving}
-					errorMessage={errorMessage}
-					onChangeTitle={setTitle}
-					onChangeDescription={setDescription}
-					onChangeVisibility={setVisibility}
-					onRemoveItem={handleRemove}
-					onMoveItem={handleMove}
-					onSubmit={handleSubmit}
-					onCancel={onClose}
-				/>
+
+				{/* The one scroll region. `min-h-0` lets it shrink inside the flex column. */}
+				<div className="min-h-0 flex-1 overflow-y-auto">
+					<ListEditorView
+						mode={mode}
+						title={title}
+						description={description}
+						visibility={visibility}
+						items={itemModels}
+						isSaving={isSaving}
+						errorMessage={errorMessage}
+						onChangeTitle={setTitle}
+						onChangeDescription={setDescription}
+						onChangeVisibility={setVisibility}
+						onRemoveItem={handleRemove}
+						onMoveItem={handleMove}
+						onSubmit={handleSubmit}
+						onCancel={onClose}
+					/>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

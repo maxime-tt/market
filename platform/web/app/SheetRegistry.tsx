@@ -14,12 +14,9 @@ const NewCollectionContent = lazy(() =>
 const ConversationSheetContent = lazy(() =>
 	import('@platform/web/messages/ConversationSheetContent').then((m) => ({ default: m.ConversationSheetContent })),
 )
-const AddToListSheetContent = lazy(() =>
-	import('@platform/web/lists/AddToListSheetContent').then((m) => ({ default: m.AddToListSheetContent })),
-)
 
 export function SheetRegistry() {
-	const { drawers, conversationPubkey, addToListCoordinate } = useStore(uiStore)
+	const { drawers, conversationPubkey } = useStore(uiStore)
 
 	const activeDrawer = useMemo(() => {
 		if (drawers.cart) return 'cart'
@@ -27,7 +24,6 @@ export function SheetRegistry() {
 		if (drawers.createAuction) return 'createAuction'
 		if (drawers.createCollection) return 'createCollection'
 		if (drawers.conversation) return 'conversation'
-		if (drawers['add-to-list']) return 'add-to-list'
 		return null
 	}, [drawers])
 
@@ -77,10 +73,6 @@ export function SheetRegistry() {
 		conversation: {
 			side: 'right' as const,
 			content: conversationPubkey ? <ConversationSheetContent pubkey={conversationPubkey} /> : null,
-		},
-		'add-to-list': {
-			side: 'right' as const,
-			content: addToListCoordinate ? <AddToListSheetContent coordinate={addToListCoordinate} /> : null,
 		},
 	}
 

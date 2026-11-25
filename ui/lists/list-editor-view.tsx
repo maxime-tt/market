@@ -74,7 +74,7 @@ export function ListEditorView({
 		<form
 			data-slot="list-editor-view"
 			data-mode={mode}
-			className={cn('flex flex-col gap-5', className)}
+			className={cn('flex min-w-0 flex-col gap-5 px-6 py-5', className)}
 			onSubmit={(event) => {
 				event.preventDefault()
 				if (canSubmit) onSubmit()
@@ -153,7 +153,7 @@ export function ListEditorView({
 						description="Add products or auctions to this list from their pages."
 					/>
 				) : (
-					<ul className="flex flex-col gap-2" data-testid="list-editor-items">
+					<ul className="flex min-w-0 flex-col gap-2" data-testid="list-editor-items">
 						{items.map((item, index) => (
 							<li
 								key={item.coordinate}
@@ -213,7 +213,10 @@ export function ListEditorView({
 				)}
 			</div>
 
-			<div className="flex items-center justify-end gap-2 pt-1">
+			{/* Pinned footer: the dialog body is the scroll container (`px-6 py-5` above), so the
+			    action row sticks to its bottom and bleeds through that padding (-mx-6/-mb-5 pairs
+			    with it). One vertical scrollbar, never a horizontal one. */}
+			<div className="sticky bottom-0 -mx-6 -mb-5 mt-1 flex items-center justify-end gap-2 border-t border-border-default bg-background px-6 py-4">
 				<Button type="button" variant="outline" onClick={onCancel} disabled={isSaving} data-testid="list-editor-cancel">
 					Cancel
 				</Button>

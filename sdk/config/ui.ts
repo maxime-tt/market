@@ -23,7 +23,7 @@ import type { StateStore } from '../core/state'
 import { CURRENCIES } from './constants'
 
 // Define types for different UI elements
-export type DrawerType = 'cart' | 'createProduct' | 'createAuction' | 'createCollection' | 'conversation' | 'add-to-list'
+export type DrawerType = 'cart' | 'createProduct' | 'createAuction' | 'createCollection' | 'conversation'
 export type DialogType =
 	| 'login'
 	| 'signup'
@@ -78,7 +78,7 @@ export interface ListEditorTarget {
 export interface ListEditorDialogRequest {
 	/** Present when editing an existing list; absent to create a new one. */
 	target?: ListEditorTarget
-	/** Items to seed a new list with (e.g. the coordinate the add-to-list drawer is acting on). */
+	/** Items to seed a new list with (e.g. the coordinate the add-to-list menu is acting on). */
 	initialItems?: string[]
 	/** Called after a successful save with the saved list's `d`. */
 	onSaved?: (listId: string) => void
@@ -113,12 +113,6 @@ export interface UIState {
 	navigation: NavigationState
 	selectedCurrency: SupportedCurrency
 	conversationPubkey: string | null // Track which conversation to open
-	/**
-	 * The coordinate the "Add to list" drawer acts on, as `30402:<seller>:<d>` or
-	 * `1440:<seller>:<d>`. Set by `openAddToList` (the `openConversation` pattern), cleared on
-	 * close, so one parameterised drawer serves every detail surface.
-	 */
-	addToListCoordinate: string | null
 	showNSFWContent: boolean // Whether to show NSFW/adult content
 }
 
@@ -140,10 +134,8 @@ const initialState: UIState = {
 		createAuction: false,
 		createCollection: false,
 		conversation: false,
-		'add-to-list': false,
 	},
 	conversationPubkey: null,
-	addToListCoordinate: null,
 	dialogs: {
 		login: false,
 		signup: false,
@@ -451,32 +443,6 @@ export const uiActions = {
 				conversation: false,
 			},
 			activeElement: state.activeElement === 'drawer-conversation' ? undefined : state.activeElement,
-		}))
-	},
-
-	// Add-to-list drawer (D7). Parameterised exactly like `openConversation`: the coordinate is a
-	// store field, so a detail surface opens the drawer with the address it is showing.
-	openAddToList: (coordinate: string) => {
-		uiState.set((state) => ({
-			...state,
-			addToListCoordinate: coordinate,
-			drawers: {
-				...state.drawers,
-				'add-to-list': true,
-			},
-			activeElement: 'drawer-add-to-list',
-		}))
-	},
-
-	closeAddToList: () => {
-		uiState.set((state) => ({
-			...state,
-			addToListCoordinate: null,
-			drawers: {
-				...state.drawers,
-				'add-to-list': false,
-			},
-			activeElement: state.activeElement === 'drawer-add-to-list' ? undefined : state.activeElement,
 		}))
 	},
 

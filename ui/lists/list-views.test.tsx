@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AddToListView } from './add-to-list-view'
+import { AddToListOptionRow, canAddToList, listOptionTitle } from './add-to-list-menu'
 import { ListEditorView } from './list-editor-view'
 import { ListManagerView, type ListCardModel } from './list-manager-view'
 
@@ -180,62 +180,37 @@ describe('ListEditorView', () => {
 	})
 })
 
-describe('AddToListView', () => {
+describe('AddToListMenu', () => {
 	const options = [
 		{ id: 'pub', title: 'Workshop plans', visibility: 'public' as const, containsItem: false, readable: true },
 		{ id: 'has', title: 'Already here', visibility: 'public' as const, containsItem: true, readable: true },
 		{ id: 'locked', title: '', visibility: 'private' as const, containsItem: false, readable: false },
 	]
 
-	test('renders the coordinate and each list as a radio option', () => {
-		const markup = renderToStaticMarkup(
-			createElement(AddToListView, {
-				coordinate: '30402:' + 'a'.repeat(64) + ':thing',
-				options,
-				selectedId: 'pub',
-				onSelect: noop,
-				onCreateNew: noop,
-				onSubmit: noop,
-				onCancel: noop,
-			}),
-		)
-		expect(markup).toContain('data-testid="add-to-list-coordinate"')
-		expect(markup).toContain('data-testid="add-to-list-option-pub"')
-		expect(markup).toContain('data-testid="add-to-list-contains-has"')
-		expect(markup).toContain('data-contains="true"')
-		expect(markup).toContain('data-disabled="true"')
-		expect(markup).toContain('data-testid="add-to-list-new"')
+	test('only a readable list that does not already hold the item can take it', () => {
+		expect(canAddToList(options[0])).toBe(true)
+		expect(canAddToList(options[1])).toBe(false)
+		expect(canAddToList(options[2])).toBe(false)
 	})
 
-	test('disables the add action for an already-listed coordinate', () => {
-		const markup = renderToStaticMarkup(
-			createElement(AddToListView, {
-				coordinate: '30402:' + 'a'.repeat(64) + ':thing',
-				options,
-				selectedId: 'has',
-				onSelect: noop,
-				onCreateNew: noop,
-				onSubmit: noop,
-				onCancel: noop,
-			}),
-		)
-		expect(buttonTag(markup, 'add-to-list-submit')).toContain('disabled')
-		expect(markup).toContain('Already added')
+	test('names an unreadable private list instead of leaving the option blank', () => {
+		expect(listOptionTitle(options[2])).toBe('Private list')
 	})
 
-	test('offers "New list" as the empty state', () => {
-		const markup = renderToStaticMarkup(
-			createElement(AddToListView, {
-				coordinate: '30402:' + 'a'.repeat(64) + ':thing',
-				options: [],
-				selectedId: null,
-				onSelect: noop,
-				onCreateNew: noop,
-				onSubmit: noop,
-				onCancel: noop,
-			}),
-		)
-		expect(markup).toContain('data-testid="add-to-list-new"')
-		expect(markup).toContain('No lists yet')
+	test('tells the user why an option cannot be used', () => {
+		const already = renderToStaticMarkup(createElement(AddToListOptionRow, { option: options[1] }))
+		expect(already).toContain('Already in this list')
+		expect(already).toContain('data-testid="add-to-list-reason-has"')
+
+		const locked = renderToStaticMarkup(createElement(AddToListOptionRow, { option: options[2] }))
+		expect(locked).toContain('Could not read this private list.')
+		expect(locked).toContain('Private')
+	})
+
+	test('an addable option carries its name and its visibility', () => {
+		const markup = renderToStaticMarkup(createElement(AddToListOptionRow, { option: options[0] }))
+		expect(markup).toContain('Workshop plans')
+		expect(markup).toContain('Public')
+		expect(markup).not.toContain('add-to-list-reason-pub')
 	})
 })

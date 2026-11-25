@@ -160,6 +160,11 @@ constraint:
   a hard load of `/lists` (only one-segment paths are gated there; the seller's
   `/dashboard/catalog/lists` and the admin's `/admin/lists` are prefix-served). Without the second,
   an operator could bind `/lists` as a page address.
+- The detail-page "Add to list" control is a **dropdown menu**: it lists the user's own lists and one
+  click adds the item and publishes (no confirm step), with a "New list…" item opening the editor.
+  An earlier draft used a right-hand drawer with a radio and a confirm button; one click is fewer
+  steps for a bookmark action and keeps the detail page's action row compact. A list that already
+  holds the item, and a private list this signer cannot decrypt, are shown disabled with the reason.
 
 ### What this does not change
 
