@@ -27,6 +27,8 @@ import type { Event } from '@sdk/core/nostr-io'
 import { getRawEventStore } from '@platform/web/readContext'
 import { createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { type ProductListingEvent, fetchProduct, fetchProductByATag } from '@platform/web/products/productQuery'
+import { getBrowseSearchProvider } from '@platform/web/browse/browseQuery'
+import { type ResolveStatus, resolveIndexedListing } from '@platform/web/browse/resolveClient'
 
 /** The read layer's listing event (what `fetchProduct` returns). */
 export type ProductEvent = ProductListingEvent
@@ -45,6 +47,29 @@ const CODE_SCAN_DEADLINE_MS = 8000
 
 type ResolvableEvent = ProductUrlSource & { kind?: number; created_at?: number; id?: string }
 
+/**
+ * What the index service can tell a cold URL (ADR-0054). `ambiguous` is a
+ * client-side reading of a multi-candidate reply; `unavailable` means the
+ * service could not be reached at all. Both fall through to the scans.
+ */
+export type IndexedResolveStatus = ResolveStatus | 'ambiguous' | 'unavailable'
+
+/** One answer from {@link ProductResolveDeps.resolveFromIndex}. */
+export interface IndexedResolveResult<E> {
+	status: IndexedResolveStatus
+	event: E | null
+}
+
+/**
+ * The resolution result: the listing (when found) plus the service's verdict.
+ * `serviceStatus` is null when resolution never asked the service because the
+ * server hint or the cache already answered.
+ */
+export interface ProductResolveOutcome<E> {
+	event: E | null
+	serviceStatus: IndexedResolveStatus | null
+}
+
 export interface ProductResolveDeps<E extends ResolvableEvent> {
 	/** The server hint, if the page carries one. */
 	hintAddress: () => string | null
@@ -52,27 +77,59 @@ export interface ProductResolveDeps<E extends ResolvableEvent> {
 	cachedEvents: () => E[]
 	fetchByAddress: (pubkey: string, d: string) => Promise<E | null>
 	fetchMany: (filter: ReadFilter) => Promise<E[]>
+	/** ADR-0054: the index service, consulted between the cache walk and the scans. */
+	resolveFromIndex: (ref: CodeRef) => Promise<IndexedResolveResult<E>>
 }
 
 export interface CodeRef extends CodeMatchHints {
 	code: string
 }
 
-export async function resolveProductByCode<E extends ResolvableEvent>(ref: CodeRef, deps: ProductResolveDeps<E>): Promise<E | null> {
+function eventMatchesCode(code: string, event: ResolvableEvent): boolean {
+	const d = event.tags.find((tag) => tag[0] === 'd')?.[1]
+	return d !== undefined && productCodeMatches(code, event.pubkey, d)
+}
+
+export async function resolveProductByCode<E extends ResolvableEvent>(
+	ref: CodeRef,
+	deps: ProductResolveDeps<E>,
+): Promise<ProductResolveOutcome<E>> {
 	const hints: CodeMatchHints = { categorySlug: ref.categorySlug, titleSlug: ref.titleSlug }
 
 	// 1. Server hint: trusted only after it hashes to the code in the URL.
 	const hinted = parseProductAddress(deps.hintAddress() ?? '')
 	if (hinted && productCodeMatches(ref.code, hinted.pubkey, hinted.d)) {
 		const event = await deps.fetchByAddress(hinted.pubkey, hinted.d).catch(() => null)
-		if (event) return event
+		if (event) return { event, serviceStatus: null }
 	}
 
 	// 2. Already in memory.
 	const cached = pickProductForCode(ref.code, deps.cachedEvents(), hints)
-	if (cached) return cached
+	if (cached) return { event: cached, serviceStatus: null }
 
-	// 3. Category scan, then 4. broad scan.
+	// 3. ADR-0054: the index, before the expensive scans. A `found` event is
+	//    returned only when it still hashes to the code; `absent` is definitive
+	//    and skips the scans entirely; every other verdict remembers itself and
+	//    falls through to the local scans.
+	let service: IndexedResolveResult<E> = { status: 'unavailable', event: null }
+	try {
+		service = await deps.resolveFromIndex(ref)
+	} catch {
+		service = { status: 'unavailable', event: null }
+	}
+	const verdict: IndexedResolveStatus = service.status === 'found' ? 'unavailable' : service.status
+	if (service.status === 'found' && service.event && eventMatchesCode(ref.code, service.event)) {
+		return { event: service.event, serviceStatus: 'found' }
+	}
+	if (service.status === 'absent') return { event: null, serviceStatus: 'absent' }
+
+	// 4. Category scan, then 5. broad scan.
+	const scanned = await scanForCode(ref, deps)
+	return { event: scanned, serviceStatus: verdict }
+}
+
+async function scanForCode<E extends ResolvableEvent>(ref: CodeRef, deps: ProductResolveDeps<E>): Promise<E | null> {
+	const hints: CodeMatchHints = { categorySlug: ref.categorySlug, titleSlug: ref.titleSlug }
 	if (ref.categorySlug) {
 		// A seller's event carries the category as the space-separated name
 		// (`ropa de mujer`) while the URL slug is hyphenated, and the canonical
@@ -151,6 +208,24 @@ export function liveProductResolveDeps(queryClient: QueryClient): ProductResolve
 				{ deadlineMs: CODE_SCAN_DEADLINE_MS },
 			)
 			return (await read.fetch([filter])) as unknown as ProductEvent[]
+		},
+		// ADR-0054: the index service, reached through the same-origin proxy the
+		// provider wiring mounts. With the `local` provider nothing is mounted, so
+		// the index is reported as not covering the code and the scans run.
+		resolveFromIndex: async (ref) => {
+			if (getBrowseSearchProvider() !== 'rabbithole') return { status: 'not_indexed', event: null }
+			try {
+				const response = await resolveIndexedListing({
+					code: ref.code,
+					categorySlug: ref.categorySlug,
+					titleSlug: ref.titleSlug,
+				})
+				const event = response.status === 'found' && response.event ? (response.event as unknown as ProductEvent) : null
+				return { status: response.status, event }
+			} catch {
+				// Unreachable, timed out, or malformed: the scans are the fallback.
+				return { status: 'unavailable', event: null }
+			}
 		},
 	}
 }

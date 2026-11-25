@@ -4,10 +4,13 @@ import { naddrFromAddress } from '@sdk/core/nostr/naddr'
 import { isValidHexKey } from '@sdk/core/utils/utils'
 // Facade fallback (batch E): the structural `NostrEventLike` widening is blocked by two deferred
 // route consumers (routes/collection.$collectionId.tsx, routes/community.index.tsx) that still
-// require `NDKEvent`; the event type is sourced from the platform read facade, and the structural
-// retirement moves with those routes. Zero type change vs HEAD.
+// require `NDKEvent`; the event type comes from the declared NDK bridge (`ndkPublishContext`) so the
+// index-found event can be wrapped in the app's own NDK handle, and the structural retirement moves
+// with those routes. Zero type change vs HEAD.
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
-import type { NDKEvent, NDKFilter } from '@platform/web/readContext'
+import { NDKEvent, getAppNdk } from '@platform/web/ndkPublishContext'
+import type { NDKFilter } from '@platform/web/readContext'
+import { resolveIndexedCollection } from '@platform/web/browse/resolveClient'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { collectionKeys, collectionsKeys } from '@sdk/core/query/queryKeyFactory'
@@ -135,9 +138,36 @@ export const parseCollectionCoordinate = (id: string): { pubkey: string; dTag: s
 }
 
 /**
+ * Whether `id` is the bare d tag the index may answer: not an naddr, not a 64-hex
+ * event id, and not a `30405:<pubkey>:<d>` coordinate (the caller checks that first).
+ */
+const isBareDTagId = (id: string): boolean => !id.startsWith('naddr1') && !/^[0-9a-fA-F]{64}$/.test(id)
+
+/**
+ * The collection an index `found` answer carries, wrapped in the app's NDK handle.
+ *
+ * The service's event is untrusted: it must be kind 30405, authored by a real
+ * pubkey, and carry the `d` tag that was asked for — the index lookup was by `d`
+ * alone, so a mismatched body is not this collection.
+ * @returns The wrapped event, or null when the app has no NDK handle or the body fails validation
+ */
+const collectionFromServiceAnswer = (event: Record<string, unknown>, dTag: string): NDKEvent | null => {
+	if (event.kind !== COLLECTION_KIND) return null
+	if (typeof event.pubkey !== 'string' || !isValidHexKey(event.pubkey)) return null
+	const tags = Array.isArray(event.tags) ? event.tags : []
+	const dEntry = tags.find((tag) => Array.isArray(tag) && tag[0] === 'd')
+	if (!dEntry || dEntry[1] !== dTag) return null
+
+	const ndk = getAppNdk()
+	if (!ndk) return null
+	return new NDKEvent(ndk, event as unknown as ConstructorParameters<typeof NDKEvent>[1])
+}
+
+/**
  * Fetches a collection by ID (supports a coordinate, a d-tag, and an event ID)
- * Tries a `30405:<pubkey>:<d>` coordinate first, then the d-tag, then the event ID if
- * the input is 64 characters long.
+ * Tries a `30405:<pubkey>:<d>` coordinate first, then — for a bare d tag — the index
+ * service, then the d-tag relay read, then the event ID if the input is 64
+ * characters long.
  * @param id The collection coordinate, d-tag identifier, or event ID
  * @returns The collection event or null if not found
  */
@@ -149,6 +179,20 @@ export const fetchCollectionById = async (id: string): Promise<NDKEvent | null> 
 	const coordinate = parseCollectionCoordinate(id)
 	if (coordinate) {
 		return await fetchCollectionByATag(coordinate.pubkey, coordinate.dTag)
+	}
+
+	// A bare d tag may be answered by the index. An `absent` verdict is definitive
+	// (indexed, every relay answered, none held it); `found` short-circuits the
+	// relays. Everything else — `unknown`, `not_indexed`, `ambiguous`, a transport
+	// failure, or an unusable event — falls back to today's relay read. Never guess
+	// between the candidates of an ambiguous d tag.
+	if (isBareDTagId(id)) {
+		const answer = await resolveIndexedCollection({ d: id }).catch(() => null)
+		if (answer?.status === 'absent') return null
+		if (answer?.status === 'found' && answer.event) {
+			const found = collectionFromServiceAnswer(answer.event, id)
+			if (found) return found
+		}
 	}
 
 	// First try fetching by d-tag

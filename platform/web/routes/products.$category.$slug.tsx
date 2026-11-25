@@ -13,6 +13,7 @@ import {
 	ProductLoadErrorState,
 	ProductLoadingState,
 	ProductNotFoundState,
+	ProductUnreachableState,
 	ProductBuyPills,
 	ProductFacts,
 	ProductPurchasePanel,
@@ -72,7 +73,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { categorySlug, legacyProductPath, productPath } from '@sdk/commerce/products/productUrls'
-import { useProductFromUrl } from '@platform/web/products/ProductUrlRedirects'
+import {
+	ProductNotResolvedError,
+	ProductUnreachableError,
+	useProductFromUrl,
+} from '@platform/web/products/ProductUrlRedirects'
 import { useStore } from '@tanstack/react-store'
 import { ArrowLeft, Truck } from 'lucide-react'
 import {
@@ -239,7 +244,9 @@ function RouteComponent() {
 	if (resolved.data) return <ProductPage productId={resolved.data.id} />
 	if (resolved.invalidSlug) return <ProductNotFoundState />
 	if (resolved.isLoading || resolved.isFetching) return <ProductLoadingState />
-	if (resolved.error?.message === 'Product not found') return <ProductNotFoundState />
+	if (resolved.error instanceof ProductUnreachableError)
+		return <ProductUnreachableState onRetry={() => void resolved.refetch()} />
+	if (resolved.error instanceof ProductNotResolvedError) return <ProductNotFoundState />
 	return (
 		<ProductLoadErrorState
 			message={resolved.error instanceof Error ? resolved.error.message : 'Please try again.'}

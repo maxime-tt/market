@@ -6,6 +6,7 @@ import {
 	ProductFacts,
 	ProductNotFoundState,
 	ProductPurchasePanel,
+	ProductUnreachableState,
 	type ProductPurchasePanelProps,
 } from './product-page-views'
 
@@ -48,6 +49,14 @@ describe('product page views', () => {
 	test('status states link back to the product list through the host link', () => {
 		expect(renderToStaticMarkup(<ProductNotFoundState />)).toContain('href="/products"')
 		expect(renderToStaticMarkup(<AdultContentGate onEnable={() => {}} />)).toContain('Enable adult content')
+	})
+
+	test('ADR-0054: the unreachable state never says "not found"', () => {
+		const markup = renderToStaticMarkup(<ProductUnreachableState />)
+		expect(markup).toContain('Could not load this listing')
+		expect(markup).toContain('The relays that hold it did not answer. Trying again may help.')
+		expect(markup).toContain('href="/products"')
+		expect(markup.toLowerCase()).not.toContain('not found')
 	})
 })
 

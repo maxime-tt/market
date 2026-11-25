@@ -1,5 +1,6 @@
 import { serve, type Server } from 'bun'
 import { buildBrowseSearchRoutes } from './http/browseSearch'
+import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
@@ -353,6 +354,9 @@ export function buildServer({
 		// Browse search proxy — mounted only when the instance selects the
 		// `rabbithole` provider; an empty record (nothing mounted) by default.
 		...buildBrowseSearchRoutes(),
+		// ADR-0054: index-assisted listing resolution; mounted only for the
+		// `rabbithole` provider, an empty record otherwise.
+		...buildResolveRoutes(),
 		// What this instance may report: page views only, environment-gated.
 		...buildAnalyticsRoutes(),
 		// The one write-restricted ingest surface: pages and route intents.

@@ -42,6 +42,31 @@ export function ProductNotFoundState() {
 	)
 }
 
+/**
+ * ADR-0054 D5: the index knew the listing but the relays holding it did not
+ * answer, and the scans failed too. This is NOT "not found"; the copy must
+ * never say so.
+ */
+export function ProductUnreachableState({ onRetry }: { onRetry?: () => void }) {
+	return (
+		<EmptyState
+			title="Could not load this listing"
+			description="The relays that hold it did not answer. Trying again may help."
+			action={
+				<div className="flex flex-wrap items-center justify-center gap-2">
+					{onRetry && (
+						<Button variant="secondary" onClick={onRetry}>
+							Try again
+						</Button>
+					)}
+					<BackToProductsLink />
+				</div>
+			}
+			className="h-[50vh]"
+		/>
+	)
+}
+
 export function AdultContentGate({ onEnable }: { onEnable: () => void }) {
 	return (
 		<div className="flex h-[50vh] flex-col items-center justify-center gap-4 px-4 text-center">

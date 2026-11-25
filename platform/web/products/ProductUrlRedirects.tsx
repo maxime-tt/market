@@ -24,9 +24,31 @@ import {
 	resolveProductByCode,
 } from '@platform/web/products/productUrlResolve'
 
-class ProductNotResolvedError extends Error {
+/** Definitive: the index knew the address and every relay answered without it (or the slug is invalid). */
+export class ProductNotResolvedError extends Error {
 	constructor() {
 		super('Product not found')
+	}
+}
+
+/**
+ * Non-definitive: neither the index nor the scans could establish an answer
+ * (the index did not know the code and the relays were slow). Retrying may
+ * help, so this is the one case that keeps the retry budget.
+ */
+class ProductResolveIncompleteError extends Error {
+	constructor() {
+		super('Product lookup did not finish')
+	}
+}
+
+/**
+ * The service said `unknown` and the scans also failed: the relays holding the
+ * listing did not answer. Never rendered as "not found" (ADR-0054 D5).
+ */
+export class ProductUnreachableError extends Error {
+	constructor() {
+		super('Product unreachable')
 	}
 }
 
@@ -88,15 +110,21 @@ export function useProductFromUrl(category: string, slug: string) {
 		enabled: !!parsed,
 		queryFn: async () => {
 			if (!parsed) throw new ProductNotResolvedError()
-			const event = await resolveProductByCode(
+			const outcome = await resolveProductByCode(
 				{ code: parsed.code, categorySlug: category.toLowerCase(), titleSlug: parsed.titleSlug },
 				liveProductResolveDeps(queryClient),
 			)
-			if (!event) throw new ProductNotResolvedError()
-			return event
+			if (outcome.event) return outcome.event
+			// The index proved absence: this is definitive, so it must not burn retries.
+			if (outcome.serviceStatus === 'absent') throw new ProductNotResolvedError()
+			// The index knew the address but its relays did not answer, and neither did ours.
+			if (outcome.serviceStatus === 'unknown') throw new ProductUnreachableError()
+			// Not indexed and the scans came up empty: not proof of absence, so retry.
+			throw new ProductResolveIncompleteError()
 		},
 		staleTime: 300000,
-		retry: (failureCount) => failureCount < RESOLVE_RETRIES,
+		retry: (failureCount, error) =>
+			!(error instanceof ProductNotResolvedError || error instanceof ProductUnreachableError) && failureCount < RESOLVE_RETRIES,
 		retryDelay: resolveRetryDelay,
 	})
 	useSeedProductDetail(query.data)

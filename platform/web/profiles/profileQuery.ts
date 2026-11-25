@@ -12,6 +12,7 @@
 import { type NDKUserProfile, NDKEvent, NDKUser } from '@nostr-dev-kit/ndk'
 import { NDKWoT } from '@nostr-dev-kit/wot'
 import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
+import { decode } from 'nostr-tools/nip19'
 import {
 	emptyZapCapabilityInfo,
 	getNormalizedProfileDisplayName as sdkGetNormalizedProfileDisplayName,
@@ -29,6 +30,7 @@ import {
 import { profileKeys } from '@sdk/core/query/queryKeyFactory'
 import { getAppNdk } from '@platform/web/ndkPublishContext'
 import { getCurrentPubkey } from '@platform/web/readContext'
+import { resolveIndexedProfile } from '@platform/web/browse/resolveClient'
 
 // Facade fallback (batch F2): the dashboard profile route's form state is typed by this bridge's own
 // `NDKUserProfile`; re-exported here so route consumers stop importing the package directly.
@@ -88,6 +90,50 @@ export const fetchProfileByNip05 = async (nip05: string): Promise<NDKUserProfile
 	}
 }
 
+/**
+ * The pubkey a `/resolve` profile request can carry: a 64-hex key (lowercased), or
+ * an npub decoded to its hex form. A nip05 or nprofile identifier has no pubkey
+ * without a lookup of its own, so it keeps the relay read.
+ */
+function profileServicePubkey(identifier: string): string | null {
+	if (isValidProfilePubkey(identifier)) return identifier.toLowerCase()
+	if (!isNpubIdentifier(identifier)) return null
+	try {
+		const decoded = decode(identifier)
+		return decoded.type === 'npub' && isValidProfilePubkey(decoded.data) ? decoded.data.toLowerCase() : null
+	} catch {
+		return null
+	}
+}
+
+/**
+ * The profile an index `found` answer carries, or null when the body is not the
+ * requested author's kind-0 event.
+ *
+ * The service's event is untrusted: kind and author are checked here. The content
+ * is parsed tolerantly — malformed metadata yields a null profile, not a throw, so
+ * a broken metadata string still costs no relay read.
+ */
+function profileFromServiceAnswer(
+	event: Record<string, unknown>,
+	pubkey: string,
+): { profile: NDKUserProfile | null; user: NDKUser } | null {
+	if (event.kind !== 0) return null
+	if (typeof event.pubkey !== 'string' || event.pubkey.toLowerCase() !== pubkey) return null
+
+	let parsed: unknown = null
+	if (typeof event.content === 'string' && event.content.length > 0) {
+		try {
+			parsed = JSON.parse(event.content)
+		} catch {
+			parsed = null
+		}
+	}
+	const profile = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as NDKUserProfile) : null
+
+	return { profile, user: new NDKUser({ pubkey }) }
+}
+
 export const fetchProfileByIdentifier = async (identifier: string): Promise<{ profile: NDKUserProfile | null; user: NDKUser | null }> => {
 	// Reject invalid identifiers (empty, whitespace, truncated, or otherwise
 	// malformed) before any relay request — ndk.fetchUser builds an NDKUser
@@ -108,6 +154,21 @@ export const fetchProfileByIdentifier = async (identifier: string): Promise<{ pr
 	// preflight throw would fail an otherwise-valid initial query before the
 	// relay is ready. Instead, let the timeout (8000 ms, in `readProfileWorkflow`)
 	// determine failure.
+	//
+	// Index-first for a pubkey or npub (ADR-0054 D8): the index knows the relay a
+	// harvested kind-0 came from, which the app's own relay set may not. A `found`
+	// answer is the whole read; every other verdict, a transport failure, or an
+	// event that is not this author's kind-0 metadata falls through to the relay
+	// read unchanged.
+	const pubkey = profileServicePubkey(identifier)
+	if (pubkey) {
+		const answer = await resolveIndexedProfile({ pubkey }).catch(() => null)
+		if (answer?.status === 'found' && answer.event) {
+			const found = profileFromServiceAnswer(answer.event, pubkey)
+			if (found) return found
+		}
+	}
+
 	return await readProfileWorkflow(createProfileReadPort(), identifier)
 }
 

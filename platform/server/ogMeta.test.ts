@@ -41,6 +41,7 @@ const fakeRelayConnect = (url: string) => {
 }
 
 import { getProductOgMeta, ogMetaTestUtils, pickFallbackRelays } from '@platform/server/ogMeta'
+import { productCode } from '@sdk/commerce/products/productUrls'
 
 /** Drain the microtask queue so promise chains (race settlement, late-close handlers) complete. */
 const flushMicrotasks = async () => {
@@ -51,6 +52,11 @@ beforeEach(() => {
 	// The mock's verifyEvent is a tautology; it is scoped to this file through
 	// the module's seam, not a process-wide mock.module.
 	ogMetaTestUtils.setRelayIo({ connect: fakeRelayConnect as (url: string) => Promise<Relay>, verifyEvent: () => true })
+	// The provider defaults to local, and even when a developer's shell enables
+	// it, the service call is stubbed so no test touches the network (ADR-0005).
+	delete process.env.BROWSE_SEARCH_PROVIDER
+	delete process.env.BROWSE_SEARCH_UPSTREAM_URL
+	ogMetaTestUtils.setResolveFetch(async () => new Response('{}', { status: 503 }))
 })
 
 afterEach(() => {
@@ -63,6 +69,8 @@ afterEach(() => {
 	connectUrls.length = 0
 	connectDeferreds.length = 0
 	lastSubscribeOpts = null
+	delete process.env.BROWSE_SEARCH_PROVIDER
+	delete process.env.BROWSE_SEARCH_UPSTREAM_URL
 })
 
 describe('getProductOgMeta', () => {
@@ -594,5 +602,193 @@ describe('public relay fallback (listing not on the app relay)', () => {
 		for (let n = 0; n < 3; n++) await connectNth(n, relayAnswering(() => []).relay)
 		expect(await lookup).toBeNull()
 		expect(connectUrls).toEqual([APP, ...PUBLIC])
+	})
+})
+
+describe('ADR-0054: the resolve service answers a code before the relays', () => {
+	const PRODUCT_KIND = 30_402
+	const SELLER = 'f'.repeat(64)
+	const APP = 'wss://relay.example.com'
+	const UPSTREAM = 'http://127.0.0.1:7711'
+
+	function enableResolve(): void {
+		process.env.BROWSE_SEARCH_PROVIDER = 'rabbithole'
+		process.env.BROWSE_SEARCH_UPSTREAM_URL = UPSTREAM
+	}
+
+	function listing(d: string, title: string, id: string) {
+		return {
+			id,
+			kind: PRODUCT_KIND,
+			pubkey: SELLER,
+			created_at: 1,
+			content: 'desc',
+			sig: 'f'.repeat(128),
+			tags: [
+				['d', d],
+				['title', title],
+				['t', 'Bitcoin'],
+			],
+		}
+	}
+
+	/** A relay that answers every product REQ with `events` and the profile REQ with none. */
+	function relayServing(events: unknown[]) {
+		return {
+			close: closeMock,
+			subscribe: (filters: Array<Record<string, unknown>>, opts: { onevent?: (e: unknown) => void; oneose?: () => void }) => {
+				queueMicrotask(() => {
+					if (!(filters[0].kinds as number[]).includes(0)) for (const event of events) opts.onevent?.(event)
+					opts.oneose?.()
+				})
+				return { close: () => {} }
+			},
+		} as unknown as Relay
+	}
+
+	function notIndexed(): Response {
+		return Response.json({
+			status: 'not_indexed',
+			coordinate: null,
+			relaysQueried: [],
+			relaysAnswered: [],
+			relaysFailed: [],
+			elapsedMs: 1,
+		})
+	}
+
+	test('a found answer builds the meta and never dials a relay', async () => {
+		const wanted = listing('svc-found', 'Indexed Miner', '1'.repeat(64))
+		const code = productCode(SELLER, 'svc-found')
+		enableResolve()
+
+		const requests: Array<{ url: string; body: unknown }> = []
+		ogMetaTestUtils.setResolveFetch(async (url, init) => {
+			requests.push({ url, body: init?.body ? JSON.parse(init.body as string) : null })
+			return Response.json({
+				status: 'found',
+				coordinate: `30402:${SELLER}:svc-found`,
+				event: wanted,
+				source: 'wss://relay.nostr.net',
+				relaysQueried: ['wss://relay.nostr.net'],
+				relaysAnswered: ['wss://relay.nostr.net'],
+				relaysFailed: [],
+				elapsedMs: 12,
+			})
+		})
+
+		const meta = await getProductOgMeta(APP, `bitcoin/old-title-${code}`)
+
+		expect(requests).toEqual([
+			{ url: `${UPSTREAM}/resolve`, body: { code, categorySlug: 'bitcoin', titleSlug: 'old-title' } },
+		])
+		expect(connectCount).toBe(0)
+		expect(meta?.title).toBe('Indexed Miner')
+		expect(meta?.address).toBe(`30402:${SELLER}:svc-found`)
+		// The event too, for the server's render of the page.
+		expect((meta?.sourceEvent as { id?: string } | undefined)?.id).toBe(wanted.id)
+	})
+
+	test('not_indexed falls through to the existing relay lookup', async () => {
+		const wanted = listing('svc-fall', 'Relay Miner', '2'.repeat(64))
+		enableResolve()
+		let resolveCalls = 0
+		ogMetaTestUtils.setResolveFetch(async () => {
+			resolveCalls++
+			return notIndexed()
+		})
+
+		const lookup = getProductOgMeta(APP, `bitcoin/fall-${productCode(SELLER, 'svc-fall')}`)
+		connectDeferreds[0].resolve(relayServing([wanted]))
+		const meta = await lookup
+
+		expect(resolveCalls).toBe(1)
+		expect(connectCount).toBe(1)
+		expect(meta?.title).toBe('Relay Miner')
+		expect(meta?.address).toBe(`30402:${SELLER}:svc-fall`)
+	})
+
+	test('an absent verdict also falls through (the index can only narrow, not prove)', async () => {
+		const wanted = listing('svc-absent', 'Scan Miner', '3'.repeat(64))
+		enableResolve()
+		ogMetaTestUtils.setResolveFetch(async () =>
+			Response.json({
+				status: 'absent',
+				coordinate: `30402:${SELLER}:svc-absent`,
+				relaysQueried: ['wss://relay.nostr.net'],
+				relaysAnswered: ['wss://relay.nostr.net'],
+				relaysFailed: [],
+				elapsedMs: 4,
+			}),
+		)
+
+		const lookup = getProductOgMeta(APP, `bitcoin/absent-${productCode(SELLER, 'svc-absent')}`)
+		await flushMicrotasks()
+		connectDeferreds[0].resolve(relayServing([wanted]))
+		const meta = await lookup
+
+		expect(connectCount).toBe(1)
+		expect(meta?.address).toBe(`30402:${SELLER}:svc-absent`)
+	})
+
+	test('a 5xx falls through to the relay lookup', async () => {
+		const wanted = listing('svc-5xx', 'Fallback Miner', '4'.repeat(64))
+		enableResolve()
+		let resolveCalls = 0
+		ogMetaTestUtils.setResolveFetch(async () => {
+			resolveCalls++
+			return new Response('{"error":"meili down"}', { status: 503 })
+		})
+
+		const lookup = getProductOgMeta(APP, `bitcoin/fallback-${productCode(SELLER, 'svc-5xx')}`)
+		await flushMicrotasks()
+		connectDeferreds[0].resolve(relayServing([wanted]))
+		const meta = await lookup
+
+		expect(resolveCalls).toBe(1)
+		expect(connectCount).toBe(1)
+		expect(meta?.title).toBe('Fallback Miner')
+	})
+
+	test('a found event for another address is rejected and the relays are asked', async () => {
+		const wrong = listing('not-the-one', 'Wrong Miner', '5'.repeat(64))
+		const wanted = listing('svc-mismatch', 'Right Miner', '6'.repeat(64))
+		enableResolve()
+		ogMetaTestUtils.setResolveFetch(async () =>
+			Response.json({
+				status: 'found',
+				coordinate: `30402:${SELLER}:not-the-one`,
+				event: wrong,
+				source: 'wss://relay.nostr.net',
+				relaysQueried: [],
+				relaysAnswered: [],
+				relaysFailed: [],
+				elapsedMs: 2,
+			}),
+		)
+
+		const lookup = getProductOgMeta(APP, `bitcoin/mismatch-${productCode(SELLER, 'svc-mismatch')}`)
+		await flushMicrotasks()
+		connectDeferreds[0].resolve(relayServing([wanted]))
+		const meta = await lookup
+
+		expect(connectCount).toBe(1)
+		expect(meta?.address).toBe(`30402:${SELLER}:svc-mismatch`)
+	})
+
+	test('with the provider local the service is never called', async () => {
+		let resolveCalls = 0
+		ogMetaTestUtils.setResolveFetch(async () => {
+			resolveCalls++
+			return notIndexed()
+		})
+
+		const lookup = getProductOgMeta(APP, `bitcoin/local-${productCode(SELLER, 'svc-local')}`)
+		await flushMicrotasks()
+		connectDeferreds[0].resolve(relayServing([]))
+		await lookup
+
+		expect(resolveCalls).toBe(0)
+		expect(connectCount).toBe(1)
 	})
 })

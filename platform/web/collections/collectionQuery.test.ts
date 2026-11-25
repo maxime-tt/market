@@ -12,7 +12,7 @@
  * Every case asserts the relay traffic the resolver actually produced, so a path that
  * "works" by falling through to another lookup is caught.
  */
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { beforeEach, afterEach, describe, expect, mock, test } from 'bun:test'
 import { nip19 } from 'nostr-tools'
 
 /** A real index coordinate's author (collections index, 2026-11-25). */
@@ -59,12 +59,60 @@ mock.module('@platform/web/readContext', () => ({
 	},
 }))
 
+// `fetchCollectionById`'s index path wraps a service event in the app's NDK handle. The real
+// bridge is imported first so only `getAppNdk` is replaced; `null` exercises the no-handle fallback.
+const actualPublishContext = await import('@platform/web/ndkPublishContext')
+let appNdk: unknown = {}
+mock.module('@platform/web/ndkPublishContext', () => ({ ...actualPublishContext, getAppNdk: () => appNdk }))
+
 const { fetchCollectionById, parseCollectionCoordinate } = await import('@platform/web/collections/collectionQuery')
+
+/** The `/api/resolve` bodies the resolver posted (the app's own path is elsewhere). */
+const serviceCalls: Array<{ url: string; body: unknown }> = []
+const realFetch = globalThis.fetch
+
+function stubService(answer: unknown) {
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		serviceCalls.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) })
+		return Response.json(answer)
+	}) as unknown as typeof fetch
+}
+
+/** A complete service envelope; each test overrides the verdict and the event. */
+const serviceAnswer = (overrides: Record<string, unknown>) => ({
+	status: 'found',
+	coordinate: `30405:${PUBKEY}:featured_products`,
+	relaysQueried: ['wss://relay.example.com'],
+	relaysAnswered: ['wss://relay.example.com'],
+	relaysFailed: [],
+	elapsedMs: 3,
+	...overrides,
+})
+
+const indexedCollection = (dTag: string) => ({
+	id: 'f'.repeat(64),
+	kind: 30405,
+	pubkey: PUBKEY,
+	created_at: 1795014469,
+	tags: [
+		['d', dTag],
+		['title', 'Indexed Collection'],
+	],
+	content: '',
+})
 
 beforeEach(() => {
 	dTagLookups.length = 0
 	naddrLookups.length = 0
 	eventIdLookups.length = 0
+	serviceCalls.length = 0
+	appNdk = {}
+	globalThis.fetch = realFetch
+})
+
+afterEach(() => {
+	globalThis.fetch = realFetch
+	appNdk = {}
 })
 
 describe('fetchCollectionById resolves a 30405 coordinate through the a-tag/naddr path', () => {

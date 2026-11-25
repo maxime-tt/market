@@ -49,6 +49,7 @@
 import { Relay } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools'
+import { z } from 'zod'
 
 /**
  * The two nostr-tools calls this module makes, behind one seam so a test can
@@ -62,16 +63,29 @@ const defaultOgRelayIo = {
 }
 let ogRelayIo = defaultOgRelayIo
 
+/**
+ * The service call behind one seam: a test can drive a found / not_indexed /
+ * 5xx answer without a socket (ADR-0005). Production uses the platform fetch.
+ */
+type ResolveFetch = (input: string, init?: RequestInit) => Promise<Response>
+const defaultResolveFetch: ResolveFetch = (input, init) => fetch(input, init)
+let resolveFetch: ResolveFetch = defaultResolveFetch
+
 /** Test seam only: swap the relay connect / signature check, then `reset()`. */
 export const ogMetaTestUtils = {
 	setRelayIo(io: Partial<typeof defaultOgRelayIo>): void {
 		ogRelayIo = { ...defaultOgRelayIo, ...io }
 	},
+	setResolveFetch(fetchImpl: ResolveFetch | null): void {
+		resolveFetch = fetchImpl ?? defaultResolveFetch
+	},
 	reset(): void {
 		ogRelayIo = defaultOgRelayIo
+		resolveFetch = defaultResolveFetch
 	},
 }
 import { buildOgProductMeta, type OgProductMeta, type OgTagSourceEvent } from '@sdk/commerce/products/ogTags'
+import { resolveBrowseSearchSettings } from './http/browseSearch'
 import {
 	PRODUCT_CODE_LENGTH,
 	categoryTagFromSlug,
@@ -106,6 +120,30 @@ const OG_BROAD_SCAN_LIMIT = 1000
 const OG_CODE_INDEX_MAX_ENTRIES = 2000
 
 const PRODUCT_KIND = 30_402
+
+/** How long SSR waits on `/resolve` before falling back to the existing relay lookup. */
+const RESOLVE_SERVICE_TIMEOUT_MS = 3_000
+
+/** The service's `/resolve` reply: only `found` with a shape-complete event is usable here. */
+const ServiceResolveReplySchema = z
+	.object({
+		status: z.enum(['found', 'absent', 'unknown', 'not_indexed']),
+		event: z
+			.object({
+				id: z.string(),
+				kind: z.number(),
+				pubkey: z.string(),
+				created_at: z.number(),
+				tags: z.array(z.array(z.string())),
+				content: z.string(),
+				sig: z.string(),
+			})
+			.optional(),
+	})
+	.refine((reply) => reply.status !== 'found' || reply.event !== undefined, {
+		message: '`found` requires an event',
+		path: ['event'],
+	})
 
 interface OgCacheEntry {
 	meta: OgProductMeta | null
@@ -218,6 +256,14 @@ export function pickFallbackRelays(appRelay: string, relays: readonly string[], 
 
 /** Run the actual relay lookup, cache the result, and return preview meta. */
 async function performLookup(relayUrl: string, fallbackRelays: string[], lookup: OgLookup): Promise<OgProductMeta | null> {
+	// ADR-0054 D6: a code lookup asks the index before it scans relays. A
+	// `found` answer short-circuits every relay; any other verdict (or a
+	// failure) falls through to the existing lookup unchanged.
+	if (lookup.type === 'code' && resolveServiceEnabled()) {
+		const indexed = await resolveCodeFromService(lookup)
+		if (indexed) return rememberMeta(lookup, indexed, null)
+	}
+
 	const deadline = Date.now() + OG_FETCH_TIMEOUT_MS
 	const appDeadline = fallbackRelays.length > 0 ? Math.min(deadline, Date.now() + OG_APP_RELAY_BUDGET_MS) : deadline
 	// ADR-0048: on the app relay, the seller's kind 0 rides the same connection.
@@ -233,9 +279,61 @@ async function performLookup(relayUrl: string, fallbackRelays: string[], lookup:
 			fallbackRelays.map((url) => withRelay(url, deadline, (relay, until) => findProductEvent(relay, lookup, until, false))),
 		)
 	}
+	return rememberMeta(lookup, event, sellerProfile)
+}
+
+/**
+ * ADR-0054 D6: the service's answer for a code, when the provider is enabled.
+ * Only a verified kind-30402 event whose address hashes to the code counts;
+ * every other outcome (including a broken or slow service) is null, which
+ * falls through to the relay lookup.
+ */
+function resolveServiceEnabled(): boolean {
+	const settings = resolveBrowseSearchSettings(process.env)
+	return settings.provider === 'rabbithole' && !!settings.upstream
+}
+
+async function resolveCodeFromService(lookup: Extract<OgLookup, { type: 'code' }>): Promise<RelayEvent | null> {
+	const settings = resolveBrowseSearchSettings(process.env)
+	if (settings.provider !== 'rabbithole' || !settings.upstream) return null
+
+	let response: Response
+	try {
+		response = await resolveFetch(`${settings.upstream.replace(/\/+$/, '')}/resolve`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', accept: 'application/json' },
+			body: JSON.stringify({
+				code: lookup.code,
+				categorySlug: lookup.categorySlug,
+				titleSlug: lookup.titleSlug,
+			}),
+			signal: AbortSignal.timeout(RESOLVE_SERVICE_TIMEOUT_MS),
+		})
+	} catch {
+		return null
+	}
+	if (!response.ok) return null
+
+	let raw: unknown
+	try {
+		raw = await response.json()
+	} catch {
+		return null
+	}
+	const parsed = ServiceResolveReplySchema.safeParse(raw)
+	if (!parsed.success || parsed.data.status !== 'found' || !parsed.data.event) return null
+
+	const event = parsed.data.event
+	const d = dTag(event)
+	if (d === undefined || !productCodeMatches(lookup.code, event.pubkey, d)) return null
+	return isVerifiedProduct(event) ? event : null
+}
+
+/** Build preview meta from a found (or missing) event and cache it under the lookup key. */
+function rememberMeta(lookup: OgLookup, event: RelayEvent | null, sellerProfile: RelayEvent | null): OgProductMeta | null {
 	const built = event ? buildOgProductMeta(event as unknown as OgTagSourceEvent) : null
 	// ADR-0048: the signed event too, for the server's render of the page.
-	const profile = sellerProfile as RelayEvent | null
+	const profile = event ? sellerProfile : null
 	const meta =
 		built && event
 			? {
