@@ -165,6 +165,12 @@ constraint:
   An earlier draft used a right-hand drawer with a radio and a confirm button; one click is fewer
   steps for a bookmark action and keeps the detail page's action row compact. A list that already
   holds the item, and a private list this signer cannot decrypt, are shown disabled with the reason.
+- The publish half of lists runs on the protected relay seam, not NDK: `platform/web/lists/listPublish.ts`
+  calls `createWebNostrIo().publish` (`sdk/core/nostr-io`, applesauce) and fails closed on a zero-ack
+  outcome, naming each relay. This is the repo rule for new relay I/O (AGENTS, ADR-0002 R3), and it
+  closes two failure modes: a create issued while the shared pool has not dialled yet is retried once
+  after a connect, and the seam performs no local write-through, so a failed publish cannot leave a
+  list that only the publishing browser sees.
 
 ### What this does not change
 
