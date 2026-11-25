@@ -55,6 +55,7 @@ const win: AuctionWonPayload = {
 	bidderPubkey: WINNER_PUBKEY,
 	auctionRootEventId: AUCTION_ROOT_ID,
 	bidEventId: WINNING_BID_ID,
+	verdictEventId: 'v'.repeat(64),
 	bidAmount: 5000,
 	lotD: 'auction-1',
 	lotSeller: SELLER_PUBKEY,

@@ -27,6 +27,8 @@ export interface ArenaWinFact {
 	rootEventId: string
 	/** The winning bid's **event id** (the verdict's `bidId`). */
 	bidEventId: string
+	/** The latest winning verdict's event id — the claim form cites it. */
+	verdictEventId: string
 	/** The winner's derived position (`Σ` their live legs), or `null` when the read could not state it. */
 	bidAmount: number | null
 	/** The lot's `d` tag, for the lot-page address. */
@@ -60,6 +62,7 @@ export function arenaWinFactFor(view: ArenaAuctionView, bidderPubkey: string): A
 		coordinate: view.coordinate,
 		rootEventId: view.rootEventId,
 		bidEventId: latest.bidId,
+		verdictEventId: latest.eventId,
 		bidAmount: view.positions[bidderPubkey] ?? winningBid.amount,
 		d: view.d,
 		seller: view.seller,

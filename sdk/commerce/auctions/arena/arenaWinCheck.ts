@@ -44,6 +44,7 @@ export function auctionWinPayloadFor(fact: ArenaWinFact, bidderPubkey: string): 
 		bidderPubkey,
 		auctionRootEventId: fact.rootEventId,
 		bidEventId: fact.bidEventId,
+		verdictEventId: fact.verdictEventId,
 		bidAmount: fact.bidAmount,
 		lotD: fact.d,
 		lotSeller: fact.seller,
@@ -56,18 +57,15 @@ export function auctionWinPayloadFor(fact: ArenaWinFact, bidderPubkey: string): 
  * For every lot the user bid on: read it, and
  *  - a winner verdict for the user's own bid → queue the win (and remember the
  *    root as announced);
- *  - a delivered read that does **not** name the user the winner → drop a win
- *    previously queued for that root;
- *  - a read that delivered **no** lot (`null`) → do nothing. A failed read is not
- *    evidence of anything, and must never dismiss a win that really was queued.
+ *  - a delivered read whose **latest verdict** does not name the user the winner →
+ *    drop any win queued (or persisted) for that root;
+ *  - a read that delivered **no** verdict, or no lot at all (`null`) → do nothing.
+ *    An open lot and a failed read are not evidence of anything, and must never
+ *    dismiss a win that really was queued.
  *
  * `announced` is the caller's cross-poll memory of the roots a win was queued for.
  */
-export async function checkAuctionWins(
-	pubkey: string,
-	ports: AuctionWinWatchPorts,
-	announced: Set<string>,
-): Promise<void> {
+export async function checkAuctionWins(pubkey: string, ports: AuctionWinWatchPorts, announced: Set<string>): Promise<void> {
 	const lots = await ports.discoverBidLots(pubkey)
 	for (const lot of lots) {
 		const view = await ports.readAuctionLot(lot)
@@ -75,7 +73,13 @@ export async function checkAuctionWins(
 
 		const fact = arenaWinFactFor(view, pubkey)
 		if (fact === null) {
-			if (announced.delete(lot.rootEventId)) ports.removeWinForAuction(lot.rootEventId)
+			// A delivered verdict that does not name this bidder the winner is
+			// authoritative even on the first pass — including a persisted reminder
+			// from an earlier session. No verdict at all is not a loss.
+			if (view.verdicts.length > 0) {
+				announced.delete(lot.rootEventId)
+				ports.removeWinForAuction(lot.rootEventId)
+			}
 			continue
 		}
 
