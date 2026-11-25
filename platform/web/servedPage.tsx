@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { RouterContextProvider, useRouter, useRouterState, type AnyRouter } from '@tanstack/react-router'
+import { RouterContextProvider, useNavigate, useRouter, useRouterState, type AnyRouter } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { bootStore } from '@platform/web/boot'
@@ -232,6 +232,17 @@ function ServedPageHandoff({ onNavigate }: { onNavigate: () => void }) {
 	return null
 }
 
+/**
+ * The storefront provider a filled region needs, inside the router context so
+ * its internal links stay client-side like the app's own storefront surfaces.
+ */
+function ServedStorefrontProvider({ author, children }: { author: string; children: ReactNode }) {
+	const navigate = useNavigate()
+	return (
+		<StorefrontProvider value={{ pubkey: author, isEditing: false, navigate: (href) => navigate({ href }) }}>{children}</StorefrontProvider>
+	)
+}
+
 /** The providers a filled region needs, so a slot resolves like it does in the app. */
 export function ServedRegionProviders({
 	author,
@@ -249,7 +260,7 @@ export function ServedRegionProviders({
 			<WebUiProvider>
 				<RouterContextProvider router={router}>
 					<AppProviders>
-						<StorefrontProvider value={{ pubkey: author, isEditing: false }}>{children}</StorefrontProvider>
+						<ServedStorefrontProvider author={author}>{children}</ServedStorefrontProvider>
 					</AppProviders>
 				</RouterContextProvider>
 			</WebUiProvider>

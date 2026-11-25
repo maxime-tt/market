@@ -80,6 +80,7 @@ function BrowseIndex() {
 						page={page}
 						pubkey={publishedChoice?.pubkey ?? config?.appPublicKey ?? LEGACY_HOME_PUBKEY}
 						slots={storefrontBlockSlots}
+						navigate={(href) => navigate({ href })}
 					/>
 				)}
 			</>

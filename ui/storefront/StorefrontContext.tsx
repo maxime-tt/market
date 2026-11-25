@@ -19,6 +19,12 @@ export interface StorefrontContextValue {
 	isEditing: boolean
 	/** Editor only: where "Add your first product" in an empty product grid goes. */
 	addProductHref?: string
+	/**
+	 * In-app navigation for a safe internal href, supplied by the platform host.
+	 * Absent on the server and in the canvas: a block then renders a plain anchor
+	 * (or an inert span while editing) and the browser decides what to do.
+	 */
+	navigate?: (href: string) => void
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null)

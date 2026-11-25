@@ -194,11 +194,14 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('AccountMenu — signed out', () => {
-	test('shows the sign-in action and none of the signed-in items', async () => {
+	test('renders the sign-in trigger and no menu', async () => {
 		const markup = await renderMenu()
 
-		expect(markup).toContain('Sign in')
-		expect(markup).toContain('data-testid="login-button"')
+		expect(markup).toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('aria-label="Sign in"')
+		// The one-item menu is gone: the trigger opens the dialog itself.
+		expect(markup).not.toContain('data-testid="login-button"')
+		expect(markup).not.toContain('role="menu"')
 		expect(markup).not.toContain('Dashboard')
 		expect(markup).not.toContain('Sign out')
 		expect(markup).not.toContain('data-testid="wallet-button"')
@@ -212,22 +215,7 @@ describe('AccountMenu — signed out', () => {
 		const markup = await renderMenu()
 
 		expect(markup.split('data-testid="account-menu-trigger"').length - 1).toBe(1)
-		expect(markup).toContain('aria-label="Account menu"')
-	})
-
-	test('the sign-in item opens the login dialog', async () => {
-		await renderMenu()
-
-		const calls: string[] = []
-		const original = uiActions.openDialog
-		Object.assign(uiActions, { openDialog: (dialog: string) => calls.push(dialog) })
-		try {
-			actionable('login-button').onSelect()
-		} finally {
-			Object.assign(uiActions, { openDialog: original })
-		}
-
-		expect(calls).toEqual(['login'])
+		expect(markup).toContain('aria-label="Sign in"')
 	})
 
 	test('shows a busy trigger instead of the menu while a sign-in is running', async () => {
@@ -494,7 +482,9 @@ describe('AccountMenu — the auth read is the machine', () => {
 		expect(authBinding.getState().signerType).toBeNull()
 		expect(authBinding.getCurrentPubkey()).toBeNull()
 		const markup = await renderMenu()
-		expect(markup).toContain('data-testid="login-button"')
+		expect(markup).toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('aria-label="Sign in"')
+		expect(markup).not.toContain('data-testid="login-button"')
 		expect(markup).not.toContain('data-testid="dashboard-button"')
 	})
 })

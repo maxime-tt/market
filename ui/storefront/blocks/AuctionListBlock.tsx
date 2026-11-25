@@ -2,6 +2,7 @@ import { cn } from '@ui/utils/cn'
 import type { ReactNode } from 'react'
 import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useStorefrontContext } from '../StorefrontContext'
+import { StorefrontLink } from '../StorefrontLink'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { StorefrontEditorHint, StorefrontSection, StorefrontSectionTitle } from './shared'
 import { ClosingAuctionCard, MagazineHead, TallAuctionCard } from './MagazineBlocks'
@@ -121,7 +122,12 @@ function AuctionCard({ item, auctionHref }: { item: AuctionListItem; auctionHref
 			data-verdict={item.verdict ?? 'unknown'}
 			className="flex flex-col gap-2 overflow-hidden rounded-lg border border-border bg-card p-4"
 		>
-			<a href={auctionHref(item.coordinate)} className="-mx-4 -mt-4 mb-2 block aspect-square overflow-hidden bg-muted" tabIndex={-1} aria-hidden="true">
+			<StorefrontLink
+				href={auctionHref(item.coordinate)}
+				className="-mx-4 -mt-4 mb-2 block aspect-square overflow-hidden bg-muted"
+				tabIndex={-1}
+				aria-hidden="true"
+			>
 				{image ? (
 					<img
 						src={image}
@@ -134,10 +140,10 @@ function AuctionCard({ item, auctionHref }: { item: AuctionListItem; auctionHref
 				) : (
 					<span className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">No image published</span>
 				)}
-			</a>
-			<a href={auctionHref(item.coordinate)} className="font-header text-lg font-semibold text-foreground hover:underline">
+			</StorefrontLink>
+			<StorefrontLink href={auctionHref(item.coordinate)} className="font-header text-lg font-semibold text-foreground hover:underline">
 				{label}
-			</a>
+			</StorefrontLink>
 			<p className="text-xs text-muted-foreground">by {shortKey(item.seller)}</p>
 
 			<p data-testid={`storefront-auction-${item.d}-phase`} className="text-sm text-foreground">

@@ -2,6 +2,7 @@ import { cn } from '@ui/utils/cn'
 import { Fragment, useState, type ReactNode } from 'react'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { useStorefrontContext } from '../StorefrontContext'
+import { StorefrontLink } from '../StorefrontLink'
 import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import type { AuctionListItem } from './AuctionListBlock'
 import { AccentTitle, MagazineImage, formatCountdown, formatSats, type MagazineProduct } from './MagazineBlocks'
@@ -63,7 +64,12 @@ function BentoLot({
 	const title = item.title?.trim() || item.d
 	const big = slot === 'a'
 	return (
-		<a className={cn('zn-bx', `zn-bx-${slot}`)} href={href} data-testid={`storefront-bento-lot-${item.d}`} data-phase={item.phase}>
+		<StorefrontLink
+			className={cn('zn-bx', `zn-bx-${slot}`)}
+			href={href}
+			data-testid={`storefront-bento-lot-${item.d}`}
+			data-phase={item.phase}
+		>
 			<MagazineImage src={item.imageUrl} alt={title} eager={big} />
 			<div className="zn-tl">
 				<span className="mz-pill" data-phase={live ? 'open' : 'ended'}>
@@ -95,7 +101,7 @@ function BentoLot({
 					{big ? null : <b>{formatSats(bidOf(item))}</b>}
 				</div>
 			</div>
-		</a>
+		</StorefrontLink>
 	)
 }
 
@@ -310,7 +316,12 @@ export function ClosingPicksBlock({
 					const live = item.phase === 'open'
 					return (
 						<li key={item.coordinate}>
-							<a className="zn-rr" href={auctionHref(item.coordinate)} data-testid={`storefront-closing-${item.d}`} data-phase={item.phase}>
+							<StorefrontLink
+								className="zn-rr"
+								href={auctionHref(item.coordinate)}
+								data-testid={`storefront-closing-${item.d}`}
+								data-phase={item.phase}
+							>
 								<span className="zn-n">{index + 1}</span>
 								<span className="zn-th">
 									<MagazineImage src={item.imageUrl} />
@@ -325,7 +336,7 @@ export function ClosingPicksBlock({
 									{live ? formatCountdown(item.endsAt, now) : 'Ended'}
 									<small>{live ? 'left' : 'closed'}</small>
 								</span>
-							</a>
+							</StorefrontLink>
 						</li>
 					)
 				})}
@@ -346,7 +357,7 @@ export function ClosingPicksBlock({
 		pinboard = (
 			<div className="zn-pol">
 				{cards.map((product) => (
-					<a key={product.key} className="zn-po" href={product.href} data-testid="storefront-polaroid">
+					<StorefrontLink key={product.key} className="zn-po" href={product.href} data-testid="storefront-polaroid">
 						<span className="zn-ph">
 							<MagazineImage src={product.imageUrl} alt={product.title} />
 							{product.seller ?? null}
@@ -356,7 +367,7 @@ export function ClosingPicksBlock({
 							<span>{product.price}</span>
 							{buttonLabel.trim() ? <i>{buttonLabel}</i> : null}
 						</span>
-					</a>
+					</StorefrontLink>
 				))}
 			</div>
 		)

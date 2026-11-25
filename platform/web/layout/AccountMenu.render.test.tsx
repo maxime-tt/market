@@ -137,6 +137,8 @@ const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { AccountMenu } = await import('./AccountMenu')
 const { authStore } = await import('@platform/web/auth/authStore')
+// Loaded beside the menu's own module graph so the DOM globals are installed first.
+const { uiActions } = await import('@platform/web/app/uiStore')
 
 const USER_PUBKEY = 'a'.repeat(64)
 
@@ -233,6 +235,32 @@ afterEach(async () => {
 	})
 	container.remove()
 	authStore.setState(() => INITIAL_AUTH_STATE)
+})
+
+// ---------------------------------------------------------------------------
+// The signed-out trigger
+// ---------------------------------------------------------------------------
+
+describe('AccountMenu — signed out', () => {
+	test('opens the login dialog directly, with no menu in between', async () => {
+		authStore.setState(() => INITIAL_AUTH_STATE)
+		await renderMenu()
+
+		const calls: string[] = []
+		const original = uiActions.openDialog
+		Object.assign(uiActions, { openDialog: (dialog: string) => calls.push(dialog) })
+		try {
+			await act(async () => {
+				press(required('account-menu-trigger'))
+			})
+			await flush()
+		} finally {
+			Object.assign(uiActions, { openDialog: original })
+		}
+
+		expect(calls).toEqual(['login'])
+		expect(element('account-menu-content')).toBeNull()
+	})
 })
 
 // ---------------------------------------------------------------------------

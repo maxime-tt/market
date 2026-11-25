@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { getProductId, getProductTitle, type ProductReadEvent } from '@sdk/commerce/discovery'
 import { STOREFRONT_TUNE_DEFAULTS, type StorefrontBlock, type StorefrontPage } from '@sdk/commerce/storefront/storefrontPage'
 import { StorefrontProvider } from './StorefrontContext'
-import { StorefrontLink } from './StorefrontLink'
+import { shouldNavigateStorefrontLink, StorefrontLink } from './StorefrontLink'
 import { MiniMarkdown } from './MiniMarkdown'
 import { StorefrontBlockView, StorefrontRenderer, type StorefrontDataSlots } from './StorefrontRenderer'
 import { HeroBlock } from './blocks/HeroBlock'
@@ -169,7 +169,18 @@ describe('StorefrontRenderer', () => {
 			{ type: 'Spacer', props: { id: 'b9', size: 'sm' } },
 			{
 				type: 'AuctionList',
-				props: { id: 'b10', title: 'Live', source: 'mine', auctionCoordinates: [], limit: 6, emptyMessage: '', layout: 'grid', sort: 'ending', linkLabel: '', linkHref: '' },
+				props: {
+					id: 'b10',
+					title: 'Live',
+					source: 'mine',
+					auctionCoordinates: [],
+					limit: 6,
+					emptyMessage: '',
+					layout: 'grid',
+					sort: 'ending',
+					linkLabel: '',
+					linkHref: '',
+				},
 			},
 		]
 		for (const block of blocks) {
@@ -206,6 +217,33 @@ describe('StorefrontLink', () => {
 		)
 		expect(markup).not.toContain('<a')
 		expect(markup).toContain('data-storefront-href="https://example.com"')
+	})
+
+	test('an internal press belongs to the host router only when it is a plain left press', () => {
+		const plain = { defaultPrevented: false, button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+
+		expect(shouldNavigateStorefrontLink(plain, true, true)).toBe(true)
+		// No host navigation (server render, widget gallery) → the anchor stays the browser's.
+		expect(shouldNavigateStorefrontLink(plain, true, false)).toBe(false)
+		// Cross-origin links are never the router's.
+		expect(shouldNavigateStorefrontLink(plain, false, true)).toBe(false)
+		// Modified and non-primary presses keep the browser's own behaviour.
+		expect(shouldNavigateStorefrontLink({ ...plain, metaKey: true }, true, true)).toBe(false)
+		expect(shouldNavigateStorefrontLink({ ...plain, ctrlKey: true }, true, true)).toBe(false)
+		expect(shouldNavigateStorefrontLink({ ...plain, button: 2 }, true, true)).toBe(false)
+		// A child handler that already acted wins.
+		expect(shouldNavigateStorefrontLink({ ...plain, defaultPrevented: true }, true, true)).toBe(false)
+	})
+
+	test('a host navigation leaves the internal anchor and its href intact', () => {
+		const markup = renderToStaticMarkup(
+			createElement(StorefrontProvider, {
+				value: { pubkey: AUTHOR, isEditing: false, navigate: () => {} },
+				children: createElement(StorefrontLink, { href: '/products/p', children: 'In app' }),
+			}),
+		)
+		expect(markup).toContain('<a href="/products/p"')
+		expect(markup).not.toContain('target="_blank"')
 	})
 })
 

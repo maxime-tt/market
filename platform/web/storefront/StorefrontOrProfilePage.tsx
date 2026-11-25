@@ -3,6 +3,7 @@ import { StorefrontRenderer } from '@ui/storefront'
 import { LoadingState } from '@ui/shared/loading-state'
 import { isValidHexKey } from '@sdk/core/utils/utils'
 import { profileByIdentifierQueryOptions } from '@platform/web/profiles/profileQuery'
+import { useNavigate } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { authStore } from '@platform/web/auth/authStore'
 import { shouldRenderStorefrontPage, useStorefrontPage } from './storefrontQuery'
@@ -24,6 +25,7 @@ import { useQuery } from '@tanstack/react-query'
  * they find out in the builder, which validates strictly before signing.
  */
 export function StorefrontOrProfilePage({ profileId }: { profileId: string }) {
+	const navigate = useNavigate()
 	const { user } = useStore(authStore)
 	const isDraftPreview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'draft'
 	// npub, nprofile and NIP-05 identifiers all have to become a hex pubkey
@@ -47,7 +49,7 @@ export function StorefrontOrProfilePage({ profileId }: { profileId: string }) {
 	// their validated local draft (or their stored page when no draft exists),
 	// without publishing or exposing that draft to other visitors.
 	if (previewPage && previewPage.content.length > 0) {
-		return <StorefrontRenderer page={previewPage} pubkey={pubkey} slots={storefrontBlockSlots} />
+		return <StorefrontRenderer page={previewPage} pubkey={pubkey} slots={storefrontBlockSlots} navigate={(href) => navigate({ href })} />
 	}
 
 	// Both queries are in flight concurrently, so this waits on the slower of
@@ -61,7 +63,14 @@ export function StorefrontOrProfilePage({ profileId }: { profileId: string }) {
 	}
 
 	if (shouldRenderStorefrontPage(storefront) && storefront.pubkey) {
-		return <StorefrontRenderer page={storefront.page} pubkey={storefront.pubkey} slots={storefrontBlockSlots} />
+		return (
+			<StorefrontRenderer
+				page={storefront.page}
+				pubkey={storefront.pubkey}
+				slots={storefrontBlockSlots}
+				navigate={(href) => navigate({ href })}
+			/>
+		)
 	}
 
 	return <ProfilePage profileId={profileId} />

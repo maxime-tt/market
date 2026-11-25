@@ -6,7 +6,8 @@
  * with one trigger and one menu, at every width — the small-screen gating that hid the wallet, dashboard and
  * sign-out on phones (the deleted `Header.tsx`) is gone, because a dropdown works at any size.
  *
- * - **Signed out** the menu holds one item, "Sign in", firing the same action the old login button did.
+ * - **Signed out** the trigger is the sign-in action itself: a one-item menu would only add a press before
+ *   the login dialog, which is the only thing it can offer.
  * - **Signed in** it holds the identity header (avatar, npub, how the session is signed in), profile, wallet,
  *   the seller door (ADR-0049 §6: "Become a seller" or "Seller dashboard"), the buyer entries that left the
  *   dashboard (Your Purchases, Messages, Preferences), cart (with its item count), the currency submenu and
@@ -212,21 +213,9 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 	const totalItems = Object.values(cart.products).reduce((total, product) => total + product.amount, 0)
 	const pubkey = user?.pubkey ?? null
 
-	/** Signed out, the trigger is still a menu button — opening it is how a signed-out visitor signs in. */
-	const trigger = (
-		<button
-			ref={triggerRef}
-			type="button"
-			data-testid="account-menu-trigger"
-			data-slot="account-menu-trigger"
-			aria-label="Account menu"
-			className={cn(
-				'inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-high transition-colors hover:bg-fill-ink hover:text-on-fill-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-				className,
-			)}
-		>
-			{isAuthenticated && pubkey ? <AvatarHost pubkey={pubkey} className="h-6 w-6" /> : <User className="size-5" aria-hidden />}
-		</button>
+	const triggerClassName = cn(
+		'inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-high transition-colors hover:bg-fill-ink hover:text-on-fill-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+		className,
 	)
 
 	if (isAuthenticating) {
@@ -243,6 +232,39 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 			</button>
 		)
 	}
+
+	/**
+	 * Signed out there is exactly one destination: the login dialog. A dropdown
+	 * whose only row repeats that press would make the visitor choose the same
+	 * thing twice, so the trigger opens the dialog directly.
+	 */
+	if (!isAuthenticated || !pubkey) {
+		return (
+			<button
+				type="button"
+				data-testid="account-menu-trigger"
+				data-slot="account-menu-trigger"
+				aria-label="Sign in"
+				className={triggerClassName}
+				onClick={() => uiActions.openDialog('login')}
+			>
+				<User className="size-5" aria-hidden />
+			</button>
+		)
+	}
+
+	const trigger = (
+		<button
+			ref={triggerRef}
+			type="button"
+			data-testid="account-menu-trigger"
+			data-slot="account-menu-trigger"
+			aria-label="Account menu"
+			className={triggerClassName}
+		>
+			<AvatarHost pubkey={pubkey} className="h-6 w-6" />
+		</button>
+	)
 
 	return (
 		<Popover open={walletOpen} onOpenChange={setWalletOpen}>
@@ -274,7 +296,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 						setWalletOpen(true)
 					}}
 				>
-					{panel === 'notifications' && isAuthenticated ? (
+					{panel === 'notifications' ? (
 						/* The notifications panel, in place of the root rows and in the same anchored position
 						   (ADR-0049 §8). It is a list of rows — links and buttons, no inputs — so it stays in
 						   the menu content; a back control returns to the root panel, and "See all" leaves for
@@ -309,7 +331,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								</Link>
 							</DropdownMenuItem>
 						</div>
-					) : isAuthenticated && pubkey ? (
+					) : (
 						<>
 							{/* Identity: who, and how the session is signed in. */}
 							<DropdownMenuLabel className="flex items-center gap-2 px-2 py-2">
@@ -471,15 +493,6 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								<span>Sign out</span>
 							</DropdownMenuItem>
 						</>
-					) : (
-						<DropdownMenuItem
-							data-testid="login-button"
-							className={cn(ITEM_CLASS, 'px-3 py-2')}
-							onSelect={() => uiActions.openDialog('login')}
-						>
-							<User className={ICON_CLASS} aria-hidden />
-							<span>Sign in</span>
-						</DropdownMenuItem>
 					)}
 				</DropdownMenuContent>
 			</DropdownMenu>

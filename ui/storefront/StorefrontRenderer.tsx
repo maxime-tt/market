@@ -278,11 +278,13 @@ export interface StorefrontRendererProps {
 	className?: string
 	/** Data-bound block renderers supplied by the host; see `StorefrontDataSlots`. */
 	slots?: StorefrontDataSlots
+	/** In-app navigation for internal links, supplied by the client host. */
+	navigate?: (href: string) => void
 }
 
-export function StorefrontRenderer({ page, pubkey, className, slots }: StorefrontRendererProps) {
+export function StorefrontRenderer({ page, pubkey, className, slots, navigate }: StorefrontRendererProps) {
 	return (
-		<StorefrontProvider value={{ pubkey, isEditing: false }}>
+		<StorefrontProvider value={{ pubkey, isEditing: false, navigate }}>
 			<StorefrontRoot props={page.root.props} className={className}>
 				{page.content.map((block) => (
 					<StorefrontBlockView key={block.props.id} block={block} slots={slots} />

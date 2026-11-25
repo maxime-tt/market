@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { EmptyState } from '@ui/shared/empty-state'
 import { ErrorState } from '@ui/shared/error-state'
@@ -42,6 +43,7 @@ export function StorefrontAddressPage({
 	 */
 	variant?: 'page' | 'embedded'
 }) {
+	const navigate = useNavigate()
 	const { data: config, isLoading: isLoadingConfig } = useConfigQuery()
 	// The app key comes from the public app config (`useConfigQuery`) when the
 	// caller does not already know it. A caller that does — the served page knows
@@ -79,7 +81,7 @@ export function StorefrontAddressPage({
 	}
 
 	if (shouldRenderStorefrontPage(page) && page.pubkey) {
-		return <StorefrontRenderer page={page.page} pubkey={page.pubkey} slots={storefrontBlockSlots} />
+		return <StorefrontRenderer page={page.page} pubkey={page.pubkey} slots={storefrontBlockSlots} navigate={(href) => navigate({ href })} />
 	}
 
 	// Absent, disabled, zero-block and unparseable pages all land here: a

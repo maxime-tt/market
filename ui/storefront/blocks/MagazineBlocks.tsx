@@ -2,6 +2,7 @@ import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { cn } from '@ui/utils/cn'
 import { Fragment, type ReactNode } from 'react'
 import { useStorefrontContext } from '../StorefrontContext'
+import { StorefrontLink } from '../StorefrontLink'
 import type { ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import type { AuctionListItem } from './AuctionListBlock'
 import { StorefrontEditorHint } from './shared'
@@ -96,9 +97,9 @@ export function MagazineHead({
 				{subtitle?.trim() ? <div className="mz-sub">{subtitle}</div> : null}
 			</div>
 			{hasLink ? (
-				<a className="mz-link" href={linkHref}>
+				<StorefrontLink className="mz-link" href={linkHref ?? ''}>
 					{linkLabel} →
-				</a>
+				</StorefrontLink>
 			) : null}
 		</div>
 	)
@@ -271,7 +272,7 @@ export function CoverAuctionBlock({
 	return (
 		<div className="mz-wrap">
 			<section className={cn('mz-cover', isEditing && 'pointer-events-none')} data-testid="storefront-cover-auction">
-				<a className="mz-cover-ph" href={href} aria-label={title}>
+				<StorefrontLink className="mz-cover-ph" href={href} aria-label={title}>
 					<span className="mz-clip">
 						<MagazineImage src={item.imageUrl} eager />
 					</span>
@@ -279,7 +280,7 @@ export function CoverAuctionBlock({
 						{live ? 'Live' : 'Ended'}
 					</span>
 					{sticker.trim() ? <span className="mz-sticker">{sticker}</span> : null}
-				</a>
+				</StorefrontLink>
 				<div>
 					{kicker.trim() ? <div className="mz-kicker">{kicker}</div> : null}
 					<h1>{title}</h1>
@@ -304,12 +305,12 @@ export function CoverAuctionBlock({
 						</div>
 					</div>
 					<div className="mz-actions">
-						<a className="mz-btn" href={href}>
+						<StorefrontLink className="mz-btn" href={href}>
 							{ctaLabel.trim() || 'Open the lot'} →
-						</a>
-						<a className="mz-btn mz-btn-ghost" href={allAuctionsHref}>
+						</StorefrontLink>
+						<StorefrontLink className="mz-btn mz-btn-ghost" href={allAuctionsHref}>
 							All auctions
-						</a>
+						</StorefrontLink>
 					</div>
 					<div className="mz-by">
 						{renderSeller ? renderSeller(item.seller) : null}
@@ -328,7 +329,7 @@ export function CoverAuctionBlock({
 export function ClosingAuctionCard({ item, now, href }: { item: AuctionListItem; now: number; href: string }) {
 	const label = item.title?.trim() || item.d
 	return (
-		<a className="mz-cc" href={href} data-testid={`storefront-auction-${item.d}`} data-phase={item.phase}>
+		<StorefrontLink className="mz-cc" href={href} data-testid={`storefront-auction-${item.d}`} data-phase={item.phase}>
 			<div className="mz-ph">
 				<MagazineImage src={item.imageUrl} />
 				<span className="mz-cd">{item.phase === 'open' ? formatCountdown(item.endsAt, now) : 'Ended'}</span>
@@ -343,7 +344,7 @@ export function ClosingAuctionCard({ item, now, href }: { item: AuctionListItem;
 					<i style={{ width: `${item.phase === 'open' ? elapsedPercent(item, now) : 100}%` }} />
 				</div>
 			</div>
-		</a>
+		</StorefrontLink>
 	)
 }
 
@@ -351,7 +352,7 @@ export function TallAuctionCard({ item, now, href }: { item: AuctionListItem; no
 	const label = item.title?.trim() || item.d
 	const live = item.phase === 'open'
 	return (
-		<a className="mz-lc" href={href} data-testid={`storefront-auction-${item.d}`} data-phase={item.phase}>
+		<StorefrontLink className="mz-lc" href={href} data-testid={`storefront-auction-${item.d}`} data-phase={item.phase}>
 			<div className="mz-ph">
 				<MagazineImage src={item.imageUrl} />
 				<span className="mz-pill" data-phase={live ? 'open' : 'ended'}>
@@ -364,7 +365,7 @@ export function TallAuctionCard({ item, now, href }: { item: AuctionListItem; no
 				<span>{item.bidCount === 1 ? '1 bid' : `${item.bidCount} bids`}</span>
 				<b>{formatSats(bidOf(item))} sats</b>
 			</div>
-		</a>
+		</StorefrontLink>
 	)
 }
 
@@ -446,7 +447,7 @@ export function ProductSpreadBlock({
 		<div className={cn('mz-wrap mz-sec', isEditing && 'pointer-events-none')} data-testid="storefront-product-spread">
 			<MagazineHead title={title} linkLabel={linkLabel} linkHref={linkHref} />
 			<div className="mz-spread">
-				<a className="mz-big" href={lead.href}>
+				<StorefrontLink className="mz-big" href={lead.href}>
 					<MagazineImage src={lead.imageUrl} alt={lead.title} />
 					<div className="mz-cap">
 						<div className="mz-kicker">{kicker(0)}</div>
@@ -459,11 +460,11 @@ export function ProductSpreadBlock({
 							<span className="mz-btn">View item →</span>
 						</div>
 					</div>
-				</a>
+				</StorefrontLink>
 				{rest.length > 0 ? (
 					<div className="mz-stack">
 						{rest.map((product, index) => (
-							<a key={product.key} className="mz-sm" href={product.href}>
+							<StorefrontLink key={product.key} className="mz-sm" href={product.href}>
 								<div className="mz-ph">
 									<MagazineImage src={product.imageUrl} alt={product.title} />
 								</div>
@@ -477,7 +478,7 @@ export function ProductSpreadBlock({
 										<span className="mz-chip">View</span>
 									</div>
 								</div>
-							</a>
+							</StorefrontLink>
 						))}
 					</div>
 				) : null}
@@ -556,7 +557,7 @@ export function CollectionRowBlock({
 					{items.map((collection) => {
 						const images = collection.images.slice(0, 3)
 						return (
-							<a key={collection.key} className="mz-col" href={collection.href}>
+							<StorefrontLink key={collection.key} className="mz-col" href={collection.href}>
 								<div className="mz-g" data-count={Math.max(1, images.length)}>
 									{(images.length > 0 ? images : ['']).map((src, index) => (
 										<div key={index}>
@@ -574,7 +575,7 @@ export function CollectionRowBlock({
 										</>
 									) : null}
 								</p>
-							</a>
+							</StorefrontLink>
 						)
 					})}
 				</div>
@@ -703,7 +704,7 @@ export function CollectionTiles({ collections }: { collections: MagazineCollecti
 	return (
 		<div className="zn-tiles" data-testid="storefront-collection-tiles">
 			{collections.map((collection) => (
-				<a key={collection.key} className="zn-cl" href={collection.href}>
+				<StorefrontLink key={collection.key} className="zn-cl" href={collection.href}>
 					<small>{collection.itemCount === 1 ? '1 item' : `${collection.itemCount} items`}</small>
 					<h3>{collection.title}</h3>
 					<span className="zn-fan" aria-hidden>
@@ -713,7 +714,7 @@ export function CollectionTiles({ collections }: { collections: MagazineCollecti
 							</span>
 						))}
 					</span>
-				</a>
+				</StorefrontLink>
 			))}
 		</div>
 	)
@@ -730,7 +731,7 @@ export function CategoryBentoHead({ title, linkLabel, href }: { title: string; l
 				<AccentTitle text={title} />
 			</h2>
 			<span className="zn-ln" aria-hidden />
-			<a href={href}>{linkLabel.trim() || 'See all'} →</a>
+			<StorefrontLink href={href}>{linkLabel.trim() || 'See all'} →</StorefrontLink>
 		</div>
 	)
 }
@@ -739,7 +740,7 @@ export function CategoryBento({ items, badge }: { items: MagazineProduct[]; badg
 	return (
 		<div className="zn-cg" data-count={items.length}>
 			{items.slice(0, 5).map((product, index) => (
-				<a key={product.key} className="zn-pc" href={product.href}>
+				<StorefrontLink key={product.key} className="zn-pc" href={product.href}>
 					<span className="zn-ph">
 						<MagazineImage src={product.imageUrl} alt={product.title} />
 					</span>
@@ -751,7 +752,7 @@ export function CategoryBento({ items, badge }: { items: MagazineProduct[]; badg
 						</span>
 						<span className="zn-p">{product.price}</span>
 					</span>
-				</a>
+				</StorefrontLink>
 			))}
 		</div>
 	)
