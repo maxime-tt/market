@@ -24,32 +24,32 @@ import type { WidgetLibrary } from '../libraries'
 const IMAGE =
 	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Crect width='200' height='200' fill='%23525252'/%3E%3Ccircle cx='100' cy='80' r='36' fill='%23888888'/%3E%3Crect x='60' y='128' width='80' height='14' fill='%23888888'/%3E%3C/svg%3E"
 
-const SELLER_PUBKEY = 'd943e96d0c7828b0e0c2b2d1f0a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c782'
-const BUYER_PUBKEY = 'aabb0011223344556677889900aabbccddeeff0011223344556677889900aabb'
+const SELLER_ID = 'd943e96d0c7828b0e0c2b2d1f0a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c782'
+const BUYER_ID = 'aabb0011223344556677889900aabbccddeeff0011223344556677889900aabb'
 
 /** Full collection event: title, summary, description, header image and two product references. */
 const collectionEvent = {
-	pubkey: SELLER_PUBKEY,
+	pubkey: SELLER_ID,
 	content: 'Hand-picked miners that ship before the difficulty bump.',
 	tags: [
 		['d', 'autumn-drops'],
 		['title', 'Autumn Drops'],
 		['summary', 'Fresh hardware for the heating season.'],
 		['image', IMAGE],
-		['a', `30402:${SELLER_PUBKEY}:antminer-s21`],
-		['a', `30402:${SELLER_PUBKEY}:whatscheck-plug`],
+		['a', `30402:${SELLER_ID}:antminer-s21`],
+		['a', `30402:${SELLER_ID}:whatscheck-plug`],
 	],
 }
 
 /** Bare collection event: every view falls back to its default copy. */
 const bareCollectionEvent = {
-	pubkey: SELLER_PUBKEY,
+	pubkey: SELLER_ID,
 	tags: [['d', 'bare-collection']],
 }
 
 /** On-sale product with an image, a price and stock. */
 const productEvent = {
-	pubkey: SELLER_PUBKEY,
+	pubkey: SELLER_ID,
 	created_at: 1729500000,
 	content: 'A quiet, efficient home miner in original packaging.',
 	tags: [
@@ -64,7 +64,7 @@ const productEvent = {
 
 /** Hidden product with no image: exercises the placeholder box and the muted eye. */
 const hiddenProductEvent = {
-	pubkey: SELLER_PUBKEY,
+	pubkey: SELLER_ID,
 	content: 'Draft listing, not yet browsable.',
 	tags: [
 		['d', 'test-rig'],
@@ -75,9 +75,9 @@ const hiddenProductEvent = {
 
 /** Two counted orders (one placed by the user, one received) plus an unrelated one. */
 const overviewOrders = [
-	{ order: { pubkey: BUYER_PUBKEY, tags: [['p', SELLER_PUBKEY]] } },
-	{ order: { pubkey: SELLER_PUBKEY, tags: [['p', BUYER_PUBKEY]] } },
-	{ order: { pubkey: BUYER_PUBKEY, tags: [['p', BUYER_PUBKEY]] } },
+	{ order: { pubkey: BUYER_ID, tags: [['p', SELLER_ID]] } },
+	{ order: { pubkey: SELLER_ID, tags: [['p', BUYER_ID]] } },
+	{ order: { pubkey: BUYER_ID, tags: [['p', BUYER_ID]] } },
 ]
 
 /** Test-label dialog demo: held closed at rest like `ConfirmDialogDemo`, driven by the button view. */
@@ -164,7 +164,7 @@ export const dashboard: WidgetLibrary = {
 				<DashboardOverviewStats
 					products={[productEvent, hiddenProductEvent]}
 					orders={overviewOrders}
-					userPubkey={SELLER_PUBKEY}
+					userPubkey={SELLER_ID}
 					conversationCount={4}
 					isLoading={false}
 				/>
@@ -176,7 +176,7 @@ export const dashboard: WidgetLibrary = {
 				<DashboardOverviewStats
 					products={[productEvent, hiddenProductEvent]}
 					orders={overviewOrders}
-					userPubkey={SELLER_PUBKEY}
+					userPubkey={SELLER_ID}
 					conversationCount={4}
 					isLoading
 				/>
