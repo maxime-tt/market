@@ -23,6 +23,7 @@ import { cn } from '@ui/utils/cn'
 import { getItemTestLabelCoordinate } from '@sdk/config/testLabelFilters'
 import { TestListingNoticeHost } from '@platform/web/config/testListingNoticeHost'
 import type { NDKEvent } from '@platform/web/readContext'
+import { getNormalizedProfileDisplayName, getNormalizedProfilePicture, useProfile } from '@platform/web/profiles/profileQuery'
 import { ProductCardView } from '@ui/products/product-card-view'
 
 export interface ProductCardHostProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -56,6 +57,14 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 	const cart = useCart()
 	const queryClient = useQueryClient()
 	const { user, isAuthenticated } = useAuth()
+
+	// The polaroid's seller chip: the seller's picture and display name from
+	// their profile. Shown only once there is a name — an npub on a photo reads
+	// as noise, not a person (same rule as the storefront pinboard's chip).
+	const { data: sellerProfileData } = useProfile(product.pubkey)
+	const sellerProfile = sellerProfileData?.profile
+	const sellerName = getNormalizedProfileDisplayName(sellerProfile) ?? undefined
+	const sellerPicture = getNormalizedProfilePicture(sellerProfile)
 
 	const isOwnProduct = isAuthenticated && user?.pubkey === product.pubkey
 
@@ -95,7 +104,7 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 			to={productPath(product)}
 			onClick={handleProductClick}
 			className={cn(
-				'flex flex-col w-full max-w-full rounded-[22px] text-text-high cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring',
+				'flex flex-col w-full max-w-full rounded-[6px] text-text-high cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring',
 				className,
 			)}
 			data-testid="product-card"
@@ -108,6 +117,8 @@ export function ProductCardHost({ product, className }: ProductCardHostProps) {
 				isAddingToCart={isAddingToCart}
 				showConfirmation={showConfirmation}
 				onAddToCart={handleAddToCart}
+				sellerName={sellerName}
+				sellerPicture={sellerPicture}
 				renderImage={(src, alt) => <Media src={src} alt={alt} className="h-full w-full object-cover" />}
 				renderPrice={(priceTag) => (
 					<PriceDisplayHost priceValue={Number.parseFloat(priceTag[1])} originalCurrency={priceTag[2] || 'SATS'} variant="card" />

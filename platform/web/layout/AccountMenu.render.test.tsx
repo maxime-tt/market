@@ -108,6 +108,12 @@ mock.module('@platform/web/wallet/CocoWalletPanelHost', () => ({
 	CocoWalletPanelHost: () => createElement('div', { 'data-testid': 'wallet-panel-stub' }, 'Deposit'),
 }))
 
+// The history glance reads the cashu store (I/O); like the panel host it rides with, it is not
+// what these gestures are about.
+mock.module('@platform/web/wallet/WalletRecentActivityHost', () => ({
+	WalletRecentActivityHost: () => createElement('div', { 'data-testid': 'wallet-recent-activity-stub' }),
+}))
+
 mock.module('@platform/web/profiles/userCardHosts', () => ({
 	AvatarHost: () => createElement('div', { 'data-testid': 'avatar-stub' }),
 }))
