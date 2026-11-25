@@ -106,14 +106,50 @@ export const fetchCollectionByATag = async (pubkey: string, dTag: string) => {
 	return await fetchEventByNaddr(naddr)
 }
 
+/** The kind an addressable collection lives under. */
+const COLLECTION_KIND = 30405
+
 /**
- * Fetches a collection by ID (supports both d-tag and event ID)
- * Tries d-tag first, then event ID if the input is 64 characters long
- * @param id The d-tag identifier or event ID of the collection
+ * Reads a `30405:<pubkey>:<d>` coordinate, the form the app itself emits
+ * (`getCollectionCoordinates`) and the search index stores.
+ *
+ * A coordinate is neither a d-tag nor an event id, so it can only resolve through the
+ * a-tag/naddr path. The `d` half may contain `:` (the live index has `Dark Roast`), so
+ * everything after the second separator is the identifier. A coordinate whose pubkey is
+ * not a 64-hex key is not treated as one: `naddrEncode` would throw on it.
+ * @returns The coordinate's parts, or null when `id` is not a usable coordinate
+ */
+export const parseCollectionCoordinate = (id: string): { pubkey: string; dTag: string } | null => {
+	const prefix = `${COLLECTION_KIND}:`
+	if (!id.startsWith(prefix)) return null
+
+	const rest = id.slice(prefix.length)
+	const separator = rest.indexOf(':')
+	if (separator === -1) return null
+
+	const pubkey = rest.slice(0, separator)
+	const dTag = rest.slice(separator + 1)
+	if (!isValidHexKey(pubkey) || !dTag) return null
+
+	return { pubkey, dTag }
+}
+
+/**
+ * Fetches a collection by ID (supports a coordinate, a d-tag, and an event ID)
+ * Tries a `30405:<pubkey>:<d>` coordinate first, then the d-tag, then the event ID if
+ * the input is 64 characters long.
+ * @param id The collection coordinate, d-tag identifier, or event ID
  * @returns The collection event or null if not found
  */
 export const fetchCollectionById = async (id: string): Promise<NDKEvent | null> => {
 	if (!id) return null
+
+	// A coordinate carries its author, so it resolves through the existing a-tag/naddr
+	// path — no `#d` lookup, which would search for the literal `30405:…:…` string.
+	const coordinate = parseCollectionCoordinate(id)
+	if (coordinate) {
+		return await fetchCollectionByATag(coordinate.pubkey, coordinate.dTag)
+	}
 
 	// First try fetching by d-tag
 	let collection = await fetchCollection(id)
