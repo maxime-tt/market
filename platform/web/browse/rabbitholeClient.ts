@@ -343,8 +343,15 @@ export const RABBITHOLE_TIMEOUT_HEADROOM_MS = 3_000
  */
 export const RABBITHOLE_DEFAULT_TIMEOUT_MS = RABBITHOLE_SERVICE_TOTAL_DEADLINE_MS + RABBITHOLE_TIMEOUT_HEADROOM_MS
 
-/** The loopback API (the service binds to loopback; public exposure is a reverse-proxy decision for the owner). */
-export const RABBITHOLE_DEFAULT_BASE = 'http://127.0.0.1:7711'
+/**
+ * The base the browser posts to when the caller passes none.
+ *
+ * The service binds loopback on the SERVER's box, and a page on a public origin
+ * that dials `127.0.0.1` reaches the visitor's own machine and trips Chrome's
+ * local-network permission prompt. The same-origin proxy is the only base the
+ * browser may use; server-side callers always pass their own base explicitly.
+ */
+export const RABBITHOLE_DEFAULT_BASE = '/api/browse-search'
 
 /**
  * A snapshot of a read that is still running.

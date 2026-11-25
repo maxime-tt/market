@@ -108,9 +108,18 @@ export function getBrowseSearchProvider(): BrowseSearchProvider {
 	return browseSearchConfig.provider
 }
 
-/** The configured API base, or `undefined` to let the client use its loopback default. */
+/**
+ * The configured API base for the browser, with a same-origin fallback.
+ *
+ * A public page must never dial the service's loopback default: `127.0.0.1` in
+ * a visitor's browser is the visitor's own machine, and Chrome raises its
+ * local-network permission prompt for it. When the host selected the service
+ * but published no base URL, the proxy under the app's own origin is the only
+ * base the browser may use.
+ */
 export function getBrowseSearchBaseUrl(): string | undefined {
-	return browseSearchConfig.baseUrl
+	if (browseSearchConfig.baseUrl) return browseSearchConfig.baseUrl
+	return browseSearchConfig.provider === 'rabbithole' ? '/api/browse-search' : undefined
 }
 
 /** Reset the switch to its defaults (`local`, no base override), primarily for tests. */
@@ -484,6 +493,32 @@ export interface SellerListingsResult {
  */
 export async function fetchSellerListings(pubkey: string, limit = 50): Promise<SellerListingsResult> {
 	if (!isValidHexKey(pubkey)) return { listings: [], eose: [], pending: [] }
+
+	// ADR-0054 D8: when the instance has the index, a seller's listings come from
+	// the same search service the browse feed uses. The app's own relay set is a
+	// subset of where a seller publishes; the index records the relays that
+	// actually observed each listing and the server fetches the payloads there.
+	// Without this, a seller whose listings are all outside the app's three relays
+	// reads as "3 relays responded with 0 products".
+	if (getBrowseSearchProvider() === 'rabbithole') {
+		try {
+			const result = await rabbitholeSearch(
+				{ q: '', limit, filters: [`pubkey = ${JSON.stringify(pubkey)}`] },
+				{ baseUrl: getBrowseSearchBaseUrl() },
+			)
+			// The same post-processing the local read applies: one event per listing
+			// address, deleted and blacklisted excluded, only purchasable listings,
+			// and one row per product family.
+			const latest = dedupeByCoordinate(result.events)
+			const listings = collapseProductFamilyEvents(
+				filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'purchasable')),
+			)
+			return { listings, eose: result.eose, pending: result.pending }
+		} catch {
+			// The index is an accelerator, never a dependency: an unreachable service
+			// falls back to the local relay stream exactly as the browse read does.
+		}
+	}
 
 	const context = getReadContext()
 	const events: NostrEventLike[] = []

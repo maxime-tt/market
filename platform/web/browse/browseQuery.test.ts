@@ -192,7 +192,7 @@ describe('browse search provider switch', () => {
 		expect(localStreamCalls).toBe(0) // the local stream was not consulted
 	})
 
-	test('with no configured base URL the client keeps its loopback default', async () => {
+	test('with no configured base URL the browser uses the same-origin proxy, never loopback', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
 		const requestedUrls: string[] = []
 		stubFetch(async (input: RequestInfo | URL) => {
@@ -201,7 +201,7 @@ describe('browse search provider switch', () => {
 		})
 
 		await runQueryFn('ceramic mug')
-		expect(requestedUrls).toEqual(['http://127.0.0.1:7711/search'])
+		expect(requestedUrls).toEqual(['/api/browse-search/search'])
 	})
 
 	test('a configured base URL is honoured end to end (config → client)', async () => {
@@ -300,15 +300,15 @@ describe('browse search provider switch', () => {
 		// title and the body, so the category's listings are still reached — and
 		// relevance ranking orders what the exact-match filter used to narrow.
 		configureBrowseSearch({ provider: 'rabbithole' })
-		let sentBody: Record<string, unknown> | null = null
+		const sent = { body: null as Record<string, unknown> | null }
 		stubFetch(async (_url, init) => {
-			sentBody = JSON.parse((init as RequestInit).body as string)
+			sent.body = JSON.parse((init as RequestInit).body as string)
 			return ndjsonResponse([JSON.stringify({ type: 'search', candidateCount: 0, hits: [] }), rhOutcome('complete', [], [])])
 		})
 
 		await runQueryFn('pottery')
-		expect(sentBody).toMatchObject({ q: 'pottery' })
-		expect(sentBody).not.toHaveProperty('filters')
+		expect(sent.body).toMatchObject({ q: 'pottery' })
+		expect(sent.body).not.toHaveProperty('filters')
 	})
 
 	test('the local stream collapses a family to ONE row, preferring the parent', async () => {
@@ -512,6 +512,45 @@ describe('seller listings read', () => {
 		expect(result.pending).toEqual([])
 	})
 
+	test('an indexed instance reads the seller through the filtered search, not the local stream', async () => {
+		configureBrowseSearch({ provider: 'rabbithole' })
+		const seller = 'b'.repeat(64)
+		const indexed = listingEvent('indexed')
+		const sent = { body: null as Record<string, unknown> | null }
+		stubFetch(async (_url, init) => {
+			sent.body = JSON.parse((init as RequestInit).body as string)
+			return ndjsonResponse([
+				JSON.stringify({ type: 'search', candidateCount: 1, hits: [] }),
+				JSON.stringify({ type: 'event', event: indexed }),
+				rhOutcome('complete', ['wss://index-relay'], []),
+			])
+		})
+
+		const result = await fetchSellerListings(seller, 25)
+
+		// The app's own relay set is not consulted: the index knows where this
+		// seller's listings were observed, and the server fetched them there.
+		expect(localStreamCalls).toBe(0)
+		expect(sent.body?.q).toBe('')
+		expect(sent.body?.filters).toEqual([`pubkey = "${seller}"`])
+		expect(result.listings.map((listing) => listing.id)).toEqual(['indexed'])
+		expect(result.eose).toEqual(['wss://index-relay'])
+	})
+
+	test('falls back to the local relay stream when the index is unreachable', async () => {
+		configureBrowseSearch({ provider: 'rabbithole' })
+		extraStreamEvents = [listingEvent('fallback')]
+		stubFetch(async () => {
+			throw new Error('service down')
+		})
+
+		const result = await fetchSellerListings('b'.repeat(64))
+
+		expect(localStreamCalls).toBe(1)
+		expect(result.listings.map((listing) => listing.id)).toEqual(['fallback'])
+		expect(result.eose).toEqual(['wss://local'])
+	})
+
 	test('an invalid pubkey reads nothing', async () => {
 		const result = await fetchSellerListings('not-a-pubkey')
 		expect(result).toEqual({ listings: [], eose: [], pending: [] })
@@ -583,9 +622,9 @@ describe('seller listings read', () => {
 describe('browse facets — a term-only read, with no filter path at all', () => {
 	test('an empty term reads NOTHING — the state cannot exist', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
-		let sentBody: Record<string, unknown> | null = null
+		const sent = { body: null as Record<string, unknown> | null }
 		stubFetch(async (_url, init) => {
-			sentBody = JSON.parse((init as RequestInit).body as string)
+			sent.body = JSON.parse((init as RequestInit).body as string)
 			return ndjsonResponse([JSON.stringify({ type: 'search', candidateCount: 0, hits: [] }), rhOutcome('complete', [], [])])
 		})
 
@@ -594,28 +633,28 @@ describe('browse facets — a term-only read, with no filter path at all', () =>
 		// reach the provider at all — an empty term is exactly what let the facet
 		// probe answer over the whole index and put Health/Pharma on a Bitcoin page.
 		const result = await runQueryFn('')
-		expect(sentBody).toBeNull()
+		expect(sent.body).toBeNull()
 		expect(result.products).toEqual([])
 	})
 
 	test('no request ever carries a filter — the read is the term alone', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
-		let sentBody: Record<string, unknown> | null = null
+		const sent = { body: null as Record<string, unknown> | null }
 		stubFetch(async (_url, init) => {
-			sentBody = JSON.parse((init as RequestInit).body as string)
+			sent.body = JSON.parse((init as RequestInit).body as string)
 			return ndjsonResponse([JSON.stringify({ type: 'search', candidateCount: 0, hits: [] }), rhOutcome('complete', [], [])])
 		})
 
 		await runQueryFn('pottery')
-		expect(sentBody).toMatchObject({ q: 'pottery' })
-		expect(sentBody).not.toHaveProperty('filters')
+		expect(sent.body).toMatchObject({ q: 'pottery' })
+		expect(sent.body).not.toHaveProperty('filters')
 	})
 
 	test('the facet probe reads the unfiltered, index-only suggestion list', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
-		let sentBody: Record<string, unknown> | null = null
+		const sent = { body: null as Record<string, unknown> | null }
 		stubFetch(async (_url, init) => {
-			sentBody = JSON.parse((init as RequestInit).body as string)
+			sent.body = JSON.parse((init as RequestInit).body as string)
 			return ndjsonResponse([
 				JSON.stringify({
 					type: 'search',
@@ -635,8 +674,8 @@ describe('browse facets — a term-only read, with no filter path at all', () =>
 
 		// The probe carries the term but no filter — selecting a filter must not
 		// rotate the pill set it feeds.
-		expect(sentBody).toMatchObject({ q: 'mug', indexOnly: true, limit: 1 })
-		expect((sentBody as Record<string, unknown> | null)?.filters).toBeUndefined()
+		expect(sent.body).toMatchObject({ q: 'mug', indexOnly: true, limit: 1 })
+		expect(sent.body?.filters).toBeUndefined()
 		expect(facets).toEqual([
 			{ field: 'category_tags', value: 'pottery', count: 120, coverage: undefined, filter: undefined },
 			{ field: 'currency', value: 'USD', count: 61, coverage: undefined, filter: 'currency = "USD"' },
