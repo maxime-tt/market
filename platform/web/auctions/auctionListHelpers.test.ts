@@ -29,6 +29,9 @@ mock.module('@platform/web/config/blacklistStore', () => ({
 
 const ndkStoreMock = () => ({
 	getWriteRelays: () => [],
+	// `applesauceIo` imports these too (APP_RELAY_WRITES_ONLY, ADR-0032).
+	isAppRelayWritesOnly: () => false,
+	isRelayAllowed: () => true,
 	getWriteRelaySet: () => undefined,
 	fetchLatestAppEvent: async () => null,
 	ndkStore: {
