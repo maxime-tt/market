@@ -107,9 +107,15 @@ test('transaction history shows a UI send live and carries the account-menu glan
 	const glance = buyerPage.getByTestId('wallet-recent-activity')
 	await expect(glance).toBeVisible({ timeout: 15_000 })
 	await expect(glance.getByTestId('wallet-history-row').filter({ hasText: 'Sent ecash' }).first()).toBeVisible({ timeout: 15_000 })
+	await buyerPage.getByTestId('wallet-panel').screenshot({ path: test.info().outputPath('wallet-glance.png') })
 
 	// --- 5. "See all" is the exit to the screen (ADR-0049 §8) ---
 	await glance.getByTestId('wallet-history-see-all').click()
 	await expect(buyerPage).toHaveURL(/\/wallet$/)
 	await expect(buyerPage.getByTestId('wallet-transactions')).toBeVisible()
+	await buyerPage.screenshot({ path: test.info().outputPath('wallet-screen.png') })
+
+	// --- 6. The wallet screen's back button returns to the home page ---
+	await buyerPage.getByRole('button', { name: 'Back to home' }).click()
+	await expect.poll(() => new URL(buyerPage.url()).pathname).toBe('/')
 })

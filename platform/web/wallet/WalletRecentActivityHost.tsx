@@ -20,22 +20,22 @@ export function WalletRecentActivityHost({ onNavigate }: WalletRecentActivityHos
 
 	return (
 		<div data-testid="wallet-recent-activity" className="mt-4">
-			<h3 className="mb-2 text-sm font-semibold">Recent activity</h3>
+			<div className="mb-2 flex items-center justify-between gap-2">
+				<h3 className="text-sm font-semibold">Recent activity</h3>
+				<Link
+					to="/wallet"
+					data-testid="wallet-history-see-all"
+					onClick={onNavigate}
+					className="text-sm font-medium underline-offset-4 hover:underline"
+				>
+					See all
+				</Link>
+			</div>
 			<WalletTransactionHistoryView
 				rows={rows}
 				isLoading={isLoading}
 				maxRows={GLANCE_ROWS}
 				emptyText="No transactions on this device yet."
-				seeAll={
-					<Link
-						to="/wallet"
-						data-testid="wallet-history-see-all"
-						onClick={onNavigate}
-						className="mt-2 inline-flex text-sm font-medium underline-offset-4 hover:underline"
-					>
-						See all
-					</Link>
-				}
 			/>
 		</div>
 	)

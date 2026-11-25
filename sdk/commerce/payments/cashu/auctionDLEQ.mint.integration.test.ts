@@ -84,6 +84,8 @@ const waitForMint = async (timeoutMs = 90_000): Promise<void> => {
 const mintDleqProofs = async (amount: number): Promise<{ proofs: Proof[]; dleqProofs: DleqProof[]; keyset: MintKeys }> => {
 	const mint = new Mint(MINT_URL)
 	const wallet = new Wallet(mint)
+	// cashu-ts v5 gates minting behind the loaded mint info/keysets.
+	await wallet.loadMint()
 	const quote = await wallet.mint.createMintQuoteBolt11({ amount, unit: 'sat' })
 	const proofs = await wallet.mintProofsBolt11(amount, quote)
 	expect(proofs.length).toBeGreaterThan(0)
@@ -201,6 +203,7 @@ describe('DLEQ via a real local mint (NUT-12)', () => {
 		const { proofs, keyset } = await mintDleqProofs(MINT_AMOUNT)
 
 		const wallet = new Wallet(new Mint(MINT_URL))
+		await wallet.loadMint()
 		const lockPubkey = GENERATOR_HEX // any valid compressed secp256k1 point
 		const refundPubkey = GENERATOR_HEX
 		// cashu-ts v5 mints the fresh P2PK outputs through the send `outputConfig`, the same
