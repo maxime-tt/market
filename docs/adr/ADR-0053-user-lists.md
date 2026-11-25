@@ -155,6 +155,11 @@ constraint:
 - A new SDK module `sdk/commerce/lists` defines the event shape, the private codec, the read/publish
   workflows, membership ops and the admission gate — plus `SPEC.md` §"User Lists".
 - The app now emits and reads per-user 30003 events, distinguished from curation by the marker.
+- `/lists` is a one-segment app path, so it is added to `sdk/config/routeNames.ts`
+  (`COMPILED_IN_NAMES` and `RESERVED_NAMES`). Without the first entry the Bun server answers 404 for
+  a hard load of `/lists` (only one-segment paths are gated there; the seller's
+  `/dashboard/catalog/lists` and the admin's `/admin/lists` are prefix-served). Without the second,
+  an operator could bind `/lists` as a page address.
 
 ### What this does not change
 
