@@ -35,10 +35,11 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 	const hasTriggeredSuccessRef = useRef(false)
 	const nip46NdkRef = useRef<NDK | null>(null)
 
+	// Stops the NIP-46 listener. It deliberately leaves `isLoggingInRef` alone: the
+	// login calls this while it runs, and clearing the guard there let the signer's
+	// later replies start overlapping logins that abandoned (and logged out) each other.
 	const cleanup = useCallback(() => {
 		if (!isMountedRef.current) return
-
-		isLoggingInRef.current = false
 
 		if (activeSubscriptionRef.current) {
 			try {
@@ -198,6 +199,12 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 			return
 		}
 
+		let disposed = false
+		let timeout: ReturnType<typeof setTimeout> | undefined
+		// The signer's approval is acted on once. Its later replies on this relay (to the
+		// bunker lane's own `connect`) must not restart the login.
+		let approvalHandled = false
+
 		const initNip46Connection = async () => {
 			setListening(true)
 			setConnectionStatus('connecting')
@@ -210,6 +217,7 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 
 			try {
 				await ndk.connect()
+				if (disposed) return
 			} catch (error) {
 				console.error('Failed to connect to NIP-46 relay:', error)
 				setConnectionStatus('error')
@@ -231,12 +239,13 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 			activeSubscriptionRef.current = sub
 
 			sub.on('event', async (event: NDKEvent) => {
-				if (isLoggingInRef.current || !isMountedRef.current || hasTriggeredSuccessRef.current) {
+				if (approvalHandled || isLoggingInRef.current || !isMountedRef.current || hasTriggeredSuccessRef.current) {
 					return
 				}
 
 				try {
 					await event.decrypt(undefined, localSigner)
+					if (approvalHandled || disposed) return
 					const request = JSON.parse(event.content)
 
 					if (request.method === 'connect') {
@@ -277,11 +286,12 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 					} else if (request.result === tempSecret || request.result === 'ack') {
 						// NIP-46: the signer answers with the connection secret; older
 						// signers answer 'ack'.
-						if (processedAckIds.has(event.id)) {
+						if (approvalHandled || processedAckIds.has(event.id)) {
 							return
 						}
 
 						processedAckIds.add(event.id)
+						approvalHandled = true
 						await handleLoginWithNip46Signer(event)
 					}
 				} catch (error) {
@@ -293,21 +303,22 @@ export function NostrConnectQR({ onError, onSuccess }: NostrConnectQRProps) {
 				}
 			})
 
-			const timeout = setTimeout(() => {
+			timeout = setTimeout(() => {
 				if (isMountedRef.current && !hasTriggeredSuccessRef.current && connectionStatus !== 'connected' && !isLoggingInRef.current) {
 					cleanup()
 					setConnectionStatus('error')
 					if (onError) onError('Connection timed out. Please try again.')
 				}
 			}, 300000) // 5 minutes
-
-			return () => {
-				clearTimeout(timeout)
-				cleanup()
-			}
 		}
 
 		initNip46Connection()
+
+		return () => {
+			disposed = true
+			if (timeout) clearTimeout(timeout)
+			cleanup()
+		}
 	}, [connectionUrl, localPubkey, localSigner, tempSecret, config, onError, handleLoginWithNip46Signer, cleanup, activeRelay])
 
 	return (
