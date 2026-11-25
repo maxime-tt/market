@@ -40,169 +40,6 @@ const localEvents: NostrEventLike[] = [
 	},
 ]
 
-/**
- * The detail read's listings, covering every identifier shape the panel can
- * hand out: a `d`-tag slug, a listing published without a `d` tag (whose id is
- * the 64-char event id), and a full NIP-33 coordinate. Kept OUT of
- * `localEvents` on purpose: they are deliberately purchasable, so leaving them
- * in the stream would perturb the product-list and seller-listing reads that
- * share this backlog.
- */
-const detailEvents: NostrEventLike[] = [
-	{
-		id: 'detail-mug',
-		pubkey: 'b'.repeat(64),
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: 'A local ceramic mug.',
-		tags: [
-			['d', 'detail-mug'],
-			['title', 'Ceramic Mug'],
-			['price', '1500', 'SATS'],
-			['t', 'pottery'],
-			['location', 'Porto'],
-			['stock', '40 in stock'],
-			['shipping_option', '30406:' + 'd'.repeat(64) + ':worldwide', '2400'],
-		],
-	},
-	{
-		// No `d` tag: `mapProduct` falls back to the event id, so this is the
-		// identifier shape that legitimately belongs in an `ids` filter.
-		id: 'f'.repeat(64),
-		pubkey: 'b'.repeat(64),
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: 'A listing published without a `d` tag.',
-		tags: [
-			['title', 'Hex-id listing'],
-			['price', '500', 'SATS'],
-		],
-	},
-	{
-		// The full NIP-33 address `30402:<pubkey>:<d>` a coordinate-aware caller
-		// (not the `?p=` slug) would hand out.
-		id: 'coord-event',
-		pubkey: 'b'.repeat(64),
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: 'A coordinate-addressed listing.',
-		tags: [
-			['d', 'coord-mug'],
-			['title', 'Coordinate Mug'],
-			['price', '800', 'SATS'],
-		],
-	},
-]
-
-/**
- * Two publications of the SAME coordinate (same `d`), for the detail read's
- * newest-wins rule. Kept out of `localEvents` so the search stream's product
- * list (one product per event) is unchanged.
- */
-const duplicateUrns: NostrEventLike[] = [
-	{
-		id: 'urn-old',
-		pubkey: 'e'.repeat(64),
-		kind: 30402,
-		created_at: 1_600_000_000,
-		content: 'An older urn.',
-		tags: [
-			['d', 'duplicated-urn'],
-			['title', 'Unglazed Urn (old)'],
-		],
-	},
-	{
-		id: 'urn-new',
-		pubkey: 'e'.repeat(64),
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: 'A newer urn.',
-		tags: [
-			['d', 'duplicated-urn'],
-			['title', 'Unglazed Urn (new)'],
-		],
-	},
-]
-
-/**
- * A product family: a `type=variable` parent plus its `type=variation`
- * children. Kept out of `localEvents`/`detailEvents` so the other reads are
- * unchanged; the children read resolves the parent by `#d` and the children by
- * `#a`.
- */
-const FAMILY_READ_PUBKEY = 'b'.repeat(64)
-const FAMILY_READ_ADDRESS = `30402:${FAMILY_READ_PUBKEY}:trail-runner`
-
-const familyReadParentEvent: NostrEventLike = {
-	id: 'family-parent',
-	pubkey: FAMILY_READ_PUBKEY,
-	kind: 30402,
-	created_at: 1_700_000_000,
-	content: 'A trail runner in several sizes.',
-	tags: [
-		['d', 'trail-runner'],
-		['type', 'variable'],
-		['title', 'Trail Runner'],
-		['price', '100', 'SATS'],
-		['image', 'https://example.test/parent.png'],
-	],
-}
-
-const familyChildEvents: NostrEventLike[] = [
-	{
-		id: 'family-child-42',
-		pubkey: FAMILY_READ_PUBKEY,
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: '',
-		tags: [
-			['d', 'trail-runner-42'],
-			['type', 'variation'],
-			['a', FAMILY_READ_ADDRESS],
-			['spec', 'size', '42'],
-			['title', 'Trail Runner 42'],
-			['price', '120', 'SATS'],
-			['stock', '2'],
-			['image', 'https://example.test/forty-two.png'],
-		],
-	},
-	{
-		id: 'family-child-43',
-		pubkey: FAMILY_READ_PUBKEY,
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: '',
-		tags: [
-			['d', 'trail-runner-43'],
-			['type', 'variation'],
-			['a', FAMILY_READ_ADDRESS],
-			['spec', 'size', '43'],
-			['title', 'Trail Runner 43'],
-			['price', '120', 'SATS'],
-			['stock', '0'],
-		],
-	},
-	{
-		// Hidden: the family rules drop it, so it must never reach the picker.
-		id: 'family-child-hidden',
-		pubkey: FAMILY_READ_PUBKEY,
-		kind: 30402,
-		created_at: 1_700_000_000,
-		content: '',
-		tags: [
-			['d', 'trail-runner-hidden'],
-			['type', 'variation'],
-			['a', FAMILY_READ_ADDRESS],
-			['spec', 'size', '99'],
-			['title', 'Trail Runner 99'],
-			['stock', '1'],
-			['visibility', 'hidden'],
-		],
-	},
-]
-
-const familyReadEvents: NostrEventLike[] = [familyReadParentEvent, ...familyChildEvents]
-
 let localStreamCalls = 0
 /** The filters the last stream was opened with (asserted by the seller-listings tests). */
 let lastStreamFilters: readonly EventFilter[] = []
@@ -211,36 +48,8 @@ let extraStreamEvents: NostrEventLike[] = []
 /** Event ids the stub store reports as deleted (NIP-09), plus the deletions the lookup `fetch` returns. */
 let deletedEventIds: Record<string, true> = {}
 let deletionEvents: NostrEventLike[] = []
-/** The filters every single-entity `fetch` has been called with, in order. */
-const fetchedFilters: EventFilter[][] = []
-/** The relay sets every relay-targeted detail read has been aimed at, in order. */
-const relayFetches: Array<{ relayUrls?: string[] }> = []
-/** When set, the relay-targeted read rejects — an unreachable relay. */
-let relayFetchError: Error | null = null
-
-/** Resolve the canned backlog by the ids/coordinates a filter set asks for. */
-function eventsForFilters(filters: readonly EventFilter[]): NostrEventLike[] {
-	const wanted = filters.flatMap((filter) => [...(filter.ids ?? []), ...(filter['#d'] ?? [])])
-	const wantedParents = filters.flatMap((filter) => filter['#a'] ?? [])
-	if (wanted.length === 0 && wantedParents.length === 0) return []
-	return [...localEvents, ...detailEvents, ...duplicateUrns, ...familyReadEvents].filter(
-		(event) =>
-			wanted.includes(event.id) ||
-			event.tags.some((tag) => tag[0] === 'd' && wanted.includes(tag[1])) ||
-			event.tags.some((tag) => tag[0] === 'a' && wantedParents.includes(tag[1])),
-	)
-}
 
 mock.module('@platform/web/readContext', () => ({
-	// The relay-targeted read the detail query uses when the search hit named the
-	// relays it was seen on (`applesauceIo.fetchEvents` and its `relayUrls`).
-	applesauceIo: {
-		fetchEvents: async (filters: readonly EventFilter[], opts?: { relayUrls?: string[] }) => {
-			relayFetches.push({ relayUrls: opts?.relayUrls })
-			if (relayFetchError) throw relayFetchError
-			return eventsForFilters(filters)
-		},
-	},
 	getReadContext: () => ({
 		stream: async function* (filters: readonly EventFilter[]): AsyncIterable<EventStreamItem<NostrEventLike>> {
 			localStreamCalls++
@@ -250,11 +59,9 @@ mock.module('@platform/web/readContext', () => ({
 			yield { type: 'caught-up', info: { eose: ['wss://local'], pending: [], complete: true } }
 		},
 		fetch: async (filters: readonly EventFilter[]) => {
-			fetchedFilters.push(filters.map((filter) => ({ ...filter })))
-			// The NIP-09 deletion lookup (`#e`) is a different read from the
-			// single-product read by id/coordinate (`#d` / `ids`).
-			if (filters.some((filter) => filter['#e'])) return deletionEvents
-			return eventsForFilters(filters)
+			// The only remaining `fetch` is the NIP-09 deletion lookup (`#e`); the
+			// search and seller reads are streams.
+			return filters.some((filter) => filter['#e']) ? deletionEvents : []
 		},
 		store: {
 			add: async (event: NostrEventLike) => ({ status: 'added' as const, event }),
@@ -265,8 +72,6 @@ mock.module('@platform/web/readContext', () => ({
 
 import {
 	browseFacetsQueryOptions,
-	browseFamilyChildrenQueryOptions,
-	browseProductDetailQueryOptions,
 	browseSearchQueryOptions,
 	configureBrowseSearch,
 	fetchSellerListings,
@@ -275,7 +80,6 @@ import {
 	resetBrowseSearchConfig,
 	type BrowseSearchResult,
 } from './browseQuery'
-import { mapProduct } from './browseProductMap'
 
 // ---------------------------------------------------------------------------
 // The RabbitHole global-fetch stub
@@ -329,9 +133,6 @@ beforeEach(() => {
 	extraStreamEvents = []
 	deletedEventIds = {}
 	deletionEvents = []
-	fetchedFilters.length = 0
-	relayFetches.length = 0
-	relayFetchError = null
 })
 
 afterEach(() => {
@@ -657,181 +458,11 @@ describe('seller listings read', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Product detail — the split-view panel's single read
-// ---------------------------------------------------------------------------
-
-async function runDetailQueryFn(id: string, relays?: readonly string[]) {
-	const options = browseProductDetailQueryOptions(id, relays)
-	return await options.queryFn!({} as Parameters<NonNullable<typeof options.queryFn>>[0])
-}
-
-describe('browse product detail read', () => {
-	test('a `d`-tag slug is read with one `#d` filter and no `ids` entry', async () => {
-		fetchedFilters.length = 0
-
-		await runDetailQueryFn('detail-mug')
-		expect(fetchedFilters).toEqual([[{ kinds: [30402], '#d': ['detail-mug'] }]])
-	})
-
-	test('a 64-character hex identifier is read by event id', async () => {
-		const eventId = 'f'.repeat(64)
-
-		const detail = await runDetailQueryFn(eventId)
-		expect(fetchedFilters).toEqual([[{ kinds: [30402], ids: [eventId] }]])
-		expect(detail?.title).toBe('Hex-id listing')
-	})
-
-	test('a NIP-33 coordinate is read by kind/author/#d, with no `ids` entry', async () => {
-		const coordinate = `30402:${'b'.repeat(64)}:coord-mug`
-
-		const detail = await runDetailQueryFn(coordinate)
-		expect(fetchedFilters).toEqual([[{ kinds: [30402], authors: ['b'.repeat(64)], '#d': ['coord-mug'] }]])
-		expect(detail?.title).toBe('Coordinate Mug')
-	})
-
-	test('every value ever placed in `ids` is 64-character hex', async () => {
-		// The invariant behind the defect: a slug in `ids` makes the relay reject
-		// the whole REQ (CLOSED ... unexpected character in from_hex), which the
-		// local store never reproduces. Every shape a caller can hand out, plus
-		// shapes that are none of the three (so a new call path cannot smuggle
-		// one through): all of them must obey it.
-		const identifiers = [
-			'detail-mug',
-			'handcrafted-ceramic-ball',
-			'orange-flock-black-orange-edition-high-top-sneakers-ma5ond',
-			'f'.repeat(64),
-			'A'.repeat(64),
-			`30402:${'b'.repeat(64)}:coord-mug`,
-			'30402:not-hex:slug',
-			'a:b:c:d',
-			'',
-		]
-		for (const identifier of identifiers) await runDetailQueryFn(identifier)
-
-		const hex64 = /^[0-9a-f]{64}$/i
-		for (const filters of fetchedFilters) {
-			for (const filter of filters) {
-				for (const id of filter.ids ?? []) expect(id).toMatch(hex64)
-				for (const author of filter.authors ?? []) expect(author).toMatch(hex64)
-			}
-		}
-		// The slug's read carried no `ids` key at all — the defect's exact shape.
-		expect(fetchedFilters[0]).toEqual([{ kinds: [30402], '#d': ['detail-mug'] }])
-	})
-
-	test('maps the listing tags the panel renders', async () => {
-		const detail = await runDetailQueryFn('detail-mug')
-		expect(detail).toMatchObject({
-			id: 'detail-mug',
-			title: 'Ceramic Mug',
-			price: 1500,
-			stock: '40 in stock',
-			categories: ['pottery'],
-			description: 'A local ceramic mug.',
-			location: 'Porto',
-			shipping: [{ costSats: 2400 }],
-		})
-	})
-
-	test('resolves a coordinate with no event to null, not to a placeholder product', async () => {
-		expect(await runDetailQueryFn('missing-listing')).toBeNull()
-	})
-
-	test('a coordinate published twice resolves to the newest publication', async () => {
-		const detail = await runDetailQueryFn('duplicated-urn')
-		expect(detail?.title).toBe('Unglazed Urn (new)')
-		expect(detail?.description).toBe('A newer urn.')
-	})
-
-	test('reads the listing from the relays the search hit was seen on', async () => {
-		const detail = await runDetailQueryFn('detail-mug', ['wss://rabbithole-one', 'wss://rabbithole-two'])
-
-		// The hit's own relays, in the order the hit recorded them…
-		expect(relayFetches).toEqual([{ relayUrls: ['wss://rabbithole-one', 'wss://rabbithole-two'] }])
-		// …and the app's own read context is not consulted for the same read.
-		expect(fetchedFilters).toEqual([])
-		// The same single-entity OR, and the same mapped listing the panel renders.
-		expect(detail?.title).toBe('Ceramic Mug')
-	})
-
-	test('falls back to the app read context when the hit recorded no relays', async () => {
-		const detail = await runDetailQueryFn('detail-mug', [])
-
-		expect(relayFetches).toEqual([])
-		expect(fetchedFilters).toEqual([[{ kinds: [30402], '#d': ['detail-mug'] }]])
-		expect(detail?.title).toBe('Ceramic Mug')
-	})
-
-	test('an unreachable relay degrades to the empty state, not to an error', async () => {
-		relayFetchError = new Error('relay refused the connection')
-
-		expect(await runDetailQueryFn('detail-mug', ['wss://dead-relay'])).toBeNull()
-	})
-
-	test('the relays are part of the query key, so a different set is a different read', () => {
-		expect(browseProductDetailQueryOptions('mug', ['wss://a']).queryKey).not.toEqual(browseProductDetailQueryOptions('mug').queryKey)
-	})
-})
-
-// ---------------------------------------------------------------------------
-// Family children — the open family's options (fetch, single family)
-// ---------------------------------------------------------------------------
-
-async function runFamilyChildrenQueryFn(parentAddress?: string, relays?: readonly string[]) {
-	const options = browseFamilyChildrenQueryOptions(parentAddress, relays)
-	return await options.queryFn!({} as Parameters<NonNullable<typeof options.queryFn>>[0])
-}
-
-describe('browse family children read', () => {
-	test('reads the family with one parent filter and one `#a` children filter', async () => {
-		fetchedFilters.length = 0
-		const before = localStreamCalls
-
-		await runFamilyChildrenQueryFn(FAMILY_READ_ADDRESS)
-
-		expect(fetchedFilters).toHaveLength(1)
-		const filters = fetchedFilters[0]
-		// The parent by coordinate, the children by the family's parent address.
-		expect(filters).toContainEqual({ kinds: [30402], authors: [FAMILY_READ_PUBKEY], '#d': ['trail-runner'] })
-		expect(filters).toContainEqual({ kinds: [30402], limit: 200, '#a': [FAMILY_READ_ADDRESS] })
-		// A detail read, not a list: the stream is never opened for it.
-		expect(localStreamCalls).toBe(before)
-	})
-
-	test('maps every non-hidden child through the shared results mapper', async () => {
-		const result = await runFamilyChildrenQueryFn(FAMILY_READ_ADDRESS)
-
-		expect(result?.family.address).toBe(FAMILY_READ_ADDRESS)
-		// Hidden children are dropped by the family rules; the rest are offered.
-		expect(result?.children.map((child) => child.dTag)).toEqual(['trail-runner-42', 'trail-runner-43'])
-
-		// The panel row for a child IS the shared mapper's output for that event,
-		// so it cannot disagree with the same child rendered in a list.
-		expect(result?.children[0]?.product).toEqual(mapProduct(familyChildEvents[0]))
-		expect(result?.children[0]?.product.variantLabel).toBe('42')
-		// The label is the variation's spec label, never the d-tag.
-		expect(result?.children[0]?.label).toBe('42')
-	})
-
-	test('carries each option’s availability, including out-of-stock', async () => {
-		const result = await runFamilyChildrenQueryFn(FAMILY_READ_ADDRESS)
-		const byTag = new Map((result?.children ?? []).map((child) => [child.dTag, child]))
-		expect(byTag.get('trail-runner-42')?.available).toBe(true)
-		expect(byTag.get('trail-runner-43')?.available).toBe(false)
-	})
-
-	test('an absent or malformed address reads nothing rather than a placeholder family', async () => {
-		expect(await runFamilyChildrenQueryFn(undefined)).toBeNull()
-		expect(await runFamilyChildrenQueryFn('not-a-coordinate')).toBeNull()
-	})
-})
-
-// ---------------------------------------------------------------------------
 // Filters and facets — the tag-only browse and the unfiltered facet probe
 // ---------------------------------------------------------------------------
 
 describe('browse facets — a term-only read, with no filter path at all', () => {
-	test('an empty term with no open product reads NOTHING — the state cannot exist', async () => {
+	test('an empty term reads NOTHING — the state cannot exist', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
 		let sentBody: Record<string, unknown> | null = null
 		stubFetch(async (_url, init) => {

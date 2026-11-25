@@ -108,11 +108,6 @@ export interface BrowseIdleProps {
 	searchSlot?: ReactNode
 	/** Callback when Browse products is clicked. */
 	onBrowseProducts?: () => void
-	/**
-	 * Callback when an idle-wall tile is clicked — the tile's product id, which
-	 * the host resolves into the open product (`?p=`).
-	 */
-	onSelectProduct?: (id: string) => void
 	/** Callback when Why Plebeian? is clicked. */
 	onWhyPlebeian?: () => void
 	/** Callback when Post a listing is clicked (handoff stub). */
@@ -144,7 +139,6 @@ export const BrowseIdle: FC<BrowseIdleProps> = ({
 	stripsBelow,
 	searchSlot,
 	onBrowseProducts,
-	onSelectProduct,
 	onWhyPlebeian,
 	onPostListing,
 	className,
@@ -180,7 +174,7 @@ export const BrowseIdle: FC<BrowseIdleProps> = ({
 				{/* Product strip above the title block — full-bleed, drifting left */}
 				{stripsAbove && stripsAbove.length > 0 && (
 					<section data-slot="browse-strip-above" className="w-full">
-						<ProductStrip items={stripsAbove} onSelect={onSelectProduct} />
+						<ProductStrip items={stripsAbove} />
 					</section>
 				)}
 
@@ -309,7 +303,7 @@ export const BrowseIdle: FC<BrowseIdleProps> = ({
 				{/* Product strip below the title block — full-bleed, drifting the other way */}
 				{stripsBelow && stripsBelow.length > 0 && (
 					<section data-slot="browse-strip-below" className="w-full">
-						<ProductStrip items={stripsBelow} onSelect={onSelectProduct} reverse />
+						<ProductStrip items={stripsBelow} reverse />
 					</section>
 				)}
 			</main>

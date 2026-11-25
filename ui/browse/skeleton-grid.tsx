@@ -23,6 +23,15 @@ export interface SkeletonGridProps {
 	rows?: number
 	/** Grid columns. Defaults to 3. */
 	columns?: number
+	/**
+	 * Render the placeholders as bare grid items, with no container or track
+	 * sizing of their own — the caller's grid owns both. That is what keeps a grid
+	 * whose loading and settled states are the SAME element from shifting when the
+	 * real cards arrive (Browse's results grid). Default `false`: the component
+	 * keeps its own container and column classes for callers that drop it in as a
+	 * block. `columns` and `className` are ignored in this mode.
+	 */
+	bare?: boolean
 	/** Extra classes for the root. */
 	className?: string
 }
@@ -40,7 +49,19 @@ export interface SkeletonGridProps {
  * 3. Title placeholder (bar)
  * 4. Price row placeholder (two bars)
  */
-export const SkeletonGrid: FC<SkeletonGridProps> = ({ rows = 8, columns = 3, className }) => {
+export const SkeletonGrid: FC<SkeletonGridProps> = ({ rows = 8, columns = 3, bare = false, className }) => {
+	const cards = Array.from({ length: rows }, (_, i) => <SkeletonCard key={i} cardIndex={i} />)
+
+	if (bare) {
+		return (
+			<>
+				{cards}
+				{/* Inject skeleton circle tint classes into DOM */}
+				<style dangerouslySetInnerHTML={{ __html: SKELETON_CIRCLE_CSS }} />
+			</>
+		)
+	}
+
 	return (
 		<div className={cn('max-w-[1120px] mx-auto', className)}>
 			{/* Facets hidden during loading */}
@@ -57,9 +78,7 @@ export const SkeletonGrid: FC<SkeletonGridProps> = ({ rows = 8, columns = 3, cla
 					'mt-4',
 				)}
 			>
-				{Array.from({ length: rows }, (_, i) => (
-					<SkeletonCard key={i} cardIndex={i} />
-				))}
+				{cards}
 			</div>
 			{/* Inject skeleton circle tint classes into DOM */}
 			<style dangerouslySetInnerHTML={{ __html: SKELETON_CIRCLE_CSS }} />

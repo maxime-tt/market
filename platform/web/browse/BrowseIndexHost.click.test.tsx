@@ -3,10 +3,11 @@
  * it, once, and a failed report never breaks the click.
  *
  * `browseClickBeacon.test.ts` pins the beacon's own contract. This file proves
- * the WIRING: the card click that opens a product (the title anchor's plain left
- * click, the same activation `ProductCard` routes through `onSelect`) sends the
- * beacon for the row the visitor actually picked, with the rank it rendered at —
- * and the navigation still happens when the beacon's request is rejected.
+ * the WIRING: a plain left click on a result card fires the beacon for the row
+ * the visitor actually picked, with the rank it rendered at — and the card's own
+ * link then navigates to the listing's product page. A rejected beacon still
+ * navigates, and a modifier-click is the browser's activation (new tab), so it
+ * reports nothing.
  *
  * A real DOM (`happy-dom`, installed before `react-dom` is evaluated) is
  * required: the assertion is about a click, and a server render has no events.
@@ -17,7 +18,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { createElement } from 'react'
 import type { Root } from 'react-dom/client'
-import type { BrowseFacet, BrowseFamilyChildren, BrowseProduct, BrowseProductDetail, BrowseSearchResult } from './browseProductMap'
+import type { BrowseFacet, BrowseProduct, BrowseSearchResult } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
 
 // ---------------------------------------------------------------------------
@@ -27,6 +28,7 @@ import type { BrowseIndexFeed } from './browseIndexFeed'
 /** The slice of happy-dom's `Window` this file uses, named structurally (see the sibling render tests). */
 interface HappyWindow {
 	document: Document
+	location: { pathname: string; href: string }
 	MouseEvent: new (type: string, init?: MouseEventInit) => Event
 }
 
@@ -85,12 +87,6 @@ let searchData: BrowseSearchResult | null = { products: [ONEKEY, POUR_OVER], eos
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: searchData, isLoading: false, isError: false, progress: null }),
-	useBrowseProductDetail: () => ({ data: null, isLoading: false, isError: false, refetch: () => {} }),
-	useBrowseFamilyChildren: (): { data: BrowseFamilyChildren | null; isLoading: boolean; isError: boolean } => ({
-		data: null,
-		isLoading: false,
-		isError: false,
-	}),
 	useBrowseFacets: (): { data: BrowseFacet[] | null; isLoading: boolean; isError: boolean } => ({
 		data: null,
 		isLoading: false,
@@ -134,6 +130,7 @@ mock.module('@platform/web/utils/clipboard', () => ({
 }))
 
 const { BrowseIndexHost } = await import('./BrowseIndexHost')
+const { browseProductHref } = await import('./browseProductMap')
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 
@@ -169,11 +166,9 @@ afterAll(() => {
 
 let root: Root | null = null
 let container: HTMLElement | null = null
-let navigations: Array<{ q: string; p?: string }> = []
 
 beforeEach(() => {
 	searchData = { products: [ONEKEY, POUR_OVER], eose: ['wss://local'], pending: [] }
-	navigations = []
 	stubFetch(async () => new Response(null, { status: 204 }))
 })
 
@@ -184,11 +179,8 @@ afterEach(async () => {
 	container = null
 })
 
-async function mountHost(p: string | undefined): Promise<void> {
-	const onNavigate = (search: { q: string; p?: string }) => {
-		navigations.push(search)
-	}
-	const element = createElement(BrowseIndexHost, { q: 'cold wallet', p, onNavigate, onWhyPlebeian: () => {} })
+async function mountHost(): Promise<void> {
+	const element = createElement(BrowseIndexHost, { q: 'cold wallet', onNavigate: () => {}, onWhyPlebeian: () => {} })
 	container = doc.createElement('div')
 	doc.body.appendChild(container)
 	root = createRoot(container)
@@ -197,16 +189,19 @@ async function mountHost(p: string | undefined): Promise<void> {
 	})
 }
 
-async function clickCard(id: string): Promise<void> {
+/** A plain left click on the card's title anchor — the activation `ProductCard` routes through `onSelect`. */
+async function clickCard(id: string, init: MouseEventInit = {}): Promise<Event> {
 	const anchor = container?.querySelector(`[data-testid="widget-product-card-title-${id}"] a`)
 	if (!anchor) throw new Error(`no title anchor rendered for card ${id}`)
+	const event = new win.MouseEvent('click', { bubbles: true, cancelable: true, ...init })
 	await act(async () => {
-		anchor.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }))
+		anchor.dispatchEvent(event)
 	})
 	// Let the beacon's (unawaited) request settle.
 	await act(async () => {
 		await new Promise((resolve) => setTimeout(resolve, 5))
 	})
+	return event
 }
 
 // ---------------------------------------------------------------------------
@@ -214,11 +209,10 @@ async function clickCard(id: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 describe('BrowseIndexHost — opening a result reports the click', () => {
-	test('sends one beacon with the query, the coordinate and the rendered rank', async () => {
-		await mountHost(undefined)
+	test('a plain click sends one beacon with the query, the coordinate and the rendered rank', async () => {
+		await mountHost()
 		await clickCard('pour-over')
 
-		expect(navigations).toEqual([{ q: 'cold wallet', p: 'pour-over' }])
 		expect(fetchCalls).toHaveLength(1)
 		expect(fetchCalls[0].url).toBe('/api/browse-search/click')
 		expect(fetchCalls[0].init?.method).toBe('POST')
@@ -231,32 +225,52 @@ describe('BrowseIndexHost — opening a result reports the click', () => {
 	})
 
 	test('the first rendered row reports position 1', async () => {
-		await mountHost(undefined)
+		await mountHost()
 		await clickCard('onekey')
 
-		expect(navigations).toEqual([{ q: 'cold wallet', p: 'onekey' }])
 		expect(JSON.parse(String(fetchCalls[0].init?.body))).toMatchObject({ coordinate: `30402:${PUBKEY_A}:onekey`, position: 1 })
+	})
+
+	test('the plain click leaves navigation to the link — it follows the product path', async () => {
+		await mountHost()
+		const event = await clickCard('pour-over')
+
+		// The click is not swallowed, so the browser/router follows the anchor…
+		expect(event.defaultPrevented).toBe(false)
+		// …and the anchor's target IS the listing's product page.
+		expect(win.location.pathname).toBe(browseProductHref(POUR_OVER))
+		expect(win.location.pathname).toMatch(/^\/products\//)
 	})
 
 	test('a rejected request does not throw and does not stop the navigation', async () => {
 		stubFetch(async () => {
 			throw new Error('offline')
 		})
-		await mountHost(undefined)
-		await clickCard('onekey')
+		await mountHost()
+		const event = await clickCard('onekey')
 
-		// The navigation still happened, and the beacon was still attempted once.
-		expect(navigations).toEqual([{ q: 'cold wallet', p: 'onekey' }])
+		// The beacon was still attempted once, and the navigation still happened.
 		expect(fetchCalls).toHaveLength(1)
+		expect(event.defaultPrevented).toBe(false)
+		expect(win.location.pathname).toBe(browseProductHref(ONEKEY))
 		// The page is still mounted and rendering its results.
 		expect(container?.textContent).toContain('Ceramic Pour-Over Set')
 	})
 
-	test('clicking the already-open card (the panel close) sends nothing', async () => {
-		await mountHost('onekey')
-		await clickCard('onekey')
+	test('a modifier-click reports nothing — it is the browser’s activation', async () => {
+		await mountHost()
+		const event = await clickCard('onekey', { ctrlKey: true })
 
-		expect(navigations).toEqual([{ q: 'cold wallet', p: undefined }])
+		expect(fetchCalls).toHaveLength(0)
+		expect(event.defaultPrevented).toBe(false)
+		// The link still carries the real target the browser opens.
+		expect(win.location.pathname).toBe(browseProductHref(ONEKEY))
+	})
+
+	test('a middle-click reports nothing', async () => {
+		await mountHost()
+		await clickCard('onekey', { button: 1 })
+
 		expect(fetchCalls).toHaveLength(0)
 	})
 })

@@ -21,6 +21,7 @@
 
 import type { FC } from 'react'
 import { cn } from '../utils/cn'
+import { TagFilterBadge } from './relay-error'
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -78,61 +79,6 @@ export function isBucketActive(query: string, value: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// The pill
-// ---------------------------------------------------------------------------
-
-interface BucketPillProps {
-	label: string
-	count: number
-	active: boolean
-	onChoose: () => void
-	testId: string
-}
-
-/**
- * One bucket pill.
- *
- * It deliberately repeats the facet pill's role tokens (`TagFilterBadge`) rather
- * than importing that component: the bucket pill needs `aria-pressed` and a
- * stable per-bucket test id, which the facet pill does not carry, and loosening
- * the facet pill for this caller would put a second meaning on the widget the
- * widget-book renders. The visual tokens are identical, so the two lines still
- * read as one family.
- */
-const BucketPill: FC<BucketPillProps> = ({ label, count, active, onChoose, testId }) => (
-	<button
-		type="button"
-		data-slot="bucket-pill"
-		data-testid={testId}
-		aria-pressed={active}
-		className={cn(
-			'h-7',
-			'px-3',
-			'rounded-full',
-			'border',
-			'flex',
-			'items-center',
-			'gap-1.75',
-			'text-xs',
-			'cursor-pointer',
-			'transition-colors',
-			active ? 'bg-fill-ink border-fill-ink text-on-fill-ink' : 'border-border-default text-text-mid',
-			active ? 'hover:bg-fill-ink-hover' : 'hover:text-text-high',
-		)}
-		onClick={onChoose}
-	>
-		<span className="truncate max-w-[16rem]">{label}</span>
-		{/*
-			The bucket's own count — the documents it was counted over. This is the
-			one number on this row that must never be "simplified" to the service's
-			facet count: the facet is computed over a candidate superset and
-			over-reports by up to 22% (bitcoin 1197 vs 1100, clothing 242 vs 199).
-		*/}
-		<b className={cn('font-normal', 'opacity-60', 'font-variant-numeric-tabular-nums')}>{count.toLocaleString()}</b>
-	</button>
-)
-
-// ---------------------------------------------------------------------------
 // The line
 // ---------------------------------------------------------------------------
 
@@ -187,14 +133,21 @@ export const SearchBucketLine: FC<SearchBucketLineProps> = ({
 	 * A seller bucket's label is its display name; without one, the pubkey's
 	 * head is still a truthful identity (the cards fall back the same way), and
 	 * never an invented name.
+	 *
+	 * The chip is the app's own `TagFilterBadge` — the same one the facet fallback
+	 * row draws — so the two lines cannot drift apart. It keeps the bucket line's
+	 * own slot and per-bucket test id, and its count is `bucket.count`: the
+	 * documents the scan actually read, never the service's facet count (which is
+	 * computed over a candidate superset and over-reports by up to 22%).
 	 */
 	const pill = (bucket: Bucket) => (
-		<BucketPill
+		<TagFilterBadge
 			key={`${bucket.dimension}:${bucket.value}`}
 			label={bucket.dimension === 'seller' ? (bucket.label ?? bucket.value.slice(0, 8)) : bucket.value}
 			count={bucket.count}
 			active={isBucketActive(query, bucket.value)}
-			onChoose={() => onNarrow(bucket.value)}
+			onToggle={() => onNarrow(bucket.value)}
+			slot="bucket-pill"
 			testId={`widget-bucket-${bucket.dimension}-${bucket.value}`}
 		/>
 	)

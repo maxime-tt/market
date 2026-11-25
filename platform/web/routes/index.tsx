@@ -23,19 +23,16 @@ const BUILT_IN_HOME = {
 const builtInHomePage = parseStorefrontPage(JSON.stringify(BUILT_IN_HOME)).page
 
 /**
- * Browse URL state: ?q=&p=
+ * Browse URL state: ?q=
  *
  * q — the search term, and the ONLY way to browse. A category row's `See all →`
  *     and a facet pill both write their value here, so a tag is browsed as a
  *     keyword and relevance ranking orders the results. There is deliberately no
  *     tag parameter: an index filter could only narrow what the ranking already
  *     orders, and an empty term was never a browse state.
- * p — the open product (the listing's kind-30402 `d` tag); the split-view
- *     panel resolves it into the right-hand pane
  */
 const browseSearchSchema = z.object({
 	q: z.string().default(''),
-	p: z.string().optional(),
 })
 
 export const Route = createFileRoute('/')({
@@ -44,7 +41,7 @@ export const Route = createFileRoute('/')({
 })
 
 function BrowseIndex() {
-	const { q, p } = Route.useSearch()
+	const { q } = Route.useSearch()
 	const navigate = useNavigate()
 	const { data: config } = useConfigQuery()
 	// This instance's own `home` page (app key, owner or an admin, newest wins;
@@ -61,12 +58,11 @@ function BrowseIndex() {
 	// `Categories` — so the composition is authored in the builder rather than
 	// hardcoded here.
 	//
-	// Any `?q=` or `?p=` state still belongs to the browse surface: a CMS page
-	// cannot answer a search, and the panel's own deep link has to keep working,
-	// so the host takes over for those states. An unpublished home page renders
-	// the CMS empty state, which is honest — not the browse fallback, which would
-	// hide the fact that nothing has been authored.
-	if (!q.trim() && !p) {
+	// Any `?q=` state still belongs to the browse surface: a CMS page cannot
+	// answer a search, so the host takes over for it. An unpublished home page
+	// renders the CMS empty state, which is honest — not the browse fallback,
+	// which would hide the fact that nothing has been authored.
+	if (!q.trim()) {
 		// No intro overlay and no welcome banner (ADR-0028): the page opens
 		// straight onto its first block, the magazine cover by default.
 		const page = arenaHome(publishedHome ?? (builtInHomePage as never))
@@ -93,17 +89,12 @@ function BrowseIndex() {
 	return (
 		<BrowseIndexHost
 			q={q}
-			p={p}
 			onNavigate={(search) => {
-				// The host states every field it owns, so the search object is written
-				// back as given: `undefined` means "clear this param" (closing the
-				// panel), which a `?? <current>` fallback here would silently swallow.
+				// The term is the only state the host owns, so it is written back
+				// as given.
 				navigate({
 					to: '/',
-					search: {
-						q: search.q,
-						p: search.p,
-					},
+					search: { q: search.q },
 				})
 			}}
 			onWhyPlebeian={() => navigate({ to: '/$vanityName', params: { vanityName: 'featured' } })}

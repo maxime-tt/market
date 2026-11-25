@@ -181,8 +181,8 @@ export interface ListingImageProps {
 	/** Product icon symbol for the fallback tile. */
 	symbolId?: ProductSymbolId
 	/** Aspect ratio, as {@link ProductArt} takes it. */
-	ratio?: '3/2' | '16/9' | '1/1' | 'detail'
-	/** Extra classes for the shot (the card's outline, the pane's sizing). */
+	ratio?: '3/2' | '16/9' | '1/1'
+	/** Extra classes for the shot (the card's outline, the row's sizing). */
 	className?: string
 	/** The image's alt text; the listing title where a caller has one. */
 	alt?: string
@@ -324,16 +324,17 @@ export interface ProductCardProps {
 	onCopyLink?: () => void
 	/** Callback when "Report" is selected from context menu. */
 	onReport?: () => void
-	/** Callback when the card is clicked (opens detail panel). */
+	/** Callback when the card is activated — a plain left click on its link, or a click anywhere on a card that has no `href`. */
 	onSelect?: (id: string) => void
 	/**
-	 * The card's real destination — the product's deep link (`?p=<id>` with the
-	 * current `q`/`tag`). Rendered as an anchor on the title with a stretched hit
-	 * area over the whole card, so hover previews, middle-click and
-	 * open-in-new-tab are the browser's normal link behaviour. A plain left click
-	 * is intercepted and routed through `onSelect` (no page load). Omit it and
-	 * the card keeps the bare `onSelect` wiring (e.g. a profile's own listing
-	 * grid, where there is no deep link to state).
+	 * The card's real destination — the listing's canonical product path
+	 * (`/products/<category>/<title>-<code>`). Rendered as an anchor on the title
+	 * with a stretched hit area over the whole card, so hover previews,
+	 * middle-click and open-in-new-tab are the browser's normal link behaviour.
+	 * A plain left click fires `onSelect` and then follows the href; modifier-
+	 * clicks are left entirely to the browser. Omit it and the card keeps the
+	 * bare `onSelect` wiring (e.g. a profile's own listing grid, where the click
+	 * opens the listing without a link to state).
 	 */
 	href?: string
 	/** The seller's profile link (`/profile/<pubkey>`), rendered as its own anchor. */
@@ -348,9 +349,9 @@ export interface ProductCardProps {
 // ---------------------------------------------------------------------------
 // Tool icons — ghost icon buttons, icon-first
 //
-// Exported because the split-view detail panel reuses the same product tools
-// (a heart and a three-dots) beside its title; the icons are one implementation
-// shared by the card and the panel.
+// Exported because the three-dots and heart also render beside a product's own
+// title (the context menu's own trigger); the icons are one implementation, so
+// a tool looks the same wherever it appears.
 // ---------------------------------------------------------------------------
 
 export const HeartIcon: FC<{ active?: boolean; className?: string }> = ({ active, className }) => (
@@ -444,14 +445,14 @@ export const ProductCard: FC<ProductCardProps> = ({
 	}
 
 	/**
-	 * The title anchor's activation. A plain left click opens the panel in place —
-	 * the same state write `onSelect` did — while modifier-clicks fall through to
-	 * the browser, which follows the real href (new tab/window). Nothing here
-	 * navigates the current page, so the Browse shell keeps its own state flow.
+	 * The title anchor's activation. A plain left click reports the pick to the
+	 * caller (`onSelect` — Browse uses it to tell the search service which result
+	 * was opened) and then lets the browser follow the real href, so the card
+	 * navigates to the product's own page. Modifier-clicks and middle-click never
+	 * reach `onSelect`; they stay the browser's link activation (new tab/window).
 	 */
 	const handleLinkClick: MouseEventHandler<HTMLAnchorElement> = (e) => {
 		if (!onSelect || isModifiedActivation(e)) return
-		e.preventDefault()
 		onSelect(id)
 	}
 

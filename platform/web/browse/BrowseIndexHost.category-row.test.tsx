@@ -1,23 +1,22 @@
 /**
- * platform/web/browse/BrowseIndexHost.category-row.test.tsx — a category row's
- * card opens the panel **in place**, exactly like a wall/strip tile.
+ * platform/web/browse/BrowseIndexHost.category-row.test.tsx — a category row.
  *
- * The defect: the row card's selection state included the row's category as
- * `tag`, which flipped `isIdle` off and swapped the page to the category's
- * results. Selecting a product from a row is a product selection, not a browse:
- * it must write only `?p=`, keep the home (strips, hero, rows) as the split's
- * master, and mount exactly one panel — the same contract the strip tile path
- * has (`BrowseIndexHost.test.tsx`'s bare `?p=` test).
+ * Two contracts, both about a category row on the home:
+ * - its `See all →` browses the row's category **as a keyword** — the term is
+ *   the only browse state, so it writes `?q=<category>` (never a tag filter);
+ * - its cards are real links to the listing's own product page, exactly like a
+ *   result card or a wall tile.
  *
- * `ProductCard` is stubbed to record the `onSelect` the host wired, so the
- * click's own state write is asserted; everything else is stubbed for the same
- * reason as the sibling host tests (the assertion is about wiring, not relays).
+ * `CategoryRow` is stubbed so the `onSeeAll` the host wired is reachable;
+ * everything else is stubbed for the same reason as the sibling host tests (the
+ * assertion is about the host's wiring, not relays).
  */
 
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { BrowseProduct, BrowseProductDetail, BrowseSearchResult } from './browseProductMap'
+import type { BrowseProduct, BrowseSearchResult } from './browseProductMap'
+import { browseProductHref } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
 
 const PUBKEY_A = 'a'.repeat(64)
@@ -32,7 +31,6 @@ const PRODUCT: BrowseProduct = {
 	categories: ['pottery'],
 }
 
-const DETAIL: BrowseProductDetail = { ...PRODUCT, description: 'Wood-fired stoneware.', shipping: [] }
 const RESULTS: BrowseSearchResult = { products: [PRODUCT], eose: ['wss://local'], pending: [] }
 const FEED: BrowseIndexFeed = {
 	rows: [{ category: 'Art', items: [PRODUCT] }],
@@ -44,8 +42,6 @@ const FEED: BrowseIndexFeed = {
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: RESULTS, isLoading: false, isError: false }),
-	useBrowseProductDetail: () => ({ data: DETAIL, isLoading: false, isError: false, refetch: () => {} }),
-	useBrowseFamilyChildren: () => ({ data: null, isLoading: false, isError: false }),
 	useBrowseFacets: () => ({ data: null, isLoading: false, isError: false }),
 }))
 
@@ -78,74 +74,46 @@ mock.module('@platform/web/products/PriceDisplayHost', () => ({
 	}),
 }))
 
-/** The card's `onSelect`, recorded per product id by the stub below. */
-const cardSelections = new Map<string, () => void>()
+/** The `onSeeAll` the host wires into each row, by the row's title. */
+const seeAll = new Map<string, () => void>()
 
-mock.module('@ui/browse/product-card', () => ({
-	ProductCard: (props: { id: string; onSelect?: (id: string) => void }) => {
-		cardSelections.set(props.id, () => props.onSelect?.(props.id))
-		return createElement('div', { 'data-testid': `stub-card-${props.id}` })
+mock.module('@ui/browse/category-rows', () => ({
+	CategoryRows: (props: { children?: ReactNode }) => createElement('div', { 'data-testid': 'stub-category-rows' }, props.children),
+	CategoryRow: (props: { title: string; onSeeAll?: () => void; children?: ReactNode }) => {
+		seeAll.set(props.title, () => props.onSeeAll?.())
+		return createElement('div', { 'data-testid': `stub-category-row-${props.title}` }, props.children)
 	},
-	// The detail panel shares these with the card; stubbed so the panel renders
-	// without the real art/sprite implementation.
-	ListingImage: () => null,
-	ProductContextMenu: () => null,
-	HeartIcon: () => null,
-	ThreeDotsIcon: () => null,
-	// `product-strip` imports this from the card module; keep the real semantics.
-	isModifiedActivation: () => false,
 }))
 
-import { BrowseIndexHost, type BrowseSearchState } from './BrowseIndexHost'
+import { BrowseIndexHost } from './BrowseIndexHost'
 
-function renderHost(search: { q: string; p?: string }, onNavigate: (state: BrowseSearchState) => void = () => {}) {
-	return renderToStaticMarkup(
-		createElement(BrowseIndexHost, {
-			q: search.q,
-			p: search.p,
-			onNavigate,
-			onWhyPlebeian: () => {},
-		}),
-	)
+function renderHome(onNavigate: (state: { q: string }) => void = () => {}) {
+	return renderToStaticMarkup(createElement(BrowseIndexHost, { q: '', onNavigate, onWhyPlebeian: () => {} }))
 }
 
 beforeEach(() => {
-	cardSelections.clear()
+	seeAll.clear()
 })
 
-describe('BrowseIndexHost category-row card', () => {
-	test('selecting a row card writes only the product — no term', () => {
-		const navigated: BrowseSearchState[] = []
-		renderHost({ q: '' }, (state) => navigated.push(state))
+describe('BrowseIndexHost category row', () => {
+	test('See all → browses the row’s category as a keyword — the term, not a tag filter', () => {
+		const navigated: Array<{ q: string }> = []
+		renderHome((state) => navigated.push(state))
 
-		const select = cardSelections.get('ceramic-ball')
-		expect(select).toBeFunction()
-		select?.()
+		const onSeeAll = seeAll.get('Art')
+		expect(onSeeAll).toBeFunction()
+		onSeeAll?.()
 
-		expect(navigated).toHaveLength(1)
-		expect(navigated[0]?.q).toBe('')
-		expect(navigated[0]?.p).toBe('ceramic-ball')
-		// The row's category must NOT ride along: a term would flip the page to
-		// results. Since the keyword change there is no tag to leak, so the term
-		// staying empty IS the assertion.
-		expect(navigated[0]?.q).toBe('')
+		expect(navigated).toEqual([{ q: 'Art' }])
 	})
 
-	test('the resulting state keeps the home as the split master, with exactly one panel', () => {
-		const markup = renderHost({ q: '', p: 'ceramic-ball' })
+	test('a row card is a real link to the listing’s own product page', () => {
+		const markup = renderHome()
 
-		// The home is still the base state…
-		expect(markup).toContain('data-testid="widget-browse-idle-ctas"')
-		expect(markup).toContain('data-testid="widget-category-rows"')
-
-		// …inside the master pane, with a single panel beside it.
-		// Element-anchored needles: the split injects a <style> naming its slots.
-		expect(markup.split('<div data-slot="split-master"').length - 1).toBe(1)
-		expect(markup.split('<div data-slot="split-detail"').length - 1).toBe(1)
-		expect(markup.split('data-slot="product-detail-panel"').length - 1).toBe(1)
-
-		const master = markup.slice(markup.indexOf('data-slot="split-master"'), markup.indexOf('data-slot="split-detail"'))
-		expect(master).toContain('widget-browse-idle-ctas')
-		expect(master).toContain('widget-category-rows')
+		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
+		const expected = browseProductHref(PRODUCT)
+		expect(expected).toMatch(/^\/products\/pottery\/handcrafted-ceramic-ball-[0-9a-z]{8}$/)
+		expect(markup).toContain(`href="${expected}"`)
+		expect(markup).not.toContain('?p=')
 	})
 })

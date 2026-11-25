@@ -81,6 +81,14 @@ export interface TagFilterBadgeProps {
 	active?: boolean
 	/** Optional callback when badge is clicked (toggle filter). */
 	onToggle?: () => void
+	/**
+	 * The rendered `data-slot`. The facet fallback row and the query's narrowing
+	 * buckets are the same chip; a bucket keeps its own slot (`bucket-pill`) so
+	 * its line stays addressable on its own. Defaults to the facet chip's.
+	 */
+	slot?: string
+	/** The rendered `data-testid`. Defaults to the facet chip's `widget-tag-badge-<label>`. */
+	testId?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -383,11 +391,12 @@ export const DeadSearchError: FC<DeadSearchErrorProps> = ({
  * A single facet/tag badge — pill-shaped, shows count.
  * Active badge uses fill-ink bg / on-fill-ink text.
  */
-export const TagFilterBadge: FC<TagFilterBadgeProps> = ({ label, count, active = false, onToggle }) => (
+export const TagFilterBadge: FC<TagFilterBadgeProps> = ({ label, count, active = false, onToggle, slot = 'tag-badge', testId }) => (
 	<button
 		type="button"
-		data-slot="tag-badge"
-		data-testid={`widget-tag-badge-${label}`}
+		data-slot={slot}
+		data-testid={testId ?? `widget-tag-badge-${label}`}
+		aria-pressed={active}
 		className={cn(
 			'h-7',
 			'px-3',
@@ -403,7 +412,7 @@ export const TagFilterBadge: FC<TagFilterBadgeProps> = ({ label, count, active =
 		)}
 		onClick={onToggle}
 	>
-		{label}
+		<span className="truncate max-w-[16rem]">{label}</span>
 		<b className={cn('font-normal', 'opacity-60', 'font-variant-numeric-tabular-nums')}>{count.toLocaleString()}</b>
 	</button>
 )

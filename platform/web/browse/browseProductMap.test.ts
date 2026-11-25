@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
-import { collapseProductFamilyEvents, mapProduct, mapProductDetail, mapProductWithFamily, readProductPrice } from './browseProductMap'
+import { collapseProductFamilyEvents, mapProduct, mapProductWithFamily, readProductPrice } from './browseProductMap'
 
 const PUBKEY = 'a'.repeat(64)
 
@@ -101,21 +101,6 @@ describe('mapProduct', () => {
 			categories: ['pottery'],
 			location: 'Porto',
 		})
-	})
-})
-
-describe('mapProductDetail', () => {
-	test('keeps the currency alongside the description and shipping costs', () => {
-		const detail = mapProductDetail(
-			listing('shipped', [
-				['title', 'Mug'],
-				['price', '53', 'USD'],
-				['shipping_option', 'standard', '2400'],
-			]),
-		)
-		expect(detail?.currency).toBe('USD')
-		expect(detail?.description).toBe('A listing body.')
-		expect(detail?.shipping).toEqual([{ costSats: 2400 }])
 	})
 })
 

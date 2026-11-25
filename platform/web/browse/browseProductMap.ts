@@ -14,19 +14,16 @@ import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import {
 	getProductAddress,
 	getProductCategories,
-	getProductDescription,
 	getProductEventType,
 	getProductFamilyPriceRange,
 	getProductFamilySpecKeys,
-	getProductImages,
-	getProductPrice,
 	getProductId,
-	getProductPubkey,
+	getProductImages,
 	getProductLocation,
-	getProductShippingOptions,
+	getProductPrice,
+	getProductPubkey,
 	getProductStock,
 	getProductTitle,
-	getVariationDTag,
 	getVariationLabel,
 	getVariationParentAddress,
 	groupProductSearchResultsByFamily,
@@ -35,6 +32,7 @@ import {
 } from '@sdk/commerce/discovery'
 // The family container the injected SDK aggregators read from.
 import type { ProductFamily, ProductFamilyVariation } from '@sdk/commerce/discovery'
+import { productPathFromParts } from '@sdk/commerce/products/productUrls'
 import { PRODUCT_SYMBOL_IDS, type MaterialClass, type ProductSymbolId } from '@ui/browse/art'
 
 // ---------------------------------------------------------------------------
@@ -247,6 +245,18 @@ export function mapProduct(event: NostrEventLike): BrowseProduct | undefined {
 }
 
 /**
+ * A listing's canonical product path (`/products/<category>/<title>-<code>`,
+ * ADR-0047) from the projection the browse cards carry — the same call a
+ * profile's own listing grid makes (`ProfilePage`), via the SDK's parts builder
+ * so the slug and code rules live in exactly one place. `BrowseProduct.id` is
+ * the `d` identifier (or the event id for a listing without one), `categories`
+ * is `t`-tag order, and `title` is what the card shows.
+ */
+export function browseProductHref(product: BrowseProduct): string {
+	return productPathFromParts({ pubkey: product.pubkey, d: product.id, title: product.title, categories: product.categories })
+}
+
+/**
  * The price reader `getProductFamilyPriceRange` injects. One reader, on the
  * same `getProductPrice` call the shared mapper already makes — so the SDK's
  * range aggregation and the card's single price can never parse the tag two
@@ -398,53 +408,6 @@ export function collapseProductFamilyEvents(events: readonly NostrEventLike[]): 
 }
 
 // ---------------------------------------------------------------------------
-// Family children — a family's options, for the detail panel's picker
-// ---------------------------------------------------------------------------
-
-/**
- * One option a family offers: its identity (the variation's `d` tag), the label
- * a buyer reads, whether it is currently purchasable, and the child mapped
- * through the shared mapper so a panel row and a list row are the same object.
- */
-export interface BrowseFamilyChild {
-	/** The variation's `d` tag — the value the picker reports and the selection key. */
-	dTag: string
-	/** The option label (the variation's `spec` label), never the `d` tag when a label exists. */
-	label: string
-	/** Whether the option is currently purchasable, by the SDK stock rule. */
-	available: boolean
-	/** The child mapped through the shared results mapper — identical to a list row for the same event. */
-	product: BrowseProduct
-}
-
-/** A family's options plus the SDK family container a selection resolves against. */
-export interface BrowseFamilyChildren {
-	/** The SDK family container `resolveProductVariation` resolves a selection against. */
-	family: ProductFamily<NostrEventLike>
-	/** The family's options, in the SDK's display order (available-filtering is NOT applied). */
-	children: BrowseFamilyChild[]
-}
-
-/**
- * Map a family's option list for the detail panel.
- *
- * Every child goes through the SAME per-event mapper a results row uses
- * ({@link mapProduct} → `mapProductWithFamily`), so an option in the panel and
- * the same child in a list cannot disagree on price, stock, image or label. The
- * list is NOT collapsed to one row — unlike a browse result, every option must
- * survive — and the SDK's own `variations` list (hidden excluded, labels and
- * availability resolved, sorted) is the source of order and flags.
- */
-export function mapProductFamilyChildren(family: ProductFamily<NostrEventLike>): BrowseFamilyChild[] {
-	return family.variations
-		.map((variation) => {
-			const product = mapProduct(variation.product)
-			return product ? { dTag: getVariationDTag(variation.product), label: variation.label, available: variation.available, product } : undefined
-		})
-		.filter((child): child is BrowseFamilyChild => child !== undefined)
-}
-
-// ---------------------------------------------------------------------------
 // Deterministic art assignment
 // ---------------------------------------------------------------------------
 
@@ -468,54 +431,4 @@ export function materialForPubkey(pubkey: string): MaterialClass {
 export function symbolForPubkey(pubkey: string): ProductSymbolId {
 	const hash = pubkey.split('').reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 3), 0)
 	return PRODUCT_SYMBOL_IDS[hash % PRODUCT_SYMBOL_IDS.length]
-}
-
-// ---------------------------------------------------------------------------
-// kind-30402 -> BrowseProductDetail (the split-view panel's single read)
-// ---------------------------------------------------------------------------
-
-/**
- * One shipping option's extra cost, from the listing's `shipping_option` tags.
- * The option's own name lives in its kind-30406 event, which this read does not
- * fetch — the panel labels the row generically rather than inventing a name.
- */
-export interface BrowseProductShipping {
-	/** Extra cost in sats (the tag's third element). */
-	costSats: number
-}
-
-/**
- * The single-entity product read: {@link BrowseProduct} plus the listing's own
- * description and shipping tags. Location stays `BrowseProduct`'s — the panel
- * and the card read one `location` mapping.
- */
-export interface BrowseProductDetail extends BrowseProduct {
-	/** Description (`content`). */
-	description: string
-	/** Shipping options on the listing, when it carries any. */
-	shipping: BrowseProductShipping[]
-}
-
-/**
- * Map a kind-30402 event into the split-view panel's product, using the same
- * canonical read model as {@link mapProduct} — the panel and the card therefore
- * agree on title, price, stock, categories and location.
- *
- * Only the fields the panel renders are added: the description and the shipping
- * option costs. A listing with no shipping options maps to `[]` (the panel
- * renders no shipping row), never to a made-up default.
- */
-export function mapProductDetail(event: NostrEventLike): BrowseProductDetail | undefined {
-	const product = mapProduct(event)
-	if (!product) return undefined
-
-	const shipping = getProductShippingOptions(event)
-		.map((tag) => ({ costSats: Number(tag[2]) }))
-		.filter((option) => Number.isFinite(option.costSats))
-
-	return {
-		...product,
-		description: getProductDescription(event),
-		shipping,
-	}
 }

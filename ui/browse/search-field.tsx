@@ -3,7 +3,7 @@
  * for.
  *
  * `nav`  — the compact 40px field embedded top-centre in the nav band
- *          (`vnwQ7csazs__split-view-product-detail-1440.html:55`).
+ *          (frame `vnwQ7csazs:55`).
  * `hero` — the 70px field inside the idle hero's title block, with the `⌘K`
  *          affordance (`Glje8eeQGh__browse-idle-1440.html:289-292`).
  *
@@ -71,7 +71,7 @@ export interface SearchFieldProps {
 
 /**
  * The measured parts of each size. The `nav` values are
- * `vnwQ7csazs__split-view-product-detail-1440.html:55-62` (40px pill, 560px,
+ * `vnwQ7csazs:55-62` (40px pill, 560px,
  * 18px glyph, 14px text, 32px go pill); the `hero` values are
  * `Glje8eeQGh__browse-idle-1440.html:113-122` (70px pill, 22px glyph, 17px
  * text, 50px go pill, shadow-2).

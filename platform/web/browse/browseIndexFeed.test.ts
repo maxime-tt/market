@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { groupProductsByCategory, feedStrips } from './browseIndexFeed'
-import type { BrowseProduct } from './browseProductMap'
+import { browseProductHref, type BrowseProduct } from './browseProductMap'
 
 function product(id: string, pubkey: string, categories: string[]): BrowseProduct {
 	return { id, eventId: `evt-${id}`, pubkey, title: `Product ${id}`, categories }
@@ -57,15 +57,16 @@ describe('groupProductsByCategory', () => {
 })
 
 describe('feedStrips', () => {
-	test('maps real listings to strip items — id, title, and the pubkey as the seller fallback', () => {
-		const strips = feedStrips([product('1', A, [])], 8)
+	test('maps real listings to strip items — id, title, the pubkey seller fallback and the product link', () => {
+		const listing = product('1', A, [])
+		const strips = feedStrips([listing], 8)
 		expect(strips).toEqual([
 			{
 				id: '1',
 				title: 'Product 1',
 				seller: A.slice(0, 8),
 				sellerHref: `/profile/${A}`,
-				href: '/?p=1',
+				href: browseProductHref(listing),
 				image: undefined,
 				price: undefined,
 				priceCurrency: undefined,
@@ -73,6 +74,12 @@ describe('feedStrips', () => {
 				symbolId: expect.any(String),
 			},
 		])
+	})
+
+	test("the default tile link is the listing's canonical product path, never the old ?p= state", () => {
+		const [strip] = feedStrips([product('1', A, [])], 8)
+		expect(strip?.href).toMatch(/^\/products\//)
+		expect(strip?.href).not.toContain('?p=')
 	})
 
 	test("carries the listing's own image, price and unit — the facts the card shows", () => {

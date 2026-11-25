@@ -197,8 +197,8 @@ export interface ProductArtProps extends HTMLAttributes<HTMLDivElement> {
 	material: MaterialClass
 	/** Which product icon (p-bowl … p-jar). Defaults to a random pick. */
 	symbolId?: ProductSymbolId
-	/** Aspect ratio: 3/2 for the results-grid card, 16/9 for the category-row card, 1/1 for strips, detail for the split-view pane. */
-	ratio?: '3/2' | '16/9' | '1/1' | 'detail'
+	/** Aspect ratio: 3/2 for the results-grid card, 16/9 for the category-row card, 1/1 for strips. */
+	ratio?: '3/2' | '16/9' | '1/1'
 	/** Extra classes. */
 	className?: string
 	ref?: React.Ref<HTMLDivElement>
@@ -208,10 +208,6 @@ export interface ProductArtProps extends HTMLAttributes<HTMLDivElement> {
  * Renders a product-art tile: material gradient + SVG icon silhouette.
  * The icon uses `currentColor` for the object tone and `--obj2` for accents,
  * both set by the material class.
- *
- * `ratio="detail"` is the split-view pane's shot: no aspect ratio (it fills its
- * flex slot, min-height 220px) and the 188×176 studio viewBox is grown into the
- * frame — `scale(1.5)` from `50% 58%`, as the frame does.
  */
 export const ProductArt: FC<ProductArtProps> = ({ material, symbolId, ratio = '3/2', className, ref, ...props }) => {
 	// Deterministic symbol selection from material index
@@ -231,7 +227,6 @@ export const ProductArt: FC<ProductArtProps> = ({ material, symbolId, ratio = '3
 				'border',
 				'border-border-default',
 				'text-on-media',
-				ratio === 'detail' && '[&>svg]:scale-150 [&>svg]:origin-[50%_58%]',
 				className,
 			)}
 			{...props}

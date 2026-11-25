@@ -2,26 +2,26 @@
  * platform/web/browse/BrowseIndexHost.tsx — The Browse index host.
  *
  * Wires the Browse shell to real reads (relay status, search/results stream,
- * facets, product detail). Renders all Phase-2 states:
+ * facets). Renders all Phase-2 states:
  * - Idle: full-bleed wall strips above and below the hero
  * - Search results: grid with skeleton shimmer, empty marketplace, relay indicator
  * - Relay error: expanding per-relay detail popover; dead-search error panel
  * - Tag-filtered: the bucket line — tags and sellers, each ADDING its value to
  *   the query; when the index scan was capped, one line disclosing it and the
  *   way past it.
- * - Split view: a clicked card — or a home tile — opens the product panel beside
- *   the page it was clicked on, driven by the route's `?p=` (deep links and
- *   back/forward come for free); the open card's own click, the panel's close
- *   button, or Escape clears it. Exactly one panel is mounted in every state.
+ * - Loading: the results grid's own track sizing holds the skeleton placeholders
+ *   (the grid container is the same element in the loading and settled states),
+ *   so the cards land without a layout shift.
  * - The home is progressive: the index feed publishes each stream arrival into
  *   the query cache, so the strips, the measured stats line and the category
  *   rows all fill in as listings land — never in one reveal at the caught-up
  *   marker, and never gated on each other.
  * - Every product surface is a real link: results cards, category-row cards and
- *   strip tiles carry the product's deep link (`?p=<id>` with the current
- *   `q`), and every seller name links to `/profile/<pubkey>`. A plain
- *   left click is intercepted and opens the panel in place; modifier-clicks and
- *   middle-click behave as normal links.
+ *   strip tiles carry the listing's canonical product path (`/products/…`,
+ *   ADR-0047), and every seller name links to `/profile/<pubkey>`. A plain left
+ *   click on a result reports the pick to the search service (fire-and-forget)
+ *   and then lets the link navigate; modifier-clicks and middle-click are the
+ *   browser's normal link behaviour.
  *
  * One tree, never one branch per state: the frame's `AppBar` owns the search
  * field in every state (it is mounted once by the root layout and never
@@ -29,14 +29,9 @@
  * flips the page. The home's own large field is the idle frame's affordance and
  * is page content: it commits the same `q`, and it is the only branch-scoped
  * search on the surface.
- *
- * The product panel's read is the single-entity `useBrowseProductDetail` (a
- * `fetch` by coordinate), aimed at the relays the search hit was seen on and
- * falling back to the app's own read context when the hit recorded none; the
- * grid's read stays the search stream.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SearchField } from '@ui/browse/search-field'
 import { ProductCard, type CardPresentation } from '@ui/browse/product-card'
 import { BrowseIdle } from '@ui/browse/browse-idle'
@@ -46,14 +41,10 @@ import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
 import { RelayIndicator, DeadSearchError, TagFilterBadge } from '@ui/browse/relay-error'
 import { SearchBucketLine, ScanTruncationNotice, isBucketActive, type Bucket } from '@ui/browse/search-buckets'
-import { SplitView } from '@ui/browse/split-view'
-import { ProductDetailPanel, type ProductDetailOption, type ProductDetailPanelState } from '@ui/browse/product-detail-panel'
 import { formatPriceUnit } from '@ui/utils/format'
-import { recordListingEvent } from '@platform/web/analytics/listingEvents'
-import { useBrowseSearch, useBrowseFacets, useBrowseProductDetail, useBrowseFamilyChildren } from '@platform/web/browse/browseQuery'
+import { useBrowseSearch, useBrowseFacets } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
-import { materialForPubkey, readProductPrice, type BrowseFacet, type BrowseProduct } from '@platform/web/browse/browseProductMap'
-import { getProductFamilyPriceRange, getVariationDTag, resolveProductVariation } from '@sdk/commerce/discovery'
+import { browseProductHref, materialForPubkey, type BrowseFacet, type BrowseProduct } from '@platform/web/browse/browseProductMap'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
 import {
 	getNormalizedProfileDisplayName,
@@ -63,12 +54,10 @@ import {
 } from '@platform/web/profiles/profileQuery'
 import { usePriceDisplay } from '@platform/web/products/PriceDisplayHost'
 import { copyToClipboard } from '@platform/web/utils/clipboard'
-import { npubEncode } from 'nostr-tools/nip19'
 
 /** The Browse URL state the host asks the route to write back. */
 export interface BrowseSearchState {
 	q: string
-	p?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -77,8 +66,6 @@ export interface BrowseSearchState {
 
 interface BrowseIndexHostProps {
 	q: string
-	/** The open product (the listing's kind-30402 `d` tag) from the route's `?p=`. */
-	p: string | undefined
 	onNavigate: (search: BrowseSearchState) => void
 	/**
 	 * The idle hero's "Why Plebeian?" CTA. Page content, not chrome: the app bar
@@ -114,12 +101,12 @@ const CATEGORY_SECTION_ID = 'browse-categories'
  * The results grid's track sizing.
  *
  * The card is a fixed 320px — the frame's own card width — and the grid sizes
- * its tracks, never its children, so opening the panel changes **how many**
- * cards fit and not how wide each one is. `minmax(0, 320px)` caps the track at
- * the card width while letting it follow a viewport narrower than one card
- * (the phone case) instead of overflowing; `justify-content: center` puts the
- * leftover width into the side margins, which is the only thing that shrinks
- * when the split narrows the pane.
+ * its tracks, never its children, so the layout is the same whatever the
+ * viewport does. `minmax(0, 320px)` caps the track at the card width while
+ * letting it follow a viewport narrower than one card (the phone case) instead
+ * of overflowing; `justify-content: center` puts the leftover width into the
+ * side margins. The classes and style are shared by the loading and settled
+ * states, so the same element holds the placeholders and the cards.
  */
 const RESULTS_GRID_CLASS = 'grid gap-5 mt-5'
 const RESULTS_GRID_STYLE = {
@@ -160,20 +147,6 @@ interface BucketFrameFields {
 // ---------------------------------------------------------------------------
 
 /**
- * The seller's elided npub (`npub1abcd…wxyz`). Returns undefined for a pubkey
- * that is not encodable rather than a placeholder — the panel then shows only
- * the seller it does know.
- */
-function elideNpub(pubkey: string): string | undefined {
-	try {
-		const npub = npubEncode(pubkey)
-		return `${npub.slice(0, 10)}…${npub.slice(-4)}`
-	} catch {
-		return undefined
-	}
-}
-
-/**
  * A listing's price as the app's existing display path resolves it
  * (`usePriceDisplay` — the same resolution `PriceDisplayHost` renders) for an
  * amount that is NOT in sats. A sats- (or absent-) currency listing gets
@@ -202,13 +175,13 @@ function useListingPriceDisplay(price?: number, currency?: string): { label: str
 interface BrowseResultCardProps {
 	product: BrowseProduct
 	presentation?: CardPresentation
-	selected?: boolean
 	menuOpen?: boolean
-	/** The product's deep link — the card's real anchor. */
+	/** The listing's canonical product path — the card's real anchor. */
 	href: string
 	/** The seller's profile link — the card's seller-link target. */
 	sellerHref: string
-	onSelect: (id: string) => void
+	/** A plain left click's report (the results grid passes the result-click beacon here). */
+	onSelect?: (id: string) => void
 	onThreeDots: () => void
 	onCopyLink: () => void
 }
@@ -225,7 +198,6 @@ interface BrowseResultCardProps {
 function BrowseResultCard({
 	product,
 	presentation,
-	selected,
 	menuOpen,
 	href,
 	sellerHref,
@@ -263,7 +235,6 @@ function BrowseResultCard({
 			stockNote={typeof product.stock === 'string' ? product.stock : undefined}
 			material={materialForPubkey(product.pubkey)}
 			presentation={presentation}
-			selected={selected}
 			menuOpen={menuOpen}
 			onSelect={onSelect}
 			onThreeDots={onThreeDots}
@@ -279,26 +250,18 @@ function BrowseResultCard({
 /**
  * Host that wires the Browse shell to the read seam.
  *
- * Two base states — the home, or a search's results — and one open product
- * (`?p=`) that never changes which of them you are on:
+ * Two states — the home, or a search's results:
  * - Home (no term) → BrowseIdle: hero with measured facts, wall strips
  *   from the index feed, and the browse-by-category rows below them; the
  *   `Browse products` CTA scrolls to those rows
- * - Home + `?p=` → the same home as the split view's master pane, with the
- *   product panel beside it: a tile click opens the panel **in place**
- * - Query loading → SkeletonGrid (shimmering placeholders)
- * - Query error → DeadSearchError (if no relays responded) or ErrorState
+ * - Query loading → the results grid holding SkeletonGrid (shimmering
+ *   placeholders); the grid element is the same one the cards land in
+ * - Query error → DeadSearchError (if no relays responded) or EmptyStateBrowse
  * - Query empty results → EmptyStateBrowse (everything answered, none matched)
  * - Query results → RelayIndicator + card grid (with the service's facet pills)
- * - Results + `?p=` → the same grid as the split view's master pane, with the
- *   product panel in the detail pane
  *
- * `?p=` is a property of the *open product*, not of the page: closing the panel
- * clears it and returns whichever base state was underneath.
- *
- * Two reads, one source each: the grid and the panel read the search stream
- * (`useBrowseSearch`, enabled by a term or by an open product alone — a bare
- * `?p=` deep link); the home reads the bounded index feed
+ * Two reads, one source each: the grid reads the search stream (`useBrowseSearch`,
+ * enabled by a term); the home reads the bounded index feed
  * (`useBrowseIndexFeed`). Relay data comes from the read seam (ctx.stream
  * caught-up event), never fabricated.
  *
@@ -318,21 +281,16 @@ function BrowseResultCard({
  * carries no buckets, because a facet count is computed over a candidate
  * superset and over-reports what the set actually holds.
  */
-export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndexHostProps) {
+export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHostProps) {
 	const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
 	const [facetsExpanded, setFacetsExpanded] = useState(false)
-	// The open family's selected option, by the variation's `d` tag. Held here
-	// (not in the URL) so picking an option is a state change inside the open
-	// panel, never a navigation. `undefined` means "no explicit choice", which
-	// the SDK resolves to the first available variation.
-	const [selectedVariant, setSelectedVariant] = useState<string | undefined>(undefined)
 
 	// The facet probe: the term with NO filter, so the pill list cannot rotate as
 	// the visitor selects one of its pills. It is now always scoped, because
 	// there is no empty-term state for it to run against the whole index.
 	const facetsQuery = useBrowseFacets(q, Boolean(q.trim()))
 
-	const searchQuery = useBrowseSearch(q, 100, p)
+	const searchQuery = useBrowseSearch(q, 100)
 	const result = searchQuery.data ?? null
 	/**
 	 * What a still-running read has delivered so far. The settled result always
@@ -357,87 +315,6 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	const wallProducts = (feed?.products ?? []).slice(0, IDLE_WALL_LIMIT)
 	const wallSellerNames = useProfileNames(wallProducts.map((product) => product.pubkey))
 
-	/**
-	 * The open product's row in the results — the hit that opened the panel.
-	 * A RabbitHole hit carries the relays it was seen on (`relays_seen`), which
-	 * the client records on the product; the detail read goes to those relays
-	 * rather than the app's own, which is how a listing on screen stopped
-	 * resolving to "not on the relays". Read structurally, so a provider that
-	 * records none simply leaves the read on the app's context.
-	 */
-	const openProduct: (BrowseProduct & { relays?: string[] }) | undefined = products.find((product) => product.id === p)
-
-	const detailQuery = useBrowseProductDetail(p, openProduct?.relays)
-	const detail = detailQuery.data ?? null
-
-	// The open product's seller, through the profile seam — the panel's own
-	// read is the single-entity one, so one hook here is enough.
-	const detailProfile = useProfile(detail?.pubkey)
-	const detailSellerName = getNormalizedProfileDisplayName(detailProfile.data?.profile) ?? undefined
-	const detailSellerPicture = getNormalizedProfilePicture(detailProfile.data?.profile) || undefined
-	const detailPrice = useListingPriceDisplay(detail?.price, detail?.currency)
-
-	/**
-	 * The open product's family, when it is a family container. A `parent` row
-	 * already states its family address; a deep link that is not in the search
-	 * window falls back to the parent's own coordinate from the detail read. The
-	 * children read confirms family-ness — a simple listing builds no family and
-	 * so renders no picker.
-	 */
-	const detailCoordinate = detail && detail.pubkey && detail.id ? `30402:${detail.pubkey}:${detail.id}` : undefined
-
-	// Analytics: opening a listing is one per-listing VIEW (owner ruling). Keyed
-	// on the coordinate, so re-renders and re-reads do not inflate it.
-	useEffect(() => {
-		if (detailCoordinate) recordListingEvent('listing_view', detailCoordinate)
-	}, [detailCoordinate])
-	const familyAddress = openProduct && openProduct.familyRole !== 'parent' ? undefined : (openProduct?.familyAddress ?? detailCoordinate)
-
-	const familyQuery = useBrowseFamilyChildren(familyAddress, openProduct?.relays)
-	const family = familyQuery.data?.family ?? null
-	const familyChildren = familyQuery.data?.children ?? []
-	// Resolve the selection with the SDK: an explicit d-tag that has since left
-	// the family resolves to null (no silent fallback); no explicit choice
-	// resolves to the first AVAILABLE variation, else the first.
-	const selectedVariation = family ? resolveProductVariation(family, selectedVariant) : null
-	const selectedOptionDTag = selectedVariation ? getVariationDTag(selectedVariation.product) : undefined
-	const familyPriceRange = family ? getProductFamilyPriceRange(family, readProductPrice) : null
-
-	/** The picker's options — every non-hidden variation, out-of-stock included. */
-	const panelOptions: ProductDetailOption[] | undefined =
-		familyChildren.length > 0
-			? familyChildren.map((child) => ({
-					dTag: child.dTag,
-					label: child.label,
-					available: child.available,
-					price: child.product.price,
-					currency: child.product.currency,
-					image: child.product.image,
-					stockNote: typeof child.product.stock === 'string' ? child.product.stock : undefined,
-				}))
-			: undefined
-
-	// A new open product starts with no explicit option choice.
-	useEffect(() => {
-		setSelectedVariant(undefined)
-	}, [p])
-
-	/**
-	 * A product's real deep link on this surface: the route's own `?q=` plus
-	 * `p=<id>`. Passing no id is the state a click on the open card writes (the
-	 * panel closes), so that card's href is truthful too.
-	 *
-	 * The anchors use this href, so hover previews, middle-click and
-	 * open-in-new-tab land on exactly the location a plain click shows.
-	 */
-	const browseHref = (productId?: string): string => {
-		const params = new URLSearchParams()
-		if (q) params.set('q', q)
-		if (productId) params.set('p', productId)
-		const search = params.toString()
-		return search ? `/?${search}` : '/'
-	}
-
 	/** A seller's page — the same `/profile/<pubkey>` convention as `ui/nostr/identity.tsx`. */
 	const sellerHrefFor = (pubkey: string): string => `/profile/${encodeURIComponent(pubkey)}`
 
@@ -450,19 +327,18 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	 * this page.
 	 */
 	const handleSearchGo = () => {
-		onNavigate({ q, p: undefined })
+		onNavigate({ q })
 	}
 
-	const handleCardSelect = (id: string) => {
-		// The open card's own click is the panel's close affordance (the selected
-		// card reads "· open"); any other card opens that product.
-		const opening = p !== id
-		// Report the OPEN, never the close: the beacon says which result was
-		// picked from the rendered list, and `products` is that list in render
-		// order. Fire-and-forget — navigation below never waits on it, and a
-		// failed beacon never reaches React (see `browseClickBeacon.ts`).
-		if (opening) recordBrowseResultClick(browseResultClickPayload(products, id, q))
-		onNavigate({ q, p: p === id ? undefined : id })
+	/**
+	 * A plain left click on a result card reports the pick to the search service:
+	 * the query, the listing's canonical coordinate and the row's 1-based rank in
+	 * the rendered list. Fire-and-forget — the link navigates regardless, and a
+	 * failed report never reaches React (see `browseClickBeacon.ts`). The card
+	 * only calls this for a plain click; modifier-clicks never reach it.
+	 */
+	const handleResultClick = (id: string) => {
+		recordBrowseResultClick(browseResultClickPayload(products, id, q))
 	}
 
 	/**
@@ -470,22 +346,10 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	 * The value is the term, not a tag filter — the service searches `all_tags`
 	 * alongside the title and the body, so the category's listings are reached
 	 * by relevance rather than by an exact-match filter that could only narrow
-	 * them. Its cards open the product in the split view in place (below).
+	 * them.
 	 */
 	const handleCategorySeeAll = (category: string) => {
-		onNavigate({ q: category, p: undefined })
-	}
-
-	/**
-	 * A category row's card opens the product **in place**, exactly like a wall
-	 * or strip tile: the state it writes is the product alone (`q` empty), so the
-	 * home stays the split's master and the panel opens beside it.
-	 * Including the row's category here was the defect — that state left the
-	 * home and routed to the category's results, which is what `See all →`
-	 * alone does.
-	 */
-	const handleCategoryCardSelect = (id: string) => {
-		onNavigate({ q: '', p: id })
+		onNavigate({ q: category })
 	}
 
 	/** The idle wall / hero CTA: the category section is what "Browse products" names. */
@@ -497,23 +361,14 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 		setMenuOpenId((prev) => (prev === id ? null : id))
 	}
 
-	const handleCopyLink = (id: string) => {
-		const url = new URL(window.location.href)
-		url.searchParams.set('p', id)
-		void copyToClipboard(url.toString())
+	/**
+	 * "Copy link" copies the listing's canonical product path — the same URL the
+	 * card's own anchor navigates to — not this page's query state.
+	 */
+	const handleCopyLink = (product: BrowseProduct) => {
+		void copyToClipboard(new URL(browseProductHref(product), window.location.origin).toString())
 		setMenuOpenId(null)
 	}
-
-	// The panel closes on Escape so a deep link's open product can be dismissed
-	// without hunting for its card in the grid.
-	useEffect(() => {
-		if (!p) return
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') onNavigate({ q, p: undefined })
-		}
-		window.addEventListener('keydown', onKeyDown)
-		return () => window.removeEventListener('keydown', onKeyDown)
-	}, [p, q, onNavigate])
 
 	// Relay state — the settled read's eose/pending arrays, or the running
 	// read's own relay frames while it is still going. Both are the same
@@ -568,7 +423,7 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	const handleNarrow = (value: string) => {
 		if (isBucketActive(q, value)) return
 		const term = q.trim()
-		onNavigate({ q: term ? `${term} ${value}` : value, p: undefined })
+		onNavigate({ q: term ? `${term} ${value}` : value })
 	}
 
 	// The disclosure is NOT conditioned on the buckets: a capped scan with no
@@ -580,11 +435,8 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	const EMPTY_HINTS = [{ label: 'local index empty' }]
 
 	/**
-	 * The idle index: no term. The open product (`?p=`) is **not** part of this:
-	 * selecting a wall/strip/row tile keeps the home page and opens its panel
-	 * beside it, and a `?p=` deep link lands on the same place — never on an
-	 * empty results grid. The results state is a *search* state, so only a term
-	 * can leave the home.
+	 * The idle index: no term. The results state is a *search* state, so only a
+	 * term can leave the home; a home tile is a link to the listing's own page.
 	 */
 	const isIdle = !q.trim()
 
@@ -599,9 +451,9 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 			: undefined
 
 	// The idle wall: the loaded listings, split either side of the hero. Each
-	// tile carries its own image, title, price and resolved seller name, and the
-	// art is assigned the same way the cards assign it.
-	const wall = isIdle ? feedStrips(wallProducts, IDLE_WALL_LIMIT, (pubkey) => wallSellerNames.get(pubkey), browseHref) : []
+	// tile carries its own image, title, price and resolved seller name, and its
+	// href is the listing's canonical product path (the feed's own default).
+	const wall = isIdle ? feedStrips(wallProducts, IDLE_WALL_LIMIT, (pubkey) => wallSellerNames.get(pubkey)) : []
 
 	const hasResults = products.length > 0
 
@@ -620,34 +472,22 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 		/>
 	)
 
-	// The result cards — the grid's children in both layouts. While the read is
-	// still running these are the products delivered so far; the settled result
-	// replaces the list wholesale when it lands.
+	// The result cards — the grid's children. While the read is still running
+	// these are the products delivered so far; the settled result replaces the
+	// list wholesale when it lands. Each is an anchor on its own canonical
+	// product path; a plain click reports the pick (above) and navigates.
 	const cards: ReactNode = products.map((product) => (
 		<BrowseResultCard
 			key={product.id}
 			product={product}
-			selected={p === product.id}
-			href={browseHref(p === product.id ? undefined : product.id)}
+			href={browseProductHref(product)}
 			sellerHref={sellerHrefFor(product.pubkey)}
-			onSelect={handleCardSelect}
+			onSelect={handleResultClick}
 			onThreeDots={() => handleMenuToggle(product.id)}
-			onCopyLink={() => handleCopyLink(product.id)}
+			onCopyLink={() => handleCopyLink(product)}
 			menuOpen={menuOpenId === product.id}
 		/>
 	))
-
-	/** The panel's read state, from the detail query. */
-	const panelState: ProductDetailPanelState = detailQuery.isLoading ? 'loading' : detailQuery.isError ? 'error' : detail ? 'ready' : 'empty'
-
-	/**
-	 * Closing the detail is a navigation, not local state: `?p=` is the only
-	 * thing that says what is open, so the panel's own close button and — below
-	 * `lg` — the pushed view's back bar both clear it. That keeps the browser's
-	 * Back button (which pops `?p=` off the history) and these controls on one
-	 * mechanism.
-	 */
-	const closePanel = () => onNavigate({ q, p: undefined })
 
 	// There is no empty-term browse any more, so there is no "nothing under
 	// <category>" copy to write: every browse carries a term, and the grid's own
@@ -655,56 +495,17 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 	const emptyCopy = {}
 
 	/**
-	 * The open product's panel — one element, rendered by whichever base state is
-	 * showing, and by **only** that one. `?p=` says *what is open*, never which
-	 * page you are on: the home keeps its wall, hero, strips and rows, and the
-	 * results keep their grid. The two base states each own their split; a state
-	 * can never render both (the `?q=` empty + `?p=` set case used to: the home's
-	 * split and the results split both mounted, stacking two panes).
+	 * The loading state and the results share ONE grid element: the skeleton
+	 * placeholders are the grid's own items while nothing has arrived, and the
+	 * cards replace them in place. The tracks therefore never shift when the
+	 * products land. Once cards stream in, they ARE the loading state.
 	 */
-	const panel = p ? (
-		<ProductDetailPanel
-			state={panelState}
-			product={
-				detail
-					? {
-							id: detail.id,
-							title: detail.title,
-							seller: detail.pubkey.slice(0, 8),
-							sellerName: detailSellerName,
-							sellerPicture: detailSellerPicture,
-							sellerNpub: elideNpub(detail.pubkey),
-							sellerHref: sellerHrefFor(detail.pubkey),
-							location: detail.location,
-							image: detail.image,
-							price: detail.price,
-							currency: detail.currency,
-							priceLabel: detailPrice?.label,
-							priceUnit: detailPrice?.unit,
-							priceMin: familyPriceRange?.min,
-							priceMax: familyPriceRange?.max,
-							stockNote: typeof detail.stock === 'string' ? detail.stock : undefined,
-							description: detail.description || undefined,
-							shipping: detail.shipping,
-							material: materialForPubkey(detail.pubkey),
-						}
-					: undefined
-			}
-			menuOpen={menuOpenId === p}
-			options={panelOptions}
-			selectedOptionDTag={selectedOptionDTag}
-			onSelectOption={(dTag) => setSelectedVariant(dTag)}
-			onClose={closePanel}
-			onThreeDots={() => handleMenuToggle(p)}
-			onCopyLink={() => handleCopyLink(p)}
-			onRetry={() => void detailQuery.refetch()}
-		/>
-	) : null
+	const showResultsSkeleton = searchQuery.isLoading && !isStreamingProducts
 
 	/**
 	 * The home page: hero (with its large field), the wall strips read from the
 	 * feed, and the browse-by-category rows the CTA scrolls to. It is the base
-	 * state of the index — a search leaves it, an open product does not.
+	 * state of the index — a search leaves it.
 	 */
 	const homeBody = (
 		<>
@@ -716,12 +517,11 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 					<SearchField
 						value={q}
 						placeholder={heroPlaceholder}
-						onChange={(value) => onNavigate({ q: value, p: undefined })}
+						onChange={(value) => onNavigate({ q: value })}
 						onGo={handleSearchGo}
 						size="hero"
 					/>
 				}
-				onSelectProduct={(id) => onNavigate({ q: '', p: id })}
 				onBrowseProducts={handleBrowseProducts}
 				onWhyPlebeian={onWhyPlebeian}
 				stripsAbove={wall.slice(0, IDLE_WALL_ABOVE)}
@@ -743,11 +543,10 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 									key={product.id}
 									product={product}
 									presentation="row"
-									href={browseHref(p === product.id ? undefined : product.id)}
+									href={browseProductHref(product)}
 									sellerHref={sellerHrefFor(product.pubkey)}
-									onSelect={handleCategoryCardSelect}
 									onThreeDots={() => handleMenuToggle(product.id)}
-									onCopyLink={() => handleCopyLink(product.id)}
+									onCopyLink={() => handleCopyLink(product)}
 									menuOpen={menuOpenId === product.id}
 								/>
 							))}
@@ -770,122 +569,89 @@ export function BrowseIndexHost({ q, p, onNavigate, onWhyPlebeian }: BrowseIndex
 			<ProductArtMount />
 
 			{isIdle ? (
-				panel ? (
-					/* Selecting a tile on the home opens the panel beside it: the home is
-					   still the base state, and only the pane is added. */
-					<SplitView className="h-[calc(100vh-4rem)] min-h-[520px]" master={homeBody} detail={panel} onCloseDetail={closePanel} />
-				) : (
-					homeBody
-				)
+				homeBody
 			) : (
-				<>
-					<main className="max-w-[1120px] mx-auto px-4 lg:px-6 py-4">
-						{/* Relay indicator — under the search area */}
-						{relayIndicator}
+				<main className="max-w-[1120px] mx-auto px-4 lg:px-6 py-4">
+					{/* Relay indicator — under the search area */}
+					{relayIndicator}
 
-						{/* The bucket line — tags and sellers, narrowing in place. It
-						    replaces the facet pills whenever the service sends buckets;
-						    the pills below are the one-release fallback for a frame
-						    that carries only `suggested`. */}
-						<div data-slot="browse-buckets">
-							<SearchBucketLine buckets={bucketsWithNames} query={q} onNarrow={handleNarrow} />
-							{truncationNotice}
-						</div>
+					{/* The bucket line — tags and sellers, narrowing in place. It
+					    replaces the facet pills whenever the service sends buckets;
+					    the pills below are the one-release fallback for a frame
+					    that carries only `suggested`. */}
+					<div data-slot="browse-buckets">
+						<SearchBucketLine buckets={bucketsWithNames} query={q} onNarrow={handleNarrow} />
+						{truncationNotice}
+					</div>
 
-						{/* Facet pills — the fallback row, kept while the service still
-						    sends `suggested` alongside the buckets. */}
-						{frameBuckets.length === 0 && facets.length > 0 && (
-							<div
-								data-slot="browse-facets"
-								className={
-									facetsExpanded
-										? 'mt-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1'
-										: 'mt-3 flex flex-wrap items-center gap-2'
-								}
-							>
-								{visibleFacets.map((facet) => (
-									<TagFilterBadge
-										key={`${facet.field}:${facet.value}`}
-										label={facet.value}
-										count={facet.count}
-										// A pill is the term now, so "active" is the term matching it
-										// and toggling off is an empty term — the same mechanism
-										// as the search field, not a second one.
-										active={q.trim().toLowerCase() === facet.value.toLowerCase()}
-										onToggle={() =>
-											onNavigate({
-												q: q.trim().toLowerCase() === facet.value.toLowerCase() ? '' : facet.value,
-												p: undefined,
-											})
-										}
-									/>
-								))}
-								{facets.length > FACET_PILL_LIMIT && (
-									<button
-										type="button"
-										data-slot="browse-facets-more"
-										data-testid="widget-browse-facets-more"
-										aria-expanded={facetsExpanded}
-										className="h-7 shrink-0 px-3 rounded-full border border-border-default text-xs text-text-mid cursor-pointer transition-colors hover:text-text-high"
-										onClick={() => setFacetsExpanded((prev) => !prev)}
-									>
-										{facetsExpanded ? 'less' : 'more'}
-									</button>
-								)}
-							</div>
-						)}
-
-						{/* Loading state — skeleton grid only when nothing has arrived
-						    yet: once cards stream in, they ARE the loading state. */}
-						{searchQuery.isLoading && !isStreamingProducts && <SkeletonGrid rows={8} columns={3} />}
-
-						{/* Error state — dead search (all relays failed) */}
-						{searchQuery.isError && respondedCount === 0 && (
-							<DeadSearchError
-								totalRelays={totalRelays}
-								pendingCount={pendingRelays.length}
-								message="All relays failed. Check your connection and try again."
-								onRetry={() => handleSearchGo()}
-							/>
-						)}
-
-						{searchQuery.isError && respondedCount > 0 && <EmptyStateBrowse query={q} headline="The search errored." hints={EMPTY_HINTS} />}
-
-						{/* Empty marketplace — every relay answered, none matched. A read
-						    that stopped early (`incomplete`) has no verdict, so it never
-						    renders this: "nothing matched" would be a claim it cannot make. */}
-						{!searchQuery.isLoading && result && result.products.length === 0 && !result.incomplete && !searchQuery.isError && (
-							<EmptyStateBrowse query={q} hints={EMPTY_HINTS} {...emptyCopy} />
-						)}
-
-						{/* Results — the plain grid. The split view is rendered outside this
-					    container (below) so both of its panes reach the viewport edges;
-					    with a product open the same grid becomes its master pane. */}
-						{hasResults && !panel && (
-							<div data-slot="results-grid" className={RESULTS_GRID_CLASS} style={RESULTS_GRID_STYLE}>
-								{cards}
-							</div>
-						)}
-					</main>
-
-					{/* The split is full-bleed: the owner's deliberate deviation from the
-					    frame's 56px side margins, so both panes take the page's full
-					    width. It lives inside this branch — not beside the branch — so
-					    exactly one base state owns the panel: the home's split above, or
-					    this one, never both. */}
-					{hasResults && panel && (
-						<SplitView
-							className="mt-5 h-[calc(100vh-10.5rem)] min-h-[520px]"
-							master={
-								<div data-slot="results-grid" className={RESULTS_GRID_CLASS} style={RESULTS_GRID_STYLE}>
-									{cards}
-								</div>
+					{/* Facet pills — the fallback row, kept while the service still
+					    sends `suggested` alongside the buckets. */}
+					{frameBuckets.length === 0 && facets.length > 0 && (
+						<div
+							data-slot="browse-facets"
+							className={
+								facetsExpanded
+									? 'mt-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1'
+									: 'mt-3 flex flex-wrap items-center gap-2'
 							}
-							detail={panel}
-							onCloseDetail={closePanel}
+						>
+							{visibleFacets.map((facet) => (
+								<TagFilterBadge
+									key={`${facet.field}:${facet.value}`}
+									label={facet.value}
+									count={facet.count}
+									// A pill is the term now, so "active" is the term matching it
+									// and toggling off is an empty term — the same mechanism
+									// as the search field, not a second one.
+									active={q.trim().toLowerCase() === facet.value.toLowerCase()}
+									onToggle={() =>
+										onNavigate({ q: q.trim().toLowerCase() === facet.value.toLowerCase() ? '' : facet.value })
+									}
+								/>
+							))}
+							{facets.length > FACET_PILL_LIMIT && (
+								<button
+									type="button"
+									data-slot="browse-facets-more"
+									data-testid="widget-browse-facets-more"
+									aria-expanded={facetsExpanded}
+									className="h-7 shrink-0 px-3 rounded-full border border-border-default text-xs text-text-mid cursor-pointer transition-colors hover:text-text-high"
+									onClick={() => setFacetsExpanded((prev) => !prev)}
+								>
+									{facetsExpanded ? 'less' : 'more'}
+								</button>
+							)}
+						</div>
+					)}
+
+					{/* Results — one plain grid, whose own element also holds the
+					    skeleton placeholders while the read is still arriving, so the
+					    tracks never shift when the cards land. */}
+					{(showResultsSkeleton || hasResults) && (
+						<div data-slot="results-grid" className={RESULTS_GRID_CLASS} style={RESULTS_GRID_STYLE}>
+							{showResultsSkeleton ? <SkeletonGrid rows={8} bare /> : cards}
+						</div>
+					)}
+
+					{/* Error state — dead search (all relays failed) */}
+					{searchQuery.isError && respondedCount === 0 && (
+						<DeadSearchError
+							totalRelays={totalRelays}
+							pendingCount={pendingRelays.length}
+							message="All relays failed. Check your connection and try again."
+							onRetry={() => handleSearchGo()}
 						/>
 					)}
-				</>
+
+					{searchQuery.isError && respondedCount > 0 && <EmptyStateBrowse query={q} headline="The search errored." hints={EMPTY_HINTS} />}
+
+					{/* Empty marketplace — every relay answered, none matched. A read
+					    that stopped early (`incomplete`) has no verdict, so it never
+					    renders this: "nothing matched" would be a claim it cannot make. */}
+					{!searchQuery.isLoading && result && result.products.length === 0 && !result.incomplete && !searchQuery.isError && (
+						<EmptyStateBrowse query={q} hints={EMPTY_HINTS} {...emptyCopy} />
+					)}
+				</main>
 			)}
 
 			{/* Inject shimmer keyframes into DOM (art module CSS) */}

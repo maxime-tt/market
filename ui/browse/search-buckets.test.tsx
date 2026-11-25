@@ -2,7 +2,7 @@
  * ui/browse/search-buckets.test.tsx — the bucket line and the capped-scan disclosure.
  *
  * Uses bun:test + renderToStaticMarkup (react-dom/server), matching the existing
- * pattern in `relay-error.test.tsx` and `product-detail-panel.test.tsx`. A click
+ * pattern in `relay-error.test.tsx`. A click
  * is asserted against the component's own element tree — the handlers are not in
  * server markup, so "clicking the seller bucket narrows by the seller" can only
  * be shown by walking the tree and invoking the prop the browser would invoke.
@@ -91,7 +91,7 @@ describe('SearchBucketLine', () => {
 
 		const pill = findByProp(tree, 'label', 'Satoshi Shoes')
 		expect(pill).toBeDefined()
-		;(pill?.props as { onChoose?: () => void }).onChoose?.()
+		;(pill?.props as { onToggle?: () => void }).onToggle?.()
 
 		expect(narrowed).toEqual([SELLER])
 	})
@@ -102,7 +102,7 @@ describe('SearchBucketLine', () => {
 
 		const pill = findByProp(tree, 'label', 'satoshoes')
 		expect(pill).toBeDefined()
-		;(pill?.props as { onChoose?: () => void }).onChoose?.()
+		;(pill?.props as { onToggle?: () => void }).onToggle?.()
 
 		expect(narrowed).toEqual(['satoshoes'])
 	})
@@ -124,8 +124,8 @@ describe('SearchBucketLine', () => {
 			createElement(SearchBucketLine, { buckets: BUCKETS, query: 'bitcoin satoshoes', onNarrow: () => {} }),
 		)
 
-		// The pill carries `aria-pressed` only when it matches the query, so the
-		// assertion is on the pressed pill's own render, not on a class name.
+		// The pill carries `aria-pressed` (the shared TagFilterBadge's contract), so
+		// the assertion is on the pressed pill's own render, not on a class name.
 		expect(markup).toContain('aria-pressed="true"')
 	})
 

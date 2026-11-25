@@ -62,8 +62,8 @@ export interface StripItem {
 	/** Product icon symbol (defaults to material-indexed icon). */
 	symbolId?: ProductSymbolId
 	/**
-	 * The tile's real destination: the product's deep link (`?p=<id>`, with the
-	 * surface's `q`/`tag` where they apply). The whole tile is this link, so
+	 * The tile's real destination: the listing's canonical product path
+	 * (`/products/<category>/<title>-<code>`). The whole tile is this link, so
 	 * hover previews, middle-click and open-in-new-tab work.
 	 */
 	href: string
@@ -129,10 +129,11 @@ export const STRIP_DRIFT_CSS = `
  */
 export const ProductStrip: FC<ProductStripProps> = ({ items, onSelect, reverse = false, className, ref, ...props }) => {
 	/**
-	 * A tile's activation. The tile is a real anchor; a plain left click opens
-	 * the product in place (the host's `?p=`), while modifier-clicks fall through
-	 * to the browser so the real href opens in a new tab/window. With no
-	 * `onSelect` the link simply navigates.
+	 * A tile's activation. The tile is a real anchor. When a caller passes
+	 * `onSelect`, a plain left click is routed to it instead of navigating (the
+	 * caller owns that activation); modifier-clicks always fall through to the
+	 * browser, so the real href opens in a new tab/window. With no `onSelect` —
+	 * the Browse wall's case — the link simply navigates.
 	 */
 	const handleActivate = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
 		if (!onSelect || isModifiedActivation(event)) return

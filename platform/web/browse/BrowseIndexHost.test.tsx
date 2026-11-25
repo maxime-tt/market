@@ -1,9 +1,11 @@
 /**
- * platform/web/browse/BrowseIndexHost.test.tsx — the split-view wiring.
+ * platform/web/browse/BrowseIndexHost.test.tsx — the host's wiring.
  *
- * The question this host answers: does the route's `?p=` open the product panel
- * beside the results (and mark that card), or leave the plain grid? The reads
- * are stubbed so the assertion is about the host's wiring, not the relay.
+ * The questions this host answers: do its product surfaces link to the real
+ * product page, does the loading state share the results grid (no layout shift),
+ * and do the home/feed, facets, relay indicator and empty states derive from the
+ * reads the host was handed? The reads are stubbed so the assertion is about the
+ * host's wiring, not the relay.
  *
  * `mock.module` is consulted at import time, so the read hosts, auth and the
  * clipboard host are stubbed BEFORE `./BrowseIndexHost` is imported (per-file
@@ -13,11 +15,9 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { BrowseFacet, BrowseFamilyChildren, BrowseProduct, BrowseProductDetail, BrowseSearchResult } from './browseProductMap'
+import type { BrowseFacet, BrowseProduct, BrowseSearchResult } from './browseProductMap'
+import { browseProductHref } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
-import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
-import { prepareProductFamilyCatalog } from '@sdk/commerce/discovery'
-import { mapProductFamilyChildren } from './browseProductMap'
 
 const PUBKEY_A = 'a'.repeat(64)
 const PUBKEY_B = 'b'.repeat(64)
@@ -36,27 +36,9 @@ let searchProgress: {
 let facetsData: BrowseFacet[] | null = null
 let facetsEnabled = false
 let facetsQueryArg = ''
-let detailData: BrowseProductDetail | null = null
-let detailLoading = false
-let detailError = false
-/** The arguments the host handed the detail read (id and the hit's relays). */
-let detailReadArgs: { id?: string; relays?: readonly string[] } | null = null
-/** The family-children read's data, and the arguments the host handed it. */
-let familyChildrenData: BrowseFamilyChildren | null = null
-let familyReadArgs: { parentAddress?: string; relays?: readonly string[] } | null = null
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: searchData, isLoading: searchLoading, isError: searchError, progress: searchProgress }),
-	useBrowseProductDetail: (id?: string, relays?: readonly string[]) => {
-		detailReadArgs = { id, relays }
-		return { data: detailData, isLoading: detailLoading, isError: detailError, refetch: () => {} }
-	},
-	// The family's children read — a family's options for the picker. Stubbed
-	// here so the host's selection wiring is what the test asserts.
-	useBrowseFamilyChildren: (parentAddress?: string, relays?: readonly string[]) => {
-		familyReadArgs = { parentAddress, relays }
-		return { data: familyChildrenData, isLoading: false, isError: false }
-	},
 	// The facet probe is a read of its own; stubbed here so the host's pill
 	// derivation is what the test asserts, not the provider round trip. It also
 	// records whether the host asked for it, and with what.
@@ -99,14 +81,20 @@ let feedError = false
 mock.module('@platform/web/browse/browseIndexFeed', () => ({
 	useBrowseIndexFeed: () => ({ data: feedData, isLoading: feedLoading, isError: feedError }),
 	// The strips the host renders are the shape under test: the same fields the
-	// real helper carries, including the seller-name resolver the host passes.
-	feedStrips: (products: readonly BrowseProduct[], limit: number, sellerNameFor?: (pubkey: string) => string | undefined) =>
+	// real helper carries, including the seller-name resolver and the canonical
+	// product link the real default builds.
+	feedStrips: (
+		products: readonly BrowseProduct[],
+		limit: number,
+		sellerNameFor?: (pubkey: string) => string | undefined,
+		hrefFor?: (product: BrowseProduct) => string,
+	) =>
 		products.slice(0, limit).map((product) => ({
 			id: product.id,
 			title: product.title,
 			seller: sellerNameFor?.(product.pubkey) ?? product.pubkey.slice(0, 8),
 			sellerHref: `/profile/${product.pubkey}`,
-			href: `/?p=${product.id}`,
+			href: hrefFor ? hrefFor(product) : browseProductHref(product),
 			image: product.image,
 			price: product.price,
 			priceCurrency: product.currency,
@@ -159,68 +147,10 @@ const RESULTS: BrowseSearchResult = {
 	pending: [],
 }
 
-const DETAIL: BrowseProductDetail = {
-	id: 'ceramic-ball',
-	eventId: 'evt-ceramic-ball',
-	pubkey: PUBKEY_A,
-	title: 'Handcrafted Ceramic Ball',
-	price: 21000,
-	stock: '76 in stock',
-	categories: ['pottery'],
-	description: 'Wood-fired stoneware, thrown and glazed by hand.',
-	location: 'Porto',
-	shipping: [{ costSats: 2400 }],
-}
-
-// A family's children, built through the real SDK family rules and the shared
-// mapper so the host test asserts wiring, not a hand-built shape.
-const FAMILY_ADDRESS = `30402:${PUBKEY_A}:trail-runner`
-
-function familyEvent(dTag: string, tags: string[][], kindId: string): NostrEventLike {
-	return { id: kindId, pubkey: PUBKEY_A, kind: 30402, created_at: 1_700_000_000, content: '', tags: [['d', dTag], ...tags] }
-}
-
-const FAMILY_CHILDREN_DATA: BrowseFamilyChildren = (() => {
-	const parent = familyEvent(
-		'trail-runner',
-		[
-			['type', 'variable'],
-			['title', 'Trail Runner'],
-			['price', '100', 'SATS'],
-		],
-		'evt-trail-runner',
-	)
-	const child42 = familyEvent(
-		'trail-runner-42',
-		[
-			['type', 'variation'],
-			['a', FAMILY_ADDRESS],
-			['spec', 'size', '42'],
-			['price', '120', 'SATS'],
-			['stock', '2'],
-		],
-		'evt-child-42',
-	)
-	const child43 = familyEvent(
-		'trail-runner-43',
-		[
-			['type', 'variation'],
-			['a', FAMILY_ADDRESS],
-			['spec', 'size', '43'],
-			['price', '120', 'SATS'],
-			['stock', '0'],
-		],
-		'evt-child-43',
-	)
-	const family = prepareProductFamilyCatalog([parent, child42, child43]).families[0]
-	return { family, children: mapProductFamilyChildren(family) }
-})()
-
-function renderHost(options: { q?: string; p?: string } = {}) {
+function renderHost(options: { q?: string } = {}) {
 	return renderToStaticMarkup(
 		createElement(BrowseIndexHost, {
 			q: options.q ?? 'ceramic',
-			p: options.p,
 			onNavigate: () => {},
 			onWhyPlebeian: () => {},
 		}),
@@ -228,9 +158,6 @@ function renderHost(options: { q?: string; p?: string } = {}) {
 }
 
 beforeEach(() => {
-	detailReadArgs = null
-	familyChildrenData = null
-	familyReadArgs = null
 	searchData = RESULTS
 	searchLoading = false
 	searchError = false
@@ -238,9 +165,6 @@ beforeEach(() => {
 	facetsData = null
 	facetsEnabled = false
 	facetsQueryArg = ''
-	detailData = DETAIL
-	detailLoading = false
-	detailError = false
 	feedData = null
 	feedLoading = false
 	feedError = false
@@ -248,157 +172,34 @@ beforeEach(() => {
 	profilePicture = ''
 })
 
-describe('BrowseIndexHost split view', () => {
-	test('opens the product panel beside the results when ?p= is set', () => {
-		const markup = renderHost({ p: 'ceramic-ball' })
+describe('BrowseIndexHost product links', () => {
+	/**
+	 * The acceptance contract: a result card links to the listing's own product
+	 * page (`/products/<category-slug>/<title-slug>-<code>`), never to the old
+	 * `/?p=` state. This fails loudly if the card still points at `?p=`.
+	 */
+	test('a result card links to the listing’s canonical product path', () => {
+		const markup = renderHost({ q: 'ceramic' })
 
-		// the frame's master–detail split, with the panel in the detail pane
-		expect(markup).toContain('data-slot="split-master"')
-		expect(markup).toContain('data-slot="split-separator"')
-		expect(markup).toContain('data-slot="split-detail"')
-		expect(markup).toContain('data-slot="product-detail-panel"')
-		expect(markup).toContain('data-state="ready"')
+		const expected = browseProductHref(CERAMIC_BALL)
+		expect(expected).toMatch(/^\/products\/pottery\/handcrafted-ceramic-ball-[0-9a-z]{8}$/)
 
-		// the open product's card is marked, the other is not
-		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball" data-selected="true"')
-		expect(markup).toContain('data-testid="widget-product-card-pour-over" data-selected="false"')
-
-		// the panel renders the read product — title, sats, stock, the real tags
-		expect(markup).toContain('Handcrafted Ceramic Ball')
-		expect(markup).toContain('21,000')
-		expect(markup).toContain('76 in stock')
-		expect(markup).toContain('Porto')
-		expect(markup).toContain('2,400 sats')
-		expect(markup).toContain('npub1')
+		const anchor = markup.slice(markup.indexOf('data-testid="widget-product-card-title-ceramic-ball"'))
+		expect(anchor).toContain(`href="${expected}"`)
+		// The old deep link is gone from every surface.
+		expect(markup).not.toContain('?p=')
 	})
 
-	test('reads the open listing from the relays its search hit was seen on', () => {
-		renderHost({ p: 'ceramic-ball' })
+	test('renders the plain results grid, with no product pane beside it', () => {
+		const markup = renderHost({ q: 'ceramic' })
 
-		expect(detailReadArgs?.id).toBe('ceramic-ball')
-		expect(detailReadArgs?.relays).toEqual(['wss://rabbithole-a', 'wss://rabbithole-b'])
-	})
-
-	test('leaves the detail read on the app context when the hit recorded no relays', () => {
-		renderHost({ p: 'pour-over' })
-
-		expect(detailReadArgs?.id).toBe('pour-over')
-		expect(detailReadArgs?.relays).toBeUndefined()
-	})
-
-	test('the open panel carries its own close affordance', () => {
-		const markup = renderHost({ p: 'ceramic-ball' })
-
-		expect(markup).toContain('data-slot="product-detail-close"')
-		expect(markup).toContain('aria-label="Close product"')
-	})
-
-	test('renders the split outside the page’s centred container, so both panes are full-bleed', () => {
-		const markup = renderHost({ p: 'ceramic-ball' })
-
-		// The results container keeps its max-width; the split is a sibling of it,
-		// not a child, so its panes reach the viewport edges.
-		const mainEnd = markup.indexOf('</main>')
-		const splitStart = markup.indexOf('data-slot="split-view"')
-		expect(mainEnd).toBeGreaterThan(-1)
-		expect(splitStart).toBeGreaterThan(mainEnd)
-	})
-
-	test('leaves the plain results grid when ?p= is absent', () => {
-		const markup = renderHost({ p: undefined })
-
-		expect(markup).not.toContain('data-slot="split-master"')
-		expect(markup).not.toContain('data-slot="product-detail-panel"')
 		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
 		expect(markup).toContain('data-testid="widget-product-card-pour-over"')
-	})
-
-	test('renders the panel loading state while the detail read is in flight', () => {
-		detailData = null
-		detailLoading = true
-
-		const markup = renderHost({ p: 'ceramic-ball' })
-		expect(markup).toContain('data-state="loading"')
-	})
-
-	test('renders the panel empty state when the coordinate resolves to no listing', () => {
-		detailData = null
-
-		const markup = renderHost({ p: 'missing-listing' })
-		expect(markup).toContain('data-state="empty"')
-		expect(markup).toContain('This listing is not on the relays')
-	})
-
-	test('renders the panel error state when the detail read fails', () => {
-		detailData = null
-		detailError = true
-
-		const markup = renderHost({ p: 'ceramic-ball' })
-		expect(markup).toContain('data-state="error"')
-		expect(markup).toContain('data-testid="widget-product-detail-retry"')
-	})
-
-	test('shows no split while the search itself is still loading', () => {
-		searchData = null
-		searchLoading = true
-
-		const markup = renderHost({ p: 'ceramic-ball' })
-		expect(markup).not.toContain('data-slot="split-master"')
-		expect(markup).toContain('data-slot="skeleton-card"')
-	})
-
-	// The click-through contract (ROUND3 §3.10), as the owner corrected it:
-	// `?p=` says *what is open*, not which page you are on. A selection on the
-	// home — a wall tile, a strip tile, a category-row card — and a bare `?p=`
-	// deep link both keep the home and open the panel beside it. The page swap
-	// to the results branch was the defect.
-	test('opens the panel beside the home for a bare ?p= deep link — never an empty results grid', () => {
-		const markup = renderHost({ q: '', p: 'ceramic-ball' })
-
-		// the home is still the base state
-		expect(markup).toContain('data-testid="widget-browse-idle-ctas"')
-		expect(markup).toContain('data-testid="widget-browse-idle-search"')
-		// …inside the split's master pane
-		expect(markup).toContain('data-slot="split-master"')
-		expect(markup).toContain('data-slot="split-detail"')
-		expect(markup).toContain('data-slot="product-detail-panel"')
-
-		const master = markup.slice(markup.indexOf('data-slot="split-master"'), markup.indexOf('data-slot="split-detail"'))
-		expect(master).toContain('widget-browse-idle-ctas')
-		expect(master).toContain('widget-category-rows')
-	})
-
-	test('mounts exactly one panel for ?q= with a product open', () => {
-		const markup = renderHost({ q: '', p: 'ceramic-ball' })
-
-		// The regression: the home's split and the results split both rendered the
-		// same `panel`, so the right side showed two stacked product panes. One
-		// base state owns the panel, so exactly one of each slot may appear.
-		// The needle is the element, not the bare slot name: the split injects a
-		// <style> that legitimately names `data-slot="split-view"` in its rules.
-		expect(markup.split('<div data-slot="split-view"').length - 1).toBe(1)
-		expect(markup.split('<div data-slot="split-detail"').length - 1).toBe(1)
-		expect(markup.split('data-slot="product-detail-panel"').length - 1).toBe(1)
-	})
-
-	test('a category browse keeps the results base state, with the panel beside the grid', () => {
-		// A category is the TERM now, so this is an ordinary results state.
-		const markup = renderHost({ q: 'pottery', p: 'ceramic-ball' })
-
-		expect(markup).not.toContain('data-testid="widget-browse-idle-ctas"')
-		expect(markup).toContain('data-slot="split-master"')
-		expect(markup).toContain('data-slot="product-detail-panel"')
-		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
-	})
-
-	test('renders the idle screen (no panel) when there is no term and no open product', () => {
-		const markup = renderHost({ q: '', p: undefined })
-		expect(markup).toContain('data-testid="widget-browse-idle-ctas"')
-		expect(markup).not.toContain('data-slot="split-master"')
+		expect(markup).not.toContain('product-detail')
 	})
 })
 
-describe('BrowseIndexHost card sizing', () => {
+describe('BrowseIndexHost results grid', () => {
 	/** The results grid's opening tag, where the track sizing lives. */
 	const gridTag = (markup: string) => {
 		const at = markup.indexOf('data-slot="results-grid"')
@@ -406,18 +207,28 @@ describe('BrowseIndexHost card sizing', () => {
 		return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('>', at) + 1)
 	}
 
-	test('sizes its tracks, so a card is the same width with and without the panel', () => {
-		const plain = gridTag(renderHost({ q: 'ceramic', p: undefined }))
-		const split = gridTag(renderHost({ q: 'ceramic', p: 'ceramic-ball' }))
+	test('sizes its tracks and caps the card at the frame width', () => {
+		const grid = gridTag(renderHost({ q: 'ceramic' }))
 
-		// The card width is the grid's own track, capped at the frame's 320px —
-		// not a fraction of the pane, which is what made the card grow when the
-		// split took its share. Opening the panel changes the fit, not the size.
-		for (const grid of [plain, split]) {
-			expect(grid).toContain('grid-template-columns:repeat(auto-fit, minmax(0, 320px))')
-			expect(grid).toContain('justify-content:center')
-			expect(grid).not.toContain('grid-cols-3')
-		}
+		expect(grid).toContain('grid-template-columns:repeat(auto-fit, minmax(0, 320px))')
+		expect(grid).toContain('justify-content:center')
+		expect(grid).not.toContain('grid-cols-3')
+	})
+
+	test('holds the skeleton placeholders in the SAME grid element, so nothing shifts when cards arrive', () => {
+		searchData = null
+		searchLoading = true
+
+		const loading = renderHost({ q: 'ceramic' })
+		expect(loading).toContain('data-slot="results-grid"')
+		expect(loading).toContain('data-slot="skeleton-card"')
+		// The skeleton is INSIDE the results grid element, not beside it.
+		expect(loading.indexOf('data-slot="skeleton-card"')).toBeGreaterThan(loading.indexOf('data-slot="results-grid"'))
+
+		// …and it is the very same grid element the settled cards land in.
+		searchData = RESULTS
+		searchLoading = false
+		expect(gridTag(renderHost({ q: 'ceramic' }))).toBe(gridTag(loading))
 	})
 })
 
@@ -436,7 +247,7 @@ describe('BrowseIndexHost idle index', () => {
 	test('renders the hero stats, the wall strips and the category rows from the feed', () => {
 		feedData = FEED
 
-		const markup = renderHost({ q: '', p: undefined })
+		const markup = renderHost({ q: '' })
 
 		// hero: measured facts, scoped wording
 		expect(markup).toContain('2 items loaded from 2 sellers')
@@ -461,7 +272,7 @@ describe('BrowseIndexHost idle index', () => {
 
 	test('the wall tiles state the seller’s name, not a pubkey prefix', () => {
 		feedData = FEED
-		const markup = renderHost({ q: '', p: undefined })
+		const markup = renderHost({ q: '' })
 
 		// The batched profile read resolves each author; the strip carries it.
 		const stripStart = markup.indexOf('data-slot="product-strip"')
@@ -471,32 +282,34 @@ describe('BrowseIndexHost idle index', () => {
 		expect(strip).not.toContain(`>${PUBKEY_A.slice(0, 8)}<`)
 	})
 
-	test('product surfaces are real links — the deep link and the seller profile', () => {
+	test('product surfaces are real links — the product page and the seller profile', () => {
 		feedData = FEED
 
-		const home = renderHost({ q: '', p: undefined })
-		// The wall tile and the row card both link to the product's own state,
-		// and the seller line links to the profile route.
-		expect(home).toContain('href="/?p=ceramic-ball"')
+		const expected = browseProductHref(CERAMIC_BALL)
+		const home = renderHost({ q: '' })
+		// The wall tile and the row card both link to the listing's own product
+		// page, and the seller line links to the profile route.
+		expect(home).toContain(`href="${expected}"`)
 		expect(home).toContain(`href="/profile/${PUBKEY_A}"`)
 
-		// A results card keeps the term; the href is the state a plain click
-		// produces, so hover previews and middle-click are truthful.
-		const results = renderHost({ q: 'ceramic', p: undefined })
-		expect(results).toContain('href="/?q=ceramic&amp;p=ceramic-ball"')
+		// A results card links to the same product page; hover previews and
+		// middle-click follow that real href.
+		const results = renderHost({ q: 'ceramic' })
+		expect(results).toContain(`href="${expected}"`)
 		expect(results).toContain(`href="/profile/${PUBKEY_A}"`)
+		expect(results).not.toContain('?p=')
 	})
 
 	test('states a category row count as loaded items, never the frame total', () => {
 		feedData = FEED
-		const markup = renderHost({ q: '', p: undefined })
+		const markup = renderHost({ q: '' })
 		expect(markup).toContain('1 loaded')
 		expect(markup).not.toContain('items live from')
 	})
 
 	test('shows no hero numbers before the feed has loaded', () => {
 		feedData = null
-		const markup = renderHost({ q: '', p: undefined })
+		const markup = renderHost({ q: '' })
 		expect(markup).toContain('data-testid="widget-browse-idle-motd"')
 		// The regression guard: with no read, no number renders. This is the
 		// slot the fabricated "3,418 items … 38 relays" copy occupied. Only the
@@ -511,14 +324,14 @@ describe('BrowseIndexHost idle index', () => {
 	test('reports a failed category read instead of an empty section', () => {
 		feedData = null
 		feedError = true
-		const markup = renderHost({ q: '', p: undefined })
+		const markup = renderHost({ q: '' })
 		expect(markup).toContain('data-testid="widget-category-rows-error"')
 	})
 
 	test('shows the category placeholder row while the feed streams', () => {
 		feedData = null
 		feedLoading = true
-		const markup = renderHost({ q: '', p: undefined })
+		const markup = renderHost({ q: '' })
 		expect(markup).toContain('data-slot="skeleton-card"')
 	})
 })
@@ -666,7 +479,7 @@ describe('BrowseIndexHost listing truth', () => {
  */
 describe('BrowseIndexHost search field', () => {
 	test('the host draws no nav band of its own in any state', () => {
-		for (const state of [{ q: '' }, { q: 'ceramic' }, { q: '', p: 'ceramic-ball' }, { q: 'pottery' }]) {
+		for (const state of [{ q: '' }, { q: 'ceramic' }, { q: 'pottery' }]) {
 			const markup = renderHost(state)
 			expect(markup).not.toContain('data-testid="widget-app-bar"')
 			expect(markup).not.toContain('data-slot="search-slot"')
@@ -686,11 +499,6 @@ describe('BrowseIndexHost search field', () => {
 		expect(results).not.toContain('data-testid="widget-browse-idle-search"')
 		expect(results).not.toContain('data-size="hero"')
 		expect(results).not.toContain('data-testid="widget-search-field"')
-	})
-
-	test('the open-product state keeps the hero field beneath its panel', () => {
-		const markup = renderHost({ q: '', p: 'ceramic-ball' })
-		expect(markup).toContain('data-testid="widget-browse-idle-search"')
 	})
 
 	test("the hero placeholder states this index's loaded count, never the frame's market total", () => {
@@ -727,60 +535,6 @@ describe('BrowseIndexHost relay indicator', () => {
 		expect(markup).toContain('2')
 		// …and it does not disappear when every relay answered.
 		expect(markup).toContain('data-testid="widget-relay-indicator"')
-	})
-})
-
-// ---------------------------------------------------------------------------
-// Family options — the open panel's picker, wired to the children read
-// ---------------------------------------------------------------------------
-
-describe('BrowseIndexHost family options', () => {
-	const FAMILY_PRODUCT: BrowseProduct = {
-		id: 'trail-runner',
-		eventId: 'evt-trail-runner',
-		pubkey: PUBKEY_A,
-		title: 'Trail Runner',
-		categories: [],
-		familyRole: 'parent',
-		familyAddress: FAMILY_ADDRESS,
-		variantCount: 2,
-		availableVariantCount: 1,
-	}
-
-	const FAMILY_DETAIL: BrowseProductDetail = {
-		id: 'trail-runner',
-		eventId: 'evt-trail-runner',
-		pubkey: PUBKEY_A,
-		title: 'Trail Runner',
-		categories: [],
-		description: 'A trail runner in several sizes.',
-		shipping: [],
-	}
-
-	test('the open family’s panel offers its options, defaulting to the first available', () => {
-		searchData = { ...RESULTS, products: [FAMILY_PRODUCT] }
-		detailData = FAMILY_DETAIL
-		familyChildrenData = FAMILY_CHILDREN_DATA
-
-		const markup = renderHost({ q: 'trail', p: 'trail-runner' })
-
-		// The children read was aimed at the family's own parent coordinate.
-		expect(familyReadArgs?.parentAddress).toBe(FAMILY_ADDRESS)
-		// Both variations are offered, with the sold-out one still present.
-		expect(markup).toContain('data-slot="product-detail-options"')
-		expect(markup).toContain('widget-product-detail-option-trail-runner-42')
-		expect(markup).toContain('widget-product-detail-option-trail-runner-43')
-		expect(markup).toContain('Unavailable')
-
-		// The initial selection is the first AVAILABLE variation (42, not 43).
-		const option42 = markup.slice(markup.indexOf('widget-product-detail-option-trail-runner-42'))
-		expect(option42).toContain('data-selected="true"')
-	})
-
-	test('a simple product opens no family read and renders no picker', () => {
-		renderHost({ q: 'ceramic', p: 'ceramic-ball' })
-
-		expect(familyReadArgs?.parentAddress).toBeUndefined()
 	})
 })
 

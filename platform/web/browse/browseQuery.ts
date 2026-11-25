@@ -25,25 +25,19 @@
 
 import { queryOptions, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
-import { applesauceIo, getReadContext, type NostrFilter } from '../readContext'
+import { getReadContext } from '../readContext'
 import type { EventFilter } from '@sdk/core/event-store/filter'
 import type { CaughtUpInfo } from '@sdk/core/event-store/read'
 import { excludeDeleted } from '@sdk/core/event-store/read'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { isValidHexKey } from '@sdk/core/utils/utils'
-import { getCoordsFromATag, isValidATag, type AddressableEventCoordinate } from '@sdk/core/utils/coords'
 import { filterBlacklistedEvents } from '@sdk/config/blacklist'
 import { buildProductListFilter, isProductListed } from '@sdk/commerce/discovery'
-import { parseProductAddress, prepareProductFamilyCatalog } from '@sdk/commerce/discovery'
 // Shared shapes and the canonical kind-30402 mappers (also used by the client).
 import {
 	collapseProductFamilyEvents,
-	mapProductDetail,
-	mapProductFamilyChildren,
-	type BrowseFamilyChildren,
 	type BrowseFacet,
 	type BrowseProduct,
-	type BrowseProductDetail,
 	type BrowseSearchResult,
 } from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
@@ -51,7 +45,7 @@ import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/c
 import { dedupeByCoordinate, rabbitholeSearch, RabbitHoleError } from './rabbitholeClient'
 
 // Re-exported so existing consumers (`BrowseIndexHost`) keep their imports.
-export type { BrowseProduct, BrowseProductDetail, BrowseSearchResult }
+export type { BrowseProduct, BrowseSearchResult }
 
 // ---------------------------------------------------------------------------
 // Query key factory
@@ -64,10 +58,6 @@ export const browseKeys = {
 		[...browseKeys.all, 'search', filters] as const,
 	/** The unfiltered facet probe: the term's own market-scoped facet list. */
 	facets: (filters: { query: string; provider: BrowseSearchProvider }) => [...browseKeys.all, 'facets', filters] as const,
-	/** Single product detail by event id (fetch, not stream), scoped to the relays it was seen on. */
-	detail: (id: string, relays?: readonly string[]) => [...browseKeys.all, 'detail', id, relays ?? null] as const,
-	/** A family's child options by parent coordinate (fetch, not stream). */
-	familyChildren: (parentAddress: string, relays?: readonly string[]) => [...browseKeys.all, 'family-children', parentAddress, relays ?? null] as const,
 	/** A seller's own listings (the seller-profile screen's list stream). */
 	sellerListings: (pubkey: string, limit: number) => [...browseKeys.all, 'seller-listings', pubkey, limit] as const,
 } as const
@@ -296,27 +286,24 @@ async function searchLocal(query: string, limit: number): Promise<BrowseSearchRe
  * switch; a RabbitHole `partial` verdict keeps its failed relays in `pending`
  * (the relay-failure state) and is never flattened into a plain result.
  *
- * The read is enabled by a query or an open product:
- * - the term is the whole read. The category row's `See all →` and a facet pill
- *   both navigate to `?q=<value>`, so a tag is browsed as a keyword rather than
- *   as an index filter. The service searches `all_tags` alongside the title and
- *   the body, so a seller's tag is still reachable — and relevance ranking orders
- *   what a filter would have narrowed. Measured before the change: `q=bitcoin`
- *   finds 1683 against the filter's 1139, `q=testosterone` 671 against 481.
- * - `openProductId` alone is `?p=<slug>` with nothing else on the URL — the
- *   click-through contract's own deep link, and the state a strip/row click
- *   lands in, where the panel's master pane is the loaded set.
- * With neither there is nothing to read, so the query stays off.
+ * The read is enabled by a term, which is the whole read. The category row's
+ * `See all →` and a facet pill both navigate to `?q=<value>`, so a tag is
+ * browsed as a keyword rather than as an index filter. The service searches
+ * `all_tags` alongside the title and the body, so a seller's tag is still
+ * reachable — and relevance ranking orders what a filter would have narrowed.
+ * Measured before the change: `q=bitcoin` finds 1683 against the filter's 1139,
+ * `q=testosterone` 671 against 481. With no term there is nothing to read, so
+ * the query stays off.
  */
-export function browseSearchQueryOptions(query: string, limit = 100, openProductId?: string) {
+export function browseSearchQueryOptions(query: string, limit = 100) {
 	const queryKey = browseKeys.search({ query, limit, provider: getBrowseSearchProvider() })
 	const progressStoreKey = JSON.stringify(queryKey)
 	return queryOptions({
 		queryKey,
 		queryFn: async (context) => {
 			const term = query.trim()
-			// Nothing to read without a term or an open product.
-			if (!term && !openProductId) return { products: [], eose: [], pending: [] }
+			// Nothing to read without a term.
+			if (!term) return { products: [], eose: [], pending: [] }
 
 			if (term && getBrowseSearchProvider() === 'rabbithole') {
 				// A fresh read for this key starts from nothing: the previous
@@ -382,7 +369,7 @@ export function browseSearchQueryOptions(query: string, limit = 100, openProduct
 
 			return searchLocal(query, limit)
 		},
-		enabled: Boolean(query?.trim()) || Boolean(openProductId),
+		enabled: Boolean(query?.trim()),
 	})
 }
 
@@ -393,8 +380,8 @@ export function browseSearchQueryOptions(query: string, limit = 100, openProduct
  * `progress` is `null` until the provider has delivered something and is only
  * meaningful while `data` is absent — `data` is the verdict and always wins.
  */
-export function useBrowseSearch(query: string, limit?: number, openProductId?: string) {
-	const options = browseSearchQueryOptions(query, limit, openProductId)
+export function useBrowseSearch(query: string, limit?: number) {
+	const options = browseSearchQueryOptions(query, limit)
 	const queryResult = useQuery(options)
 	const progress = useBrowseSearchProgress(options.queryKey)
 	return { ...queryResult, progress }
@@ -435,163 +422,6 @@ export function browseFacetsQueryOptions(query: string, enabled: boolean) {
 
 export function useBrowseFacets(query: string, enabled: boolean) {
 	return useQuery(browseFacetsQueryOptions(query, enabled))
-}
-
-// ---------------------------------------------------------------------------
-// Product detail — fetch (single entity, bounded)
-// ---------------------------------------------------------------------------
-
-/**
- * Fetch one product by the identifier a card hands out — the split-view panel's
- * single read.
- *
- * That identifier is `mapProduct`'s `id`: the kind-30402 `d` tag (the frame's
- * `?p=handcrafted-ceramic-ball`), falling back to the event id for a listing
- * without one. The read is built from that identifier's **shape** — one filter,
- * never a two-filter OR that can put a slug into `ids` (see
- * {@link buildProductDetailFilters} for the invariant).
- *
- * `relays` is where the listing was actually found: a RabbitHole search hit
- * carries the `relays_seen` the client records on the product (`BrowseProduct.relays`),
- * and RabbitHole answers from relays this app is not connected to — reading the
- * detail from the app's own context alone therefore resolved to nothing for a
- * listing visibly on screen. With those relays named, the detail read goes to
- * the relays that served the hit; without them (the local stream, which reads
- * the app's own store, or any provider that records none) it falls back to the
- * app's read context unchanged.
- *
- * Both paths are a bounded single-entity `fetch` — a stream would hold a live
- * subscription open for one listing whose identity the panel already knows.
- * A relay set that does not answer is a read that found nothing, not a failed
- * read: the panel shows its empty state rather than an error.
- *
- * A coordinate can be published by more than one author, so the newest event
- * for it wins — deterministic, and the same event a card would have shown.
- */
-export function browseProductDetailQueryOptions(id: string | undefined, relays?: readonly string[]) {
-	// A relay set given once and reused by the key and the read.
-	const relayTargets = relays && relays.length > 0 ? [...relays] : undefined
-	return queryOptions({
-		queryKey: browseKeys.detail(id ?? '', relayTargets),
-		queryFn: async (): Promise<BrowseProductDetail | null> => {
-			if (!id) return null
-			// Bounded fetch for a single product, shaped by the identifier (not a list)
-			const filters = buildProductDetailFilters(id)
-			const events = relayTargets ? await fetchFromRelays(filters, relayTargets) : await getReadContext().fetch(filters)
-			const newest = [...events].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))[0]
-			return newest ? (mapProductDetail(newest) ?? null) : null
-		},
-		enabled: Boolean(id),
-	})
-}
-
-/**
- * The detail read's filters, built from the identifier's shape.
- *
- * A relay rejects an **entire** REQ when any one of its filters is malformed:
- * `{"kinds":[30402],"ids":["handcrafted-ceramic-ball"]}` is answered with
- * `CLOSED ... bad req: error parsing ids: unexpected character in from_hex`,
- * so a sibling `#d` filter in the same REQ never runs and the read resolves
- * empty — the panel's "This listing is not on the relays". The app's own event
- * store tolerates the malformed filter, so only a real relay (or a shape
- * assertion) can catch it.
- *
- * INVARIANT: a non-hex string MUST NOT appear in an `ids` (or `authors`)
- * filter, and every value placed in one MUST be 64-character hex. The shapes:
- *   - 64-char hex                    (an event id) → `{ kinds: [30402], ids: [id] }`
- *   - NIP-33 coordinate `kind:pubkey:d`            → `{ kinds: [kind], authors: [pubkey], '#d': [d] }`
- *   - anything else — the `?p=` `d`-tag slug       → `{ kinds: [30402], '#d': [id] }`
- */
-function buildProductDetailFilters(id: string): EventFilter[] {
-	const coordinate = parseAddressCoordinate(id)
-	if (coordinate) return [{ kinds: [coordinate.kind], authors: [coordinate.pubkey], '#d': [coordinate.identifier] }]
-	// A 64-character hex string is the only thing an `ids` filter may carry.
-	if (isValidHexKey(id)) return [{ kinds: [30402], ids: [id] }]
-	return [{ kinds: [30402], '#d': [id] }]
-}
-
-/**
- * Split a NIP-33 address (`kind:pubkey:d`) into its parts, or `null` when the
- * identifier is not one. The SDK's a-tag parser splits and validates the kind;
- * its `authors` value is then required to be a real 64-character hex key,
- * because a non-hex pubkey is malformed in exactly the way a bad `ids` value is.
- */
-function parseAddressCoordinate(id: string): AddressableEventCoordinate | null {
-	if (!isValidATag(id)) return null
-	try {
-		const coordinate = getCoordsFromATag(id)
-		return isValidHexKey(coordinate.pubkey) ? coordinate : null
-	} catch {
-		return null
-	}
-}
-
-/**
- * The same bounded single-entity read, aimed at the relays the search hit was
- * seen on. An unreachable relay degrades to no events (the panel's empty
- * state) rather than rejecting the query into its error state.
- */
-async function fetchFromRelays(filters: EventFilter[], relays: string[]): Promise<NostrEventLike[]> {
-	try {
-		return await applesauceIo.fetchEvents(filters as NostrFilter[], { relayUrls: relays })
-	} catch (err) {
-		console.warn('[browse] the listing’s own relays did not answer; showing the empty state:', err instanceof Error ? err.message : err)
-		return []
-	}
-}
-
-export function useBrowseProductDetail(id: string | undefined, relays?: readonly string[]) {
-	return useQuery(browseProductDetailQueryOptions(id, relays))
-}
-
-// ---------------------------------------------------------------------------
-// Family children — the open family's options (fetch, single family)
-// ---------------------------------------------------------------------------
-
-/** The bounded read size for one family's option list. */
-const FAMILY_CHILDREN_LIMIT = 200
-
-/**
- * Read a product family's children — its options — by the parent coordinate.
- *
- * `fetch`, not `stream`: this is a single-entity/detail read (one family's own
- * options, whose identity the panel already knows), not a list/live surface,
- * and holding a live subscription per open family is not warranted
- * (`sdk/AGENTS.md`, read API doctrine). The children filter is the products
- * module's own (`buildProductListFilter` with `parentAddress`) — one mechanism,
- * not a second filter builder — and the parent is read alongside it only so the
- * SDK can build the family container `resolveProductVariation` resolves a
- * selection against. Every child is mapped through the shared results mapper
- * (`mapProductFamilyChildren`), so an option in the panel is the same
- * `BrowseProduct` a list row for that child would be.
- *
- * The relays the parent's search hit was seen on are reused when recorded;
- * otherwise the app's own read context answers.
- */
-export function browseFamilyChildrenQueryOptions(parentAddress: string | undefined, relays?: readonly string[]) {
-	const relayTargets = relays && relays.length > 0 ? [...relays] : undefined
-	return queryOptions({
-		queryKey: browseKeys.familyChildren(parentAddress ?? '', relayTargets),
-		queryFn: async (): Promise<BrowseFamilyChildren | null> => {
-			if (!parentAddress) return null
-			const coordinate = parseProductAddress(parentAddress)
-			if (!coordinate) return null
-			// Bounded single-family detail read: the parent plus its child options.
-			const filters: EventFilter[] = [
-				{ kinds: [30402], authors: [coordinate.pubkey], '#d': [coordinate.dTag] },
-				buildProductListFilter({ limit: FAMILY_CHILDREN_LIMIT, parentAddress }),
-			]
-			const events = relayTargets ? await fetchFromRelays(filters, relayTargets) : await getReadContext().fetch(filters)
-			const family = prepareProductFamilyCatalog(events).families.find((candidate) => candidate.address === parentAddress)
-			if (!family) return null
-			return { family, children: mapProductFamilyChildren(family) }
-		},
-		enabled: Boolean(parentAddress),
-	})
-}
-
-export function useBrowseFamilyChildren(parentAddress: string | undefined, relays?: readonly string[]) {
-	return useQuery(browseFamilyChildrenQueryOptions(parentAddress, relays))
 }
 
 // ---------------------------------------------------------------------------

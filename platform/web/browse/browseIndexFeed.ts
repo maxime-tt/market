@@ -37,7 +37,7 @@ import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { filterBlacklistedEvents } from '@sdk/config/blacklist'
 import { PRODUCT_CATEGORIES, type ProductCategory } from '@sdk/config/constants'
 import { buildProductListFilter, isProductListed } from '@sdk/commerce/discovery'
-import { mapProduct, materialForPubkey, symbolForPubkey, type BrowseProduct } from './browseProductMap'
+import { mapProduct, browseProductHref, materialForPubkey, symbolForPubkey, type BrowseProduct } from './browseProductMap'
 import type { StripItem } from '@ui/browse/product-strip'
 
 /** The bounded read size. One stream, capped — never the whole market. */
@@ -106,22 +106,22 @@ export function groupProductsByCategory(products: readonly BrowseProduct[]): Bro
  * resolver is a parameter rather than a read here because this module is the
  * feed, not a React binding: the host owns the profile read.
  *
- * `hrefFor` builds a tile's product deep link; the default is the home's own
- * `?p=` link, which is the only surface the wall renders on. The seller href is
- * the canonical profile path.
+ * `hrefFor` builds a tile's product link; the default is the listing's own
+ * canonical product path, which is the only surface the wall renders on. The
+ * seller href is the canonical profile path.
  */
 export function feedStrips(
 	products: readonly BrowseProduct[],
 	limit: number,
 	sellerNameFor?: (pubkey: string) => string | undefined,
-	hrefFor: (id: string) => string = (id) => `/?p=${encodeURIComponent(id)}`,
+	hrefFor: (product: BrowseProduct) => string = browseProductHref,
 ): StripItem[] {
 	return products.slice(0, limit).map((product) => ({
 		id: product.id,
 		title: product.title,
 		seller: sellerNameFor?.(product.pubkey) ?? product.pubkey.slice(0, 8),
 		sellerHref: `/profile/${encodeURIComponent(product.pubkey)}`,
-		href: hrefFor(product.id),
+		href: hrefFor(product),
 		image: product.image,
 		price: product.price,
 		priceCurrency: product.currency,
