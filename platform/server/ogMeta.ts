@@ -202,7 +202,7 @@ export async function getProductOgMeta(
 }
 
 /** Distinct ws(s) relays other than the app relay, at most OG_MAX_FALLBACK_RELAYS. */
-export function pickFallbackRelays(appRelay: string, relays: readonly string[]): string[] {
+export function pickFallbackRelays(appRelay: string, relays: readonly string[], max: number = OG_MAX_FALLBACK_RELAYS): string[] {
 	const normalize = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase()
 	const seen = new Set([normalize(appRelay)])
 	const picked: string[] = []
@@ -211,7 +211,7 @@ export function pickFallbackRelays(appRelay: string, relays: readonly string[]):
 		if (!/^wss?:\/\//i.test(url) || seen.has(normalize(url))) continue
 		seen.add(normalize(url))
 		picked.push(url)
-		if (picked.length >= OG_MAX_FALLBACK_RELAYS) break
+		if (picked.length >= max) break
 	}
 	return picked
 }

@@ -184,6 +184,54 @@ The e2e instance is called "Test Market", which fits at 1320px, so the
 earlier pixel diffs could not show the header mismatch. The tests now
 include a render with the live instance name.
 
+### 6b. Amendment (2026-11-24): the server counts what the browser counts
+
+§6a keeps the server's tiles on a server-rendered page for up to 10 minutes.
+After that, and on every page the browser reaches by navigation, the tiles
+come from the browser's own read. Before this amendment the two reads
+disagreed, so the same tile could show different counts depending on how a
+visitor arrived:
+
+|                   | Server scan (before)                                   | Browser read                                                                                  |
+| ----------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Relays            | app relay + the first 3 of the browser's public relays | app relay + all of them                                                                       |
+| NIP-09 deletions  | not checked; a deleted listing stayed listed           | dropped by the event store (author only; a coordinate delete reaches older-or-equal versions) |
+| Same `created_at` | first seen wins                                        | lowest id wins (NIP-01)                                                                       |
+| The 500 cut       | after the visitor filters                              | the newest 500, then the filters                                                              |
+| NSFW              | never counted                                          | counted, though the list below hides it                                                       |
+
+The browse scan now follows the browser's read, rule for rule:
+
+1. It asks the app relay and **every** public relay `/api/config` gives
+   browsers (`browserPublicRelays`), not the first three. The sitemap and
+   the og: lookups keep their cap of three.
+2. It looks up kind 5 deletions for what it found, on the same relays, with
+   the SDK's own filters and rule (`buildDeletionLookupFilters`,
+   `readDeletionTargets`, `isDeletedBy` in `sdk/core/event-store`). Only
+   signed deletions by the listing's author count. The lookup shares the
+   scan's deadline: the listings get the first 60% of it, so a slow relay
+   cannot leave no time for deletions. A deletion that misses the deadline
+   is not applied. The browser behaves the same way when a relay is slow.
+3. Versions merge with `isNewerVersion` (newer `created_at`, then the lower
+   id), the store's rule.
+4. It takes the newest 500 listings first, then drops hidden, blacklisted
+   and test-labeled ones and keeps the purchasable ones, as
+   `productsQueryOptions(500)` does.
+5. NSFW listings are still left out on the server, which renders for a
+   visitor with no preferences. The browser's tiles now count only what its
+   list shows: NSFW listings count only when the visitor has turned on
+   "show NSFW" (`filterNSFWProducts` with `showNSFWContent`). For a new
+   visitor the two counts agree.
+
+What can still differ: a relay that answers one read and not the other, and
+listings published after the server's 5-minute cache was built. Both are
+timing, not rules. The tiles still do not swap after hydration (§6a).
+
+This changes what the server lists. Deleted listings leave the browse page,
+the category pages and the sitemap at the next cache build, and a site with
+more than three public relays has its browse scan ask all of them (one REQ
+per relay every 5 minutes, plus the deletion lookups).
+
 ### 7. JSON-LD, sitemap, robots.txt and titles (kept from #75 and #76)
 
 - Product pages get a schema.org `Product` with an `Offer` and a
@@ -248,6 +296,9 @@ not part of this change.
   the live name, the npub fallback and the reserved fiat line.
 - `platform/server/seo/*.test.ts`: the browse scan, sitemap, routes and the
   render deadline.
+  `catalog.test.ts` also covers §6b: NIP-09 deletions, the relay set, the
+  tie-break and the 500 cut. `ProductsBrowsePage.test.ts`: the tiles
+  follow the NSFW preference.
 - `platform/server/ogMeta.test.ts`, `sdk/commerce/products/*.test.ts`: the
   lookups, the seller profile and the JSON-LD.
 - `e2e/tests/products-pages.spec.ts`: the browse and product pages.
