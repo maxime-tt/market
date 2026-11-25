@@ -23,8 +23,17 @@ import type { StateStore } from '../core/state'
 import { CURRENCIES } from './constants'
 
 // Define types for different UI elements
-export type DrawerType = 'cart' | 'createProduct' | 'createAuction' | 'createCollection' | 'conversation'
-export type DialogType = 'login' | 'signup' | 'checkout' | 'product-details' | 'scan-qr' | 'v4v-setup' | 'terms' | 'nsfw-confirmation'
+export type DrawerType = 'cart' | 'createProduct' | 'createAuction' | 'createCollection' | 'conversation' | 'add-to-list'
+export type DialogType =
+	| 'login'
+	| 'signup'
+	| 'checkout'
+	| 'product-details'
+	| 'scan-qr'
+	| 'v4v-setup'
+	| 'terms'
+	| 'nsfw-confirmation'
+	| 'list-editor'
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
 export type SupportedCurrency = (typeof CURRENCIES)[number]
 

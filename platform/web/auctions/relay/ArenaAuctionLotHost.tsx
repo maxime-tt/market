@@ -40,17 +40,10 @@ import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
-import {
-	arenaLotFilters,
-	arenaLotFollowUpFilters,
-	type ArenaAuctionView,
-} from '@sdk/commerce/auctions/arena'
+import { arenaLotFilters, arenaLotFollowUpFilters, type ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
-import {
-	collectArenaSurfacesRead,
-	type ArenaSurfacesReadState,
-} from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { collectArenaSurfacesRead, type ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
 import { ArenaLotView } from '@ui/auctions/arena-lot/arena-lot-view'
 import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
@@ -200,7 +193,7 @@ export interface ArenaAuctionLotHostProps {
 	read: ArenaSurfacesReadState
 	/** Called after a bid reached a relay, so the route can reopen the read. */
 	onPublished: (eventId: string) => void
-/** The "All lots" link; `null` hides it (the index features a lot on its own page). */
+	/** The "All lots" link; `null` hides it (the index features a lot on its own page). */
 	backHref?: string | null
 	/**
 	 * Reopen the read on demand. The bid panel polls this while the chain has not

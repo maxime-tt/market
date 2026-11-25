@@ -15,6 +15,7 @@ import { Route as PurchasesRouteImport } from './routes/purchases'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as MessagesRouteImport } from './routes/messages'
+import { Route as ListsRouteImport } from './routes/lists'
 import { Route as FaqsRouteImport } from './routes/faqs'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as BidsRouteImport } from './routes/bids'
@@ -47,6 +48,7 @@ import { Route as AdminLayoutAdminTeamRouteImport } from './routes/_admin-layout
 import { Route as AdminLayoutAdminRoutesRouteImport } from './routes/_admin-layout/admin/routes'
 import { Route as AdminLayoutAdminRelaysRouteImport } from './routes/_admin-layout/admin/relays'
 import { Route as AdminLayoutAdminPagesRouteImport } from './routes/_admin-layout/admin/pages'
+import { Route as AdminLayoutAdminListsRouteImport } from './routes/_admin-layout/admin/lists'
 import { Route as AdminLayoutAdminFeaturedItemsRouteImport } from './routes/_admin-layout/admin/featured-items'
 import { Route as AdminLayoutAdminBlacklistsRouteImport } from './routes/_admin-layout/admin/blacklists'
 import { Route as AdminLayoutAdminAppMiscelleneousRouteImport } from './routes/_admin-layout/admin/app-miscelleneous'
@@ -66,6 +68,7 @@ import { Route as DashboardLayoutDashboardCatalogStorefrontRouteImport } from '.
 import { Route as DashboardLayoutDashboardCatalogShippingOptionsRouteImport } from './routes/_dashboard-layout/dashboard/catalog/shipping-options'
 import { Route as DashboardLayoutDashboardCatalogProductsRouteImport } from './routes/_dashboard-layout/dashboard/catalog/products'
 import { Route as DashboardLayoutDashboardCatalogMigrationToolRouteImport } from './routes/_dashboard-layout/dashboard/catalog/migration-tool'
+import { Route as DashboardLayoutDashboardCatalogListsRouteImport } from './routes/_dashboard-layout/dashboard/catalog/lists'
 import { Route as DashboardLayoutDashboardCatalogCollectionsRouteImport } from './routes/_dashboard-layout/dashboard/catalog/collections'
 import { Route as DashboardLayoutDashboardCatalogAuctionsRouteImport } from './routes/_dashboard-layout/dashboard/catalog/auctions'
 import { Route as DashboardLayoutDashboardAppSettingsTeamRouteImport } from './routes/_dashboard-layout/dashboard/app-settings/team'
@@ -126,6 +129,11 @@ const NotificationsRoute = NotificationsRouteImport.update({
 const MessagesRoute = MessagesRouteImport.update({
 	id: '/messages',
 	path: '/messages',
+	getParentRoute: () => rootRouteImport,
+} as any)
+const ListsRoute = ListsRouteImport.update({
+	id: '/lists',
+	path: '/lists',
 	getParentRoute: () => rootRouteImport,
 } as any)
 const FaqsRoute = FaqsRouteImport.update({
@@ -286,6 +294,11 @@ const AdminLayoutAdminPagesRoute = AdminLayoutAdminPagesRouteImport.update({
 	path: '/admin/pages',
 	getParentRoute: () => AdminLayoutRoute,
 } as any)
+const AdminLayoutAdminListsRoute = AdminLayoutAdminListsRouteImport.update({
+	id: '/admin/lists',
+	path: '/admin/lists',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
 const AdminLayoutAdminFeaturedItemsRoute = AdminLayoutAdminFeaturedItemsRouteImport.update({
 	id: '/admin/featured-items',
 	path: '/admin/featured-items',
@@ -379,6 +392,11 @@ const DashboardLayoutDashboardCatalogProductsRoute = DashboardLayoutDashboardCat
 const DashboardLayoutDashboardCatalogMigrationToolRoute = DashboardLayoutDashboardCatalogMigrationToolRouteImport.update({
 	id: '/dashboard/catalog/migration-tool',
 	path: '/dashboard/catalog/migration-tool',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogListsRoute = DashboardLayoutDashboardCatalogListsRouteImport.update({
+	id: '/dashboard/catalog/lists',
+	path: '/dashboard/catalog/lists',
 	getParentRoute: () => DashboardLayoutRoute,
 } as any)
 const DashboardLayoutDashboardCatalogCollectionsRoute = DashboardLayoutDashboardCatalogCollectionsRouteImport.update({
@@ -544,6 +562,7 @@ export interface FileRoutesByFullPath {
 	'/bids': typeof BidsRoute
 	'/checkout': typeof CheckoutRoute
 	'/faqs': typeof FaqsRoute
+	'/lists': typeof ListsRoute
 	'/messages': typeof MessagesRouteWithChildren
 	'/notifications': typeof NotificationsRoute
 	'/preferences': typeof PreferencesRoute
@@ -565,6 +584,7 @@ export interface FileRoutesByFullPath {
 	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
 	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
 	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/admin/lists': typeof AdminLayoutAdminListsRoute
 	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
 	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
 	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
@@ -600,6 +620,7 @@ export interface FileRoutesByFullPath {
 	'/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
 	'/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
 	'/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	'/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
 	'/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
 	'/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
 	'/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
@@ -632,6 +653,7 @@ export interface FileRoutesByTo {
 	'/bids': typeof BidsRoute
 	'/checkout': typeof CheckoutRoute
 	'/faqs': typeof FaqsRoute
+	'/lists': typeof ListsRoute
 	'/messages': typeof MessagesRouteWithChildren
 	'/notifications': typeof NotificationsRoute
 	'/preferences': typeof PreferencesRoute
@@ -653,6 +675,7 @@ export interface FileRoutesByTo {
 	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
 	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
 	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/admin/lists': typeof AdminLayoutAdminListsRoute
 	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
 	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
 	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
@@ -688,6 +711,7 @@ export interface FileRoutesByTo {
 	'/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
 	'/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
 	'/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	'/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
 	'/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
 	'/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
 	'/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
@@ -723,6 +747,7 @@ export interface FileRoutesById {
 	'/bids': typeof BidsRoute
 	'/checkout': typeof CheckoutRoute
 	'/faqs': typeof FaqsRoute
+	'/lists': typeof ListsRoute
 	'/messages': typeof MessagesRouteWithChildren
 	'/notifications': typeof NotificationsRoute
 	'/preferences': typeof PreferencesRoute
@@ -744,6 +769,7 @@ export interface FileRoutesById {
 	'/_admin-layout/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
 	'/_admin-layout/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
 	'/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/_admin-layout/admin/lists': typeof AdminLayoutAdminListsRoute
 	'/_admin-layout/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
 	'/_admin-layout/admin/relays': typeof AdminLayoutAdminRelaysRoute
 	'/_admin-layout/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
@@ -779,6 +805,7 @@ export interface FileRoutesById {
 	'/_dashboard-layout/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
 	'/_dashboard-layout/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
 	'/_dashboard-layout/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	'/_dashboard-layout/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
 	'/_dashboard-layout/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
 	'/_dashboard-layout/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
 	'/_dashboard-layout/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
@@ -813,6 +840,7 @@ export interface FileRouteTypes {
 		| '/bids'
 		| '/checkout'
 		| '/faqs'
+		| '/lists'
 		| '/messages'
 		| '/notifications'
 		| '/preferences'
@@ -834,6 +862,7 @@ export interface FileRouteTypes {
 		| '/admin/app-miscelleneous'
 		| '/admin/blacklists'
 		| '/admin/featured-items'
+		| '/admin/lists'
 		| '/admin/pages'
 		| '/admin/relays'
 		| '/admin/routes'
@@ -869,6 +898,7 @@ export interface FileRouteTypes {
 		| '/dashboard/app-settings/team'
 		| '/dashboard/catalog/auctions'
 		| '/dashboard/catalog/collections'
+		| '/dashboard/catalog/lists'
 		| '/dashboard/catalog/migration-tool'
 		| '/dashboard/catalog/products'
 		| '/dashboard/catalog/shipping-options'
@@ -901,6 +931,7 @@ export interface FileRouteTypes {
 		| '/bids'
 		| '/checkout'
 		| '/faqs'
+		| '/lists'
 		| '/messages'
 		| '/notifications'
 		| '/preferences'
@@ -922,6 +953,7 @@ export interface FileRouteTypes {
 		| '/admin/app-miscelleneous'
 		| '/admin/blacklists'
 		| '/admin/featured-items'
+		| '/admin/lists'
 		| '/admin/pages'
 		| '/admin/relays'
 		| '/admin/routes'
@@ -957,6 +989,7 @@ export interface FileRouteTypes {
 		| '/dashboard/app-settings/team'
 		| '/dashboard/catalog/auctions'
 		| '/dashboard/catalog/collections'
+		| '/dashboard/catalog/lists'
 		| '/dashboard/catalog/migration-tool'
 		| '/dashboard/catalog/products'
 		| '/dashboard/catalog/shipping-options'
@@ -991,6 +1024,7 @@ export interface FileRouteTypes {
 		| '/bids'
 		| '/checkout'
 		| '/faqs'
+		| '/lists'
 		| '/messages'
 		| '/notifications'
 		| '/preferences'
@@ -1012,6 +1046,7 @@ export interface FileRouteTypes {
 		| '/_admin-layout/admin/app-miscelleneous'
 		| '/_admin-layout/admin/blacklists'
 		| '/_admin-layout/admin/featured-items'
+		| '/_admin-layout/admin/lists'
 		| '/_admin-layout/admin/pages'
 		| '/_admin-layout/admin/relays'
 		| '/_admin-layout/admin/routes'
@@ -1047,6 +1082,7 @@ export interface FileRouteTypes {
 		| '/_dashboard-layout/dashboard/app-settings/team'
 		| '/_dashboard-layout/dashboard/catalog/auctions'
 		| '/_dashboard-layout/dashboard/catalog/collections'
+		| '/_dashboard-layout/dashboard/catalog/lists'
 		| '/_dashboard-layout/dashboard/catalog/migration-tool'
 		| '/_dashboard-layout/dashboard/catalog/products'
 		| '/_dashboard-layout/dashboard/catalog/shipping-options'
@@ -1082,6 +1118,7 @@ export interface RootRouteChildren {
 	BidsRoute: typeof BidsRoute
 	CheckoutRoute: typeof CheckoutRoute
 	FaqsRoute: typeof FaqsRoute
+	ListsRoute: typeof ListsRoute
 	MessagesRoute: typeof MessagesRouteWithChildren
 	NotificationsRoute: typeof NotificationsRoute
 	PreferencesRoute: typeof PreferencesRoute
@@ -1145,6 +1182,13 @@ declare module '@tanstack/react-router' {
 			path: '/messages'
 			fullPath: '/messages'
 			preLoaderRoute: typeof MessagesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/lists': {
+			id: '/lists'
+			path: '/lists'
+			fullPath: '/lists'
+			preLoaderRoute: typeof ListsRouteImport
 			parentRoute: typeof rootRouteImport
 		}
 		'/faqs': {
@@ -1371,6 +1415,13 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof AdminLayoutAdminPagesRouteImport
 			parentRoute: typeof AdminLayoutRoute
 		}
+		'/_admin-layout/admin/lists': {
+			id: '/_admin-layout/admin/lists'
+			path: '/admin/lists'
+			fullPath: '/admin/lists'
+			preLoaderRoute: typeof AdminLayoutAdminListsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
 		'/_admin-layout/admin/featured-items': {
 			id: '/_admin-layout/admin/featured-items'
 			path: '/admin/featured-items'
@@ -1502,6 +1553,13 @@ declare module '@tanstack/react-router' {
 			path: '/dashboard/catalog/migration-tool'
 			fullPath: '/dashboard/catalog/migration-tool'
 			preLoaderRoute: typeof DashboardLayoutDashboardCatalogMigrationToolRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/lists': {
+			id: '/_dashboard-layout/dashboard/catalog/lists'
+			path: '/dashboard/catalog/lists'
+			fullPath: '/dashboard/catalog/lists'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogListsRouteImport
 			parentRoute: typeof DashboardLayoutRoute
 		}
 		'/_dashboard-layout/dashboard/catalog/collections': {
@@ -1750,6 +1808,7 @@ interface AdminLayoutRouteChildren {
 	AdminLayoutAdminAppMiscelleneousRoute: typeof AdminLayoutAdminAppMiscelleneousRoute
 	AdminLayoutAdminBlacklistsRoute: typeof AdminLayoutAdminBlacklistsRoute
 	AdminLayoutAdminFeaturedItemsRoute: typeof AdminLayoutAdminFeaturedItemsRoute
+	AdminLayoutAdminListsRoute: typeof AdminLayoutAdminListsRoute
 	AdminLayoutAdminPagesRoute: typeof AdminLayoutAdminPagesRouteWithChildren
 	AdminLayoutAdminRelaysRoute: typeof AdminLayoutAdminRelaysRoute
 	AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
@@ -1761,6 +1820,7 @@ const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
 	AdminLayoutAdminAppMiscelleneousRoute: AdminLayoutAdminAppMiscelleneousRoute,
 	AdminLayoutAdminBlacklistsRoute: AdminLayoutAdminBlacklistsRoute,
 	AdminLayoutAdminFeaturedItemsRoute: AdminLayoutAdminFeaturedItemsRoute,
+	AdminLayoutAdminListsRoute: AdminLayoutAdminListsRoute,
 	AdminLayoutAdminPagesRoute: AdminLayoutAdminPagesRouteWithChildren,
 	AdminLayoutAdminRelaysRoute: AdminLayoutAdminRelaysRoute,
 	AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
@@ -1886,6 +1946,7 @@ interface DashboardLayoutRouteChildren {
 	DashboardLayoutDashboardAppSettingsTeamRoute: typeof DashboardLayoutDashboardAppSettingsTeamRoute
 	DashboardLayoutDashboardCatalogAuctionsRoute: typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
 	DashboardLayoutDashboardCatalogCollectionsRoute: typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	DashboardLayoutDashboardCatalogListsRoute: typeof DashboardLayoutDashboardCatalogListsRoute
 	DashboardLayoutDashboardCatalogMigrationToolRoute: typeof DashboardLayoutDashboardCatalogMigrationToolRoute
 	DashboardLayoutDashboardCatalogProductsRoute: typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
 	DashboardLayoutDashboardCatalogShippingOptionsRoute: typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
@@ -1929,6 +1990,7 @@ const DashboardLayoutRouteChildren: DashboardLayoutRouteChildren = {
 	DashboardLayoutDashboardAppSettingsTeamRoute: DashboardLayoutDashboardAppSettingsTeamRoute,
 	DashboardLayoutDashboardCatalogAuctionsRoute: DashboardLayoutDashboardCatalogAuctionsRouteWithChildren,
 	DashboardLayoutDashboardCatalogCollectionsRoute: DashboardLayoutDashboardCatalogCollectionsRouteWithChildren,
+	DashboardLayoutDashboardCatalogListsRoute: DashboardLayoutDashboardCatalogListsRoute,
 	DashboardLayoutDashboardCatalogMigrationToolRoute: DashboardLayoutDashboardCatalogMigrationToolRoute,
 	DashboardLayoutDashboardCatalogProductsRoute: DashboardLayoutDashboardCatalogProductsRouteWithChildren,
 	DashboardLayoutDashboardCatalogShippingOptionsRoute: DashboardLayoutDashboardCatalogShippingOptionsRoute,
@@ -1966,6 +2028,7 @@ const rootRouteChildren: RootRouteChildren = {
 	BidsRoute: BidsRoute,
 	CheckoutRoute: CheckoutRoute,
 	FaqsRoute: FaqsRoute,
+	ListsRoute: ListsRoute,
 	MessagesRoute: MessagesRouteWithChildren,
 	NotificationsRoute: NotificationsRoute,
 	PreferencesRoute: PreferencesRoute,
