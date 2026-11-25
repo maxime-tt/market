@@ -196,3 +196,93 @@ describe('parseCollectionCoordinate only accepts a usable coordinate', () => {
 		expect(naddrLookups).toEqual([])
 	})
 })
+
+describe('fetchCollectionById asks the index first for a bare d tag', () => {
+	test('found short-circuits the relay read and wraps the event in the app NDK handle', async () => {
+		stubService(serviceAnswer({ event: indexedCollection('featured_products') }))
+
+		const event = await fetchCollectionById('featured_products')
+
+		expect(event).not.toBeNull()
+		expect(event?.kind).toBe(30405)
+		expect(event?.tags).toContainEqual(['d', 'featured_products'])
+		expect(serviceCalls).toHaveLength(1)
+		expect(serviceCalls[0].url).toBe('/api/resolve')
+		expect(serviceCalls[0].body).toEqual({ collection: { d: 'featured_products' } })
+		// No relay read at all: neither the #d filter, an naddr, nor an event-id lookup.
+		expect(dTagLookups).toEqual([])
+		expect(naddrLookups).toEqual([])
+		expect(eventIdLookups).toEqual([])
+	})
+
+	test('absent is definitive: null with no #d lookup', async () => {
+		stubService(serviceAnswer({ status: 'absent', event: undefined }))
+
+		expect(await fetchCollectionById('featured_products')).toBeNull()
+		expect(serviceCalls).toHaveLength(1)
+		expect(dTagLookups).toEqual([])
+		expect(naddrLookups).toEqual([])
+	})
+
+	test('an ambiguous d tag falls back to the #d read and never guesses a candidate', async () => {
+		stubService(
+			serviceAnswer({
+				status: 'unknown',
+				event: undefined,
+				ambiguous: true,
+				candidates: [`30405:${PUBKEY}:featured_products`, `30405:${'c'.repeat(64)}:featured_products`],
+			}),
+		)
+
+		const event = await fetchCollectionById('featured_products')
+
+		// Today's relay read decided it; none of the candidate coordinates was dialled.
+		expect(event?.pubkey).toBe(PUBKEY)
+		expect(dTagLookups).toEqual(['featured_products'])
+		expect(naddrLookups).toEqual([])
+		expect(eventIdLookups).toEqual([])
+	})
+
+	test('not_indexed and a transport failure both fall back to the #d read', async () => {
+		stubService(serviceAnswer({ status: 'not_indexed', coordinate: null, event: undefined }))
+		expect((await fetchCollectionById('featured_products'))?.pubkey).toBe(PUBKEY)
+		expect(dTagLookups).toEqual(['featured_products'])
+
+		dTagLookups.length = 0
+		globalThis.fetch = (async () => {
+			throw new TypeError('fetch failed')
+		}) as unknown as typeof fetch
+		expect((await fetchCollectionById('featured_products'))?.pubkey).toBe(PUBKEY)
+		expect(dTagLookups).toEqual(['featured_products'])
+	})
+
+	test('a found event for another d tag is not returned; the relay read decides', async () => {
+		stubService(serviceAnswer({ event: indexedCollection('something-else') }))
+
+		const event = await fetchCollectionById('featured_products')
+
+		expect(event?.tags).toContainEqual(['d', 'featured_products'])
+		expect(dTagLookups).toEqual(['featured_products'])
+	})
+
+	test('with no NDK handle the found event is not wrapped; the relay read decides', async () => {
+		appNdk = null
+		stubService(serviceAnswer({ event: indexedCollection('featured_products') }))
+
+		const event = await fetchCollectionById('featured_products')
+
+		expect(event?.pubkey).toBe(PUBKEY)
+		expect(dTagLookups).toEqual(['featured_products'])
+	})
+
+	test('coordinates and 64-hex event ids never consult the service', async () => {
+		stubService(serviceAnswer({ event: indexedCollection('featured_products') }))
+
+		await fetchCollectionById(`30405:${PUBKEY}:featured_products`)
+		await fetchCollectionById(EVENT_ID)
+
+		expect(serviceCalls).toEqual([])
+		expect(naddrLookups).toHaveLength(1)
+		expect(eventIdLookups).toEqual([EVENT_ID])
+	})
+})

@@ -699,6 +699,7 @@ describe('ADR-0054: the resolve service answers a code before the relays', () =>
 		})
 
 		const lookup = getProductOgMeta(APP, `bitcoin/fall-${productCode(SELLER, 'svc-fall')}`)
+		await flushMicrotasks()
 		connectDeferreds[0].resolve(relayServing([wanted]))
 		const meta = await lookup
 

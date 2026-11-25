@@ -94,3 +94,89 @@ describe('parseResolveResponse', () => {
 		expect(() => parseResolveResponse(null)).toThrow(ResolveClientError)
 	})
 })
+/** Record what the client posts and answer with a canned body. */
+function captureFetch(respond: unknown) {
+	const calls: Array<{ url: string; init?: RequestInit }> = []
+	const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		calls.push({ url: String(input), init })
+		return Response.json(respond)
+	}) as unknown as typeof fetch
+	return { calls, fetchImpl }
+}
+
+const PUBKEY = 'a'.repeat(64)
+const COLLECTION_COORDINATE = `30405:${PUBKEY}:featured_products`
+
+describe('resolveIndexedCollection', () => {
+	test('a bare d posts { collection: { d } } to the same-origin proxy', async () => {
+		const { calls, fetchImpl } = captureFetch({
+			...FOUND,
+			coordinate: COLLECTION_COORDINATE,
+			event: { id: 'b'.repeat(64), kind: 30405, pubkey: PUBKEY, tags: [['d', 'featured_products']] },
+		})
+
+		const response = await resolveIndexedCollection({ d: 'featured_products' }, { fetch: fetchImpl })
+
+		expect(response.status).toBe('found')
+		expect(calls).toHaveLength(1)
+		expect(calls[0].url).toBe(RESOLVE_PROXY_PATH)
+		expect(calls[0].init?.method).toBe('POST')
+		expect(JSON.parse(String(calls[0].init?.body))).toEqual({ collection: { d: 'featured_products' } })
+	})
+
+	test('a coordinate posts { collection: { coordinate } }', async () => {
+		const { calls, fetchImpl } = captureFetch({ ...FOUND, status: 'not_indexed', coordinate: null, event: undefined })
+
+		await resolveIndexedCollection({ coordinate: COLLECTION_COORDINATE }, { fetch: fetchImpl })
+
+		expect(JSON.parse(String(calls[0].init?.body))).toEqual({ collection: { coordinate: COLLECTION_COORDINATE } })
+	})
+
+	test('rejects both or neither form, an empty d, and a malformed coordinate', async () => {
+		await expect(resolveIndexedCollection({ d: 'x', coordinate: COLLECTION_COORDINATE })).rejects.toBeInstanceOf(ResolveClientError)
+		await expect(resolveIndexedCollection({} as never)).rejects.toBeInstanceOf(ResolveClientError)
+		await expect(resolveIndexedCollection({ d: '' })).rejects.toBeInstanceOf(ResolveClientError)
+		await expect(resolveIndexedCollection({ coordinate: '30405:abc:featured' })).rejects.toBeInstanceOf(ResolveClientError)
+	})
+})
+
+describe('resolveIndexedProfile', () => {
+	test('posts { profile: { pubkey } }', async () => {
+		const { calls, fetchImpl } = captureFetch({
+			...FOUND,
+			coordinate: `0:${PUBKEY}:`,
+			event: { id: 'c'.repeat(64), kind: 0, pubkey: PUBKEY, content: '{"name":"alice"}', tags: [] },
+		})
+
+		const response = await resolveIndexedProfile({ pubkey: PUBKEY }, { fetch: fetchImpl })
+
+		expect(response.status).toBe('found')
+		expect(JSON.parse(String(calls[0].init?.body))).toEqual({ profile: { pubkey: PUBKEY } })
+	})
+
+	test('rejects a non-hex or truncated pubkey before any request', async () => {
+		await expect(resolveIndexedProfile({ pubkey: 'a'.repeat(63) })).rejects.toBeInstanceOf(ResolveClientError)
+		await expect(resolveIndexedProfile({ pubkey: 'npub1xyz' })).rejects.toBeInstanceOf(ResolveClientError)
+	})
+})
+
+describe('ambiguous and candidates', () => {
+	test('an ambiguous unknown verdict parses with its candidates', () => {
+		const body = { ...FOUND, status: 'unknown', event: undefined, ambiguous: true, candidates: ['30405:aa:Kids Menu', '30405:bb:Kids Menu'] }
+		const parsed = parseResolveResponse(body)
+		expect(parsed.status).toBe('unknown')
+		expect(parsed.ambiguous).toBe(true)
+		expect(parsed.candidates).toEqual(body.candidates)
+	})
+
+	test('an ambiguous verdict without candidates is invalid', () => {
+		expect(() => parseResolveResponse({ ...FOUND, status: 'unknown', event: undefined, ambiguous: true })).toThrow('`ambiguous` requires `candidates`')
+		expect(() => parseResolveResponse({ ...FOUND, ambiguous: false })).not.toThrow()
+		expect(() => parseResolveResponse({ ...FOUND, candidates: ['30405:aa:x'] })).not.toThrow()
+	})
+
+	test('a found collection answer still requires an event, through the collection builder', async () => {
+		const { fetchImpl } = captureFetch({ ...FOUND, status: 'found', event: undefined })
+		await expect(resolveIndexedCollection({ d: 'featured_products' }, { fetch: fetchImpl })).rejects.toThrow('`found` requires an event')
+	})
+})
