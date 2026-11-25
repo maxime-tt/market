@@ -774,7 +774,7 @@ function ProductPage({ productId }: { productId: string }) {
 				</a>
 			</nav>
 
-			<div className="pp-product">
+			<div className="pp-product" data-testid="product-hero">
 				<div className="pp-gallery">
 					<ImageCarousel images={formattedImages} title={title} onImageClick={handleImageClick} />
 				</div>

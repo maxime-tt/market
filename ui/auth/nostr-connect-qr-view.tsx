@@ -92,7 +92,7 @@ export function NostrConnectQRView({
 				<>
 					<a
 						href={connectionUrl}
-						className="block hover:opacity-90 transition-opacity bg-white p-4 rounded-lg w-full max-w-[250px]"
+						className="block hover:opacity-90 transition-opacity bg-white p-2 rounded-lg w-full max-w-[320px]"
 						target="_blank"
 						rel="noopener noreferrer"
 					>
@@ -102,7 +102,9 @@ export function NostrConnectQRView({
 							bgColor="#ffffff"
 							fgColor="#000000"
 							level="L"
-							includeMargin={false}
+							// The white quiet zone (4 modules, per the QR spec) is part of the
+							// SVG itself, so cameras find the code even inside a dark dialog.
+							marginSize={4}
 						/>
 					</a>
 

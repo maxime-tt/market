@@ -67,6 +67,13 @@ mock.module('@platform/web/config/testListingNoticeHost', () => ({
 	TestListingNoticeHost: () => null,
 }))
 
+mock.module('@platform/web/profiles/profileQuery', () => ({
+	// The seller chip's profile read: resolved, with a display name and picture.
+	useProfile: () => ({ data: { profile: { name: 'Stacker Sue', picture: 'https://example.com/sue.png' } } }),
+	getNormalizedProfileDisplayName: (profile: { name?: string } | null | undefined) => profile?.name ?? null,
+	getNormalizedProfilePicture: (profile: { picture?: string } | null | undefined) => profile?.picture ?? '',
+}))
+
 // The exact shape applesauce returns from IndexedDB: plain protocol fields,
 // no `author`, no methods.
 const PLAIN_ROW = {
@@ -119,5 +126,13 @@ describe('ProductCardHost with a DB-sourced plain row', () => {
 
 		expect(html).not.toContain('data-testid="zap-button"')
 		expect(html).toContain('Add to Cart')
+	})
+
+	test('renders the seller chip from the resolved profile', async () => {
+		const { ProductCardHost } = await import('./ProductCardHost')
+		const html = renderToString(React.createElement(ProductCardHost, { product: PLAIN_ROW as never }))
+
+		expect(html).toContain('data-testid="product-card-seller-chip"')
+		expect(html).toContain('Stacker Sue')
 	})
 })

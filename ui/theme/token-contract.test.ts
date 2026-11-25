@@ -313,13 +313,26 @@ describe('deferred fixes stay honestly deferred (S1)', () => {
 		// (`YcjyRPZbVo__seller-profile-1440.html` `.sname`/`.sheader-av`), so
 		// `ui/browse/seller-profile.tsx` adopts `font-header` twice. Recorded,
 		// not silently dropped — the same consumer-count move as above.
+		//
+		// Re-scoped 2026-11-24 (recording the adoptions that landed since,
+		// each a display heading in the Arena face, none a declaration change):
+		// the storefront auction block's lot title (9b37ef09), the
+		// "More than one auction has this id" heading on the arena lot and the
+		// seller lot hosts (c1715954, 904c5f5f), the FAQ page's title and
+		// section headings (67bea866) and the invite and cause headings
+		// (d57a4ea1). 8 → 16.
 		const { total, hits } = countMatches(/\bfont-(?:body|header)\b/g)
-		expect(total).toBe(8)
+		expect(total).toBe(16)
 		expect(hits.map((hit) => hit.split(' (')[0]).sort()).toEqual([
+			'platform/web/auctions/relay/ArenaAuctionLotHost.tsx',
+			'platform/web/dashboard/SellerAuctionLotHost.tsx',
 			'ui/browse/seller-profile.tsx',
+			'ui/faq/faq-view.tsx',
+			'ui/invite/invite-views.tsx',
 			'ui/nav/sidebar-nav.tsx',
 			'ui/nostr/user-card.tsx',
 			'ui/storefront/MiniMarkdown.tsx',
+			'ui/storefront/blocks/AuctionListBlock.tsx',
 			'ui/storefront/blocks/HeroBlock.tsx',
 			'ui/storefront/blocks/ProfileHeaderBlock.tsx',
 			'ui/storefront/blocks/shared.tsx',

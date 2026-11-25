@@ -76,7 +76,7 @@ const getTabsList = (page: Page) => getTabsContainer(page).locator('[role="tabli
  */
 const getTabsPanels = (page: Page) => getTabsContainer(page).locator('[role="tabpanel"]')
 
-const getProductHero = (page: Page) => page.locator('.hero-content-product')
+const getProductHero = (page: Page) => page.getByTestId('product-hero')
 
 const getProductLevelSocialInteractions = (page: Page): Locator => {
 	return getProductHero(page).getByTestId('social-interactions')
@@ -215,7 +215,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 		await unauthenticatedPage.goto(currentProductPath)
 
-		const headerContent = unauthenticatedPage.locator('.hero-content-product')
+		const headerContent = unauthenticatedPage.getByTestId('product-hero')
 
 		await expect(headerContent).toBeVisible()
 		await expect(headerContent.getByText('View Test Product')).toBeVisible()
@@ -250,7 +250,7 @@ test.describe('Product Page - View Only (Unauthenticated)', () => {
 
 		await unauthenticatedPage.goto(currentProductPath)
 
-		const headerContent = unauthenticatedPage.locator('.hero-content-product')
+		const headerContent = unauthenticatedPage.getByTestId('product-hero')
 		const img = headerContent.locator('img[alt*="View Test Product"]')
 
 		await expect(img).toBeVisible()

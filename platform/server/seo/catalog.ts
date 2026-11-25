@@ -2,9 +2,9 @@
  * platform/server/seo/catalog.ts — the listings the server-rendered browse
  * and category pages show, and the ones the sitemap names (ADR-0048).
  *
- * Reads go only to server-controlled relays: `APP_RELAY_URL` and up to three
- * of the public relays `/api/config` gives browsers. Nothing in a request
- * picks a relay. Every read runs under one deadline; a slow relay gives a
+ * Reads go only to server-controlled relays: `APP_RELAY_URL` and the public
+ * relays `/api/config` gives browsers (all of them for the browse read, up to
+ * three for the sitemap). Nothing in a request picks a relay. Every read runs under one deadline; a slow relay gives a
  * shorter list, never a hung response. Results are cached, misses included,
  * and at most one build per key runs at a time.
  *
@@ -12,6 +12,10 @@
  * listings, blacklisted sellers and listings, and listings labeled as tests by
  * the app or an admin/editor (ADR-0009). The browse read also leaves out
  * out-of-stock listings, as the browse page's own read does (`purchasable`).
+ *
+ * The browse read counts what the browser's read counts (ADR-0048 §6b): the
+ * same relays, NIP-09 deletions by the listing's author, the store's
+ * tie-break, and the newest 500 before the visitor filters.
  */
 import type { Filter } from 'nostr-tools'
 import { verifyEvent } from 'nostr-tools/pure'
@@ -21,6 +25,8 @@ import { PRODUCT_KIND, productAddress, productPath } from '@sdk/commerce/product
 import { SEO_SITEMAP_MAX_PRODUCTS } from '@sdk/commerce/products/seoHtml'
 import { LABEL_DELETION_KIND, LABEL_EVENT_KIND, LABEL_NAMESPACE, LABEL_VALUE_TEST } from '@sdk/config/test-label-constants'
 import { isVerifiedProduct, pickFallbackRelays, requestEvents, withRelay, type RelayEvent } from '../ogMeta'
+import { buildDeletionLookupFilters } from '@sdk/core/event-store/read'
+import { DELETION_REQUEST_KIND, isDeletedBy, isNewerVersion, readDeletionTargets } from '@sdk/core/event-store/mergeRules'
 
 export const SEO_CATEGORY_DEADLINE_MS = 2_500
 export const SEO_SITEMAP_DEADLINE_MS = 5_000
@@ -34,6 +40,8 @@ const PUBLIC_RELAY_SCAN_LIMIT = 500
 export const BROWSE_SCAN_LIMIT = 500
 const LABEL_SCAN_LIMIT = 2_000
 const DELETION_CHUNK = 100
+/** The listings' share of a read's deadline; the NIP-09 lookup gets the rest (ADR-0048 §6b). */
+const LISTING_SHARE_OF_DEADLINE = 0.6
 
 /** Read one filter from one relay before the deadline; null when the relay fails. */
 export type FetchEvents = (relayUrl: string, filter: Filter, deadline: number) => Promise<RelayEvent[] | null>
@@ -126,20 +134,67 @@ async function testLabeledAddresses(deps: CatalogDeps, fetchEvents: FetchEvents,
 	return labeled
 }
 
+/** Addresses whose newest version its author deleted (NIP-09), asked of the same relays the scan read. */
+async function deletedAddresses(
+	candidates: readonly RelayEvent[],
+	relayUrls: readonly string[],
+	fetchEvents: FetchEvents,
+	deadline: number,
+): Promise<Set<string>> {
+	const byAddress = new Map<string, RelayEvent>()
+	const byId = new Map<string, RelayEvent>()
+	for (const event of candidates) {
+		byAddress.set(productAddress(event.pubkey, tag(event, 'd') ?? ''), event)
+		byId.set(event.id, event)
+	}
+	const lookups: Array<Promise<RelayEvent[] | null>> = []
+	for (let i = 0; i < candidates.length; i += DELETION_CHUNK) {
+		for (const filter of buildDeletionLookupFilters(candidates.slice(i, i + DELETION_CHUNK))) {
+			for (const url of relayUrls) lookups.push(beforeDeadline(fetchEvents(url, filter as Filter, deadline), deadline, null))
+		}
+	}
+	const deleted = new Set<string>()
+	for (const deletions of await Promise.all(lookups)) {
+		for (const deletion of deletions ?? []) {
+			if (deletion.kind !== DELETION_REQUEST_KIND || !verifyEvent(deletion as Parameters<typeof verifyEvent>[0])) continue
+			const targets = readDeletionTargets(deletion)
+			const hits = [...targets.coordinates.map((c) => byAddress.get(c)), ...targets.eventIds.map((id) => byId.get(id))]
+			for (const event of hits) {
+				if (event && isDeletedBy(event, targets)) deleted.add(productAddress(event.pubkey, tag(event, 'd') ?? ''))
+			}
+		}
+	}
+	return deleted
+}
+
+interface ScanOptions {
+	limits: { app: number; public: number }
+	/** Ask every public relay the browser reads (browse), or at most three (sitemap). */
+	allPublicRelays: boolean
+	/** Keep only the newest `window` listings before the visitor filters, as the browser's read does. */
+	window?: number
+}
+
 /**
  * Ask the app relay and the public relays in parallel, keep the newest
- * signed version of each listing, and drop what a visitor would not see.
+ * signed version of each listing, drop what its author deleted, and drop
+ * what a visitor would not see.
  */
-async function scanListings(deps: CatalogDeps, filter: Omit<Filter, 'limit'>, limits: { app: number; public: number }, deadline: number) {
+async function scanListings(deps: CatalogDeps, filter: Omit<Filter, 'limit'>, options: ScanOptions, deadline: number) {
 	const fetchEvents = deps.fetchEvents ?? defaultFetchEvents
+	const { limits } = options
 	const relays: Array<{ url: string; limit: number }> = []
 	if (deps.appRelay) relays.push({ url: deps.appRelay, limit: limits.app })
-	for (const url of pickFallbackRelays(deps.appRelay ?? '', deps.publicRelays())) relays.push({ url, limit: limits.public })
+	const publicRelays = options.allPublicRelays
+		? pickFallbackRelays(deps.appRelay ?? '', deps.publicRelays(), Number.POSITIVE_INFINITY)
+		: pickFallbackRelays(deps.appRelay ?? '', deps.publicRelays())
+	for (const url of publicRelays) relays.push({ url, limit: limits.public })
+	const listingDeadline = Date.now() + Math.max(deadline - Date.now(), 0) * LISTING_SHARE_OF_DEADLINE
 
 	const [results, testLabeled] = await Promise.all([
 		Promise.all(
 			relays.map(({ url, limit }) =>
-				beforeDeadline(fetchEvents(url, { ...filter, kinds: [PRODUCT_KIND], limit }, deadline), deadline, null),
+				beforeDeadline(fetchEvents(url, { ...filter, kinds: [PRODUCT_KIND], limit }, listingDeadline), listingDeadline, null),
 			),
 		),
 		beforeDeadline(testLabeledAddresses(deps, fetchEvents, deadline), deadline, new Set<string>()),
@@ -153,12 +208,28 @@ async function scanListings(deps: CatalogDeps, filter: Omit<Filter, 'limit'>, li
 			if (d === undefined || !isVerifiedProduct(event)) continue
 			const address = productAddress(event.pubkey, d)
 			const seen = newest.get(address)
-			if (!seen || event.created_at > seen.created_at) newest.set(address, event)
+			// The event store's rule: newer created_at, then the lower id (NIP-01).
+			if (!seen || isNewerVersion(event, seen)) newest.set(address, event)
 		}
 	}
 
+	const deleted = await beforeDeadline(
+		deletedAddresses(
+			[...newest.values()],
+			relays.map((r) => r.url),
+			fetchEvents,
+			deadline,
+		),
+		deadline,
+		new Set<string>(),
+	)
+	let current = [...newest.entries()]
+		.filter(([address]) => !deleted.has(address))
+		.sort(([, a], [, b]) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))
+	if (options.window !== undefined) current = current.slice(0, options.window)
+
 	const listings: CatalogListing[] = []
-	for (const [address, event] of newest) {
+	for (const [address, event] of current) {
 		if (isNsfwProductEvent(event as unknown as OgTagSourceEvent)) continue
 		if ((tag(event, 'visibility') || 'on-sale') === 'hidden') continue
 		if (deps.isBlacklisted(event.pubkey) || deps.isProductBlacklisted(address) || testLabeled.has(address)) continue
@@ -171,7 +242,6 @@ async function scanListings(deps: CatalogDeps, filter: Omit<Filter, 'limit'>, li
 			purchasable: isProductListed(event, 'purchasable'),
 		})
 	}
-	listings.sort((a, b) => b.createdAt - a.createdAt)
 	return { listings, answered }
 }
 
@@ -190,8 +260,9 @@ export function createSeoCatalog(deps: CatalogDeps) {
 
 	return {
 		/**
-		 * Up to 500 listed listings, newest first, as the browse page reads them:
-		 * the tiles count them and each category page lists its own. Null when no
+		 * The purchasable listings among the newest 500, as the browse page
+		 * reads them (ADR-0048 §6b): the tiles count them and each category
+		 * page lists its own. Null when no
 		 * relay answered; misses are cached too, so a dead relay costs one wait
 		 * per 5 minutes.
 		 */
@@ -201,10 +272,10 @@ export function createSeoCatalog(deps: CatalogDeps) {
 			browseInFlight = scanListings(
 				deps,
 				{},
-				{ app: BROWSE_SCAN_LIMIT, public: BROWSE_SCAN_LIMIT },
+				{ limits: { app: BROWSE_SCAN_LIMIT, public: BROWSE_SCAN_LIMIT }, allPublicRelays: true, window: BROWSE_SCAN_LIMIT },
 				Date.now() + (deps.deadlines?.browseMs ?? SEO_CATEGORY_DEADLINE_MS),
 			)
-				.then(({ listings, answered }) => (answered ? listings.filter((l) => l.purchasable).slice(0, BROWSE_SCAN_LIMIT) : null))
+				.then(({ listings, answered }) => (answered ? listings.filter((l) => l.purchasable) : null))
 				.catch(() => null)
 				.then((value) => {
 					browseCache = { value, expiresAt: now() + SEO_CATEGORY_CACHE_TTL_MS }
@@ -223,7 +294,7 @@ export function createSeoCatalog(deps: CatalogDeps) {
 			sitemapInFlight = scanListings(
 				deps,
 				{},
-				{ app: APP_RELAY_SCAN_LIMIT, public: PUBLIC_RELAY_SCAN_LIMIT },
+				{ limits: { app: APP_RELAY_SCAN_LIMIT, public: PUBLIC_RELAY_SCAN_LIMIT }, allPublicRelays: false },
 				Date.now() + (deps.deadlines?.sitemapMs ?? SEO_SITEMAP_DEADLINE_MS),
 			)
 				.then(({ listings, answered }) => ({ value: listings.slice(0, SEO_SITEMAP_MAX_PRODUCTS), answered }))

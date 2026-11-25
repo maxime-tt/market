@@ -82,6 +82,11 @@ import { cn } from '@ui/utils/cn'
 // panel first opens (ADR-0037).
 const CocoWalletPanelHost = lazy(() => import('@platform/web/wallet/CocoWalletPanelHost').then((m) => ({ default: m.CocoWalletPanelHost })))
 
+// The history glance rides the same wallet chunk: it reads the cashu store the panel host initializes.
+const WalletRecentActivityHost = lazy(() =>
+	import('@platform/web/wallet/WalletRecentActivityHost').then((m) => ({ default: m.WalletRecentActivityHost })),
+)
+
 // ---------------------------------------------------------------------------
 // Presentation vocabulary
 // ---------------------------------------------------------------------------
@@ -532,6 +537,11 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 			>
 				<Suspense fallback={null}>
 					<CocoWalletPanelHost />
+					{/* The glance depth of the wallet's transaction history (ADR-0049 §8):
+					    the same read as the /wallet screen, capped, with "See all" as the
+					    exit to the screen. Inside the same Suspense so it rides the wallet
+					    chunk, not the menu's. */}
+					<WalletRecentActivityHost onNavigate={() => setWalletOpen(false)} />
 				</Suspense>
 				<Link
 					to="/wallet"

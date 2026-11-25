@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { buildRouteIntentEvent, type RouteIntent } from '@sdk/commerce/storefront/routeIntent'
-import type { Binding, RouteWarning } from '@platform/server/routes/routeFile'
+import type { Binding, RouteWarning } from '@sdk/config/routeBindings'
 import { getUser, signNostrEvent } from '@platform/web/ndkPublishContext'
 
 /**

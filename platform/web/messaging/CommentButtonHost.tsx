@@ -1,4 +1,5 @@
 import { useAuth } from '@platform/web/auth/authStore'
+import { useHydrated } from '@platform/web/ssr/useHydrated'
 import { CommentButtonView } from '@ui/community/social-buttons'
 import { Button } from '@ui/primitives/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@ui/primitives/dialog'
@@ -24,6 +25,8 @@ export function CommentButtonHost({ event, onClick, ...props }: CommentButtonHos
 	const [dialogOpen, setDialogOpen] = useState(false)
 	const [isPosting, setIsPosting] = useState(false)
 	const { isAuthenticated } = useAuth()
+	// ADR-0048: the server renders this disabled (no NDK there); match it while hydrating.
+	const hydrated = useHydrated()
 
 	const handlePress = (e: MouseEvent<HTMLButtonElement>) => {
 		if (onClick) {
@@ -46,7 +49,7 @@ export function CommentButtonHost({ event, onClick, ...props }: CommentButtonHos
 
 	return (
 		<>
-			<CommentButtonView {...props} onPress={handlePress} disabled={props.disabled || !event.ndk} />
+			<CommentButtonView {...props} onPress={handlePress} disabled={props.disabled || !hydrated || !event.ndk} />
 
 			{/* Comment Dialog */}
 			<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

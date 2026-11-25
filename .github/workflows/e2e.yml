@@ -22,7 +22,10 @@ on:
 jobs:
   e2e-grep:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.60 cannot
+    # install Chromium on ("Playwright does not support chromium on
+    # ubuntu26.04-x64"). Move back once the Playwright pin supports it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
@@ -237,7 +240,8 @@ jobs:
     # Auction Mint State, Auction Shipping, Product Page Interactions)
     # remain in the scheduled e2e-full job.
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    # Pinned for the same Playwright/26.04 reason as e2e-grep.
+    runs-on: ubuntu-24.04
     # Flake-detection runs (repeat_each > 1) disable retries, so allow the
     # job more headroom than the weekly default run.
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.repeat_each > 1) && 360 || 120 }}

@@ -6,14 +6,14 @@ import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { PRODUCTS_BASE_PATH, categoryPath, categorySlug, categoryTagFromSlug } from '@sdk/commerce/products/productUrls'
 import { authStore } from '@platform/web/auth/authStore'
 import { productFormActions } from '@platform/web/products/productFormStore'
-import { uiActions } from '@platform/web/app/uiStore'
+import { uiActions, uiStore } from '@platform/web/app/uiStore'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { ssrTilesKey } from '@platform/web/ssr/ssrPayload'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useMemo, useState } from 'react'
-import { getProductCategories, getProductImages, productsQueryOptions } from '@platform/web/products/productQuery'
+import { filterNSFWProducts, getProductCategories, getProductImages, productsQueryOptions } from '@platform/web/products/productQuery'
 import { ShowTestListingsToggleHost } from '@platform/web/config/testListingsToggleHost'
 
 /**
@@ -44,6 +44,15 @@ export function buildCategoryTiles(products: readonly NostrEventLike[]): Categor
 	return orderCategoryTiles(Array.from(byName.values()))
 }
 
+/**
+ * The tiles a visitor's own read shows: the listings its list would show, so
+ * NSFW ones count only when the visitor has turned them on. The server leaves
+ * them out for everyone, so for a new visitor the counts agree (ADR-0048 §6b).
+ */
+export function visitorCategoryTiles(products: readonly NostrEventLike[], showNSFWContent: boolean): CategoryTile[] {
+	return buildCategoryTiles(filterNSFWProducts([...products], showNSFWContent))
+}
+
 export function ProductsBrowsePage({ categorySlug: slug }: { categorySlug?: string }) {
 	const navigate = useNavigate()
 	const tag = slug ? categoryTagFromSlug(slug) : undefined
@@ -55,6 +64,7 @@ export function ProductsBrowsePage({ categorySlug: slug }: { categorySlug?: stri
 	})
 	const products = productsQuery.data
 	const { isAuthenticated } = useStore(authStore)
+	const { showNSFWContent } = useStore(uiStore)
 	// ADR-0048: a server-rendered page keeps the tiles the server rendered. The
 	// server counts one full scan of the relays the browser reads; this page's
 	// own read is whatever the relays sent first, so its counts (and with them
@@ -68,7 +78,10 @@ export function ProductsBrowsePage({ categorySlug: slug }: { categorySlug?: stri
 		return state?.data && Date.now() - state.dataUpdatedAt < SSR_TILES_MAX_AGE_MS ? state.data : undefined
 	})
 
-	const tiles = useMemo<CategoryTile[]>(() => seedTiles ?? buildCategoryTiles(products ?? []), [products, seedTiles])
+	const tiles = useMemo<CategoryTile[]>(
+		() => seedTiles ?? visitorCategoryTiles(products ?? [], showNSFWContent),
+		[products, seedTiles, showNSFWContent],
+	)
 
 	const handleSelect = (selected: string | undefined) => {
 		if (!selected) navigate({ to: '/products' })

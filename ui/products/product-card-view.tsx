@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
+import { useState } from 'react'
 import {
 	getProductImages,
 	getProductPrice,
@@ -9,6 +10,7 @@ import {
 	isProductInStock,
 	type ProductReadEvent,
 } from '@sdk/commerce/discovery'
+import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { UiImage } from '../provider/UiProvider'
 import { cn } from '../utils/cn'
 
@@ -22,10 +24,44 @@ export interface ProductCardViewProps extends Omit<ComponentProps<'div'>, 'child
 	isAddingToCart: boolean
 	showConfirmation: boolean
 	onAddToCart: () => void
+	/** The seller's resolved display name — shown as the frosted chip over the shot. Omit and no chip renders. */
+	sellerName?: string
+	/** The seller's resolved profile picture; the tinted initial disc is the fallback. */
+	sellerPicture?: string | null
 	renderImage?: (imageUrl: string, title: string) => ReactNode
 	renderPrice?: (priceTag: string[]) => ReactNode
 	renderNotice?: ReactNode
 	renderSecondaryAction?: ReactNode
+}
+
+/**
+ * The seller, on a frosted strip over the bottom of the shot — the storefront
+ * pinboard's chip (`ZineBlocks`' SellerChip) in the card's own class vocabulary.
+ */
+function ProductCardSellerChip({ name, picture }: { name: string; picture?: string | null }) {
+	const [broken, setBroken] = useState(false)
+	const label = name.trim() || 'Seller'
+	const showPicture = !!picture && isSafeMediaSrc(picture) && !broken
+	return (
+		<span className="pp-card__who" data-testid="product-card-seller-chip">
+			{showPicture ? (
+				<img
+					className="pp-card__who-av"
+					src={picture}
+					alt=""
+					loading="lazy"
+					decoding="async"
+					referrerPolicy="no-referrer"
+					onError={() => setBroken(true)}
+				/>
+			) : (
+				<span className="pp-card__who-av pp-card__who-in" aria-hidden="true">
+					{label.charAt(0).toUpperCase()}
+				</span>
+			)}
+			<span className="pp-card__who-n">{label}</span>
+		</span>
+	)
 }
 
 /** Product presentation from SDK read data; app behavior is provided through props. */
@@ -37,6 +73,8 @@ export function ProductCardView({
 	isAddingToCart,
 	showConfirmation,
 	onAddToCart,
+	sellerName,
+	sellerPicture,
 	renderImage,
 	renderPrice,
 	renderNotice,
@@ -61,7 +99,8 @@ export function ProductCardView({
 		onAddToCart()
 	}
 
-	// ADR-0044: Arena card — rounded image, title, sats in lime, rounded buttons.
+	// ADR-0044 + the zine pinboard: the polaroid card — paper frame, serif title,
+	// mono price row, frosted seller chip, ink/lime action pill.
 	return (
 		<div className={cn('pp-card h-full', className)} {...props}>
 			<div className="pp-card__media">
@@ -73,6 +112,7 @@ export function ProductCardView({
 				{isNsfw && (
 					<div className="absolute top-2 left-2 rounded bg-warning px-1.5 py-0.5 text-[10px] font-bold text-warning-foreground">NSFW</div>
 				)}
+				{sellerName ? <ProductCardSellerChip name={sellerName} picture={sellerPicture} /> : null}
 				{renderNotice}
 			</div>
 

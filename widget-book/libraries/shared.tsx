@@ -357,7 +357,7 @@ export const shared: WidgetLibrary = {
 		},
 		{
 			name: 'CopyButtonIconOnly',
-			render: () => <CopyButton value="nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" />,
+			render: () => <CopyButton value="nsec1-example-not-a-real-key" />,
 		},
 		{
 			name: 'CopyableField',

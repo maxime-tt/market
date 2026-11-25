@@ -47,6 +47,9 @@ mock.module('@sdk/core/nostr/eventSignature', () => ({
 
 const ndkStoreMock = () => ({
 	getWriteRelays: () => [],
+	// `applesauceIo` imports these too (APP_RELAY_WRITES_ONLY, ADR-0032).
+	isAppRelayWritesOnly: () => false,
+	isRelayAllowed: () => true,
 	getWriteRelaySet: () => undefined,
 	fetchLatestAppEvent: async () => null,
 	ndkStore: {
