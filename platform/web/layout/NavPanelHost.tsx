@@ -21,8 +21,6 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { LogOut } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { AppearanceControl } from '@ui/admin-theme/appearance-control'
-import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
 import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
 import { useCollapsedNavSections } from '@platform/web/app/collapsedNavSections'
 import { uiActions } from '@platform/web/app/uiStore'
@@ -69,7 +67,6 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 	const { amIAdmin, isLoading: isAdminLoading } = useAmIAdmin(config?.appPublicKey)
 	const { amISeller, isLoading: isSellerLoading } = useAmISeller(config?.appPublicKey)
 	const isCompact = !useIsNavWide()
-	const { appearance, resolvedMode, setAppearance } = useAdminAppearance()
 	const [signOutOpen, setSignOutOpen] = useState(false)
 
 	/**
@@ -219,12 +216,11 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 			collapsed={collapsedSections}
 			onToggleSection={toggleSection}
 			actions={
-				// The console's compact panel carries the appearance control and the
-				// exit to browse (ADR-0049 §3): below `xl` the bar shows neither, so
-				// the panel is their one home. At `xl` and above they stay in the bar.
+				// The console's compact panel carries the exit to browse (ADR-0049
+				// §3): below `xl` the bar does not show it, so the panel is its one
+				// home. The appearance control lives in App Settings (ADR-0059).
 				experience !== 'browse' && isCompact ? (
 					<div data-slot="sidebar-nav-actions-extra" className="flex flex-col items-stretch gap-3">
-						<AppearanceControl value={appearance} resolvedMode={resolvedMode} onChange={setAppearance} />
 						<Link
 							to="/"
 							data-testid="go-to-browse"

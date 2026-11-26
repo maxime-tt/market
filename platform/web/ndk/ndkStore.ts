@@ -13,6 +13,7 @@ import NDK, { NDKEvent, NDKKind, NDKRelaySet } from '@nostr-dev-kit/ndk'
 import { Store } from '@tanstack/store'
 import { configStore } from '@platform/web/config/appConfigStore'
 import { isNaughtyRelay, normalizeRelayUrl } from '@sdk/config/relayHealth'
+import { isLocalNetworkUrl } from '@sdk/core/utils/utils'
 import { isRelayDead, onRelayDead } from '@platform/web/relays/socketGuard'
 
 /**
@@ -165,6 +166,11 @@ export function getMainRelay(): string | undefined {
 export function isRelayAllowed(url: string): boolean {
 	const main = getMainRelay()
 	if (main && normalizeRelayUrl(main) === normalizeRelayUrl(url)) return true
+	// A relay URL from a user's list, an outbox lookup, or event data is
+	// untrusted. Refuse loopback and private-LAN hosts: the browser would dial
+	// the visitor's own machine and trip Chrome's Local Network Access prompt.
+	// The app relay is exempt above so a local development instance still works.
+	if (isLocalNetworkUrl(url)) return false
 	return !isNaughtyRelay(url) && !isRelayDead(url)
 }
 

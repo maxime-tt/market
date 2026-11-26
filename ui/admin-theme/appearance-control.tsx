@@ -66,61 +66,89 @@ export function AppearanceControl({ value, resolvedMode, onChange, className, co
 					<div className="admin-popover-title">Appearance</div>
 					<p className="admin-popover-note">Only changes how the dashboard looks for you. Your public site keeps its own theme.</p>
 
-					<div className="admin-popover-row">
-						<span>Style</span>
-						<div className="admin-seg" role="radiogroup" aria-label="Style">
-							{ADMIN_STYLES.map((style) => {
-								const available = AVAILABLE_ADMIN_STYLES.includes(style)
-								return (
-									<button
-										key={style}
-										type="button"
-										role="radio"
-										aria-checked={value.style === style}
-										disabled={!available}
-										title={available ? undefined : 'Coming soon'}
-										onClick={() => onChange({ style })}
-									>
-										{ADMIN_STYLE_LABELS[style]}
-									</button>
-								)
-							})}
-						</div>
-					</div>
-
-					<div className="admin-popover-row">
-						<span>Colour</span>
-						<div className="admin-swatches" role="radiogroup" aria-label="Colour">
-							{ADMIN_COLOR_OPTIONS.map((option) => (
-								<button
-									key={option.id}
-									type="button"
-									role="radio"
-									aria-checked={value.color === option.id}
-									aria-label={option.label}
-									title={option.label}
-									className="admin-swatch"
-									style={{ background: option.swatch[resolvedMode] }}
-									onClick={() => onChange({ color: option.id })}
-								>
-									{value.color === option.id && <Check className="w-3 h-3" aria-hidden="true" />}
-								</button>
-							))}
-						</div>
-					</div>
-
-					<div className="admin-popover-row">
-						<span>Mode</span>
-						<div className="admin-seg" role="radiogroup" aria-label="Mode">
-							{ADMIN_MODES.map((mode) => (
-								<button key={mode} type="button" role="radio" aria-checked={value.mode === mode} onClick={() => onChange({ mode })}>
-									{ADMIN_MODE_LABELS[mode]}
-								</button>
-							))}
-						</div>
-					</div>
+					<AppearanceOptions value={value} resolvedMode={resolvedMode} onChange={onChange} />
 				</div>
 			)}
+		</div>
+	)
+}
+
+export interface AppearanceOptionsProps {
+	value: AdminAppearance
+	resolvedMode: ResolvedAdminMode
+	onChange: (patch: Partial<AdminAppearance>) => void
+}
+
+/** The style, colour and mode rows, shared by the popover and the settings section. */
+function AppearanceOptions({ value, resolvedMode, onChange }: AppearanceOptionsProps) {
+	return (
+		<>
+			<div className="admin-popover-row">
+				<span>Style</span>
+				<div className="admin-seg" role="radiogroup" aria-label="Style">
+					{ADMIN_STYLES.map((style) => {
+						const available = AVAILABLE_ADMIN_STYLES.includes(style)
+						return (
+							<button
+								key={style}
+								type="button"
+								role="radio"
+								aria-checked={value.style === style}
+								disabled={!available}
+								title={available ? undefined : 'Coming soon'}
+								onClick={() => onChange({ style })}
+							>
+								{ADMIN_STYLE_LABELS[style]}
+							</button>
+						)
+					})}
+				</div>
+			</div>
+
+			<div className="admin-popover-row">
+				<span>Colour</span>
+				<div className="admin-swatches" role="radiogroup" aria-label="Colour">
+					{ADMIN_COLOR_OPTIONS.map((option) => (
+						<button
+							key={option.id}
+							type="button"
+							role="radio"
+							aria-checked={value.color === option.id}
+							aria-label={option.label}
+							title={option.label}
+							className="admin-swatch"
+							style={{ background: option.swatch[resolvedMode] }}
+							onClick={() => onChange({ color: option.id })}
+						>
+							{value.color === option.id && <Check className="w-3 h-3" aria-hidden="true" />}
+						</button>
+					))}
+				</div>
+			</div>
+
+			<div className="admin-popover-row">
+				<span>Mode</span>
+				<div className="admin-seg" role="radiogroup" aria-label="Mode">
+					{ADMIN_MODES.map((mode) => (
+						<button key={mode} type="button" role="radio" aria-checked={value.mode === mode} onClick={() => onChange({ mode })}>
+							{ADMIN_MODE_LABELS[mode]}
+						</button>
+					))}
+				</div>
+			</div>
+		</>
+	)
+}
+
+/**
+ * The appearance options as a page section (ADR-0059): App Settings → Admin
+ * Theme Settings. Same rows as the popover; each choice applies at once and is
+ * saved in this browser, so it does not wait for the page's Save button.
+ */
+export function AppearanceSettings({ value, resolvedMode, onChange, className }: AppearanceOptionsProps & { className?: string }) {
+	return (
+		<div className={cn('admin-appearance-settings', className)} data-slot="admin-appearance-settings">
+			<AppearanceOptions value={value} resolvedMode={resolvedMode} onChange={onChange} />
 		</div>
 	)
 }

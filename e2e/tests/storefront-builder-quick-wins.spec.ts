@@ -34,7 +34,8 @@ test.describe('website builder sign-in', () => {
 
 	test('other dashboard pages keep the generic prompt', async ({ unauthenticatedPage: page }) => {
 		await page.goto('/dashboard/catalog/products')
-		await expect(page.getByText('Please log in to view')).toBeVisible({ timeout: 20_000 })
+		// The generic gate is the seller-workspace card (ADR-0049 §3.7).
+		await expect(page.getByTestId('seller-gate')).toBeVisible({ timeout: 20_000 })
 		await expect(page.getByTestId('storefront-sign-in')).toHaveCount(0)
 	})
 })

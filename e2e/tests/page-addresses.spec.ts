@@ -113,6 +113,7 @@ test.describe('page addresses on Pages (ADR-0046)', () => {
 
 		// The full table is still one link away for unusual cases.
 		await page.getByTestId('pages-all-addresses').click()
-		await expect(page).toHaveURL(/\/dashboard\/app-settings\/routes$/, { timeout: 15_000 })
+		// The table lives in the admin console (ADR-0049).
+		await expect(page).toHaveURL(/\/admin\/routes$/, { timeout: 15_000 })
 	})
 })
