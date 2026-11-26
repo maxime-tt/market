@@ -151,7 +151,10 @@ describe('buildStorefrontPageEvent — the page address (R1/R2)', () => {
 	test('buildStorefrontPageEvent(page) with no address is byte-identical to today', () => {
 		const page = createEmptyStorefrontPage()
 		page.root.props.title = 'Alice’s shop'
-		expect(buildStorefrontPageEvent(page).tags).toEqual([['d', STOREFRONT_PAGE_D_TAG], ['title', 'Alice’s shop']])
+		expect(buildStorefrontPageEvent(page).tags).toEqual([
+			['d', STOREFRONT_PAGE_D_TAG],
+			['title', 'Alice’s shop'],
+		])
 	})
 
 	// T19
@@ -228,12 +231,26 @@ describe('publishStorefrontPage — the ingest switch', () => {
 		signAs = AUTHOR
 		publishedRelays = new Set(['wss://a.example', 'wss://b.example'])
 		ingestCalls = []
-		ingestRespond = () => jsonResponse(403, { error: 'no-acl' })
+		ingestRespond = () => jsonResponse(400, { error: 'invalid-page', detail: '/content: bad' })
 
 		const failure = publishStorefrontPage(createEmptyStorefrontPage())
 		await expect(failure).rejects.toThrow(/did not store it/i)
 		await expect(publishStorefrontPage(createEmptyStorefrontPage())).rejects.toThrow(/2 relays/)
-		await expect(publishStorefrontPage(createEmptyStorefrontPage())).rejects.toThrow(/app key, an admin or an editor/)
+		await expect(publishStorefrontPage(createEmptyStorefrontPage())).rejects.toThrow(/rejected the page document: \/content: bad/)
+		ingestRespond = () => jsonResponse(200, { stored: true })
+	})
+
+	test('no-acl means no path here serves the page: the relay copy is the publish (ADR-0058)', async () => {
+		signAs = AUTHOR
+		publishedRelays = new Set(['wss://a.example'])
+		ingestCalls = []
+		ingestRespond = () => jsonResponse(403, { error: 'no-acl' })
+
+		const result = await publishStorefrontPage(createEmptyStorefrontPage())
+		expect(result.storedHere).toBe(false)
+		expect(result.publishedRelays).toEqual(['wss://a.example'])
+		expect(ingestCalls).toHaveLength(1)
+		ingestRespond = () => jsonResponse(200, { stored: true })
 	})
 
 	test('a dead ingest rejects rather than reporting the page as live', async () => {

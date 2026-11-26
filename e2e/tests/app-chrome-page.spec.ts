@@ -113,7 +113,9 @@ test.describe('a bound path renders inside the app', () => {
 		await expect(page.getByTestId('storefront-page')).toBeVisible({ timeout: 20_000 })
 		await expect(page.getByText(MARKER)).toBeVisible({ timeout: 20_000 })
 		// The header and footer are the app's, and this visitor is logged out.
-		await expect(page.getByTestId('login-button')).toBeVisible({ timeout: 20_000 })
+		// The app bar's account trigger is the signed-out "Sign in" button.
+		await expect(page.getByTestId('widget-app-bar')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('account-menu-trigger')).toHaveAttribute('aria-label', 'Sign in', { timeout: 20_000 })
 		await expect(page.locator('footer')).toBeVisible({ timeout: 20_000 })
 		// And *not* the served-document seam: this URL is the app's, not a page's.
 		await expect(page.locator('[data-ar-served-page]')).toHaveCount(0)
@@ -125,6 +127,7 @@ test.describe('a bound path renders inside the app', () => {
 		await expect(page.locator('[data-ar-served-page]')).toHaveCount(1, { timeout: 20_000 })
 		await expect(page.getByText(MARKER)).toBeVisible({ timeout: 20_000 })
 		// No header at all: a standalone page is its own document.
-		await expect(page.getByTestId('login-button')).toHaveCount(0)
+		await expect(page.getByTestId('widget-app-bar')).toHaveCount(0)
+		await expect(page.getByTestId('account-menu-trigger')).toHaveCount(0)
 	})
 })

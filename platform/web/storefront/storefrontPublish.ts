@@ -53,6 +53,12 @@ export interface PublishStorefrontPageResult {
 	pubkey: string
 	/** Relays that acknowledged the event. Never empty — a zero-ACK publish throws. */
 	publishedRelays: string[]
+	/**
+	 * Whether this instance's page store took a copy. `false` only when no path
+	 * here serves the page (ADR-0058): a seller's own shop is read from relays
+	 * at its profile and custom URL, so the relay copy is the publish.
+	 */
+	storedHere: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -69,7 +75,7 @@ export function describePageIngestRefusal(status: number, body: unknown): string
 
 	switch (error) {
 		case 'no-acl':
-			return 'this instance only stores pages written by its app key, an admin or an editor'
+			return 'this instance only stores pages written by its app key, an admin or an editor, or pages a path here is bound to'
 		case 'bad-signature':
 			return 'the signature did not verify at the ingest'
 		case 'stale-intent':
@@ -95,7 +101,7 @@ export function describePageIngestRefusal(status: number, body: unknown): string
  * tag. A throw here means the page is NOT servable on this instance; the
  * caller must not turn that into a success.
  */
-async function ingestSignedPage(event: NostrEvent): Promise<void> {
+async function ingestSignedPage(event: NostrEvent): Promise<boolean> {
 	const response = await fetch(APP_EVENTS_PATH, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -109,10 +115,15 @@ async function ingestSignedPage(event: NostrEvent): Promise<void> {
 		body = null
 	}
 
+	// `no-acl` for a page means no path on this instance serves it from the
+	// store: a bound page is accepted from its author whatever their level
+	// (ADR-0058). Nothing here needs the copy, so it is not a failure.
+	if (response.status === 403 && isRecord(body) && body.error === 'no-acl') return false
 	if (!response.ok) throw new Error(describePageIngestRefusal(response.status, body))
 	// 200 is not proof of a write: the ingest answers `stored: true` only after
 	// `pageStore.put` returned. Anything else is a refusal with a 200-shaped body.
 	if (!isRecord(body) || body.stored !== true) throw new Error('the ingest answered without confirming the page was stored')
+	return true
 }
 
 /**
@@ -209,8 +220,9 @@ export async function publishStorefrontPage(page: StorefrontPage, address: PageA
 	// that reached relays but not the local store answers
 	// `binding-target-missing` at its bound path, so reporting "published"
 	// would be a claim this instance cannot honour.
+	let storedHere: boolean
 	try {
-		await ingestSignedPage(signed)
+		storedHere = await ingestSignedPage(signed)
 	} catch (error) {
 		const relayCount = result.publishedRelays.size
 		const detail = error instanceof Error ? error.message : String(error)
@@ -223,6 +235,7 @@ export async function publishStorefrontPage(page: StorefrontPage, address: PageA
 		eventId: signed.id,
 		pubkey: signed.pubkey,
 		publishedRelays: Array.from(result.publishedRelays),
+		storedHere,
 	}
 }
 

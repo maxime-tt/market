@@ -34,7 +34,8 @@ test.describe('website builder sign-in', () => {
 
 	test('other dashboard pages keep the generic prompt', async ({ unauthenticatedPage: page }) => {
 		await page.goto('/dashboard/catalog/products')
-		await expect(page.getByText('Please log in to view')).toBeVisible({ timeout: 20_000 })
+		// The generic gate is the seller-workspace card (ADR-0049 §3.7).
+		await expect(page.getByTestId('seller-gate')).toBeVisible({ timeout: 20_000 })
 		await expect(page.getByTestId('storefront-sign-in')).toHaveCount(0)
 	})
 })
@@ -45,17 +46,31 @@ test.describe('website builder editor', () => {
 	test('header names the page and the drawer leads with identity and products', async ({ merchantPage: page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 })
 		await page.goto(BUILDER_PATH)
+		// With no page yet the setup wizard comes first (ADR-0030); take the
+		// shop layout straight through to the editor.
+		const builderOrWizard = page.getByTestId('storefront-builder').or(page.getByTestId('storefront-wizard'))
+		await expect(builderOrWizard.first()).toBeVisible({ timeout: 20_000 })
+		if (await page.getByTestId('storefront-wizard').isVisible()) {
+			await page.getByTestId('storefront-wizard-next').click()
+			await page.getByTestId('storefront-wizard-next').click()
+			await page.getByTestId('storefront-wizard-finish').click()
+		}
 		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 
 		await expect(page.getByTestId('dashboard-workspace-title')).toContainText('Storefront')
 
-		// Category titles in drawer order. Magazine and Zine are home-page
-		// furniture and are not offered on a seller's own page.
+		// Groups are named for what the author wants to do (ADR-0055), most-used
+		// first: say who you are, then show what you sell.
 		const builder = page.getByTestId('storefront-builder')
-		await expect(builder.getByText('Identity', { exact: true })).toBeVisible()
-		const titles = await builder.getByText(/^(Identity|Products|Content|Auctions|Browse|Layout|Magazine|Zine)$/).allTextContents()
-		expect(titles.slice(0, 2)).toEqual(['Identity', 'Products'])
-		expect(titles).not.toContain('Magazine')
-		expect(titles).not.toContain('Zine')
+		await expect(builder.getByText('Say hello', { exact: true })).toBeVisible()
+		const titles = await builder
+			.getByText(/^(Say hello|Show products|Tell your story|Help people browse|Run an auction|Space things out)$/)
+			.allTextContents()
+		expect(titles).toEqual(['Say hello', 'Show products', 'Tell your story', 'Help people browse', 'Run an auction', 'Space things out'])
+		// Every block is a picture card with a "What's this?" hint.
+		await expect(builder.getByTestId('storefront-block-card-Hero').last()).toBeVisible()
+		await expect(builder.getByTestId('storefront-block-thumb-Hero').last()).toBeVisible()
+		await builder.getByTestId('storefront-block-help-Hero').last().click()
+		await expect(page.getByTestId('storefront-block-help-Hero-text')).toBeVisible()
 	})
 })

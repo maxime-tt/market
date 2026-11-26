@@ -20,6 +20,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { nip19 } from 'nostr-tools'
 import { toast } from 'sonner'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
+import { AppearanceSettings } from '@ui/admin-theme/appearance-control'
+import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
 
 export const Route = createFileRoute('/_admin-layout/admin/app-miscelleneous')({
 	component: AppMiscelleneousComponent,
@@ -745,6 +747,9 @@ function AppMiscelleneousComponent() {
 					</form.Field>
 				</div>
 
+				{/* Admin Theme Settings: this admin's own console theme (ADR-0059) */}
+				<AdminThemeSettings />
+
 				{/* Form errors and submit button */}
 				{formErrorMap.onSubmit ? (
 					<div className="text-red-500 text-sm">
@@ -762,6 +767,26 @@ function AppMiscelleneousComponent() {
 				/>
 			</form>
 		</div>
+	)
+}
+
+/**
+ * Admin Theme Settings (ADR-0059): the console's style, colour and mode, moved
+ * here from the top bar's Appearance button. It is drawn inside the settings
+ * form but is not one of its fields: the theme is this admin's own, saved in
+ * this browser, and applies as soon as it is picked. Save Settings does not
+ * publish it, and its buttons are `type="button"` so they never submit.
+ */
+function AdminThemeSettings() {
+	const { appearance, resolvedMode, setAppearance } = useAdminAppearance()
+	return (
+		<section className="space-y-4 p-4 border rounded-lg" data-testid="admin-theme-settings" aria-labelledby="admin-theme-settings-title">
+			<h3 id="admin-theme-settings-title" className="font-semibold text-lg">
+				Admin Theme Settings
+			</h3>
+			<p className="text-muted-foreground text-sm">Only changes how the dashboard looks for you. Your public site keeps its own theme.</p>
+			<AppearanceSettings value={appearance} resolvedMode={resolvedMode} onChange={setAppearance} />
+		</section>
 	)
 }
 

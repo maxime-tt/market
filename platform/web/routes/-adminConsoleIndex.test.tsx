@@ -19,7 +19,14 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ADMIN_NAV } from '@ui/nav/model'
 import { routeTree } from '../routeTree.gen'
-import { Route as AdminIndexRoute } from './_admin-layout/admin/index'
+
+/**
+ * The console index file route, read through the generated route tree. Importing
+ * `./_admin-layout/admin/index` directly would break the route-composition guard
+ * (`platform/web/app/routeComposition.test.ts`): only `routeTree.gen` may be
+ * imported across the route tree.
+ */
+const AdminIndexRoute = createRouter({ routeTree }).routesById['/_admin-layout/admin/']
 
 /** Every destination the console index must offer, in `ADMIN_NAV`'s order. */
 const DESTINATIONS = ADMIN_NAV.flatMap((section) => section.items.map((entry) => entry))

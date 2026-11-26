@@ -175,7 +175,17 @@ export const AppBarView: FC<AppBarViewProps> = ({ brand, navItems, searchSlot, a
 		>
 			{estimated && <style>{navFitEstimateCss(navFitMinWidth)}</style>}
 			{/* Left track: brand, then the nav list (the host's `mobile-menu-button` covers phones) */}
-			<div ref={laneRef} data-slot="app-bar-left" className="col-start-1 row-start-1 flex min-w-0 items-center gap-5 overflow-hidden">
+			<div
+				ref={laneRef}
+				data-slot="app-bar-left"
+				className={cn(
+					'col-start-1 row-start-1 flex min-w-0 items-center gap-5 overflow-hidden',
+					// No search (the seller and admin bars): the empty middle track
+					// goes to the brand lane, so the main nav list fits beside the
+					// console label instead of folding into the menu (ADR-0059).
+					!searchSlot && 'sm:col-end-3',
+				)}
+			>
 				<div ref={brandRef} data-slot="brand" className="flex min-w-0 items-center gap-3">
 					{brand}
 				</div>
