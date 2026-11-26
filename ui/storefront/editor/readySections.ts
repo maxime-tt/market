@@ -28,7 +28,7 @@ export const STOREFRONT_READY_SECTIONS: ReadySection[] = [
 	{
 		id: 'welcome',
 		title: 'Welcome and products',
-		summary: 'A big hello at the top, then everything you sell.',
+		summary: 'A big hello, then all you sell.',
 		blocks: [
 			{
 				type: 'Hero',
@@ -48,7 +48,7 @@ export const STOREFRONT_READY_SECTIONS: ReadySection[] = [
 	{
 		id: 'story',
 		title: 'Your story and three favourites',
-		summary: 'A few words about you, then three products.',
+		summary: 'About you, then three products.',
 		blocks: [
 			{
 				type: 'Text',
@@ -64,7 +64,7 @@ export const STOREFRONT_READY_SECTIONS: ReadySection[] = [
 	{
 		id: 'categories',
 		title: 'Shop by category',
-		summary: 'Category chips, then a wide grid of products.',
+		summary: 'Category chips and a wide grid.',
 		blocks: [{ type: 'Categories', props: { title: 'Shop by category', categories: [] } }, productGrid('Everything', 12, 4)],
 	},
 	{
@@ -89,7 +89,7 @@ export const STOREFRONT_READY_SECTIONS: ReadySection[] = [
 	{
 		id: 'about',
 		title: 'About and links',
-		summary: 'How you work, and where else to find you.',
+		summary: 'How you work, where to find you.',
 		blocks: [
 			{
 				type: 'Text',
