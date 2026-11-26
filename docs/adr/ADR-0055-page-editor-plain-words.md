@@ -2,8 +2,7 @@
 
 ## Status
 
-Proposed — branch `feat/editor-clear`. Becomes Accepted when merged and checked on the live
-instance.
+Accepted — merged in PR #94 (2026-11-26).
 
 ## Date
 

@@ -171,6 +171,11 @@ export function StorefrontSetupWizard({
 									themeId={themeId}
 									paletteKey={paletteKey}
 									columns={2}
+									onSurprise={(pick) => {
+										setThemeId(pick.themeId)
+										setPaletteKey(pick.paletteKey)
+										setTune(pick.tune)
+									}}
 									onChange={({ themeId: nextTheme, paletteKey: nextPalette }) => {
 										// A new look brings its own tuning; another colourway of
 										// the same look keeps what the author already set.

@@ -102,33 +102,50 @@ export function ProductGridBlock({
 				</p>
 			)}
 
-			{/* In the editor an empty grid is a to-do, not a dead end: say what
-			    fills it and where. Puck's overlay takes canvas clicks, so the
+			{/* In the editor an empty grid is a to-do, not a dead end (ADR-0056):
+			    three sketched cards show where products land, and one line says
+			    how to fill them. Puck's overlay takes canvas clicks, so the
 			    working link sits in the block's sidebar; the host can still pass
-			    `addProductHref` for canvases that allow clicks. */}
+			    `addProductHref` for canvases that allow clicks. Visitors see the
+			    block's own empty message below, never this. */}
 			{isEditing && !isLoading && !isError && filtered.length === 0 && (
-				<div data-testid="storefront-product-grid-empty-editor">
-					<StorefrontEditorHint>
-						<span className="flex flex-col items-center gap-1 text-base">
-							<span className="font-medium text-foreground">Your products will appear here</span>
-							<span>
-								{addProductHref && source === 'all' ? (
-									<a
-										href={addProductHref}
-										target="_blank"
-										rel="noopener"
-										className="underline underline-offset-4"
-										data-testid="storefront-add-first-product"
-									>
-										Add your first product
-									</a>
-								) : (
-									'Add your first product'
-								)}{' '}
-								from Products, or with the link in this block’s settings.
+				<div data-testid="storefront-product-grid-empty-editor" className="flex flex-col items-center gap-4 py-6 text-center">
+					<div className="flex justify-center gap-3" aria-hidden="true">
+						{[-2, 1.5, -1].map((tilt) => (
+							<span
+								key={tilt}
+								className="flex h-28 w-20 flex-col gap-1.5 rounded-lg border-2 border-dashed border-current/25 p-2 text-muted-foreground sm:h-32 sm:w-24"
+								style={{ transform: `rotate(${tilt}deg)` }}
+							>
+								<span className="flex flex-1 items-center justify-center rounded-md bg-current/10 text-xl font-light">+</span>
+								<span className="h-1.5 w-3/4 rounded-full bg-current/20" />
+								<span className="h-1.5 w-1/2 rounded-full bg-current/15" />
 							</span>
+						))}
+					</div>
+					<div className="flex flex-col gap-1">
+						<span className="font-heading text-xl text-foreground">
+							{source === 'collection' ? 'This collection is ready for products' : 'Your shelves are ready'}
 						</span>
-					</StorefrontEditorHint>
+						<span className="text-sm text-muted-foreground">
+							{source === 'collection'
+								? 'Add a product to this collection and it will show up right here.'
+								: 'Add a product and it will show up right here.'}
+						</span>
+					</div>
+					{addProductHref && source === 'all' ? (
+						<a
+							href={addProductHref}
+							target="_blank"
+							rel="noopener"
+							className="inline-flex items-center rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+							data-testid="storefront-add-first-product"
+						>
+							Add your first product
+						</a>
+					) : (
+						<span className="text-xs text-muted-foreground">Use “Add a product” in this block’s settings.</span>
+					)}
 				</div>
 			)}
 

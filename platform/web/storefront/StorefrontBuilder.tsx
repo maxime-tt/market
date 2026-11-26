@@ -10,7 +10,12 @@ import {
 } from '@ui/primitives/alert-dialog'
 import { Button } from '@ui/primitives/button'
 import type { StorefrontPage, StorefrontPageChrome, StorefrontRootProps, StorefrontThemeId } from '@sdk/commerce/storefront/storefrontPage'
-import { STOREFRONT_PAGE_D_TAG, STOREFRONT_PAGE_VERSION, validateStorefrontPageForPublish } from '@sdk/commerce/storefront/storefrontPage'
+import {
+	STOREFRONT_PAGE_D_TAG,
+	STOREFRONT_PAGE_KIND,
+	STOREFRONT_PAGE_VERSION,
+	validateStorefrontPageForPublish,
+} from '@sdk/commerce/storefront/storefrontPage'
 import { validateStorefrontThemeSelection } from '@sdk/config/storefront/storefrontThemes'
 import { StorefrontProvider } from '@ui/storefront'
 import {
@@ -22,6 +27,10 @@ import {
 	type StorefrontPublishState,
 } from '@ui/storefront/editor'
 import { PageSettingsMenu } from '@ui/settings/page-settings-menu'
+import { GoLiveCelebration, shouldCelebrateGoLive } from '@ui/storefront/editor'
+import { hasCelebratedGoLive, markCelebratedGoLive } from './goLiveCelebrated'
+import { useProfileName } from '@platform/web/profiles/profileQuery'
+import { publishShareProductNote } from '@platform/web/messaging/shareNotes'
 import { cn } from '@ui/utils/cn'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { getNip05ForPubkey, useNip05Settings } from '@platform/web/config/nip05Binding'
@@ -168,6 +177,9 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	const [liveState, setLiveState] = useState<{ hasPublished: boolean; live: boolean }>({ hasPublished: false, live: false })
 	// The block whose "What's this?" is open in the settings panel.
 	const [helpFor, setHelpFor] = useState<string | null>(null)
+	// The first go-live celebration (ADR-0056).
+	const [celebrating, setCelebrating] = useState(false)
+	const { data: profileName } = useProfileName(pubkey)
 
 	// The live document. Held in a ref rather than state because Puck fires
 	// onChange on every keystroke: re-rendering this shell each time would
@@ -316,6 +328,20 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 				// (ADR-0055); a publish no relay accepted throws above instead.
 				const wasLive = liveState.live
 				setLiveState({ hasPublished: true, live: page.enabled })
+				// The first time a seller's shop opens, celebrate instead of
+				// a toast (ADR-0056). Once per pubkey per browser.
+				if (
+					shouldCelebrateGoLive({
+						isStorefront,
+						wasLive,
+						nowLive: page.enabled,
+						alreadyCelebrated: hasCelebratedGoLive(pubkey),
+					})
+				) {
+					markCelebratedGoLive(pubkey)
+					setCelebrating(true)
+					return
+				}
 				const message = storefrontPublishedMessage({
 					enabled: page.enabled,
 					wasLive,
@@ -373,17 +399,33 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	const currentRootProps = (currentData.current?.root?.props ?? {}) as Partial<StorefrontRootProps>
 	const currentThemeId = currentRootProps.theme
 
-	const handleCopyLink = useCallback(() => {
-		if (!liveHref) return
-		// The shareable address, without the editor's `?preview=draft`.
+	// The shareable address, without the editor's `?preview=draft`.
+	const shareUrl = useMemo(() => {
+		if (!liveHref || typeof window === 'undefined') return null
 		const link = new URL(liveHref, window.location.origin)
 		link.search = ''
-		const url = link.toString()
+		return link.toString()
+	}, [liveHref])
+
+	// Sharing from the celebration: the existing kind-1 share note, signed by
+	// the seller, posted only when they press Post (ADR-0056).
+	const handleShareGoLive = useCallback(
+		async (note: string) => {
+			if (!shareUrl) throw new Error('This page has no link to share yet')
+			await publishShareProductNote({ content: note, coordinate: `${STOREFRONT_PAGE_KIND}:${pubkey}:${dTag}`, url: shareUrl })
+			toast.success('Shared on Nostr')
+		},
+		[shareUrl, pubkey, dTag],
+	)
+
+	const handleCopyLink = useCallback(() => {
+		if (!shareUrl) return
+		const url = shareUrl
 		navigator.clipboard?.writeText(url).then(
 			() => toast.success('Page link copied'),
 			() => toast.error('Could not copy the link'),
 		)
-	}, [liveHref])
+	}, [shareUrl])
 
 	const publishState = storefrontPublishState({
 		enabled,
@@ -797,6 +839,16 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 						</HeaderActionsContext.Provider>
 					</EditorHeaderContext.Provider>
 				</div>
+				{shareUrl && (
+					<GoLiveCelebration
+						open={celebrating}
+						shopName={profileName ?? undefined}
+						url={shareUrl}
+						onShare={handleShareGoLive}
+						onCopy={handleCopyLink}
+						onClose={() => setCelebrating(false)}
+					/>
+				)}
 			</div>
 
 			<ChangeTemplateDialog

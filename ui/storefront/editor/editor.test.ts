@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { StorefrontBlockSchema } from '@sdk/commerce/storefront/storefrontPage'
 import { STOREFRONT_BLOCK_GROUPS, STOREFRONT_BLOCK_GUIDE, storefrontBlockGuide } from './blockGuide'
+import { defaultGoLiveNote, shouldCelebrateGoLive } from './GoLiveCelebration'
 import { applyFormat, buildLink, describeLink, formatAccentTitle, parseAccentTitle } from './PlainFields'
 import { storefrontPublishedMessage, storefrontPublishState } from './publishStatus'
 
@@ -152,5 +153,23 @@ describe('block guide', () => {
 		const grouped: string[] = STOREFRONT_BLOCK_GROUPS.flatMap((group) => group.components)
 		expect(ALL_BLOCK_TYPES).toHaveLength(20)
 		expect(grouped.sort()).toEqual([...ALL_BLOCK_TYPES].sort())
+	})
+})
+
+describe('go-live celebration (ADR-0056)', () => {
+	test('only a storefront going from not live to live, for the first time', () => {
+		const base = { isStorefront: true, wasLive: false, nowLive: true, alreadyCelebrated: false }
+		expect(shouldCelebrateGoLive(base)).toBe(true)
+		expect(shouldCelebrateGoLive({ ...base, isStorefront: false })).toBe(false)
+		expect(shouldCelebrateGoLive({ ...base, wasLive: true })).toBe(false)
+		expect(shouldCelebrateGoLive({ ...base, nowLive: false })).toBe(false)
+		expect(shouldCelebrateGoLive({ ...base, alreadyCelebrated: true })).toBe(false)
+	})
+
+	test('the default note names the shop and carries the link', () => {
+		expect(defaultGoLiveNote('Stacker Sue', 'https://x.test/sue')).toBe(
+			'Stacker Sue is open on Plebeian. Come and have a look: https://x.test/sue',
+		)
+		expect(defaultGoLiveNote('  ', 'https://x.test/p')).toBe('My shop is open on Plebeian. Come and have a look: https://x.test/p')
 	})
 })
