@@ -96,25 +96,6 @@ export interface BrowseProduct {
 }
 
 /**
- * One server-suggested facet: a real, market-scoped count for an index filter.
- * The search service's `search` frame carries these; the count is scoped to the
- * market (not to the loaded window), which is what lets a pill state a number
- * the client cannot derive.
- */
-export interface BrowseFacet {
-	/** The indexed field, e.g. `category_tags`, `currency`. */
-	field: string
-	/** The field's value — the pill's label. */
-	value: string
-	/** How many market listings carry this value. */
-	count: number
-	/** The share of the market the value covers, when the service states it. */
-	coverage?: number
-	/** The index filter string to send back for this value, e.g. `category_tags = "pottery"`. */
-	filter?: string
-}
-
-/**
  * Return shape for the browse search stream — products plus relay status.
  *
  * `eose` / `pending` are the seam's relay vocabulary: relays that answered and
@@ -123,24 +104,6 @@ export interface BrowseFacet {
  * verdict carries its failed relays in `pending` (the relay-failure state) and
  * is never flattened into a plain result.
  */
-/**
- * A narrowing option, as it crosses the seam: the service's own bucket shape,
- * restated here so the read layer can carry it without importing from the UI.
- *
- * NOT a facet. A facet is the engine's own count, computed over a candidate
- * superset, and it over-reports — measured on `q=bitcoin`, 1197 against a true
- * 1100 for `bitcoin` and 242 against 199 for `clothing`. `count` is counted over
- * the documents the scan read, so it is the number a renderer may show.
- */
-export interface BrowseBucket {
-	dimension: 'label_tags' | 'category_tags' | 'seller'
-	/** What choosing this adds to the query — a tag, or a seller's pubkey. */
-	value: string
-	count: number
-	share: number
-	label?: string
-}
-
 export interface BrowseSearchResult {
 	/** Filtered products from the stream. */
 	products: BrowseProduct[]
@@ -149,24 +112,12 @@ export interface BrowseSearchResult {
 	/** Relays that did not reach EOSE (still pending, or failed). */
 	pending: string[]
 	/**
-	 * The service's own facet suggestions from the `search` frame, when it
-	 * states them. Absent for the local stream, which indexes no facets — the
-	 * host then shows no pills rather than counting its loaded window.
+	 * The page's rows in the service's own interleaved order, when the provider
+	 * states one: a product row per listing hit, and a full-width scope row per
+	 * seller / collection / category hit. Absent for the local stream, which
+	 * interleaves nothing — a host then renders `products` as single cards.
 	 */
-	suggested?: BrowseFacet[]
-	/**
-	 * Narrowing options the service derived from the FULL result set's own
-	 * documents — tags and sellers alike. Present only when the service states
-	 * them; the local stream has no full set to scan, so it sends none.
-	 */
-	buckets?: BrowseBucket[]
-	/**
-	 * True when the full-set scan could not read the whole set. A renderer must
-	 * DISCLOSE this rather than present the buckets as describing everything.
-	 */
-	truncated?: boolean
-	/** How many documents the scan reached — the "first N" a disclosure names. */
-	scanned?: number
+	rows?: BrowseSearchRow[]
 	/**
 	 * Present ONLY when the read stopped before it reached a verdict (its
 	 * deadline tripped, or the stream ended without an `outcome` frame). The
@@ -181,6 +132,25 @@ export interface BrowseSearchResult {
 	 */
 	incomplete?: BrowseSearchIncomplete
 }
+
+/** The three scope dimensions a search page interleaves with its listing rows. */
+export type BrowseSearchScope = 'seller' | 'collection' | 'category'
+
+/** One row of the search page, in the service's own interleaved order. */
+export type BrowseSearchRow =
+	| { kind: 'product'; product: BrowseProduct }
+	| {
+			kind: 'scope'
+			scope: BrowseSearchScope
+			/** The row's heading: a seller's display name, a collection title, a category name. */
+			title: string
+			/** The scope's own destination when it has one (a seller's `/profile/<pubkey>`, a collection's page). */
+			href?: string
+			/** The population the service counted for this scope, when it stated one. */
+			count?: number
+			/** The scope's sample listings, mapped through the ONE mapper. */
+			products: BrowseProduct[]
+	  }
 
 /** Why a search result is not a verdict, plus what had arrived when it stopped. */
 export interface BrowseSearchIncomplete {
@@ -409,7 +379,7 @@ export function collapseProductFamilyEvents(events: readonly NostrEventLike[]): 
 	return groupProductSearchResultsByFamily(events)
 		.map((event) => {
 			const address = getProductEventType(event) === 'variable' ? getProductAddress(event) : null
-			const family = address ? families.get(address) ?? null : null
+			const family = address ? (families.get(address) ?? null) : null
 			return mapProductWithFamily(event, family)
 		})
 		.filter((product): product is BrowseProduct => product !== undefined)

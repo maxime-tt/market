@@ -1,14 +1,11 @@
 /**
  * platform/web/browse/BrowseIndexHost.tsx — The Browse index host.
  *
- * Wires the Browse shell to real reads (relay status, search/results stream,
- * facets). Renders all Phase-2 states:
+ * Wires the Browse shell to real reads (relay status and the search/results
+ * stream). Renders all Phase-2 states:
  * - Idle: full-bleed wall strips above and below the hero
  * - Search results: grid with skeleton shimmer, empty marketplace, relay indicator
  * - Relay error: expanding per-relay detail popover; dead-search error panel
- * - Tag-filtered: the bucket line — tags and sellers, each ADDING its value to
- *   the query; when the index scan was capped, one line disclosing it and the
- *   way past it.
  * - Loading: the results grid's own track sizing holds the skeleton placeholders
  *   (the grid container is the same element in the loading and settled states),
  *   so the cards land without a layout shift.
@@ -23,6 +20,13 @@
  *   and then lets the link navigate; modifier-clicks and middle-click are the
  *   browser's normal link behaviour.
  *
+ * The results grid renders the service's own interleaved page when the settled
+ * frame carries it (`result.rows`): a listing becomes a single card, and a
+ * seller / collection / category row becomes one full-width `ScopeRow` that
+ * spans every card track and draws that row's own sample listings. A frame with
+ * no `rows` (the local provider) renders its `products` as single cards. The
+ * frame order is the render order — the host never re-sorts.
+ *
  * One tree, never one branch per state: the frame's `AppBar` owns the search
  * field in every state (it is mounted once by the root layout and never
  * unmounts), so typing cannot unmount the focused input when the first character
@@ -33,18 +37,18 @@
 
 import { useState, type ReactNode } from 'react'
 import { SearchField } from '@ui/browse/search-field'
-import { ProductCard, type CardPresentation } from '@ui/browse/product-card'
+import { ProductCard } from '@ui/browse/product-card'
 import { BrowseIdle } from '@ui/browse/browse-idle'
 import { CategoryRow, CategoryRows } from '@ui/browse/category-rows'
+import { ScopeRow } from '@ui/browse/scope-row'
 import { SkeletonGrid } from '@ui/browse/skeleton-grid'
 import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
-import { RelayIndicator, DeadSearchError, TagFilterBadge } from '@ui/browse/relay-error'
-import { SearchBucketLine, ScanTruncationNotice, isBucketActive, type Bucket } from '@ui/browse/search-buckets'
+import { RelayIndicator, DeadSearchError } from '@ui/browse/relay-error'
 import { formatPriceUnit } from '@ui/utils/format'
-import { useBrowseSearch, useBrowseFacets } from '@platform/web/browse/browseQuery'
+import { useBrowseSearch } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
-import { browseProductHref, materialForPubkey, type BrowseFacet, type BrowseProduct } from '@platform/web/browse/browseProductMap'
+import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct } from '@platform/web/browse/browseProductMap'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
 import {
 	getNormalizedProfileDisplayName,
@@ -101,46 +105,25 @@ const CATEGORY_SECTION_ID = 'browse-categories'
  * The results grid's track sizing.
  *
  * The card is a fixed 320px — the frame's own card width — and the grid sizes
- * its tracks, never its children, so the layout is the same whatever the
- * viewport does. `minmax(0, 320px)` caps the track at the card width while
- * letting it follow a viewport narrower than one card (the phone case) instead
- * of overflowing; `justify-content: center` puts the leftover width into the
- * side margins. The classes and style are shared by the loading and settled
- * states, so the same element holds the placeholders and the cards.
+ * its tracks, never its children, so every track is exactly one card whatever
+ * the viewport does and only the column COUNT varies. The track's `min(320px,
+ * 100%)` clamp keeps the fixed width from overflowing a viewport narrower than
+ * one card (the phone case); `justify-content: center` puts the leftover width
+ * into the side margins. The classes and style are shared by the loading and
+ * settled states, so the same element holds the placeholders and the cards.
  */
 const RESULTS_GRID_CLASS = 'grid gap-5 mt-5'
 const RESULTS_GRID_STYLE = {
-	gridTemplateColumns: 'repeat(auto-fit, minmax(0, 320px))',
+	gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 320px))',
 	justifyContent: 'center',
 } as const
 
 /**
- * How many facet pills the fallback row shows. The service caps `suggested` at
- * eight, so the "more" control reveals at most two more — this cap is display,
- * not a claim about the market.
- *
- * The row itself is a fallback: see `BucketFrameFields` below.
+ * A scope row (a seller, collection or category) is ONE grid item: it spans
+ * every card track, so its heading and its own sample cards read as a
+ * full-width row between the listings — the same shape as a home category row.
  */
-const FACET_PILL_LIMIT = 6
-
-/**
- * The `search` frame's bucket fields, read structurally.
- *
- * `BrowseSearchResult` is being widened to carry `buckets` and `truncated` by the
- * client's own change; this host only needs the two optional fields, and reading
- * them this way says exactly what it reads instead of asserting a shape the type
- * does not carry yet. Delete the cast once the type states them.
- *
- * `scanned` is the reach the scan actually got to (the "first N" the buckets
- * describe); `candidateCount` is what the index said the set was. They differ
- * only when the scan was capped, which is the case the disclosure exists for.
- */
-interface BucketFrameFields {
-	buckets?: readonly Bucket[]
-	truncated?: boolean
-	scanned?: number
-	candidateCount?: number
-}
+const SCOPE_ROW_SPAN_STYLE = { gridColumn: '1 / -1' } as const
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -174,7 +157,6 @@ function useListingPriceDisplay(price?: number, currency?: string): { label: str
 
 interface BrowseResultCardProps {
 	product: BrowseProduct
-	presentation?: CardPresentation
 	menuOpen?: boolean
 	/** The listing's canonical product path — the card's real anchor. */
 	href: string
@@ -195,16 +177,7 @@ interface BrowseResultCardProps {
  * It is a component of its own because the profile read is a hook and the grid
  * maps over its products — a hook cannot be called inside that `map`.
  */
-function BrowseResultCard({
-	product,
-	presentation,
-	menuOpen,
-	href,
-	sellerHref,
-	onSelect,
-	onThreeDots,
-	onCopyLink,
-}: BrowseResultCardProps) {
+function BrowseResultCard({ product, menuOpen, href, sellerHref, onSelect, onThreeDots, onCopyLink }: BrowseResultCardProps) {
 	const { data: profileData } = useProfile(product.pubkey)
 	const sellerName = getNormalizedProfileDisplayName(profileData?.profile) ?? undefined
 	const sellerPicture = getNormalizedProfilePicture(profileData?.profile) || undefined
@@ -234,7 +207,6 @@ function BrowseResultCard({
 			familyRole={product.familyRole}
 			stockNote={typeof product.stock === 'string' ? product.stock : undefined}
 			material={materialForPubkey(product.pubkey)}
-			presentation={presentation}
 			menuOpen={menuOpen}
 			onSelect={onSelect}
 			onThreeDots={onThreeDots}
@@ -258,37 +230,24 @@ function BrowseResultCard({
  *   placeholders); the grid element is the same one the cards land in
  * - Query error → DeadSearchError (if no relays responded) or EmptyStateBrowse
  * - Query empty results → EmptyStateBrowse (everything answered, none matched)
- * - Query results → RelayIndicator + card grid (with the service's facet pills)
+ * - Query results → RelayIndicator + the grid: the service's own interleaved
+ *   rows (a card per listing, a full-width scope row per seller / collection /
+ *   category), or single cards when the frame carries no `rows`
  *
  * Two reads, one source each: the grid reads the search stream (`useBrowseSearch`,
  * enabled by a term); the home reads the bounded index feed
  * (`useBrowseIndexFeed`). Relay data comes from the read seam (ctx.stream
  * caught-up event), never fabricated.
  *
- * THERE IS NO TAG FILTER. A category row's `See all →` and a facet pill both
- * write the value as the **keyword**, so the read is always a term. The service
- * searches `all_tags` alongside the title and the body, so a seller's tag is
- * still reachable as a keyword — and relevance ranking orders what an index
- * filter used to narrow. Two things this removes: the empty-term state (which
- * was never a sentence, and which let the facet probe answer over the whole
- * index — the Health/Pharma pills on a Bitcoin page), and the second field a
- * tag could be suggested from.
- *
- * The bucket line is the service's own derivation over the documents it scanned
- * — tags and sellers alike, each with the count measured over the set itself —
- * and choosing one ADDS its value to the term. There is no tag filter:
- * `suggested` facet pills remain only as a one-release fallback for a frame that
- * carries no buckets, because a facet count is computed over a candidate
- * superset and over-reports what the set actually holds.
+ * THERE IS NO TAG FILTER. A category row's `See all →` writes the value as the
+ * **keyword**, so the read is always a term. The service searches `all_tags`
+ * alongside the title and the body, so a seller's tag is still reachable as a
+ * keyword — and relevance ranking orders what an index filter used to narrow.
+ * This removes the empty-term state, which was never a sentence, and the second
+ * field a tag could be suggested from.
  */
 export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHostProps) {
 	const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
-	const [facetsExpanded, setFacetsExpanded] = useState(false)
-
-	// The facet probe: the term with NO filter, so the pill list cannot rotate as
-	// the visitor selects one of its pills. It is now always scoped, because
-	// there is no empty-term state for it to run against the whole index.
-	const facetsQuery = useBrowseFacets(q, Boolean(q.trim()))
 
 	const searchQuery = useBrowseSearch(q, 100)
 	const result = searchQuery.data ?? null
@@ -385,51 +344,13 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 		...pendingRelays.map((r: string) => ({ relay: r, status: 'pending' as const })),
 	]
 
-	// Facet pills — the service's own market-scoped counts, from the unfiltered
-	// probe. The results read is never the source: once a filter is selected it
-	// would answer with that filter's own facet list, rotating the pills out
-	// from under the person who just picked one.
-	const facets: BrowseFacet[] = facetsQuery.data ?? []
-	const visibleFacets = facetsExpanded ? facets : facets.slice(0, FACET_PILL_LIMIT)
-
-	// Buckets — the narrowing options the service derived from the documents its
-	// scan read. Unlike a facet pill's count, a bucket's count is measured over
-	// the set itself (the facet is computed over a candidate superset and
-	// over-reports by up to 22%), so this line is what the grid's own numbers
-	// agree with. Read structurally; see `BucketFrameFields`.
-	const frame = result as unknown as BucketFrameFields | null
-	const frameBuckets: readonly Bucket[] = frame?.buckets ?? []
-	const scanTruncated = frame?.truncated === true
-
-	// A seller bucket narrows by its pubkey but must SHOW the name — resolved
-	// through the same batched profile read the cards use (`useProfileNames`,
-	// which is `getNormalizedProfileDisplayName` over each profile), so the pill
-	// and the card for that seller cannot disagree about who they are. The read
-	// is unconditional: hooks cannot be called inside a branch.
-	const bucketSellerPubkeys = frameBuckets.filter((bucket) => bucket.dimension === 'seller').map((bucket) => bucket.value)
-	const bucketSellerNames = useProfileNames(bucketSellerPubkeys)
-	const bucketsWithNames: Bucket[] = frameBuckets.map((bucket) =>
-		bucket.dimension === 'seller' && !bucket.label ? { ...bucket, label: bucketSellerNames.get(bucket.value) } : bucket,
-	)
-
-	/**
-	 * A bucket narrows **in place**: its value is added to the term, never
-	 * substituted for it, so choosing one keeps the search the person was in.
-	 *
-	 * An already-active value is a no-op rather than a toggle. Removing a word
-	 * from a free-text query is the field's job, and a pill that deletes text is
-	 * a second mechanism — the same reason there is no tag filter here at all.
-	 */
-	const handleNarrow = (value: string) => {
-		if (isBucketActive(q, value)) return
-		const term = q.trim()
-		onNavigate({ q: term ? `${term} ${value}` : value })
-	}
-
-	// The disclosure is NOT conditioned on the buckets: a capped scan with no
-	// surviving buckets still has to say so, or a person reads silence as
-	// completeness.
-	const truncationNotice = <ScanTruncationNotice truncated={scanTruncated} scanned={frame?.scanned} total={frame?.candidateCount} />
+	// The settled frame's interleaved page — a card per listing, a full-width
+	// scope row per seller / collection / category. It is absent on the local
+	// provider (and while a read is still streaming), and then the flat
+	// `products` render as single cards instead. An empty list counts as absent
+	// too: falling back keeps the grid from painting blank over listings that
+	// did arrive.
+	const rows: BrowseSearchRow[] | null = result?.rows?.length ? result.rows : null
 
 	// Empty state hints — real data only
 	const EMPTY_HINTS = [{ label: 'local index empty' }]
@@ -455,39 +376,84 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 	// href is the listing's canonical product path (the feed's own default).
 	const wall = isIdle ? feedStrips(wallProducts, IDLE_WALL_LIMIT, (pubkey) => wallSellerNames.get(pubkey)) : []
 
-	const hasResults = products.length > 0
+	const hasResults = rows !== null || products.length > 0
 
 	// Relay indicator — always present, with the read's own fetching state.
 	// `loading` covers the whole streamed read (react-query's isLoading is true
 	// until the query resolves), so the verdict wording cannot appear while
 	// products are still arriving; `incomplete` covers a read that stopped
-	// without a verdict.
+	// without a verdict. It is one line between two rules, centred in the grid
+	// container; the rules are the cards' own 1px `border` hairline.
 	const relayIndicator = (
-		<RelayIndicator
-			responded={respondedCount}
-			totalProducts={products.length}
-			relays={relayDetails}
-			loading={searchQuery.isLoading}
-			incomplete={Boolean(result?.incomplete)}
-		/>
+		<div data-slot="relay-stats-line" className="flex items-center gap-4">
+			<span aria-hidden="true" className="h-px flex-1 bg-border-default" />
+			<RelayIndicator
+				className="shrink-0"
+				responded={respondedCount}
+				totalProducts={products.length}
+				relays={relayDetails}
+				loading={searchQuery.isLoading}
+				incomplete={Boolean(result?.incomplete)}
+			/>
+			<span aria-hidden="true" className="h-px flex-1 bg-border-default" />
+		</div>
 	)
 
-	// The result cards — the grid's children. While the read is still running
-	// these are the products delivered so far; the settled result replaces the
-	// list wholesale when it lands. Each is an anchor on its own canonical
-	// product path; a plain click reports the pick (above) and navigates.
-	const cards: ReactNode = products.map((product) => (
+	/**
+	 * A listing's IDENTITY (`pubkey:d`) — the key every card in this grid uses,
+	 * and the key the menu open-state is tracked by. Never the `d` alone: the
+	 * index holds several sellers' listings that share a `d` (measured on the
+	 * live market — `barattolo-60` alone is several sellers'), so an `id`-only
+	 * key collides across the list; React's keyed reconciliation then leaves
+	 * stale cards in the grid (measured: 70 cards for 68 rows, the two extra
+	 * repeating an existing href) and a row menu opens on every seller's card
+	 * that shares the tag. The identity is unique in both lists — `rows` is
+	 * deduped by it, and so is `products` (by coordinate) — and it is the SAME
+	 * key in the streaming and settled states, so a card is reused rather than
+	 * remounted when the frame's rows replace the flat products.
+	 */
+	const cardKey = (product: BrowseProduct): string => `${product.pubkey}:${product.id}`
+
+	/**
+	 * One card for one listing, with the host's own wiring: its canonical product
+	 * path, the seller's profile link, the click report and the row menu. The
+	 * caller supplies the `key`, because the same listing can appear in more than
+	 * one scope row and the keys must stay unique across the grid.
+	 */
+	const resultCard = (product: BrowseProduct, key: string): ReactNode => (
 		<BrowseResultCard
-			key={product.id}
+			key={key}
 			product={product}
 			href={browseProductHref(product)}
 			sellerHref={sellerHrefFor(product.pubkey)}
 			onSelect={handleResultClick}
-			onThreeDots={() => handleMenuToggle(product.id)}
+			onThreeDots={() => handleMenuToggle(cardKey(product))}
 			onCopyLink={() => handleCopyLink(product)}
-			menuOpen={menuOpenId === product.id}
+			menuOpen={menuOpenId === cardKey(product)}
 		/>
-	))
+	)
+
+	/**
+	 * The grid's children, in the frame's own order. With `rows` the service's
+	 * interleaved page IS the render order: a single card per listing, and a
+	 * full-width `ScopeRow` (spanning every track) per seller / collection /
+	 * category, drawing that row's own sample listings. Without `rows` the flat
+	 * `products` are single cards. While the read is still streaming only
+	 * `products` exist, so the cards paint as they arrive.
+	 */
+	const cards: ReactNode = rows
+		? rows.map((row, rowIndex) =>
+				row.kind === 'product' ? (
+					resultCard(row.product, cardKey(row.product))
+				) : (
+					<div key={`scope-${rowIndex}`} data-slot="search-scope-row" style={SCOPE_ROW_SPAN_STYLE}>
+						<ScopeRow scope={row.scope} title={row.title} count={row.count} href={row.href}>
+							{row.products.map((product) => resultCard(product, `scope-${rowIndex}-${cardKey(product)}`))}
+						</ScopeRow>
+					</div>
+				),
+			)
+		: products.map((product) => resultCard(product, cardKey(product)))
 
 	// There is no empty-term browse any more, so there is no "nothing under
 	// <category>" copy to write: every browse carries a term, and the grid's own
@@ -542,7 +508,6 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 								<BrowseResultCard
 									key={product.id}
 									product={product}
-									presentation="row"
 									href={browseProductHref(product)}
 									sellerHref={sellerHrefFor(product.pubkey)}
 									onThreeDots={() => handleMenuToggle(product.id)}
@@ -572,57 +537,8 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 				homeBody
 			) : (
 				<main className="max-w-[1120px] mx-auto px-4 lg:px-6 py-4">
-					{/* Relay indicator — under the search area */}
+					{/* Relay stats line — centred in the container, between two rules */}
 					{relayIndicator}
-
-					{/* The bucket line — tags and sellers, narrowing in place. It
-					    replaces the facet pills whenever the service sends buckets;
-					    the pills below are the one-release fallback for a frame
-					    that carries only `suggested`. */}
-					<div data-slot="browse-buckets">
-						<SearchBucketLine buckets={bucketsWithNames} query={q} onNarrow={handleNarrow} />
-						{truncationNotice}
-					</div>
-
-					{/* Facet pills — the fallback row, kept while the service still
-					    sends `suggested` alongside the buckets. */}
-					{frameBuckets.length === 0 && facets.length > 0 && (
-						<div
-							data-slot="browse-facets"
-							className={
-								facetsExpanded
-									? 'mt-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1'
-									: 'mt-3 flex flex-wrap items-center gap-2'
-							}
-						>
-							{visibleFacets.map((facet) => (
-								<TagFilterBadge
-									key={`${facet.field}:${facet.value}`}
-									label={facet.value}
-									count={facet.count}
-									// A pill is the term now, so "active" is the term matching it
-									// and toggling off is an empty term — the same mechanism
-									// as the search field, not a second one.
-									active={q.trim().toLowerCase() === facet.value.toLowerCase()}
-									onToggle={() =>
-										onNavigate({ q: q.trim().toLowerCase() === facet.value.toLowerCase() ? '' : facet.value })
-									}
-								/>
-							))}
-							{facets.length > FACET_PILL_LIMIT && (
-								<button
-									type="button"
-									data-slot="browse-facets-more"
-									data-testid="widget-browse-facets-more"
-									aria-expanded={facetsExpanded}
-									className="h-7 shrink-0 px-3 rounded-full border border-border-default text-xs text-text-mid cursor-pointer transition-colors hover:text-text-high"
-									onClick={() => setFacetsExpanded((prev) => !prev)}
-								>
-									{facetsExpanded ? 'less' : 'more'}
-								</button>
-							)}
-						</div>
-					)}
 
 					{/* Results — one plain grid, whose own element also holds the
 					    skeleton placeholders while the read is still arriving, so the

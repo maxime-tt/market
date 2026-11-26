@@ -3,6 +3,12 @@
  * price row, and context menu (Add to list › / Copy link / Report).
  *
  * Heart + three-dots in the text block — icon-first ghost buttons, no outline.
+ *
+ * ONE card treatment: the browse-by-category tile the owner approved as the
+ * standard (frame `V3PpdwmvGG`) — **no top rule** above the card, a 16/9 shot and
+ * a 14px title. The results grid draws its own rules, so the grid-only tile (the
+ * `W8vkrHbRq6` hairline, 3/2 shot, 15px title) was retired rather than kept as a
+ * second treatment every call site had to choose between.
  */
 
 import {
@@ -27,12 +33,6 @@ import { ProductArt, type MaterialClass, type ProductSymbolId } from './art'
 export function isModifiedActivation(event: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'button'>): boolean {
 	return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
 }
-
-/**
- * The two card presentations the frames define. `grid` is the results-grid
- * tile; `row` is the browse-by-category tile, which drops the card's top rule.
- */
-export type CardPresentation = 'grid' | 'row'
 
 /**
  * How many option axes a family card lists before collapsing the rest into
@@ -291,15 +291,6 @@ export interface ProductCardProps {
 	material: MaterialClass
 	/** Product icon symbol (defaults to material-indexed icon). */
 	symbolId?: ProductSymbolId
-	/**
-	 * Card presentation:
-	 * - `grid` (default) — the results-grid tile: a `--border-strong` top rule
-	 *   above the card (frame `W8vkrHbRq6`: `.card{border-top:1px solid
-	 *   var(--border-strong)}`), a 3/2 shot and a 15px title.
-	 * - `row` — the browse-by-category tile (frame `V3PpdwmvGG`): **no top
-	 *   rule**, a 16/9 shot and a 14px title.
-	 */
-	presentation?: CardPresentation
 	/** Auction bid count — renders bid pill on the shot. */
 	bidCount?: number
 	/** Whether the product is in a saved list (heart filled). */
@@ -307,9 +298,10 @@ export interface ProductCardProps {
 	/** Heart icon is active/filled. */
 	heartActive?: boolean
 	/**
-	 * The card whose detail panel is open (frame `.card.sel`): a 2px ink rule in
-	 * place of the 1px hairline, an ink outline on the shot, and an "· open"
-	 * note on the seller line.
+	 * The card whose detail panel is open (frame `.card.sel`): a 2px ink rule
+	 * above the card — the one rule it draws, since the standard tile has no
+	 * hairline — an ink outline on the shot, and an "· open" note on the seller
+	 * line.
 	 */
 	selected?: boolean
 	/** Context menu open state. */
@@ -420,7 +412,6 @@ export const ProductCard: FC<ProductCardProps> = ({
 	stockNote,
 	material,
 	symbolId,
-	presentation = 'grid',
 	bidCount,
 	inList,
 	heartActive = inList,
@@ -498,9 +489,10 @@ export const ProductCard: FC<ProductCardProps> = ({
 			data-selected={selected}
 			className={cn(
 				'relative',
-				// `row` tiles carry no top rule (frame V3PpdwmvGG: `.card{border-top:0;
-				// padding-top:16px}`); `grid` tiles do.
-				presentation === 'row' ? 'pt-4' : selected ? 'border-t-2 border-fill-ink pt-[9px]' : 'border-t border-border-strong pt-3',
+				// The standard tile carries no top rule (frame V3PpdwmvGG:
+				// `.card{border-top:0;padding-top:16px}`); selection is the one state
+				// that paints a rule above the card.
+				selected ? 'border-t-2 border-fill-ink pt-[9px]' : 'pt-4',
 				'cursor-pointer',
 				'hover:translate-y-[-2px]',
 				'transition-transform',
@@ -520,7 +512,7 @@ export const ProductCard: FC<ProductCardProps> = ({
 					alt={title}
 					material={material}
 					symbolId={symbolId}
-					ratio={presentation === 'row' ? '16/9' : '3/2'}
+					ratio="16/9"
 					className={cn('text-on-media', selected && 'outline-2 outline-offset-2 outline-fill-ink')}
 				/>
 
@@ -553,7 +545,7 @@ export const ProductCard: FC<ProductCardProps> = ({
 			<h3
 				data-slot="card-title"
 				data-testid={`widget-product-card-title-${id}`}
-				className={cn('mt-[5px] font-medium leading-[1.3] text-text-high', presentation === 'row' ? 'text-[14px]' : 'text-[15px]')}
+				className="mt-[5px] font-medium leading-[1.3] text-text-high text-[14px]"
 			>
 				{href ? (
 					<UiLink
@@ -669,20 +661,13 @@ export const ProductCard: FC<ProductCardProps> = ({
 				</div>
 			</div>
 
-			{/* Price row — top hairline (both frames' `.prow`: `border-top:1px solid
-			    var(--border-default)`), sats left, stock note right. The row tile
-			    tightens the margins (frame V3PpdwmvGG: `margin-top:7px;padding-top:6px`). */}
+			{/* Price row — top hairline (the frames' `.prow`: `border-top:1px solid
+			    var(--border-default)`), sats left, stock note right, with the standard
+			    tile's margins (frame V3PpdwmvGG: `margin-top:7px;padding-top:6px`). */}
 			<div
 				data-slot="price-row"
 				data-testid={`widget-product-card-price-${id}`}
-				className={cn(
-					'flex',
-					'items-center',
-					'justify-between',
-					'border-t',
-					'border-border-default',
-					presentation === 'row' ? 'mt-[7px] pt-[6px]' : 'mt-2.5 pt-[9px]',
-				)}
+				className={cn('flex', 'items-center', 'justify-between', 'border-t', 'border-border-default', 'mt-[7px] pt-[6px]')}
 			>
 				{priceRange && priceRange.min !== priceRange.max ? (
 					// A family whose options differ in price states the RANGE, not the
@@ -693,7 +678,7 @@ export const ProductCard: FC<ProductCardProps> = ({
 					</b>
 				) : typeof shownPrice === 'number' ? (
 					<b className="text-sm">
-						{priceRange ? formatSats(shownPrice) : priceLabel ?? formatSats(shownPrice)}{' '}
+						{priceRange ? formatSats(shownPrice) : (priceLabel ?? formatSats(shownPrice))}{' '}
 						<small className="font-normal text-text-mid">{priceUnitLabel}</small>
 					</b>
 				) : (
@@ -732,9 +717,7 @@ export const ProductCard: FC<ProductCardProps> = ({
 					{typeof variantCount === 'number' &&
 						typeof availableVariantCount === 'number' &&
 						availableVariantCount > 0 &&
-						availableVariantCount < variantCount && (
-							<span data-slot="variant-available">{availableVariantCount} in stock</span>
-						)}
+						availableVariantCount < variantCount && <span data-slot="variant-available">{availableVariantCount} in stock</span>}
 				</div>
 			) : null}
 

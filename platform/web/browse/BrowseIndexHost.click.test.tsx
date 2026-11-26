@@ -18,7 +18,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { createElement } from 'react'
 import type { Root } from 'react-dom/client'
-import type { BrowseFacet, BrowseProduct, BrowseSearchResult } from './browseProductMap'
+import type { BrowseProduct, BrowseSearchResult } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
 
 // ---------------------------------------------------------------------------
@@ -87,11 +87,6 @@ let searchData: BrowseSearchResult | null = { products: [ONEKEY, POUR_OVER], eos
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: searchData, isLoading: false, isError: false, progress: null }),
-	useBrowseFacets: (): { data: BrowseFacet[] | null; isLoading: boolean; isError: boolean } => ({
-		data: null,
-		isLoading: false,
-		isError: false,
-	}),
 	// The beacon reads the provider and base from this same module.
 	getBrowseSearchProvider: () => 'rabbithole',
 	getBrowseSearchBaseUrl: () => '/api/browse-search',

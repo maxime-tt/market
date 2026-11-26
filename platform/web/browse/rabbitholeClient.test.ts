@@ -12,6 +12,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
+import { formatPubkeyShort } from '@sdk/core/nostr/pubkeyDisplay'
 import type { BrowseProduct } from './browseProductMap'
 import {
 	clampRabbitHoleLimit,
@@ -136,7 +137,7 @@ describe('rabbitholeSearch — the streamed response', () => {
 		expect(result.pending.length).toBeGreaterThan(0)
 	})
 
-	test('flattens the service\'s failure OBJECTS to relay URLs — the crash this pins', async () => {
+	test("flattens the service's failure OBJECTS to relay URLs — the crash this pins", async () => {
 		// The wire states `relaysFailed: [{ relay, reason }]`. Assigning that to a
 		// `string[]` compiled, then flowed into the indicator, which wrapped each
 		// entry as `{ relay: <entry>, status }` and rendered the object as a React
@@ -471,47 +472,10 @@ describe('rabbitholeSearch — request shaping', () => {
 })
 
 // ---------------------------------------------------------------------------
-// The search frame's own statements: facets and per-listing relays
+// The search frame's own statements: the page's rows, and per-listing relays
 // ---------------------------------------------------------------------------
 
 describe('rabbitholeSearch — the search frame', () => {
-	test('maps the frame’s suggested facets onto the result', async () => {
-		const result = await rabbitholeSearch(
-			{ q: 'mug' },
-			{
-				fetchImpl: fetchReturning(
-					ndjsonResponse([
-						JSON.stringify({
-							type: 'search',
-							candidateCount: 120,
-							hits: [],
-							suggested: [
-								{ field: 'category_tags', value: 'pottery', count: 120, coverage: 0.3, filter: 'category_tags = "pottery"' },
-								{ field: 'currency', value: 'USD', count: 61 },
-							],
-						}),
-						outcomeFrame('complete', ['wss://a'], []),
-					]),
-				),
-			},
-		)
-
-		expect(result.suggested).toEqual([
-			{ field: 'category_tags', value: 'pottery', count: 120, coverage: 0.3, filter: 'category_tags = "pottery"' },
-			{ field: 'currency', value: 'USD', count: 61, coverage: undefined, filter: undefined },
-		])
-	})
-
-	test('states an empty facet list when the frame carries none', async () => {
-		const result = await rabbitholeSearch(
-			{ q: 'mug' },
-			{
-				fetchImpl: fetchReturning(ndjsonResponse([JSON.stringify({ type: 'search', hits: [] }), outcomeFrame('complete', [], [])])),
-			},
-		)
-		expect(result.suggested).toEqual([])
-	})
-
 	test('attaches the listing’s own relays from its index hit, by event id', async () => {
 		const event = productEvent('e1', 'Ceramic Mug')
 		const coordinate = `30402:${PUBKEY}:e1`
@@ -629,7 +593,9 @@ describe('rabbitholeSearch — the search frame', () => {
 		expect(result.products[0]?.relays).toBeUndefined()
 	})
 
-	test('states the facets of an indexOnly probe too (no outcome frame)', async () => {
+	test('states the frame’s rows on an indexOnly probe too (no outcome frame)', async () => {
+		// A progressive caller is the one that paints the index alone; the row
+		// then comes from the painted product, exactly as it does in the app.
 		const result = await rabbitholeSearch(
 			{ q: '', indexOnly: true, filters: ['category_tags = "bitcoin"'] },
 			{
@@ -639,15 +605,18 @@ describe('rabbitholeSearch — the search frame', () => {
 							type: 'search',
 							query: '',
 							candidateCount: 160,
-							hits: [],
-							suggested: [{ field: 'currency', value: 'EUR', count: 5 }],
+							hits: [indexHit('e1', 'Ceramic Mug')],
 						}),
 					]),
 				),
+				onProducts: () => {},
 			},
 		)
 
-		expect(result.suggested).toEqual([{ field: 'currency', value: 'EUR', count: 5, coverage: undefined, filter: undefined }])
+		// An `indexOnly` stream never reaches an `outcome` frame; its rows are
+		// still the page, so they are stated exactly as a settled read states them.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product'])
+		expect(result.rows?.[0]).toMatchObject({ kind: 'product', product: { eventId: 'e1', title: 'Ceramic Mug' } })
 	})
 
 	test('accepts a filter-only request (empty query, an index filter)', async () => {
@@ -761,10 +730,7 @@ describe('rabbitholeSearch — progressive delivery', () => {
 				JSON.stringify({ type: 'event', event: productEvent('e1', 'Mug One') }),
 				JSON.stringify({ type: 'event', event: productEvent('e2', 'Mug Two') }),
 			],
-			[
-				JSON.stringify({ type: 'relay', relay: 'wss://a', state: 'answered' }),
-				outcomeFrame('complete', ['wss://a'], []),
-			],
+			[JSON.stringify({ type: 'relay', relay: 'wss://a', state: 'answered' }), outcomeFrame('complete', ['wss://a'], [])],
 		)
 
 		const snapshots: Array<{ ids: string[]; eventsDelivered: number; complete: boolean }> = []
@@ -885,10 +851,7 @@ describe('rabbitholeSearch — progressive delivery', () => {
 			JSON.stringify({ type: 'relay', relay: 'wss://a', state: 'answered' }),
 			outcomeFrame('partial', ['wss://a'], ['wss://b']),
 		]
-		const withCallback = await rabbitholeSearch(
-			{ q: 'mug' },
-			{ fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} },
-		)
+		const withCallback = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
 		const withoutCallback = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
 
 		expect(withCallback).toEqual(withoutCallback)
@@ -931,10 +894,9 @@ describe('rabbitholeSearch — progressive delivery', () => {
 			},
 		})
 
-		const error = (await rabbitholeSearch(
-			{ q: 'mug' },
-			{ fetchImpl: fetchReturning(new Response(body)), timeoutMs: 40 },
-		).catch((caught: unknown) => caught)) as RabbitHoleError
+		const error = (await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(new Response(body)), timeoutMs: 40 }).catch(
+			(caught: unknown) => caught,
+		)) as RabbitHoleError
 
 		expect(error.code).toBe('timeout')
 		expect(error.partial?.products.map((product) => product.id)).toEqual(['e1'])
@@ -958,9 +920,10 @@ describe('rabbitholeSearch — progressive delivery', () => {
 // The index frame paints the grid — before any relay event arrives
 // ---------------------------------------------------------------------------
 
-/** A `search`-frame hit as the service states it: the slim index document, no tags. */
+/** A `search`-frame LISTING hit as the service states it: the slim index document plus its type marker. */
 function indexHit(id: string, title: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
+		type: 'listing',
 		coordinate: `30402:${PUBKEY}:${id}`,
 		event_id: id,
 		title,
@@ -1040,10 +1003,7 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 		// only FILL IN, never retract.
 		const stream = gatedResponse(
 			[JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Ceramic Mug')] })],
-			[
-				JSON.stringify({ type: 'event', event: productEvent('e1', 'Ceramic Mug') }),
-				outcomeFrame('complete', ['wss://nos.lol'], []),
-			],
+			[JSON.stringify({ type: 'event', event: productEvent('e1', 'Ceramic Mug') }), outcomeFrame('complete', ['wss://nos.lol'], [])],
 		)
 
 		const painted: BrowseProduct[] = []
@@ -1073,7 +1033,14 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 			categories: settled.categories,
 			relays: settled.relays,
 		})
-		expect(firstPaint).toMatchObject({ id: 'e1', eventId: 'e1', title: 'Ceramic Mug', price: 2500, currency: 'SATS', categories: ['pottery'] })
+		expect(firstPaint).toMatchObject({
+			id: 'e1',
+			eventId: 'e1',
+			title: 'Ceramic Mug',
+			price: 2500,
+			currency: 'SATS',
+			categories: ['pottery'],
+		})
 		// What the index does not carry is ABSENT, not invented — the settled
 		// card adds it when the event lands.
 		expect(firstPaint?.stock).toBeUndefined()
@@ -1146,10 +1113,7 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 			JSON.stringify({
 				type: 'search',
 				candidateCount: 2,
-				hits: [
-					indexHit('no-url', 'Bare Mug', { has_image: true }),
-					indexHit('not-a-url', 'Odd Mug', { image_url: 'assets/mug.png' }),
-				],
+				hits: [indexHit('no-url', 'Bare Mug', { has_image: true }), indexHit('not-a-url', 'Odd Mug', { image_url: 'assets/mug.png' })],
 			}),
 			outcomeFrame('complete', ['wss://nos.lol'], []),
 		]
@@ -1201,11 +1165,357 @@ describe('rabbitholeSearch — delivered payloads ride along', () => {
 	})
 
 	test('an indexOnly probe accepted no payload at all', async () => {
-		const lines = [
-			JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Index Mug')] }),
-		]
+		const lines = [JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Index Mug')] })]
 
 		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
 		expect(result.events).toEqual([])
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The interleaved page — a scope row beside its listing rows
+// ---------------------------------------------------------------------------
+
+/** A SELLER scope hit as the service states it: a heading, a count, and its own sample listings. */
+function sellerHit(pubkey: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		type: 'seller',
+		pubkey,
+		name: 'kiln',
+		display_name: 'Kiln & Co',
+		listing_count: 12,
+		...overrides,
+	}
+}
+
+describe('rabbitholeSearch — the interleaved page', () => {
+	test('states the rows in the frame’s own order: a listing, a seller, a category', async () => {
+		const sellerPubkey = 'b'.repeat(64)
+		const frame = {
+			type: 'search',
+			candidateCount: 3,
+			hits: [
+				indexHit('e1', 'Index Mug'),
+				sellerHit(sellerPubkey, { sample: [indexHit('s1', 'Sample Bowl'), indexHit('s2', 'Sample Plate')] }),
+				{ type: 'category', title: 'pottery', category_top: 'home', count: 40, sample: [indexHit('c1', 'Category Bowl')] },
+			],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'pottery' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						// The listing's real payload lands, so the row must show the
+						// ENRICHED product (`stock` is not on the slim hit at all).
+						JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		const rows = result.rows ?? []
+		expect(rows.map((row) => row.kind)).toEqual(['product', 'scope', 'scope'])
+
+		const [listingRow, sellerRow, categoryRow] = rows
+		if (listingRow?.kind !== 'product') throw new Error('expected a product row first')
+		// The row IS the settled product — the same object, not a second mapping
+		// of the same hit: the family collapse, the coordinate dedupe and the
+		// payload's enrichment all survive into the page.
+		expect(listingRow.product).toBe(result.products[0])
+		expect(listingRow.product).toMatchObject({ eventId: 'e1', title: 'Index Mug', stock: '3' })
+
+		if (sellerRow?.kind !== 'scope') throw new Error('expected a seller scope row')
+		expect(sellerRow).toMatchObject({ scope: 'seller', title: 'Kiln & Co', href: `/profile/${sellerPubkey}`, count: 12 })
+		// The row's cards are its OWN sample, in the sample's own order.
+		expect(sellerRow.products.map((product) => product.id)).toEqual(['s1', 's2'])
+
+		if (categoryRow?.kind !== 'scope') throw new Error('expected a category scope row')
+		expect(categoryRow).toMatchObject({ scope: 'category', title: 'pottery', count: 40 })
+		expect(categoryRow.products.map((product) => product.id)).toEqual(['c1'])
+	})
+
+	test('a listing hit the settled read folded away (a family child) states no extra row', async () => {
+		const address = `30402:${PUBKEY}:trail-runner`
+		const parent: NostrEventLike = {
+			id: 'family-parent',
+			pubkey: PUBKEY,
+			kind: 30402,
+			created_at: 1_700_000_000,
+			content: '',
+			tags: [
+				['d', 'trail-runner'],
+				['type', 'variable'],
+				['title', 'Trail Runner'],
+				['price', '100', 'SATS'],
+			],
+		}
+		const child: NostrEventLike = {
+			id: 'family-child-42',
+			pubkey: PUBKEY,
+			kind: 30402,
+			created_at: 1_700_000_000,
+			content: '',
+			tags: [
+				['d', 'trail-runner-42'],
+				['type', 'variation'],
+				['a', address],
+				['spec', 'size', '42'],
+				['title', 'Trail Runner 42'],
+				['price', '100', 'SATS'],
+			],
+		}
+		const frame = {
+			type: 'search',
+			candidateCount: 2,
+			hits: [
+				indexHit('family-parent', 'Trail Runner', { coordinate: `30402:${PUBKEY}:trail-runner` }),
+				indexHit('family-child-42', 'Trail Runner 42', { coordinate: `30402:${PUBKEY}:trail-runner-42` }),
+			],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'trail runner' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						JSON.stringify({ type: 'event', event: child }),
+						JSON.stringify({ type: 'event', event: parent }),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		// One family is ONE row, and its child's hit states no second card.
+		expect(result.products).toHaveLength(1)
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product'])
+		expect(result.rows?.[0]).toMatchObject({ kind: 'product', product: { id: 'trail-runner', familyRole: 'parent' } })
+	})
+
+	test('a scope’s sample cards are mapped from the sample — nothing can enrich a sample', async () => {
+		const sellerPubkey = 'b'.repeat(64)
+		const frame = {
+			type: 'search',
+			candidateCount: 1,
+			// The seller's sample listings are never delivered as `event` frames:
+			// there is no payload to enrich them with, so each is mapped from its
+			// own hit, through the same restatement the mapper reads.
+			hits: [sellerHit(sellerPubkey, { name: null, display_name: null, sample: [indexHit('s1', 'Sample Bowl')] })],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{ fetchImpl: fetchReturning(ndjsonResponse([JSON.stringify(frame), outcomeFrame('complete', ['wss://nos.lol'], [])])) },
+		)
+
+		const [sellerRow] = result.rows ?? []
+		if (sellerRow?.kind !== 'scope') throw new Error('expected a seller scope row')
+
+		expect(sellerRow.products[0]).toMatchObject({
+			id: 's1',
+			eventId: 's1',
+			title: 'Sample Bowl',
+			price: 2500,
+			currency: 'SATS',
+			categories: ['pottery'],
+			relays: ['wss://nos.lol'],
+		})
+		// No name from the index: the heading falls back to the app's short-npub label.
+		expect(sellerRow.title).toBe(formatPubkeyShort(sellerPubkey))
+	})
+
+	test('omits a scope row with no products, and keeps one that has a sample', async () => {
+		const profileOnlySeller = 'b'.repeat(64)
+		const stockedSeller = 'd'.repeat(64)
+		const frame = {
+			type: 'search',
+			candidateCount: 3,
+			hits: [
+				indexHit('e1', 'Index Mug'),
+				// The live shape of a profile-only match: the seller is in the
+				// profile index, holds no listing there, and the frame states no
+				// sample — rendering it would be a heading with nothing under it.
+				sellerHit(profileOnlySeller, { name: 'profile-only', display_name: null, listing_count: 0, sample: [] }),
+				sellerHit(stockedSeller, { name: 'stocked', display_name: null, sample: [indexHit('s1', 'Sample Bowl')] }),
+			],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		// The neighbouring listing row still renders; the sample-less seller is
+		// not a row at all; the seller that HAS a sample keeps its row.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'scope'])
+		expect(result.rows?.[0]).toMatchObject({ kind: 'product', product: { eventId: 'e1' } })
+		expect(result.rows?.[1]).toMatchObject({
+			kind: 'scope',
+			scope: 'seller',
+			title: 'stocked',
+			href: `/profile/${stockedSeller}`,
+		})
+	})
+
+	test('a scope row absorbs the listings it previews — no duplicate single slots', async () => {
+		// The live defect: the service did not collapse this seller's listings
+		// into its row, so the frame carried the row AND the same three listings.
+		// The page opened with six cards for three products, three titles twice.
+		const sellerPubkey = 'b'.repeat(64)
+		const previewed = ['p1', 'p2', 'p3']
+		const frame = {
+			type: 'search',
+			candidateCount: 4,
+			hits: [
+				sellerHit(sellerPubkey, {
+					sample: previewed.map((id) => indexHit(id, `Previewed ${id}`)),
+				}),
+				...previewed.map((id) => indexHit(id, `Previewed ${id}`)),
+			],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						...previewed.map((id) => JSON.stringify({ type: 'event', event: productEvent(id, `Previewed ${id}`) })),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		// All three settled as products…
+		expect(result.products.map((product) => product.id)).toEqual(previewed)
+		// …and the page draws them ONCE: inside the seller row, with no single
+		// slot repeating them.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['scope'])
+		const [sellerRow] = result.rows ?? []
+		if (sellerRow?.kind !== 'scope') throw new Error('expected a seller scope row')
+		expect(sellerRow.products.map((product) => product.id)).toEqual(previewed)
+	})
+
+	test('a listing hit no scope row previews still yields its product row', async () => {
+		const sellerPubkey = 'b'.repeat(64)
+		const frame = {
+			type: 'search',
+			candidateCount: 3,
+			hits: [
+				sellerHit(sellerPubkey, { sample: [indexHit('s1', 'Sample Bowl'), indexHit('s2', 'Sample Plate')] }),
+				indexHit('s1', 'Sample Bowl'),
+				indexHit('s2', 'Sample Plate'),
+				indexHit('e9', 'Standalone Mug'),
+			],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						JSON.stringify({ type: 'event', event: productEvent('s1', 'Sample Bowl') }),
+						JSON.stringify({ type: 'event', event: productEvent('s2', 'Sample Plate') }),
+						JSON.stringify({ type: 'event', event: productEvent('e9', 'Standalone Mug') }),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		// The two previewed listings stay inside the row; the listing no row
+		// previews keeps the single slot the service ranked it at.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['scope', 'product'])
+		expect(result.rows?.[0]).toMatchObject({ kind: 'scope', scope: 'seller' })
+		expect(result.rows?.[1]).toMatchObject({ kind: 'product', product: { eventId: 'e9' } })
+	})
+
+	test('one listing address stated by two hits yields ONE product row', async () => {
+		// The index holds more than one document per listing address (an edit is a
+		// new event id at the same coordinate). Measured on `q=art`: the page
+		// showed the same product URL three times.
+		const coordinate = `30402:${PUBKEY}:barattolo-419`
+		const edition = (id: string, createdAt: number): NostrEventLike => ({
+			id,
+			pubkey: PUBKEY,
+			kind: 30402,
+			created_at: createdAt,
+			content: '',
+			tags: [
+				['d', 'barattolo-419'],
+				['title', 'Topinambur Sott’Olio'],
+				['price', '2500', 'SATS'],
+			],
+		})
+		const older = edition('v1', 1_700_000_000)
+		const newer = edition('v2', 1_700_000_100)
+		const frame = {
+			type: 'search',
+			candidateCount: 2,
+			hits: [indexHit('v1', 'Topinambur Sott’Olio', { coordinate }), indexHit('v2', 'Topinambur Sott’Olio', { coordinate })],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'art' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						JSON.stringify({ type: 'event', event: older }),
+						JSON.stringify({ type: 'event', event: newer }),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		// One settled product (the pipeline dedupes by coordinate)…
+		expect(result.products.map((product) => product.eventId)).toEqual(['v2'])
+		// …and one row for it, not one per index document.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product'])
+		expect(result.rows?.[0]).toMatchObject({ kind: 'product', product: { id: 'barattolo-419', eventId: 'v2' } })
+	})
+
+	test('a delivered payload the frame never named still yields a product row, after the frame’s own', async () => {
+		// `products` is the union of the index's page and the relay payloads the
+		// index did not name; the indicator counts that union, so the grid must
+		// state it too.
+		const frame = { type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Index Mug')] }
+
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify(frame),
+						JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+						JSON.stringify({ type: 'event', event: productEvent('stray', 'Unnamed Mug') }),
+						outcomeFrame('complete', ['wss://nos.lol'], []),
+					]),
+				),
+			},
+		)
+
+		expect(result.products.map((product) => product.eventId)).toEqual(['e1', 'stray'])
+		// The frame's own rows first; the listing the frame never named is stated
+		// after them, where the settled read already put it.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'product'])
+		expect(result.rows?.map((row) => (row.kind === 'product' ? row.product.eventId : null))).toEqual(['e1', 'stray'])
+		// Nothing lost, nothing twice.
+		expect(result.rows).toHaveLength(result.products.length)
 	})
 })

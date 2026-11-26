@@ -24,7 +24,6 @@ import { SearchResultsGrid } from '@ui/browse/search-results-grid'
 import { SellerProfileHeader, SellerProfileView } from '@ui/browse/seller-profile'
 import { EmptyState } from '@ui/shared/empty-state'
 import { Button } from '@ui/primitives/button'
-import { TagFilterBadge } from '@ui/browse/relay-error'
 import type { WidgetLibrary } from '../libraries'
 import type { StripItem } from '@ui/browse/product-strip'
 
@@ -429,7 +428,6 @@ const CategoryRowItems = ({ offset }: { offset: number }) =>
 			stockNote={p.stock}
 			material={p.material}
 			symbolId={p.symbol}
-			presentation="row"
 			onThreeDots={() => {}}
 			onCopyLink={() => {}}
 		/>
@@ -468,7 +466,7 @@ const CategoryRowsError = () => (
 	</div>
 )
 
-// ---- browse-by-category row card (the frame's no-top-rule treatment) ----
+// ---- the standard card (the frame's no-top-rule treatment) ----
 
 const ProductCardRow = () => (
 	<div className="max-w-[240px]">
@@ -481,23 +479,9 @@ const ProductCardRow = () => (
 			stockNote="18 in stock"
 			material="m4"
 			symbolId="p-crate"
-			presentation="row"
 			onThreeDots={() => {}}
 			onCopyLink={() => {}}
 		/>
-	</div>
-)
-
-// ---- Phase 2: tag-filtered-badge ----
-
-const TagFilterBadgeDefault = () => (
-	<div className="flex flex-wrap gap-2">
-		<TagFilterBadge label="All" count={1208} active={true} />
-		<TagFilterBadge label="Handmade" count={214} />
-		<TagFilterBadge label="Pottery" count={168} />
-		<TagFilterBadge label="Stoneware" count={96} />
-		<TagFilterBadge label="Wood-fired" count={61} />
-		<TagFilterBadge label="Tableware" count={44} />
 	</div>
 )
 
@@ -1050,8 +1034,6 @@ export const browse: WidgetLibrary = {
 		{ name: 'skeleton-grid-default', render: SkeletonGridDefault },
 		// phase 2: empty-state-browse
 		{ name: 'empty-state-browse-default', render: EmptyStateBrowseDefault },
-		// phase 2: tag-filtered-badge
-		{ name: 'tag-filtered-badge-default', render: TagFilterBadgeDefault },
 		// phase 2: relay-indicator expanded
 		{ name: 'relay-indicator-expanded', render: RelayIndicatorExpanded },
 		// search results grid

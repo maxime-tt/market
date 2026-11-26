@@ -3,8 +3,9 @@
  *
  * The questions this host answers: do its product surfaces link to the real
  * product page, does the loading state share the results grid (no layout shift),
- * and do the home/feed, facets, relay indicator and empty states derive from the
- * reads the host was handed? The reads are stubbed so the assertion is about the
+ * does the grid render the service's interleaved rows as cards and scope rows,
+ * and do the home/feed, relay indicator and empty states derive from the reads
+ * the host was handed? The reads are stubbed so the assertion is about the
  * host's wiring, not the relay.
  *
  * `mock.module` is consulted at import time, so the read hosts, auth and the
@@ -12,10 +13,11 @@
  * under `bun test --isolate`, which the gate battery uses).
  */
 
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
-import { createElement } from 'react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { BrowseFacet, BrowseProduct, BrowseSearchResult } from './browseProductMap'
+import type { Root } from 'react-dom/client'
+import type { BrowseProduct, BrowseSearchResult, BrowseSearchRow } from './browseProductMap'
 import { browseProductHref } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
 
@@ -33,20 +35,9 @@ let searchProgress: {
 	relaysSeen: string[]
 	complete: false
 } | null = null
-let facetsData: BrowseFacet[] | null = null
-let facetsEnabled = false
-let facetsQueryArg = ''
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: searchData, isLoading: searchLoading, isError: searchError, progress: searchProgress }),
-	// The facet probe is a read of its own; stubbed here so the host's pill
-	// derivation is what the test asserts, not the provider round trip. It also
-	// records whether the host asked for it, and with what.
-	useBrowseFacets: (query: string, enabled: boolean) => {
-		facetsEnabled = enabled
-		facetsQueryArg = query
-		return { data: facetsData, isLoading: false, isError: false }
-	},
 }))
 
 // The seller-identity seam and the price-display path are reads too; stubbed so
@@ -147,6 +138,30 @@ const RESULTS: BrowseSearchResult = {
 	pending: [],
 }
 
+/** A seller scope's own sample listing — distinct from the listing rows around it. */
+const SAMPLE: BrowseProductWithRelays = {
+	id: 'seller-sample',
+	eventId: 'evt-seller-sample',
+	pubkey: PUBKEY_A,
+	title: 'Speckled Tumbler',
+	price: 18000,
+	stock: '9 left',
+	categories: ['pottery'],
+}
+
+/**
+ * The service's interleaved page: a listing row, a seller scope row, a listing
+ * row — in exactly that order. The host must render them in order, and the
+ * scope row must span the grid and draw its OWN sample listing.
+ */
+const ROWS: BrowseSearchRow[] = [
+	{ kind: 'product', product: CERAMIC_BALL },
+	{ kind: 'scope', scope: 'seller', title: 'Porto Ceramics', href: `/profile/${PUBKEY_A}`, count: 12, products: [SAMPLE] },
+	{ kind: 'product', product: POUR_OVER },
+]
+
+const ROWS_RESULT: BrowseSearchResult = { ...RESULTS, rows: ROWS }
+
 function renderHost(options: { q?: string } = {}) {
 	return renderToStaticMarkup(
 		createElement(BrowseIndexHost, {
@@ -162,9 +177,6 @@ beforeEach(() => {
 	searchLoading = false
 	searchError = false
 	searchProgress = null
-	facetsData = null
-	facetsEnabled = false
-	facetsQueryArg = ''
 	feedData = null
 	feedLoading = false
 	feedError = false
@@ -207,10 +219,12 @@ describe('BrowseIndexHost results grid', () => {
 		return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('>', at) + 1)
 	}
 
-	test('sizes its tracks and caps the card at the frame width', () => {
+	test('sizes every track at the fixed card width, whatever the viewport', () => {
 		const grid = gridTag(renderHost({ q: 'ceramic' }))
 
-		expect(grid).toContain('grid-template-columns:repeat(auto-fit, minmax(0, 320px))')
+		// A fixed 320px track: only the column COUNT varies, and the track is
+		// clamped to a viewport narrower than one card so the phone never overflows.
+		expect(grid).toContain('grid-template-columns:repeat(auto-fill, minmax(min(320px, 100%), 320px))')
 		expect(grid).toContain('justify-content:center')
 		expect(grid).not.toContain('grid-cols-3')
 	})
@@ -337,78 +351,83 @@ describe('BrowseIndexHost idle index', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Facet pills — the server's own counts, stable across filter selection
+// The interleaved search page — listing rows and full-width scope rows
 // ---------------------------------------------------------------------------
 
-const SUGGESTED: BrowseFacet[] = [
-	{ field: 'category_tags', value: 'pottery', count: 120, coverage: 0.3, filter: 'category_tags = "pottery"' },
-	{ field: 'category_tags', value: 'ceramics', count: 94, filter: 'category_tags = "ceramics"' },
-	{ field: 'currency', value: 'USD', count: 61, filter: 'currency = "USD"' },
-]
+describe('BrowseIndexHost interleaved rows', () => {
+	/** The scope row's spanning wrapper — the element that makes it full-width. */
+	const scopeWrapperTag = (markup: string) => {
+		const at = markup.indexOf('data-slot="search-scope-row"')
+		expect(at).toBeGreaterThan(-1)
+		return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('>', at) + 1)
+	}
 
-describe('BrowseIndexHost facet pills', () => {
-	test("renders the probe's market counts, not a count of the loaded window", () => {
-		facetsData = SUGGESTED
+	test('renders the frame order — a listing row, a scope row, a listing row', () => {
+		searchData = ROWS_RESULT
+		const markup = renderHost({ q: 'ceramic' })
+
+		const first = markup.indexOf('data-testid="widget-product-card-ceramic-ball"')
+		const scope = markup.indexOf('data-slot="search-scope-row"')
+		const last = markup.indexOf('data-testid="widget-product-card-pour-over"')
+
+		expect(first).toBeGreaterThan(-1)
+		expect(scope).toBeGreaterThan(first)
+		expect(last).toBeGreaterThan(scope)
+	})
+
+	test('a listing row renders exactly one card', () => {
+		searchData = ROWS_RESULT
+		const markup = renderHost({ q: 'ceramic' })
+
+		const occurrences = markup.match(/data-testid="widget-product-card-pour-over"/g) ?? []
+		expect(occurrences.length).toBe(1)
+	})
+
+	test('a scope row spans every track and draws its own sample listing', () => {
+		searchData = ROWS_RESULT
+		const markup = renderHost({ q: 'ceramic' })
+
+		// The row is ONE grid item spanning every card track.
+		expect(scopeWrapperTag(markup)).toContain('grid-column:1 / -1')
+
+		// It is the app's own scope row, carrying the service's own facts.
+		expect(markup).toContain('data-testid="widget-scope-row-Porto Ceramics"')
+		expect(markup).toContain('data-scope="seller"')
+		expect(markup).toContain('12 listings')
+		expect(markup).toContain(`href="/profile/${PUBKEY_A}"`)
+
+		// …and the row's OWN sample card sits INSIDE the row, not in a listing row.
+		const sample = markup.indexOf('data-testid="widget-product-card-seller-sample"')
+		expect(sample).toBeGreaterThan(markup.indexOf('data-slot="search-scope-row"'))
+		// The scope's cards are the home category-row presentation: no top rule.
+		expect(markup.slice(sample, sample + 700)).toContain('pt-4')
+		expect(markup.slice(sample, sample + 700)).not.toContain('border-t border-border-strong')
+	})
+
+	test('a frame with no rows renders its products as single cards', () => {
+		const markup = renderHost({ q: 'ceramic' })
+
+		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
+		expect(markup).toContain('data-testid="widget-product-card-pour-over"')
+		expect(markup).not.toContain('data-slot="search-scope-row"')
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The relay stats line — one centred line between two rules
+// ---------------------------------------------------------------------------
+
+describe('BrowseIndexHost relay stats line', () => {
+	test('centres the read’s own line between two rules, its wording untouched', () => {
 		const markup = renderHost()
 
-		// Two products loaded, but the pill states the market count (120).
-		expect(markup).toContain('data-testid="widget-tag-badge-pottery"')
-		expect(markup).toContain('120')
-		expect(markup).toContain('data-testid="widget-tag-badge-USD"')
-		expect(markup).toContain('61')
-	})
+		const line = markup.slice(markup.indexOf('data-slot="relay-stats-line"'), markup.indexOf('data-slot="results-grid"'))
 
-	test('asks the unfiltered probe for the pills on a results state', () => {
-		facetsData = SUGGESTED
-		renderHost({ q: 'ceramic' })
-		expect(facetsEnabled).toBe(true)
-		expect(facetsQueryArg).toBe('ceramic')
-
-		// No term: the idle index, not a results state — no probe.
-		renderHost({ q: '' })
-		expect(facetsEnabled).toBe(false)
-	})
-
-	test('keeps the pill list on the unfiltered probe while a filter is selected', () => {
-		// A filtered search answers with its own, rotated facet list — the host
-		// must not use it for the pills.
-		searchData = {
-			...RESULTS,
-			suggested: [{ field: 'category_tags', value: 'rotated-away', count: 3 }],
-		}
-		facetsData = SUGGESTED
-
-		const markup = renderHost({ q: 'pottery' })
-
-		expect(markup).toContain('data-testid="widget-tag-badge-pottery"')
-		expect(markup).toContain('data-testid="widget-tag-badge-ceramics"')
-		// The rotated set never renders.
-		expect(markup).not.toContain('widget-tag-badge-rotated-away')
-	})
-
-	test('reveals the rest of the list from a real control, capped at six pills', () => {
-		const eight: BrowseFacet[] = Array.from({ length: 8 }, (_, i) => ({
-			field: 'category_tags',
-			value: `cat-${i + 1}`,
-			count: 100 - i,
-			filter: `category_tags = "cat-${i + 1}"`,
-		}))
-		facetsData = eight
-
-		const markup = renderHost()
-
-		// Collapsed: the first six pills plus a real button to reveal the rest.
-		expect(markup).toContain('data-testid="widget-tag-badge-cat-6"')
-		expect(markup).not.toContain('data-testid="widget-tag-badge-cat-7"')
-		expect(markup).toContain('data-testid="widget-browse-facets-more"')
-		expect(markup).toContain('aria-expanded="false"')
-		expect(markup).not.toContain('>more</span>')
-	})
-
-	test('shows no pills when the source states no facets', () => {
-		facetsData = null
-		const markup = renderHost()
-		expect(markup).not.toContain('data-slot="browse-facets"')
+		// One rule on each side, the cards' own 1px border hairline.
+		expect((line.match(/h-px flex-1 bg-border-default/g) ?? []).length).toBe(2)
+		// The indicator itself is unchanged: the same id and the same verdict.
+		expect(line).toContain('data-testid="widget-relay-indicator"')
+		expect(line).toContain('responded with')
 	})
 })
 
@@ -584,5 +603,121 @@ describe('BrowseIndexHost streaming results', () => {
 		expect(markup).toContain('data-state="incomplete"')
 		expect(markup).toContain('Search incomplete')
 		expect(markup).not.toContain('responded with')
+	})
+})
+
+// ---------------------------------------------------------------------------
+// One listing, many sellers — a card's identity is `pubkey:d`, not the bare `d`
+// ---------------------------------------------------------------------------
+
+/**
+ * The index holds several sellers' listings under one `d` tag (measured live:
+ * `barattolo-60`, `barattolo-419`, `barattolo-425` each appear under more than
+ * one pubkey). A card keyed by `id` alone then collides: React's reconciliation
+ * leaves stale nodes in the grid across the streaming → settled transition (70
+ * cards for 68 rows on `q=coffee`), and the row menu is shared between listings
+ * that merely share a slug. The host keys a card by its full identity
+ * (`pubkey:d`) and uses that same identity for the menu state.
+ *
+ * These assertions need a mounted tree: a React key is not an attribute, so
+ * `renderToStaticMarkup` cannot see the difference. happy-dom is in the lockfile
+ * as a peer dependency (the sibling click test loads it the same way) and is
+ * installed here before the DOM-touching client module is imported.
+ */
+describe('BrowseIndexHost card identity', () => {
+	const SHARED_ID = 'barattolo-60'
+	const SHARED_A: BrowseProduct = {
+		id: SHARED_ID,
+		eventId: 'evt-a',
+		pubkey: PUBKEY_A,
+		title: 'Barattolo A',
+		price: 1000,
+		categories: [],
+	}
+	const SHARED_B: BrowseProduct = {
+		id: SHARED_ID,
+		eventId: 'evt-b',
+		pubkey: PUBKEY_B,
+		title: 'Barattolo B',
+		price: 2000,
+		categories: [],
+	}
+
+	let doc: Document
+	/**
+	 * Loaded inside `beforeAll`, not at file top: a static import would hoist
+	 * above happy-dom's install, and the DOM client must see those globals when
+	 * it initialises. Typed as a plain function so no inline import is needed.
+	 */
+	let createRoot: (container: HTMLElement) => Root
+	let root: Root | undefined
+	let container: HTMLElement | undefined
+
+	beforeAll(async () => {
+		// happy-dom is not a direct dependency (it is the lockfile's `@tiptap/html`
+		// peer), so it is resolved at runtime — the same probe the click test makes.
+		const { Window } = (await import('happy-dom')) as unknown as {
+			Window: new (options: { url: string }) => { document: Document }
+		}
+		const win = new Window({ url: 'http://localhost/' })
+		const globals = globalThis as unknown as Record<string, unknown>
+		globals.IS_REACT_ACT_ENVIRONMENT = true
+		for (const key of Object.getOwnPropertyNames(win)) {
+			if (key in globalThis) continue
+			try {
+				Object.defineProperty(globalThis, key, { value: Reflect.get(win, key), configurable: true, writable: true })
+			} catch {
+				// A window property Bun already owns (timers, fetch, …) stays Bun's.
+			}
+		}
+		doc = win.document
+		;({ createRoot } = await import('react-dom/client'))
+	})
+
+	afterAll(() => {
+		delete (globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
+	})
+
+	afterEach(async () => {
+		if (root) await act(async () => root?.unmount())
+		root = undefined
+		container?.remove()
+		container = undefined
+	})
+
+	/** Mount the results state into a real DOM — the only place a key is visible. */
+	async function mountResults(products: BrowseProduct[]): Promise<HTMLElement> {
+		searchData = { products, eose: ['wss://local'], pending: [] }
+		container = doc.createElement('div')
+		doc.body.appendChild(container)
+		root = createRoot(container)
+		await act(async () => {
+			root?.render(createElement(BrowseIndexHost, { q: 'barattolo', onNavigate: () => {}, onWhyPlebeian: () => {} }))
+		})
+		return container
+	}
+
+	test('two sellers’ listings sharing one `d` render as two distinct cards', async () => {
+		const dom = await mountResults([SHARED_A, SHARED_B])
+
+		expect(dom.querySelectorAll(`[data-testid="widget-product-card-${SHARED_ID}"]`).length).toBe(2)
+		// Two DISTINCT products, not one node drawn twice.
+		expect(dom.textContent).toContain('Barattolo A')
+		expect(dom.textContent).toContain('Barattolo B')
+	})
+
+	test('opening one card’s menu leaves the other card’s menu closed', async () => {
+		const dom = await mountResults([SHARED_A, SHARED_B])
+		const triggers = Array.from(dom.querySelectorAll<HTMLElement>(`[data-testid="widget-product-card-menu-${SHARED_ID}"]`))
+		expect(triggers.length).toBe(2)
+		const openTriggers = () => triggers.filter((el) => el.getAttribute('aria-expanded') === 'true')
+		expect(openTriggers().length).toBe(0)
+
+		await act(async () => {
+			triggers[0].click()
+		})
+
+		// Exactly the clicked listing's menu, not every listing that shares its `d`.
+		expect(openTriggers()).toEqual([triggers[0]])
 	})
 })

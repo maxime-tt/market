@@ -124,7 +124,7 @@ test.describe('browse library', () => {
 		await expect(entry.getByTestId('widget-app-bar-nav-community')).not.toHaveAttribute('aria-current', 'page')
 	})
 
-	test('the row card presentation renders without a top rule', async ({ page }) => {
+	test('the row card treatment renders without a top rule', async ({ page }) => {
 		await page.goto('/?library=browse')
 		const card = page.getByTestId('widget-product-card-row-card')
 		await expect(card).toBeVisible()
@@ -140,11 +140,6 @@ test.describe('browse library', () => {
 	test('empty-state-browse entries', async ({ page }) => {
 		await page.goto('/?library=browse')
 		await expect(page.getByTestId('widget-empty-state-browse-default')).toBeVisible()
-	})
-
-	test('tag-filtered-badge entries', async ({ page }) => {
-		await page.goto('/?library=browse')
-		await expect(page.getByTestId('widget-tag-filtered-badge-default')).toBeVisible()
 	})
 
 	test('relay-indicator expanded entries', async ({ page }) => {

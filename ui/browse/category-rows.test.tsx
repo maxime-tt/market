@@ -1,10 +1,10 @@
 /**
  * browse/category-rows.test.tsx — the browse-by-category section.
  *
- * The frame's row anatomy and its card treatment (`V3PpdwmvGG`): a category
- * header with a count and a `See all →`, closed by a strong rule, over four
- * across; and the section's own read states (placeholder row while streaming,
- * one honest line when the read failed).
+ * The frame's row anatomy (`V3PpdwmvGG`): a category header with a count and a
+ * `See all →`, closed by a strong rule, over four across; and the section's own
+ * read states (placeholder row while streaming, one honest line when the read
+ * failed).
  *
  * The count is the loaded item count, labelled `loaded` — the frame's
  * market-wide "412 items" is not a number this app can measure.
@@ -14,7 +14,6 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CategoryRow, CategoryRows } from './category-rows'
-import { ProductCard } from './product-card'
 
 describe('CategoryRow', () => {
 	test('renders the frame header: title, loaded count, see-all, strong rule', () => {
@@ -75,35 +74,5 @@ describe('CategoryRows', () => {
 		const markup = renderToStaticMarkup(createElement(CategoryRows, null))
 		expect(markup).toContain('data-testid="widget-category-rows"')
 		expect(markup).not.toContain('data-slot="category-row"')
-	})
-})
-
-describe('the row card treatment', () => {
-	const card = (presentation: 'grid' | 'row') =>
-		renderToStaticMarkup(
-			createElement(ProductCard, {
-				id: 'p1',
-				title: 'Speckled Bowl',
-				seller: 'atelier',
-				sellerPubkey: 'abcdef01',
-				material: 'm1',
-				presentation,
-			}),
-		)
-
-	test('a row card carries no top rule; a grid card does', () => {
-		expect(card('row')).not.toContain('border-t border-border-strong')
-		expect(card('grid')).toContain('border-t border-border-strong')
-	})
-
-	test('a row card uses the 16/9 shot and the tighter title scale', () => {
-		expect(card('row')).toContain('aspect-[16/9]')
-		expect(card('row')).toContain('text-[14px]')
-		expect(card('grid')).toContain('aspect-[3/2]')
-	})
-
-	test('both presentations keep the price row hairline the frames draw', () => {
-		expect(card('row')).toContain('border-t border-border-default')
-		expect(card('grid')).toContain('border-t border-border-default')
 	})
 })

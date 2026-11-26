@@ -29,18 +29,29 @@
 import {
 	collapseProductFamilyEvents,
 	isProductFamilyEvent,
-	type BrowseFacet,
+	mapProduct,
 	type BrowseProduct,
 	type BrowseSearchResult,
+	type BrowseSearchRow,
+	type BrowseSearchScope,
 } from './browseProductMap'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
+// The app's own short-pubkey label, for a seller the index knows no name for.
+import { formatPubkeyShort } from '@sdk/core/nostr/pubkeyDisplay'
 
 // ---------------------------------------------------------------------------
 // Wire types (the five frame types + the in-stream error frame)
 // ---------------------------------------------------------------------------
 
-/** One index hit in the `search` frame (the fast first paint). */
-interface RabbitHoleHit {
+/**
+ * One listing row in the `search` frame: the slim index document, no tags.
+ *
+ * The `type` marker is required here because a hit is now a UNION — a frame may
+ * interleave sellers, collections and categories with its listings, and a row
+ * that does not say which it is cannot be rendered.
+ */
+interface RabbitHoleListingHit {
+	type: 'listing'
 	coordinate?: string
 	event_id?: string
 	title?: string
@@ -60,50 +71,68 @@ interface RabbitHoleHit {
 	created_at?: number
 }
 
-interface RabbitHoleSuggestion {
-	field: string
-	value: string
+/**
+ * A seller row: a SCOPE, not a listing. It has no `coordinate` and no
+ * `event_id`, so it can never be painted as a listing card — it is a heading,
+ * a destination (`/profile/<pubkey>`) and the sample of its own listings.
+ */
+interface RabbitHoleSellerHit {
+	type: 'seller'
+	pubkey: string
+	name: string | null
+	display_name: string | null
+	/** Listings this seller has in the index. */
+	listing_count: number
+	/** Coordinates of the listing rows collapsed into this row, best first. */
+	grouped_listings?: string[]
+	/** How many listing rows were collapsed. */
+	grouped_count?: number
+	/** The scope's own listings, in index order — the row's sample cards. */
+	sample?: RabbitHoleListingHit[]
+}
+
+/** A NIP-99 collection: it HAS a coordinate, and the `type` marker is what identifies it. */
+interface RabbitHoleCollectionHit {
+	type: 'collection'
+	coordinate: string
+	pubkey: string
+	d_tag: string
+	title: string
+	summary: string | null
+	image: string | null
+	product_refs: string[]
+	sample?: RabbitHoleListingHit[]
+}
+
+/** A category scope: a heading and the population the index counted for it. */
+interface RabbitHoleCategoryHit {
+	type: 'category'
+	title: string
+	category_top: string
 	count: number
-	coverage?: number
-	filter?: string
+	sample?: RabbitHoleListingHit[]
+}
+
+/** A brand scope: no listing, no destination, no sample the page renders — so it is not a row. */
+interface RabbitHoleBrandHit {
+	type: 'brand'
+	title: string
+	count: number
 }
 
 /**
- * A bucket as the SERVICE states it: a narrowing option derived from the full
- * result set's own documents, across tags and sellers. The structural twin of
- * `ui/browse/search-buckets.tsx`'s `Bucket` — that one is the presentation type,
- * this one is the wire.
- *
- * NOT a facet. A facet is the engine's own count over a candidate superset and
- * over-reports (measured on `q=bitcoin`: 1197 against a true 1100 for `bitcoin`,
- * 242 against 199 for `clothing`). `count` here is counted over the documents the
- * scan actually read, so it is the number to render.
+ * One index hit in the `search` frame: a listing, or one of the interleaved
+ * scopes. Discriminated on `type`, in the frame's own order.
  */
-export interface RabbitHoleBucket {
-	dimension: 'label_tags' | 'category_tags' | 'seller'
-	/** What choosing the bucket adds to the query — a tag, or a seller's pubkey. */
-	value: string
-	count: number
-	share: number
-	/** Present for a seller bucket: the display name, when the service knows one. */
-	label?: string
-}
+type RabbitHoleHit = RabbitHoleListingHit | RabbitHoleSellerHit | RabbitHoleCollectionHit | RabbitHoleCategoryHit | RabbitHoleBrandHit
 
 interface RabbitHoleSearchFrame {
 	type: 'search'
 	configHash?: string
 	query?: string
 	candidateCount?: number
+	/** The interleaved page: listing rows and scope rows share one order. */
 	hits?: RabbitHoleHit[]
-	suggested?: RabbitHoleSuggestion[]
-	buckets?: RabbitHoleBucket[]
-	/**
-	 * True when the full-set scan could not read the whole set. A caller must
-	 * DISCLOSE this rather than present the buckets as describing everything.
-	 */
-	truncated?: boolean
-	/** How many documents the scan actually reached — the "first N" a disclosure names. */
-	scanned?: number
 	searchTimeMs?: number
 	candidatesWithHints?: number
 }
@@ -239,7 +268,7 @@ function coordinateDTag(coordinate: string | undefined): string | undefined {
  * correlated with the event that later enriches it, so it would paint a card
  * that the settled read cannot account for.
  */
-function indexHitToEvent(hit: RabbitHoleHit): NostrEventLike | undefined {
+function indexHitToEvent(hit: RabbitHoleListingHit): NostrEventLike | undefined {
 	if (!hit.event_id || !hit.pubkey) return undefined
 
 	const tags: string[][] = []
@@ -281,6 +310,202 @@ function indexHitToEvent(hit: RabbitHoleHit): NostrEventLike | undefined {
 }
 
 // ---------------------------------------------------------------------------
+// The frame's hits -> the page's rows
+// ---------------------------------------------------------------------------
+
+/**
+ * One SAMPLE listing hit -> the product its card paints, through the ONE
+ * mapper.
+ *
+ * Only a scope's `sample` uses this. A listing hit that the frame interleaves
+ * as its own row does NOT: that row resolves to the SETTLED product instead
+ * (see {@link rowsFromHits}), because the settled pipeline is what collapses
+ * families, dedupes coordinates and lets the relay payload enrich the row in
+ * place. A sample listing is never delivered as an `event` frame — there is
+ * nothing that could enrich it — so it is mapped from its own hit, and the
+ * hit's OWN `relays_seen` rides along the way the settled rows carry theirs.
+ */
+function indexHitToProduct(hit: RabbitHoleListingHit): BrowseProduct | undefined {
+	const event = indexHitToEvent(hit)
+	if (!event) return undefined
+	const product = mapProduct(event)
+	if (!product) return undefined
+	return hit.relays_seen && hit.relays_seen.length > 0 ? { ...product, relays: [...hit.relays_seen] } : product
+}
+
+/**
+ * A seller's page: the same `/profile/<pubkey>` convention as
+ * `BrowseIndexHost.sellerHrefFor` and `ui/nostr/identity.tsx`. Restated here
+ * because this is the layer that states the row's destination — the seam's
+ * `href`, not a link the UI builds a second way.
+ */
+function sellerHrefFor(pubkey: string): string {
+	return `/profile/${encodeURIComponent(pubkey)}`
+}
+
+/** The scope variant of a page row — the only thing {@link scopeRowFromHit} states. */
+type BrowseScopeRow = Extract<BrowseSearchRow, { kind: 'scope' }>
+
+/**
+ * One scope hit -> its row: the heading, the scope's own destination, the
+ * population the service counted, and the sample cards.
+ *
+ * The sample is mapped through {@link indexHitToProduct} — the same mapper the
+ * rest of the seam goes through — so a scope's cards are shaped exactly like the
+ * page's own listing cards. `title` falls back the way the rest of the app names
+ * a nameless key: the seller's `display_name`, then `name`, then the short npub.
+ */
+function scopeRowFromHit(hit: RabbitHoleSellerHit | RabbitHoleCollectionHit | RabbitHoleCategoryHit): BrowseScopeRow {
+	const scope: BrowseSearchScope = hit.type
+	const products = (hit.sample ?? [])
+		.map((sampleHit) => indexHitToProduct(sampleHit))
+		.filter((product): product is BrowseProduct => product !== undefined)
+
+	if (hit.type === 'seller') {
+		return {
+			kind: 'scope',
+			scope,
+			title: hit.display_name || hit.name || formatPubkeyShort(hit.pubkey),
+			href: sellerHrefFor(hit.pubkey),
+			count: hit.listing_count,
+			products,
+		}
+	}
+	if (hit.type === 'collection') {
+		return {
+			kind: 'scope',
+			scope,
+			title: hit.title,
+			// The app's own collection path takes the `d` tag — the same id
+			// `CollectionCardHost` links — so the row reuses that convention
+			// rather than inventing a coordinate form of its own.
+			href: hit.d_tag ? `/collection/${encodeURIComponent(hit.d_tag)}` : undefined,
+			products,
+		}
+	}
+	// A category's destination is the browse TERM (`/?q=<name>`), which the host
+	// owns as navigation, not a URL this layer invents — so the row states no
+	// href and the host wires the heading's own action.
+	return { kind: 'scope', scope, title: hit.title, count: hit.count, products }
+}
+
+/**
+ * The two identity keys every pass of {@link rowsFromHits} agrees on: the exact
+ * event id, and the canonical coordinate. One listing is one entry in the page
+ * however the frame spells it, and an event id can never collide with a
+ * coordinate (a coordinate starts with the kind), so one set holds both.
+ */
+function listingIdentities(product: BrowseProduct): string[] {
+	return [product.eventId, `30402:${product.pubkey}:${product.id}`]
+}
+
+/**
+ * The page's rows, in the frame's OWN order, stated from the SETTLED products.
+ *
+ * WHY the listing rows come from `products` rather than from a fresh per-hit
+ * map: the grid renders these rows, and `products` is where the read's own
+ * pipeline has already run — one row per product family, one row per listing
+ * address, and each row ENRICHED in place when its relay payload lands (which
+ * is what fills in `stock`, `location` and the real image a slim hit cannot
+ * state). Mapping the hits again here would bypass all three.
+ *
+ * The products are indexed two ways, exactly as the relay correlation does:
+ * `eventId` (exact) and the canonical coordinate. A listing hit that matches
+ * NEITHER — a collapsed child, a filtered or deleted listing — states no row:
+ * the page must not show a second card for a row the settled read folded away.
+ * A brand row renders nothing. Scope rows are built from their own hit, and
+ * their sample cards from the sample hits (nothing can enrich a sample).
+ *
+ * WHY a scope row with NO products is dropped: the service's page is not the
+ * app's render list. Measured on the live index, a seller row can be a
+ * profile-only match (`listing_count: 0`, `sample: []`) and a collection row can
+ * name listings that are not in the listings index — both render as an empty
+ * full-width heading that claims a product row and shows nothing below it. A
+ * scope row exists to BE that product row, so with nothing to render it states
+ * no row at all (which is also what the pre-rows behaviour did with such a hit).
+ * A scope row with at least one product stays, in frame order.
+ *
+ * WHY a listing already previewed by a scope row states no ROW of its own: the
+ * service's own seller collapse moves the collapsed listings into the row and
+ * drops their single slots, but the collapse does not always trigger, so a
+ * frame can carry BOTH the row and those listings as listing hits (measured on
+ * the live page: the seller row previewed three listings and the grid's first
+ * three single slots were the same three, six cards for three products). The
+ * row already draws them, so the single slot is the same card a second time.
+ * Nothing is lost by dropping it: the absorbed listings ARE the products the
+ * row draws. The service's ranked listing rows stay authoritative for every
+ * listing a scope row does not preview — that is the only case a single slot
+ * states, and it keeps the frame's own order.
+ *
+ * WHY a listing identity is stated at most ONCE as a slot: the index holds more
+ * than one document per listing address (an edit is a new event id at the same
+ * coordinate), so a frame can carry two listing hits — same coordinate,
+ * different `event_id` — that both resolve to the ONE settled product (the
+ * pipeline dedupes by coordinate). Measured on `q=art` at the app's own
+ * `limit: 100`: the rendered page showed the same product URL three times. The
+ * grid states a listing once, so the identity is tracked the way everything else
+ * in this function keys it and a repeat is skipped.
+ *
+ * WHY the frame's hits are not the whole page: `products` is the UNION of the
+ * index's page and the relay payloads the index never named (the settled read
+ * appends those and ranks them last), so rows built from the hits alone would
+ * drop them — measured on `q=art`, the indicator stated 74 products while the
+ * rows could only name 71 listings. Every settled product no emitted row and no
+ * scope row already states is therefore appended, in `products`' own order
+ * (which is where those listings already sat before `rows` existed). The grid
+ * then states exactly the products the read found: nothing lost, nothing twice,
+ * and `products.length` — what the indicator reports — stays truthful.
+ */
+function rowsFromHits(hits: readonly RabbitHoleHit[], products: readonly BrowseProduct[]): BrowseSearchRow[] {
+	const byEventId = new Map<string, BrowseProduct>()
+	const byCoordinate = new Map<string, BrowseProduct>()
+	for (const product of products) {
+		byEventId.set(product.eventId, product)
+		byCoordinate.set(`30402:${product.pubkey}:${product.id}`, product)
+	}
+
+	/** Every listing identity already drawn, whether it sits inside a scope row or in a slot of its own. */
+	const stated = new Set<string>()
+
+	// Pass 1 — the scope rows, and the listings each one puts on screen.
+	const scopeRows = new Map<number, BrowseScopeRow>()
+	for (const [index, hit] of hits.entries()) {
+		if (hit.type !== 'seller' && hit.type !== 'collection' && hit.type !== 'category') continue
+		const row = scopeRowFromHit(hit)
+		if (row.products.length === 0) continue
+		scopeRows.set(index, row)
+		for (const product of row.products) for (const key of listingIdentities(product)) stated.add(key)
+	}
+
+	// Pass 2 — the frame's own order: every scope row as it stands, and a single
+	// slot only for a listing no scope row and no earlier slot already draws.
+	const rows: BrowseSearchRow[] = []
+	for (const [index, hit] of hits.entries()) {
+		const scopeRow = scopeRows.get(index)
+		if (scopeRow) {
+			rows.push(scopeRow)
+			continue
+		}
+		if (hit.type === 'seller' || hit.type === 'collection' || hit.type === 'category' || hit.type === 'brand') continue
+		const product =
+			(hit.event_id ? byEventId.get(hit.event_id) : undefined) ?? (hit.coordinate ? byCoordinate.get(hit.coordinate) : undefined)
+		if (!product) continue
+		if (listingIdentities(product).some((key) => stated.has(key))) continue
+		for (const key of listingIdentities(product)) stated.add(key)
+		rows.push({ kind: 'product', product })
+	}
+
+	// Pass 3 — the settled listings the frame never named, in `products`' own
+	// order (where the unranked ones already sit, after the ranked ones).
+	for (const product of products) {
+		if (listingIdentities(product).some((key) => stated.has(key))) continue
+		for (const key of listingIdentities(product)) stated.add(key)
+		rows.push({ kind: 'product', product })
+	}
+	return rows
+}
+
+// ---------------------------------------------------------------------------
 // Request / response
 // ---------------------------------------------------------------------------
 
@@ -289,7 +514,7 @@ export interface RabbitHoleSearchRequest {
 	q: string
 	/** Result cap, clamped to 1–100 on the wire (an over/under-limit caller value is corrected, not rejected). */
 	limit?: number
-	/** Index filters (≤ 8), e.g. `category_tags = "pottery"` (from the search frame's `suggested`). */
+	/** Index filters (≤ 8), e.g. `category_tags = "pottery"`. */
 	filters?: string[]
 	/** Index the query without dialing any relay — only the `search` frame is returned. */
 	indexOnly?: boolean
@@ -475,9 +700,10 @@ function assertValidRequest(request: RabbitHoleSearchRequest): void {
 	if (filters.length > RABBITHOLE_LIMITS.maxFilters) {
 		throw new RabbitHoleError('bad-request', `RabbitHole: at most ${RABBITHOLE_LIMITS.maxFilters} filters (got ${filters.length})`)
 	}
-	// An empty query is a real request — the index answers a filter-only browse
-	// (the category-row `See all →`) and an `indexOnly` facet probe. What is
-	// never valid is an empty query with nothing else to narrow it.
+	// An empty query is a real request — the index answers a listing read scoped
+	// by `filters` (a seller's own listings, which send no term) and an
+	// `indexOnly` probe. What is never valid is an empty query with nothing else
+	// to narrow it.
 	if (q.trim() === '' && filters.length === 0 && !request.indexOnly) {
 		throw new RabbitHoleError('bad-request', 'RabbitHole: query must be non-empty unless filters are supplied')
 	}
@@ -523,10 +749,7 @@ export function clampRabbitHoleLimit(limit: number | undefined): number {
  * real products, and substituting the local stream's unrelated verdict for them
  * is exactly how a slow relay came to look like a finished empty search.
  */
-export async function rabbitholeSearch(
-	request: RabbitHoleSearchRequest,
-	options: RabbitHoleSearchOptions = {},
-): Promise<RabbitHoleResult> {
+export async function rabbitholeSearch(request: RabbitHoleSearchRequest, options: RabbitHoleSearchOptions = {}): Promise<RabbitHoleResult> {
 	const fetchImpl = options.fetchImpl ?? fetch
 	const timeoutMs = options.timeoutMs ?? RABBITHOLE_DEFAULT_TIMEOUT_MS
 	const baseUrl = (options.baseUrl ?? RABBITHOLE_DEFAULT_BASE).replace(/\/$/, '')
@@ -641,8 +864,19 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	const seenEventIds = new Set<string>()
 	let outcome: RabbitHoleOutcomeFrame | null = null
 	let lineBuffer = ''
-	// The `search` frame's own statements: the service's facet list, and the
-	// relays each index hit was seen on, keyed two ways so the later `event`
+	/**
+	 * The `search` frame's own hit list, in the frame's interleaved order —
+	 * `null` until that frame arrives.
+	 *
+	 * Kept as HITS (not as rows): the rows are built once the products are
+	 * final, so a listing row can point at the settled product (the collapsed,
+	 * deduped, payload-enriched row) instead of a second, thinner mapping of the
+	 * same listing. `null` (never `[]`) so the settled result can leave `rows`
+	 * undefined when no frame arrived — the same fallback the local provider
+	 * relies on.
+	 */
+	let frameHits: RabbitHoleHit[] | null = null
+	// The relays each index hit was seen on, keyed two ways so the later `event`
 	// frame can carry them:
 	//   - by `event_id` — the exact correlation; the hit's `event_id` is the
 	//     delivered event's `id` (measured 20/20 on a live response);
@@ -652,18 +886,6 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	//     `30402:<pubkey>:<d>` form — which is how the hit is restated as an
 	//     event. `event_id` is still preferred: a provider that slugs the
 	//     coordinate would match nothing here, and only the id is exact.
-	let suggested: BrowseFacet[] = []
-	/**
-	 * The frame's own buckets and truncation flag, carried out to the settled
-	 * result. Without this the service computes them and the app never sees them
-	 * — the whole feature dies at the seam with nothing erroring.
-	 */
-	// Named for the frame, NOT `truncated`: the block below declares its own
-	// `const truncated` (the stream-error), and a same-named outer binding would
-	// be in the temporal dead zone at the `indexOnly` return inside that block.
-	let frameBuckets: RabbitHoleBucket[] | undefined
-	let frameTruncated: boolean | undefined
-	let frameScanned: number | undefined
 	const relaysByEventId = new Map<string, string[]>()
 	const relaysByCoordinate = new Map<string, string[]>()
 	// The index's hit order IS the service's relevance order, and the `event`
@@ -684,8 +906,7 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 */
 	const toProducts = (events: readonly NostrEventLike[]): BrowseProduct[] =>
 		collapseProductFamilyEvents(dedupeByCoordinate(events)).map((product) => {
-			const relays =
-				relaysByEventId.get(product.eventId) ?? relaysByCoordinate.get(`30402:${product.pubkey}:${product.id}`)
+			const relays = relaysByEventId.get(product.eventId) ?? relaysByCoordinate.get(`30402:${product.pubkey}:${product.id}`)
 			return relays ? { ...product, relays } : product
 		})
 
@@ -739,8 +960,7 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 * flashing a child card that collapses into a parent card a frame later.
 	 * The settled result states every family once.
 	 */
-	const toStreamedProducts = (): BrowseProduct[] =>
-		toProducts(paintedEvents().filter((event) => !isProductFamilyEvent(event)))
+	const toStreamedProducts = (): BrowseProduct[] => toProducts(paintedEvents().filter((event) => !isProductFamilyEvent(event)))
 
 	// Set by any frame that changes what a snapshot would say; flushed once per
 	// chunk so a batch of frames costs one collapse, not one per frame.
@@ -761,6 +981,10 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 * mapping (families included) over what arrived: the read is over, so a
 	 * family row is as final as it will ever get, and the caller must show it
 	 * as incomplete rather than discard it.
+	 *
+	 * A partial states NO `rows`: a scope row only exists in the `search`
+	 * frame's own order, and a caller that paints early keeps `products` alone.
+	 * The settled result is the one that states the page.
 	 */
 	const partialResult = (): RabbitHolePartialResult => ({
 		products: toProducts(settledEvents()),
@@ -783,30 +1007,22 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 		}
 
 		switch (frame.type) {
-			case 'search':
+			case 'search': {
 				// The index hits are the fast first paint: they carry every
 				// field a card shows, so they are restated as events and run
 				// through the SAME mapper the delivered payloads use. The relay
-				// events that follow then ENRICH these rows — same id, richer
-				// payload — instead of gating the grid on the fan-out.
-				// The frame's buckets and truncation flag, taken as stated. Nothing is
-				// re-derived here: the service counted them over the full set's own
-				// documents, and a second derivation at this layer could disagree
-				// with the number the service already committed to.
-				frameBuckets = frame.buckets
-				frameTruncated = frame.truncated
-				frameScanned = frame.scanned
-				// The wire's suggestion shape restated as the seam's own facet type.
-				suggested = (frame.suggested ?? []).map(
-					(suggestion): BrowseFacet => ({
-						field: suggestion.field,
-						value: suggestion.value,
-						count: suggestion.count,
-						coverage: suggestion.coverage,
-						filter: suggestion.filter,
-					}),
-				)
-				for (const [rank, hit] of (frame.hits ?? []).entries()) {
+				// events that follow then ENRICH these listing rows — same id,
+				// richer payload — instead of gating the grid on the fan-out.
+				const hits = frame.hits ?? []
+				// The frame's own order, kept for the rows built once the products
+				// are final. A scope row's sample listings live in this frame and
+				// nowhere else: no relay ever delivers them.
+				frameHits = hits
+				for (const [rank, hit] of hits.entries()) {
+					// A scope row is not a listing: no `event_id`, no coordinate, no
+					// fan-out. (A hit with no `type` at all is an older frame's
+					// listing row, and is still treated as one.)
+					if (hit.type === 'brand' || hit.type === 'seller' || hit.type === 'collection' || hit.type === 'category') continue
 					const indexEvent = indexHitToEvent(hit)
 					if (indexEvent) indexEvents.push(indexEvent)
 					// Rank by position in the service's own hit list. Keyed on
@@ -822,6 +1038,7 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				// relay to answer at all.
 				if (indexEvents.length > 0) progressDirty = true
 				break
+			}
 			case 'relay':
 				if (relayState.get(frame.relay) !== frame.state) progressDirty = true
 				noteRelay(frame.relay, frame.state)
@@ -922,6 +1139,12 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	// its arrival position after the ranked ones.
 	const ranked = orderByHitRank(products, hitRank)
 
+	// The page's own rows, built HERE — where the products are final — so every
+	// listing row IS the settled product: family-collapsed, coordinate-deduped,
+	// and enriched by its relay payload. `undefined` (no `search` frame at all)
+	// leaves the caller rendering `products`, exactly as the local provider does.
+	const rows = frameHits ? rowsFromHits(frameHits, ranked) : undefined
+
 	// `indexOnly` returns only the `search` frame and never an `outcome` (the
 	// service never dials a relay), so an empty stream there is valid, not
 	// truncated. Every other stream MUST end in its `outcome` frame.
@@ -931,23 +1154,17 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				products: ranked,
 				eose: [],
 				pending: [],
+				rows,
 				// An `indexOnly` probe dials no relay, so it accepted no payload.
 				events: [...deliveredEvents],
-				suggested,
-				buckets: frameBuckets,
-				truncated: frameTruncated,
-				scanned: frameScanned,
 			}
 		const truncated = new RabbitHoleError('truncated', 'RabbitHole: stream ended without an outcome frame')
 		truncated.partial = partialResult()
 		throw truncated
 	}
 	return {
-		...toBrowseSearchResult(outcome, ranked, relayOrder, relayState, suggested, {
-			buckets: frameBuckets,
-			truncated: frameTruncated,
-			scanned: frameScanned,
-		}),
+		...toBrowseSearchResult(outcome, ranked, relayOrder, relayState),
+		rows,
 		// The raw payloads the read accepted — the caller seeds the product cache
 		// from these so a painted card's detail link resolves without a relay read.
 		events: [...deliveredEvents],
@@ -968,8 +1185,6 @@ function toBrowseSearchResult(
 	products: BrowseProduct[],
 	relayOrder: string[],
 	relayState: Map<string, RabbitHoleRelayState>,
-	suggested: BrowseFacet[],
-	frame: { buckets?: RabbitHoleBucket[]; truncated?: boolean; scanned?: number },
 ): BrowseSearchResult {
 	const verdict = outcome.outcome
 	let eose: string[]
@@ -981,9 +1196,7 @@ function toBrowseSearchResult(
 		// (what the indicator renders), not the failure report. The reason is not
 		// lost — the service keeps it — but it has nowhere to ride in this shape,
 		// so it is dropped here rather than smuggled through as an object.
-		pending = (verdict.relaysFailed ?? []).map((failure) =>
-			typeof failure === 'string' ? failure : failure.relay,
-		)
+		pending = (verdict.relaysFailed ?? []).map((failure) => (typeof failure === 'string' ? failure : failure.relay))
 	} else {
 		eose = []
 		pending = []
@@ -997,10 +1210,6 @@ function toBrowseSearchResult(
 		products,
 		eose: orderBySeen(eose, relayOrder),
 		pending: orderBySeen(pending, relayOrder),
-		suggested,
-		buckets: frame.buckets,
-		truncated: frame.truncated,
-		scanned: frame.scanned,
 	}
 }
 

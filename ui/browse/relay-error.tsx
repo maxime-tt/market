@@ -6,12 +6,9 @@
  * - Expandable chip: "2 timeout · 1 refused" + arrow
  * - Popover (on expand): per-relay breakdown with status dots
  * - Dead-search panel: left-accented error bar with retry
- *
- * Frame `Vn3rn2dUpp__state-tag-filtered-1440.html`:
- * - Tag-filtered badges above results
  */
 
-import type { FC, ReactNode } from 'react'
+import type { FC } from 'react'
 import { useState } from 'react'
 import { cn } from '../utils/cn'
 
@@ -70,25 +67,6 @@ export interface DeadSearchErrorProps {
 	onRetry?: () => void
 	/** Extra classes. */
 	className?: string
-}
-
-export interface TagFilterBadgeProps {
-	/** Tag label. */
-	label: string
-	/** Product count under this tag. */
-	count: number
-	/** Whether this tag is active/selected. */
-	active?: boolean
-	/** Optional callback when badge is clicked (toggle filter). */
-	onToggle?: () => void
-	/**
-	 * The rendered `data-slot`. The facet fallback row and the query's narrowing
-	 * buckets are the same chip; a bucket keeps its own slot (`bucket-pill`) so
-	 * its line stays addressable on its own. Defaults to the facet chip's.
-	 */
-	slot?: string
-	/** The rendered `data-testid`. Defaults to the facet chip's `widget-tag-badge-<label>`. */
-	testId?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -382,37 +360,3 @@ export const DeadSearchError: FC<DeadSearchErrorProps> = ({
 		</div>
 	)
 }
-
-// ---------------------------------------------------------------------------
-// Tag filter badge
-// ---------------------------------------------------------------------------
-
-/**
- * A single facet/tag badge — pill-shaped, shows count.
- * Active badge uses fill-ink bg / on-fill-ink text.
- */
-export const TagFilterBadge: FC<TagFilterBadgeProps> = ({ label, count, active = false, onToggle, slot = 'tag-badge', testId }) => (
-	<button
-		type="button"
-		data-slot={slot}
-		data-testid={testId ?? `widget-tag-badge-${label}`}
-		aria-pressed={active}
-		className={cn(
-			'h-7',
-			'px-3',
-			'rounded-full',
-			'flex',
-			'items-center',
-			'gap-1.75',
-			'text-xs',
-			active ? 'bg-fill-ink border-fill-ink text-on-fill-ink' : 'border-border-default text-text-mid',
-			'cursor-pointer',
-			'transition-colors',
-			active && 'hover:bg-fill-ink-hover',
-		)}
-		onClick={onToggle}
-	>
-		<span className="truncate max-w-[16rem]">{label}</span>
-		<b className={cn('font-normal', 'opacity-60', 'font-variant-numeric-tabular-nums')}>{count.toLocaleString()}</b>
-	</button>
-)

@@ -80,7 +80,6 @@ mock.module('@platform/web/readContext', () => ({
 }))
 
 import {
-	browseFacetsQueryOptions,
 	browseSearchQueryOptions,
 	configureBrowseSearch,
 	fetchSellerListings,
@@ -197,6 +196,60 @@ describe('browse search provider switch', () => {
 		expect(result.products.map((p) => p.id)).toEqual(['rh-mug'])
 		expect(result.eose).toEqual(['wss://a'])
 		expect(localStreamCalls).toBe(0) // the local stream was not consulted
+	})
+
+	test('carries the frame’s rows through to the settled result, in the frame’s own order', async () => {
+		configureBrowseSearch({ provider: 'rabbithole' })
+		const sellerPubkey = 'b'.repeat(64)
+		const listingHit = {
+			type: 'listing',
+			coordinate: `30402:${'c'.repeat(64)}:rh-mug`,
+			event_id: 'rh-mug',
+			title: 'Ceramic Mug',
+			pubkey: 'c'.repeat(64),
+			price_amount: 999,
+			currency: 'SATS',
+			category_tags: [],
+			relays_seen: ['wss://a'],
+		}
+		stubFetch(async () =>
+			ndjsonResponse([
+				JSON.stringify({
+					type: 'search',
+					candidateCount: 2,
+					hits: [
+						listingHit,
+						{
+							type: 'seller',
+							pubkey: sellerPubkey,
+							name: 'kiln',
+							display_name: 'Kiln & Co',
+							listing_count: 4,
+							// A scope row is a product row: with no sample it states no
+							// row of its own, so this one carries one.
+							sample: [{ ...listingHit, event_id: 'rh-bowl', coordinate: `30402:${'c'.repeat(64)}:rh-bowl`, title: 'Ceramic Bowl' }],
+						},
+					],
+				}),
+				JSON.stringify({ type: 'event', event: rhEvent }),
+				rhOutcome('complete', ['wss://a'], []),
+			]),
+		)
+
+		const result = await runQueryFn('ceramic mug')
+
+		// The page the service interleaved, not a grid re-derived from the
+		// delivered payloads: one product row, then the seller's scope row.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'scope'])
+		expect(result.rows?.[1]).toMatchObject({ kind: 'scope', scope: 'seller', title: 'Kiln & Co', href: `/profile/${sellerPubkey}` })
+		// The listings still settle as products, as they always did.
+		expect(result.products.map((p) => p.id)).toEqual(['rh-mug'])
+	})
+
+	test('the local stream states no rows — a host renders its products as single cards', async () => {
+		const result = await runQueryFn('ceramic mug')
+		expect(result.products.map((p) => p.id)).toEqual(['local-mug'])
+		expect(result.rows).toBeUndefined()
 	})
 
 	test('with no configured base URL the browser uses the same-origin proxy, never loopback', async () => {
@@ -623,10 +676,10 @@ describe('seller listings read', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Filters and facets — the tag-only browse and the unfiltered facet probe
+// A term-only read — the term is the whole read, with no filter path at all
 // ---------------------------------------------------------------------------
 
-describe('browse facets — a term-only read, with no filter path at all', () => {
+describe('a term-only read, with no filter path at all', () => {
 	test('an empty term reads NOTHING — the state cannot exist', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
 		const sent = { body: null as Record<string, unknown> | null }
@@ -655,48 +708,6 @@ describe('browse facets — a term-only read, with no filter path at all', () =>
 		await runQueryFn('pottery')
 		expect(sent.body).toMatchObject({ q: 'pottery' })
 		expect(sent.body).not.toHaveProperty('filters')
-	})
-
-	test('the facet probe reads the unfiltered, index-only suggestion list', async () => {
-		configureBrowseSearch({ provider: 'rabbithole' })
-		const sent = { body: null as Record<string, unknown> | null }
-		stubFetch(async (_url, init) => {
-			sent.body = JSON.parse((init as RequestInit).body as string)
-			return ndjsonResponse([
-				JSON.stringify({
-					type: 'search',
-					query: 'mug',
-					candidateCount: 120,
-					hits: [],
-					suggested: [
-						{ field: 'category_tags', value: 'pottery', count: 120 },
-						{ field: 'currency', value: 'USD', count: 61, filter: 'currency = "USD"' },
-					],
-				}),
-			])
-		})
-
-		const options = browseFacetsQueryOptions('mug', true)
-		const facets = await options.queryFn!({ signal: new AbortController().signal } as Parameters<NonNullable<typeof options.queryFn>>[0])
-
-		// The probe carries the term but no filter — selecting a filter must not
-		// rotate the pill set it feeds.
-		expect(sent.body).toMatchObject({ q: 'mug', indexOnly: true, limit: 1 })
-		expect(sent.body?.filters).toBeUndefined()
-		expect(facets).toEqual([
-			{ field: 'category_tags', value: 'pottery', count: 120, coverage: undefined, filter: undefined },
-			{ field: 'currency', value: 'USD', count: 61, coverage: undefined, filter: 'currency = "USD"' },
-		])
-	})
-
-	test('the local provider states no facets rather than counting its window', async () => {
-		stubFetch(async () => {
-			throw new Error('the local provider must not fetch')
-		})
-		const options = browseFacetsQueryOptions('mug', true)
-		expect(await options.queryFn!({ signal: new AbortController().signal } as Parameters<NonNullable<typeof options.queryFn>>[0])).toEqual(
-			[],
-		)
 	})
 })
 
@@ -845,7 +856,11 @@ describe('progressive browse search', () => {
 		const teaKey = browseSearchQueryOptions('tea pot', 100).queryKey
 
 		stubFetch(async () =>
-			ndjsonResponse([JSON.stringify({ type: 'search', candidateCount: 1, hits: [] }), JSON.stringify({ type: 'event', event: rhEvent }), rhOutcome('complete', [], [])]),
+			ndjsonResponse([
+				JSON.stringify({ type: 'search', candidateCount: 1, hits: [] }),
+				JSON.stringify({ type: 'event', event: rhEvent }),
+				rhOutcome('complete', [], []),
+			]),
 		)
 		await runQueryFn('ceramic mug')
 

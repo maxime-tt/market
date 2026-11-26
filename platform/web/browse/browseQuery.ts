@@ -23,7 +23,7 @@
  * downstream state (skeleton, empty, relay-failed, tag-filtered) are unchanged.
  */
 
-import { queryOptions, useQuery, keepPreviousData } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
 import { getReadContext } from '../readContext'
@@ -35,12 +35,7 @@ import { isValidHexKey } from '@sdk/core/utils/utils'
 import { filterBlacklistedEvents } from '@sdk/config/blacklist'
 import { buildProductListFilter, isProductListed } from '@sdk/commerce/discovery'
 // Shared shapes and the canonical kind-30402 mappers (also used by the client).
-import {
-	collapseProductFamilyEvents,
-	type BrowseFacet,
-	type BrowseProduct,
-	type BrowseSearchResult,
-} from './browseProductMap'
+import { collapseProductFamilyEvents, type BrowseProduct, type BrowseSearchResult } from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
 import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/commerce/discovery'
 // The product cache's own key set — the detail page resolves a URL code against it.
@@ -57,10 +52,7 @@ export type { BrowseProduct, BrowseSearchResult }
 export const browseKeys = {
 	all: ['browse'] as const,
 	/** Stream filter for kind-30402 products matching a query/tag (per provider). */
-	search: (filters: { query: string; limit?: number; provider: BrowseSearchProvider }) =>
-		[...browseKeys.all, 'search', filters] as const,
-	/** The unfiltered facet probe: the term's own market-scoped facet list. */
-	facets: (filters: { query: string; provider: BrowseSearchProvider }) => [...browseKeys.all, 'facets', filters] as const,
+	search: (filters: { query: string; limit?: number; provider: BrowseSearchProvider }) => [...browseKeys.all, 'search', filters] as const,
 	/** A seller's own listings (the seller-profile screen's list stream). */
 	sellerListings: (pubkey: string, limit: number) => [...browseKeys.all, 'seller-listings', pubkey, limit] as const,
 } as const
@@ -206,7 +198,8 @@ function getProgressByKey(key: string): BrowseSearchProgress | null {
 	// fan-out answered, which is exactly the gating this snapshot exists to
 	// remove. The empty snapshot still reports `null`, so "said nothing yet" and
 	// "nothing to show" stay the same state.
-	const hasContent = snapshot !== undefined && (snapshot.products.length > 0 || snapshot.eventsDelivered > 0 || snapshot.relaysSeen.length > 0)
+	const hasContent =
+		snapshot !== undefined && (snapshot.products.length > 0 || snapshot.eventsDelivered > 0 || snapshot.relaysSeen.length > 0)
 	return hasContent ? snapshot : null
 }
 
@@ -319,9 +312,9 @@ function seedProductCacheFromDeliveredEvents(client: QueryClient, events: readon
  * switch; a RabbitHole `partial` verdict keeps its failed relays in `pending`
  * (the relay-failure state) and is never flattened into a plain result.
  *
- * The read is enabled by a term, which is the whole read. The category row's
- * `See all →` and a facet pill both navigate to `?q=<value>`, so a tag is
- * browsed as a keyword rather than as an index filter. The service searches
+ * The read is enabled by a term, which is the whole read. A category row's
+ * `See all →` navigates to `?q=<value>`, so a tag is browsed as a keyword
+ * rather than as an index filter. The service searches
  * `all_tags` alongside the title and the body, so a seller's tag is still
  * reachable — and relevance ranking orders what a filter would have narrowed.
  * Measured before the change: `q=bitcoin` finds 1683 against the filter's 1139,
@@ -344,8 +337,8 @@ export function browseSearchQueryOptions(query: string, limit = 100) {
 				// this one (a retry after a timeout, typically).
 				publishBrowseSearchProgress(progressStoreKey, EMPTY_PROGRESS)
 				try {
-					// The term is the whole read. No filter: a tag browsed from a row or
-					// a pill arrives as the keyword, and the service's relevance
+					// The term is the whole read. No filter: a tag browsed from a row
+					// arrives as the keyword, and the service's relevance
 					// ranking orders the result set.
 					const result = await rabbitholeSearch(
 						{ q: term, limit },
@@ -432,43 +425,6 @@ export function useBrowseSearch(query: string, limit?: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Facets — the service's own market-scoped counts (the pill source)
-// ---------------------------------------------------------------------------
-
-/**
- * The facet probe: the same term with **no filter**, read from the service's
- * index only (`indexOnly`), so the pill list a filtered browse shows cannot
- * rotate as the visitor selects one of its own pills.
- *
- * Only the RabbitHole provider states facets; the local stream indexes none, so
- * it resolves to an empty list rather than to a client-side count of the loaded
- * window (which is what the pills used to show, and which is not a market
- * count). `enabled` is the host's "this is a results state" flag — the idle
- * index asks for no facets.
- */
-export function browseFacetsQueryOptions(query: string, enabled: boolean) {
-	return queryOptions({
-		queryKey: browseKeys.facets({ query, provider: getBrowseSearchProvider() }),
-		queryFn: async (context): Promise<BrowseFacet[]> => {
-			if (getBrowseSearchProvider() !== 'rabbithole') return []
-			const result = await rabbitholeSearch(
-				{ q: query.trim(), limit: 1, indexOnly: true },
-				{ signal: context.signal, baseUrl: getBrowseSearchBaseUrl() },
-			)
-			return result.suggested ?? []
-		},
-		enabled: enabled && getBrowseSearchProvider() === 'rabbithole',
-		// Keep the last facet list while the term changes: the pills must not
-		// blink out (or briefly show another scope) mid-read.
-		placeholderData: keepPreviousData,
-	})
-}
-
-export function useBrowseFacets(query: string, enabled: boolean) {
-	return useQuery(browseFacetsQueryOptions(query, enabled))
-}
-
-// ---------------------------------------------------------------------------
 // Seller listings — the seller-profile screen (frame YcjyRPZbVo)
 // ---------------------------------------------------------------------------
 
@@ -542,9 +498,7 @@ export async function fetchSellerListings(pubkey: string, limit = 50): Promise<S
 	const latest = dedupeByCoordinate(live)
 	// Collapse each product family to ONE row (preferring the parent) before
 	// mapping — presentation grouping, not a second stock or ranking filter.
-	const listings = collapseProductFamilyEvents(
-		filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'not-hidden')),
-	)
+	const listings = collapseProductFamilyEvents(filterBlacklistedEvents([...latest]).filter((event) => isProductListed(event, 'not-hidden')))
 
 	return { listings, eose: caughtUpInfo?.eose ?? [], pending: caughtUpInfo?.pending ?? [] }
 }

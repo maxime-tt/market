@@ -7,10 +7,15 @@
  *   closed by a `--border-strong` rule.
  * - Items: four cards across at 1440, two at tablet, one on mobile.
  *
- * The frame's card treatment: **no top rule on the cards** — the results grid
- * card carries a `border-strong` hairline, this one does not (`V3PpdwmvGG`:
- * `.card{border-top:0;padding-top:16px}`). `ProductCard presentation="row"`
- * is that difference; the card itself stays one implementation.
+ * The frame's card treatment is the app's ONE card treatment: **no top rule on
+ * the cards** (`V3PpdwmvGG`: `.card{border-top:0;padding-top:16px}`), the 16/9
+ * shot and the 14px title every other Browse card now uses too. See
+ * `product-card.tsx`.
+ *
+ * The row header itself is shared: `BrowseRowHeader` is the one place the
+ * anatomy — `h2`, count, `See all →`, strong rule — is written, and both this
+ * row and the search page's scope rows (`scope-row.tsx`) use it, so the app
+ * keeps one row convention instead of two that drift.
  *
  * The count is the row's loaded item count, and it is labelled `loaded`: the
  * Browse read is a bounded kind-30402 set, so the frame's market-wide
@@ -20,6 +25,7 @@
 
 import type { FC, MouseEventHandler, ReactNode } from 'react'
 import { cn } from '../utils/cn'
+import { UiLink } from '../provider/UiProvider'
 import { SkeletonGrid } from './skeleton-grid'
 
 // ---------------------------------------------------------------------------
@@ -54,11 +60,38 @@ export interface CategoryRowsProps {
 }
 
 // ---------------------------------------------------------------------------
-// Components
+// The shared row header — the one row anatomy, shared with `scope-row.tsx`
 // ---------------------------------------------------------------------------
 
-/** One browse-by-category row: header rule + four cards across. */
-export const CategoryRow: FC<CategoryRowProps> = ({ title, count, onSeeAll, children, className }) => {
+export interface BrowseRowHeaderProps {
+	/** The row's `h2`: a category name, a seller's display name, a collection's title. */
+	title: string
+	/** The row convention's slug, used for its slot and test-id names (`category-row`, `scope-row`). */
+	slot: string
+	/**
+	 * The population beside the title and the word it is counted in. Both halves
+	 * are required together: `CategoryRow` says `loaded`, because its read is a
+	 * bounded kind-30402 set and the frame's market-wide item count is not a
+	 * number this app can measure, while a scope row says `listings`, the
+	 * population the service counted for that scope. A bare number would be a
+	 * number about nothing.
+	 */
+	count?: { value: number; label: string }
+	/** The row's own destination, which renders the title as a link. */
+	href?: string
+	/** Fired by `See all →` when the caller owns the navigation instead of the link. */
+	onSeeAll?: () => void
+}
+
+/**
+ * Every row convention's header: `h2` + optional count + optional right-aligned
+ * `See all →`, closed by a `--border-strong` rule.
+ *
+ * `See all →` renders when the row has somewhere to go — a handler the caller
+ * owns, a link, or both — and not at all otherwise. The title links only when
+ * the row's scope has its own destination; a category row does not.
+ */
+export const BrowseRowHeader: FC<BrowseRowHeaderProps> = ({ title, slot, count, href, onSeeAll }) => {
 	const handleSeeAll: MouseEventHandler<HTMLAnchorElement> = (e) => {
 		if (!onSeeAll) return
 		e.preventDefault()
@@ -66,32 +99,54 @@ export const CategoryRow: FC<CategoryRowProps> = ({ title, count, onSeeAll, chil
 	}
 
 	return (
-		<div data-slot="category-row" data-testid={`widget-category-row-${title}`} className={cn('mb-[18px]', className)}>
-			<div data-slot="category-row-header" className="flex items-baseline gap-3.5 pb-2 mb-3 border-b border-border-strong">
-				<h2 className="font-display text-[22px] font-medium leading-[1.1] tracking-[-0.015em] text-text-high">{title}</h2>
-				{count !== undefined && (
-					<span data-slot="category-row-count" className="text-xs text-text-mid tabular-nums">
-						{count.toLocaleString('en-US')} loaded
-					</span>
+		<div data-slot={`${slot}-header`} className="flex items-baseline gap-3.5 pb-2 mb-3 border-b border-border-strong">
+			<h2 className="font-display text-[22px] font-medium leading-[1.1] tracking-[-0.015em] text-text-high">
+				{href ? (
+					<UiLink href={href} className="hover:underline">
+						{title}
+					</UiLink>
+				) : (
+					title
 				)}
-				{onSeeAll && (
-					<a
-						href="#"
-						data-slot="category-row-see-all"
-						data-testid={`widget-category-row-see-all-${title}`}
-						className="ml-auto text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
-						onClick={handleSeeAll}
-					>
-						See all →
-					</a>
-				)}
-			</div>
-			<div data-slot="category-row-items" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[18px]">
-				{children}
-			</div>
+			</h2>
+			{count !== undefined && (
+				<span data-slot={`${slot}-count`} className="text-xs text-text-mid tabular-nums">
+					{count.value.toLocaleString('en-US')} {count.label}
+				</span>
+			)}
+			{(onSeeAll || href) && (
+				<a
+					href={href ?? '#'}
+					data-slot={`${slot}-see-all`}
+					data-testid={`widget-${slot}-see-all-${title}`}
+					className="ml-auto text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
+					onClick={handleSeeAll}
+				>
+					See all →
+				</a>
+			)}
 		</div>
 	)
 }
+
+// ---------------------------------------------------------------------------
+// Browse-by-category rows
+// ---------------------------------------------------------------------------
+
+/** One browse-by-category row: header rule + four cards across. */
+export const CategoryRow: FC<CategoryRowProps> = ({ title, count, onSeeAll, children, className }) => (
+	<div data-slot="category-row" data-testid={`widget-category-row-${title}`} className={cn('mb-[18px]', className)}>
+		<BrowseRowHeader
+			slot="category-row"
+			title={title}
+			count={count !== undefined ? { value: count, label: 'loaded' } : undefined}
+			onSeeAll={onSeeAll}
+		/>
+		<div data-slot="category-row-items" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[18px]">
+			{children}
+		</div>
+	</div>
+)
 
 /**
  * The browse-by-category section. It renders whatever rows it is given and
