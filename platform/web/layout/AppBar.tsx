@@ -75,7 +75,6 @@ import { usePageSearchFieldCount } from '@ui/browse/search-presence'
 import { navConfigFor } from '@ui/nav/config'
 import { experienceForPath } from '@ui/nav/experience'
 import { isEditorWorkspaceRoute } from '@ui/nav/model'
-import { AppearanceControl } from '@ui/admin-theme/appearance-control'
 import { useAdminAppearance } from '@platform/web/admin-theme/useAdminAppearance'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@ui/utils/cn'
@@ -150,9 +149,9 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 		/^([\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|[\uD83C][\uDF00-\uDFFF]|[\uD83D][\uDC00-\uDE4F]|[\uD83D][\uDE80-\uDEFF])\s*/,
 		'',
 	)
-	// The console's own appearance control (ADR-0022). It sits in the one bar
-	// now rather than a console title bar, so the bar wears the console theme.
-	const { appearance, resolvedMode, setAppearance } = useAdminAppearance()
+	// The console theme (ADR-0022): the bar wears it on console paths. The
+	// control that sets it lives in App Settings (ADR-0059).
+	const { appearance, resolvedMode } = useAdminAppearance()
 	/**
 	 * Whether the viewport is wide enough for the inline console panel. Below
 	 * `xl` the console's panel is the bar's overlay, so its appearance control
@@ -271,11 +270,11 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 			: undefined
 
 	/*
-	 * The nav list is browse configuration (ADR-0049 §3): the seller and admin
-	 * experiences carry no Products / Auctions / Community list, so the slot is
-	 * empty and `AppBarView` draws no `nav` element at all.
+	 * The main nav list stays on every screen (ADR-0059): a seller or admin who
+	 * opens their dashboard keeps Products / Auctions / Community, so the
+	 * console never reads as a dead end. Only the product search is browse-only.
 	 */
-	const nav = navConfig.search
+	const navLinks = navConfig.mainNav
 		? entries.map((entry) =>
 				entry.kind === 'route' ? (
 					<Link
@@ -300,6 +299,15 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 				),
 			)
 		: undefined
+	/*
+	 * On a console bar the list sits right after the console label, so a thin
+	 * divider keeps "Dashboard" (where you are) apart from Products / Auctions /
+	 * Community (where you can go).
+	 */
+	const nav =
+		navLinks && isConsole
+			? [<span key="console-nav-divider" aria-hidden className="h-5 w-px bg-border-default" data-slot="console-nav-divider" />, ...navLinks]
+			: navLinks
 
 	return (
 		<>
@@ -343,12 +351,11 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 					<div className="flex items-center gap-2">
 						{/*
 						 * The console's controls ride in the one bar (ADR-0049 §3),
-						 * so the console draws no title bar of its own. The
-						 * appearance control is the admin-console one (ADR-0022),
-						 * and the fold control exists only where the console has an
-						 * inline panel to fold: the page builders.
+						 * so the console draws no title bar of its own. The fold
+						 * control exists only where the console has an inline panel
+						 * to fold: the page builders. The appearance control moved to
+						 * App Settings → Admin Theme Settings (ADR-0059).
 						 */}
-						{isConsole && isNavWide && <AppearanceControl value={appearance} resolvedMode={resolvedMode} onChange={setAppearance} />}
 						{/*
 						 * The explicit exit from the workspace (ADR-0049 §3). The console
 						 * bar carries no account menu: identity and sign-out live in the
@@ -401,8 +408,8 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 						>
 							{mobileMenuOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
 						</button>
-						{/* Browse keeps the one auth-aware menu; a console bar does not. */}
-						{!isConsole && <AccountMenu />}
+						{/* The one auth-aware menu, on every screen (ADR-0059). */}
+						<AccountMenu />
 					</div>
 				}
 			/>

@@ -527,6 +527,15 @@
 	gap: 12px;
 	color: var(--admin-fg2);
 }
+:is(.admin-console, .admin-portal) .admin-appearance-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 28rem;
+	color: var(--admin-fg);
+	font-size: 0.875rem;
+	font-weight: 500;
+}
 :is(.admin-console, .admin-portal) .admin-seg {
 	display: flex;
 	gap: 2px;
