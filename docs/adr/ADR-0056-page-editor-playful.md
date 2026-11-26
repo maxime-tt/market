@@ -2,8 +2,7 @@
 
 ## Status
 
-Proposed — branch `feat/editor-playful`. Becomes Accepted when merged and checked on the live
-instance.
+Accepted — merged in PR #95 (2026-11-26).
 
 ## Date
 

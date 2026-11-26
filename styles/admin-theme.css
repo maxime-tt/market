@@ -692,3 +692,12 @@
 		height: 75dvh;
 	}
 }
+
+/* "See it as a buyer" (ADR-0057): no plugin rail and no Puck screen-size bar;
+   the buyer bar in the header carries the screen sizes. */
+.storefront-builder[data-buyer-view='true'] [class*='_PuckLayout-inner_'] {
+	--puck-pluginbar-width: 0px;
+}
+.storefront-builder[data-buyer-view='true'] [class*='_PuckLayout-nav_'] {
+	display: none;
+}
