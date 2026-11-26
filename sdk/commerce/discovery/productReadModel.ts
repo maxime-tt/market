@@ -1,3 +1,5 @@
+import { isLocalNetworkUrl } from '@sdk/core/utils/utils'
+
 export interface ProductReadEvent {
 	pubkey?: string
 	created_at?: number
@@ -31,7 +33,13 @@ export function getProductPrice(event: ProductReadEvent | null): string[] | unde
 
 export function getProductImages(event: ProductReadEvent | null): string[][] {
 	if (!event) return []
-	return event.tags.filter((tag) => tag[0] === 'image').sort((a, b) => (a[3] && b[3] ? Number.parseInt(a[3]) - Number.parseInt(b[3]) : 0))
+	return event.tags
+		.filter((tag) => tag[0] === 'image')
+		// A listing's image URL is untrusted event data. A loopback or private-LAN
+		// URL would make every visitor's browser request their own machine and
+		// trip Chrome's Local Network Access prompt, so it is never rendered.
+		.filter((tag) => !isLocalNetworkUrl(tag[1] ?? ''))
+		.sort((a, b) => (a[3] && b[3] ? Number.parseInt(a[3]) - Number.parseInt(b[3]) : 0))
 }
 
 export function getProductSpecs(event: ProductReadEvent | null): string[][] {

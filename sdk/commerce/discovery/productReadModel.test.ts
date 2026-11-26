@@ -22,4 +22,16 @@ describe('product read model', () => {
 		expect(getProductImages(product).map((tag) => tag[1])).toEqual(['first.jpg', 'second.jpg'])
 		expect(isNSFWProduct(product)).toBe(true)
 	})
+
+	test('drops loopback and private-LAN image URLs before a browser can request them', () => {
+		const product = {
+			tags: [
+				['image', 'http://127.0.0.1:8099/coffee.jpg', '', '1'],
+				['image', 'http://localhost:8099/dates.jpg', '', '2'],
+				['image', 'http://192.168.1.10/tea.jpg', '', '3'],
+				['image', 'https://cdn.example.com/real.jpg', '', '4'],
+			],
+		}
+		expect(getProductImages(product).map((tag) => tag[1])).toEqual(['https://cdn.example.com/real.jpg'])
+	})
 })

@@ -25,3 +25,42 @@ export function isValidNpub(input: string): boolean {
 		return false
 	}
 }
+
+/**
+ * Whether a hostname addresses the local machine or a private LAN.
+ *
+ * A public page that requests one of these trips Chrome's Local Network Access
+ * prompt — "wants to access devices on your local network" — so display URLs
+ * and relay URLs sourced from untrusted events must not reach the browser
+ * unfiltered. Loopback (127/8, ::1), RFC 1918, link-local, CGNAT-adjacent
+ * single-label hosts, and `.local`/`.localhost` names are all refused.
+ */
+export function isLocalNetworkHost(host: string): boolean {
+	const h = host.toLowerCase().replace(/^\[|\]$/g, '')
+	if (!h) return true
+	if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return true
+	// IPv6 literals only: a hostname beginning with "fc" is not a ULA address.
+	if (h.includes(':') && (h === '::1' || h.startsWith('fc') || h.startsWith('fd') || /^fe[89ab]/.test(h))) return true
+	const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h)
+	if (ipv4) {
+		const octets = ipv4.slice(1).map(Number)
+		if (octets.some((octet) => octet > 255)) return false
+		const [a, b] = octets
+		if (a === 0 || a === 10 || a === 127) return true
+		if (a === 169 && b === 254) return true
+		if (a === 172 && b >= 16 && b <= 31) return true
+		if (a === 192 && b === 168) return true
+		return false
+	}
+	// A single-label host resolves on the local network, not the public one.
+	return !h.includes('.') && !h.includes(':')
+}
+
+/** {@link isLocalNetworkHost} for a full URL; an unparseable URL is not local. */
+export function isLocalNetworkUrl(url: string): boolean {
+	try {
+		return isLocalNetworkHost(new URL(url).hostname)
+	} catch {
+		return false
+	}
+}
