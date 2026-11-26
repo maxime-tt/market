@@ -1033,10 +1033,28 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	const paintedEvents = (): readonly NostrEventLike[] => {
 		if (indexEvents.length === 0) return deliveredEvents
 		const deliveredById = new Map(deliveredEvents.map((event) => [event.id, event]))
+		// The index can name a revision no queried relay returned — a newer
+		// revision it saw elsewhere. Matching by id alone would leave the slim
+		// row in place, and `dedupeByCoordinate` would then keep it on its newer
+		// `created_at`, so the card would lose every field the hit omits (the
+		// image URL among them). The canonical address is the same listing, so
+		// a payload for it is what the slim row should become. The greatest
+		// `created_at` wins, so the freshest payload speaks for the address.
+		const deliveredByAddress = new Map<string, NostrEventLike>()
+		for (const event of deliveredEvents) {
+			const dTag = event.tags.find((tag) => tag[0] === 'd')?.[1]
+			if (!event.pubkey || !dTag) continue
+			const key = `30402:${event.pubkey}:${dTag}`
+			const existing = deliveredByAddress.get(key)
+			if (!existing || (event.created_at ?? 0) > (existing.created_at ?? 0)) deliveredByAddress.set(key, event)
+		}
 		const placed = new Set<string>()
 		const events: NostrEventLike[] = []
 		for (const indexEvent of indexEvents) {
-			const delivered = deliveredById.get(indexEvent.id)
+			const indexDTag = indexEvent.tags.find((tag) => tag[0] === 'd')?.[1]
+			const delivered =
+				deliveredById.get(indexEvent.id) ??
+				(indexDTag ? deliveredByAddress.get(`30402:${indexEvent.pubkey}:${indexDTag}`) : undefined)
 			if (delivered) {
 				// The full payload wins on every field the slim hit could not
 				// state, and keeps the row's position.

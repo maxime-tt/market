@@ -1202,6 +1202,95 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 
 		expect(snapshots[0]).toEqual({ kinds: ['scope'], ids: [] })
 	})
+
+	/**
+	 * The index's `event_id` is the revision IT saw; the relays queried may only
+	 * return an older one. The slim row must still yield to a payload for the
+	 * same address, or `dedupeByCoordinate` keeps the slim row on its newer
+	 * `created_at` and the card loses every field the hit omits.
+	 */
+	test('a delivered payload for the hit’s ADDRESS replaces a slim row for a different revision', async () => {
+		// Measured live: the index named 10f4726c… for `barattolo-374`, the
+		// relays only returned 7163e58c… (same `d`), and the card painted with
+		// no image while the detail page showed one.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [
+					indexHit('index-rev', 'Mug', {
+						coordinate: `30402:${PUBKEY}:mug`,
+						created_at: 1_700_000_100,
+					}),
+				],
+			}),
+			JSON.stringify({
+				type: 'event',
+				event: {
+					id: 'relay-rev',
+					pubkey: PUBKEY,
+					kind: 30402,
+					created_at: 1_700_000_000,
+					content: 'mug body',
+					tags: [
+						['d', 'mug'],
+						['title', 'Mug'],
+						['image', 'https://cdn.example/mug.png'],
+					],
+				},
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.products).toHaveLength(1)
+		expect(result.products[0]?.id).toBe('mug')
+		expect(result.products[0]?.eventId).toBe('relay-rev')
+		expect(result.products[0]?.image).toBe('https://cdn.example/mug.png')
+	})
+
+	test('the address fallback is exact: a slug coordinate does not adopt another listing', async () => {
+		// A provider that slugs the coordinate must match nothing: the hit and
+		// the delivered event are different addresses, so both keep their own id
+		// and image.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [
+					indexHit('index-rev', 'Slugged Mug', {
+						coordinate: `30402:${PUBKEY}:mug-some-blog-slug`,
+						created_at: 1_700_000_100,
+						image_url: 'https://cdn.example/index.png',
+					}),
+				],
+			}),
+			JSON.stringify({
+				type: 'event',
+				event: {
+					id: 'relay-rev',
+					pubkey: PUBKEY,
+					kind: 30402,
+					created_at: 1_700_000_000,
+					content: 'mug body',
+					tags: [
+						['d', 'mug'],
+						['title', 'Mug'],
+						['image', 'https://cdn.example/mug.png'],
+					],
+				},
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.products.map((product) => [product.id, product.eventId, product.image])).toEqual([
+			['mug-some-blog-slug', 'index-rev', 'https://cdn.example/index.png'],
+			['mug', 'relay-rev', 'https://cdn.example/mug.png'],
+		])
+	})
 })
 
 // ---------------------------------------------------------------------------
