@@ -386,3 +386,29 @@
 .theme-new .tilt {
 	transform: rotate(calc(var(--handmade) * var(--tilt, 0) * 1deg));
 }
+
+/* Go-live celebration confetti (ADR-0056). Decorative; hidden under reduced motion. */
+@keyframes storefront-confetti-fall {
+	0% {
+		transform: translate3d(0, 0, 0) rotate(0deg);
+		opacity: 1;
+	}
+	100% {
+		transform: translate3d(var(--drift, 0px), 520px, 0) rotate(var(--spin, 360deg));
+		opacity: 0;
+	}
+}
+
+.storefront-confetti {
+	animation-name: storefront-confetti-fall;
+	animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+	animation-fill-mode: both;
+	animation-iteration-count: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.storefront-confetti {
+		animation: none;
+		display: none;
+	}
+}

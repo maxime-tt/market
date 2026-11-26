@@ -13,8 +13,8 @@ import {
 	type StorefrontTuneAxis,
 } from '@sdk/config/storefront/storefrontThemes'
 import { cn } from '@ui/utils/cn'
-import { Check, RotateCcw, Wand2 } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Dices, RotateCcw, Wand2 } from 'lucide-react'
+import { useState, type CSSProperties } from 'react'
 
 /**
  * The theme picker.
@@ -83,6 +83,36 @@ export function storefrontColourGroups(current?: { themeId: string; paletteKey: 
 
 type ColourFilter = 'all' | 'light' | 'dark'
 
+/** What Surprise me picked: a colourway and a tune for its look (ADR-0056). */
+export interface StorefrontSurprisePick {
+	themeId: StorefrontThemeId
+	paletteKey: string
+	tune: StorefrontThemeTune
+	label: string
+}
+
+/**
+ * Surprise me for colours (ADR-0056): a different offered colourway, chosen at
+ * random, with its look's tune nudged by `surpriseTune`. Only offered
+ * colourways (ADR-0040) are candidates, so the result is always a look
+ * somebody designed. `random` is injectable so a test can pin the outcome.
+ */
+export function surpriseColourway(
+	current: { themeId: string; paletteKey: string },
+	random: () => number = Math.random,
+): StorefrontSurprisePick {
+	const offered = storefrontColourGroups()
+		.flatMap((group) => group.options)
+		.filter((option) => !(option.themeId === current.themeId && option.paletteKey === current.paletteKey))
+	const option = offered[Math.min(offered.length - 1, Math.floor(random() * offered.length))]
+	return {
+		themeId: option.themeId,
+		paletteKey: option.paletteKey,
+		tune: surpriseTune(getStorefrontTheme(option.themeId).tune, random),
+		label: option.label,
+	}
+}
+
 /**
  * Step 2 — "Choose colours". Every offered colourway as one grid of small
  * painted tiles, so all 21 fit above the fold without group headings. Each
@@ -98,6 +128,7 @@ export function ThemeColourList({
 	onChange,
 	readOnly,
 	columns = 1,
+	onSurprise,
 }: {
 	themeId: StorefrontThemeId
 	/** Empty means the layout's first colourway. */
@@ -105,7 +136,10 @@ export function ThemeColourList({
 	onChange: (next: { themeId: StorefrontThemeId; paletteKey: string }) => void
 	readOnly?: boolean
 	columns?: 1 | 2
+	/** Shows a Surprise me button; receives a different colourway and a nudged tune (ADR-0056). */
+	onSurprise?: (pick: StorefrontSurprisePick) => void
 }) {
+	const [rolling, setRolling] = useState(0)
 	const current = getStorefrontPalette(getStorefrontTheme(themeId), paletteKey).key
 	const [filter, setFilter] = useState<ColourFilter>('all')
 	const all = storefrontColourGroups({ themeId, paletteKey: current }).flatMap((group) => group.options)
@@ -115,6 +149,24 @@ export function ThemeColourList({
 
 	return (
 		<div className="flex flex-col gap-2" data-testid="storefront-colour-list">
+			{onSurprise && (
+				<div className="flex flex-col gap-1">
+					<button
+						type="button"
+						disabled={readOnly}
+						onClick={() => {
+							setRolling((n) => n + 1)
+							onSurprise(surpriseColourway({ themeId, paletteKey: current }))
+						}}
+						data-testid="storefront-colour-surprise"
+						className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-pink-500 via-orange-400 to-lime-400 px-3 py-2.5 text-sm font-semibold text-neutral-950 shadow-sm transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60"
+					>
+						<Dices key={rolling} className={cn('size-4', rolling > 0 && 'motion-safe:animate-[spin_0.5s_ease-out_1]')} aria-hidden="true" />
+						Surprise me
+					</button>
+					<p className="text-[11px] text-muted-foreground">Shuffles colours and feel, using only looks that work together.</p>
+				</div>
+			)}
 			<div className="flex gap-1" role="group" aria-label="Show colours">
 				{(['all', 'light', 'dark'] as const).map((value) => (
 					<button
@@ -186,7 +238,39 @@ export function ThemeColourList({
 	)
 }
 
-/** One slider, with the two end words and the current band word. */
+/**
+ * A small square showing what one tune axis does at its current value
+ * (ADR-0056): corners round, shadow lifts, glass fades, spacing shrinks the
+ * gap, texture adds grain, hand-made tilts. Decorative; the word says it too.
+ */
+export function tuneMiniStyle(axis: StorefrontTuneAxis, value: number): CSSProperties {
+	const frac = Math.min(1, Math.max(0, (value - axis.min) / (axis.max - axis.min)))
+	const style: CSSProperties = { borderRadius: 4 }
+	switch (axis.key) {
+		case 'radiusPx':
+			style.borderRadius = Math.round(frac * 13)
+			break
+		case 'shadow':
+			style.boxShadow = `0 ${(frac * 6).toFixed(1)}px ${(frac * 10).toFixed(1)}px rgb(0 0 0 / ${(frac * 0.45).toFixed(2)})`
+			break
+		case 'glass':
+			style.opacity = Number((1 - frac * 0.6).toFixed(2))
+			break
+		case 'spacing':
+			style.transform = `scale(${(1.1 - frac * 0.45).toFixed(2)})`
+			break
+		case 'texture':
+			style.backgroundImage = `repeating-linear-gradient(45deg, rgb(0 0 0 / ${(frac * 0.35).toFixed(2)}) 0 1px, transparent 1px 3px)`
+			break
+		case 'handmade':
+			style.transform = `rotate(${(-frac * 12).toFixed(1)}deg)`
+			style.borderRadius = `${4 + frac * 6}px ${4 - frac * 2}px ${4 + frac * 4}px ${4 - frac * 3}px`
+			break
+	}
+	return style
+}
+
+/** One slider, with the two end words, the current band word and a live mini-preview. */
 function TuneSlider({
 	axis,
 	value,
@@ -199,7 +283,14 @@ function TuneSlider({
 	onInput: (value: number) => void
 }) {
 	return (
-		<div className="flex flex-col gap-1">
+		<div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+			<span
+				className="row-span-3 flex size-10 items-center justify-center overflow-hidden rounded-md bg-muted"
+				aria-hidden="true"
+				data-testid={`storefront-tune-mini-${axis.key}`}
+			>
+				<span className="block size-6 bg-primary transition-all duration-200" style={tuneMiniStyle(axis, value)} />
+			</span>
 			<label className="flex items-baseline justify-between gap-2 text-xs" htmlFor={`storefront-tune-input-${axis.key}`}>
 				<span className="font-medium text-foreground">{axis.label}</span>
 				{/* The current band word sits in a chip so it reads as the value,

@@ -28,3 +28,4 @@ export {
 	type LinkKind,
 	type LinkPageOption,
 } from './PlainFields'
+export { GoLiveCelebration, defaultGoLiveNote, shouldCelebrateGoLive } from './GoLiveCelebration'

@@ -13,6 +13,7 @@ import { storefrontBlockSlots } from './StorefrontBlockSlots'
 import { CollectionPickerField, ListPickerField, ProductPickerField, ProductRowPickerField } from './fields/ItemPickerField'
 import { AuctionPickerField } from './fields/AuctionPickerField'
 import { ThemeColourList, ThemeTunePanel } from './fields/ThemePickerField'
+import { toast } from 'sonner'
 import { ImageUrlField } from './fields/ImageUrlField'
 import { Link2, MoveVertical, Palette, Type } from 'lucide-react'
 import {
@@ -188,6 +189,18 @@ function ThemeColourField({ readOnly }: { readOnly?: boolean }) {
 			themeId={theme}
 			paletteKey={palette}
 			readOnly={readOnly}
+			// Surprise me writes look, colourway and tune together, like a tile
+			// click, and names the result so the author knows what changed (ADR-0056).
+			onSurprise={(pick) => {
+				dispatch({
+					type: 'setData',
+					data: (previous: Data) => ({
+						...previous,
+						root: { ...previous.root, props: { ...previous.root.props, theme: pick.themeId, palette: pick.paletteKey, tune: pick.tune } },
+					}),
+				})
+				toast(`Trying ${pick.label}. Not feeling it? Press again.`)
+			}}
 			onChange={({ themeId, paletteKey }) =>
 				dispatch({
 					type: 'setData',

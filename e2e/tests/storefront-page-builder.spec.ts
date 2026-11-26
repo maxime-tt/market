@@ -170,8 +170,25 @@ test.describe('storefront page builder', () => {
 		await expect(merchantPage.getByTestId('storefront-publish')).toHaveText(/Go live/)
 		await merchantPage.getByTestId('storefront-publish').click()
 
-		// The toast says what visitors now see, not which relays answered.
-		await expect(merchantPage.getByText('Your shop is live')).toBeVisible({ timeout: 20_000 })
+		// The first go-live is celebrated instead of a toast (ADR-0056).
+		// Sharing is opt-in: the note is shown for editing and posted only
+		// on Post, as an ordinary kind-1 share note pointing at the page.
+		const celebration = merchantPage.getByTestId('storefront-celebration')
+		await expect(celebration).toBeVisible({ timeout: 20_000 })
+		await expect(celebration.getByRole('heading', { name: 'Your shop is live' })).toBeVisible()
+		await expect(celebration.getByTestId('storefront-celebration-url')).toContainText(MERCHANT_PK.slice(0, 12))
+		await celebration.getByTestId('storefront-celebration-share').click()
+		const note = celebration.getByTestId('storefront-celebration-note')
+		await expect(note).toHaveValue(/is open on Plebeian\. Come and have a look: http/)
+		const shareText = `E2E go-live share ${Date.now()}`
+		await note.fill(shareText)
+		await celebration.getByTestId('storefront-celebration-post').click()
+		await expect(celebration.getByTestId('storefront-celebration-share')).toHaveText(/Shared on Nostr/, { timeout: 20_000 })
+		const shared = await fetchShareNote(MERCHANT_PK, shareText)
+		expect(shared?.tags).toContainEqual(['a', `${STOREFRONT_PAGE_KIND}:${MERCHANT_PK}:${STOREFRONT_PAGE_D_TAG}`])
+		expect(shared?.tags.find((tag) => tag[0] === 'r')?.[1]).toContain(MERCHANT_PK)
+		await celebration.getByTestId('storefront-celebration-close').click()
+		await expect(celebration).toHaveCount(0)
 		await expect(merchantPage.getByTestId('storefront-status')).toHaveAttribute('data-tone', 'live')
 		await expect(merchantPage.getByTestId('storefront-publish')).toBeDisabled()
 		await expect(merchantPage.getByTestId('storefront-publish-errors')).toHaveCount(0)
@@ -390,7 +407,11 @@ test.describe('storefront setup wizard', () => {
 		await expect(newUserPage.getByTestId('storefront-enable-toggle')).toHaveAttribute('aria-checked', 'true')
 		await newUserPage.keyboard.press('Escape')
 		await newUserPage.getByTestId('storefront-publish').click()
-		await expect(newUserPage.getByText('Your shop is live')).toBeVisible({ timeout: 20_000 })
+		// First go-live: the celebration says it (ADR-0056).
+		await expect(newUserPage.getByTestId('storefront-celebration').getByRole('heading', { name: 'Your shop is live' })).toBeVisible({
+			timeout: 20_000,
+		})
+		await newUserPage.getByTestId('storefront-celebration-close').click()
 
 		const event = await fetchStorefrontEvent(NEW_USER_PK)
 		expect(event).not.toBeNull()
@@ -496,6 +517,30 @@ async function fetchStorefrontEvent(pubkey: string, dTag: string = STOREFRONT_PA
 			setTimeout(() => {
 				sub.close()
 				resolve(latest)
+			}, 8_000)
+		})
+	} finally {
+		relay.close()
+	}
+}
+
+async function fetchShareNote(pubkey: string, content: string) {
+	const relay = await Relay.connect(RELAY_URL)
+	try {
+		return await new Promise<{ tags: string[][]; content: string } | null>((resolve) => {
+			let found: { tags: string[][]; content: string } | null = null
+			const sub = relay.subscribe([{ kinds: [1], authors: [pubkey], '#t': ['plebeian'] }], {
+				onevent(event) {
+					if (event.content === content) found = event
+				},
+				oneose() {
+					sub.close()
+					resolve(found)
+				},
+			})
+			setTimeout(() => {
+				sub.close()
+				resolve(found)
 			}, 8_000)
 		})
 	} finally {
