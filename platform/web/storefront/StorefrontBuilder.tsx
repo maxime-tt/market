@@ -9,20 +9,27 @@ import {
 	AlertDialogTitle,
 } from '@ui/primitives/alert-dialog'
 import { Button } from '@ui/primitives/button'
-import { Switch } from '@ui/primitives/switch'
 import type { StorefrontPage, StorefrontPageChrome, StorefrontRootProps, StorefrontThemeId } from '@sdk/commerce/storefront/storefrontPage'
 import { STOREFRONT_PAGE_D_TAG, STOREFRONT_PAGE_VERSION, validateStorefrontPageForPublish } from '@sdk/commerce/storefront/storefrontPage'
 import { validateStorefrontThemeSelection } from '@sdk/config/storefront/storefrontThemes'
 import { StorefrontProvider } from '@ui/storefront'
+import {
+	BlockCard,
+	PublishControls,
+	storefrontBlockGuide,
+	storefrontPublishedMessage,
+	storefrontPublishState,
+	type StorefrontPublishState,
+} from '@ui/storefront/editor'
 import { PageSettingsMenu } from '@ui/settings/page-settings-menu'
 import { cn } from '@ui/utils/cn'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { getNip05ForPubkey, useNip05Settings } from '@platform/web/config/nip05Binding'
 import { getVanityForPubkey, useVanitySettings } from '@platform/web/config/vanityBinding'
-import { Puck, type Data, usePuck } from '@puckeditor/core'
-import { ExternalLink, Globe2, Link2, Loader2, Maximize2, Minimize2, PanelLeft, PanelRight, Redo2, Send, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { ActionBar, Puck, type Data, usePuck } from '@puckeditor/core'
+import { ExternalLink, HelpCircle, Link2, Loader2, Maximize2, Minimize2, PanelLeft, PanelRight, Redo2, Undo2 } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { toast } from 'sonner'
 import { StorefrontSetupWizard } from './StorefrontSetupWizard'
 import { ADD_PRODUCT_HREF, storefrontCmsConfigFor } from './storefrontCms'
@@ -155,6 +162,12 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	const [errors, setErrors] = useState<string[]>([])
 	const [confirmChangeTemplateOpen, setConfirmChangeTemplateOpen] = useState(false)
 	const [isFullscreen, setIsFullscreen] = useState(false)
+	// What visitors can see right now, as of the last publish this editor saw.
+	// Seeded from the published copy and updated on each publish, so the status
+	// pill does not wait on a relay refetch to say "Live" (ADR-0055).
+	const [liveState, setLiveState] = useState<{ hasPublished: boolean; live: boolean }>({ hasPublished: false, live: false })
+	// The block whose "What's this?" is open in the settings panel.
+	const [helpFor, setHelpFor] = useState<string | null>(null)
 
 	// The live document. Held in a ref rather than state because Puck fires
 	// onChange on every keystroke: re-rendering this shell each time would
@@ -190,6 +203,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	useEffect(() => {
 		if (seeded.current || isLoading) return
 		seeded.current = true
+		setLiveState({ hasPublished: Boolean(published?.page), live: Boolean(published?.page?.enabled) })
 
 		const draft = loadStorefrontDraft(pubkey, dTag)
 		const existing = draft ?? published?.page
@@ -295,25 +309,28 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 			setErrors([])
 
 			try {
-				const result = await publish.mutateAsync({ page: validation.page, address: { dTag } })
+				await publish.mutateAsync({ page: validation.page, address: { dTag } })
 				clearStorefrontDraft(pubkey, dTag)
 				setIsDirty(false)
-				// Report the relays that actually acknowledged. "Published" on its
-				// own would be a claim about retention we cannot make.
-				const relays = `${result.publishedRelays.length} relay${result.publishedRelays.length === 1 ? '' : 's'}`
-				if (enabled) toast.success(`Page published to ${relays}`)
-				else if (dTag === HOME_PAGE_D_TAG)
-					// The home page is the one place Private silently changes what
-					// visitors see (the fallback home keeps showing), so say so.
-					toast.warning('Saved as Private. Switch to Public to show it on the homepage.', { duration: 10000 })
-				else toast.success(`Saved to ${relays} (page is switched off)`)
+				// Say what visitors now see. Which relays answered is plumbing
+				// (ADR-0055); a publish no relay accepted throws above instead.
+				const wasLive = liveState.live
+				setLiveState({ hasPublished: true, live: page.enabled })
+				const message = storefrontPublishedMessage({
+					enabled: page.enabled,
+					wasLive,
+					noun: isStorefront ? 'shop' : 'page',
+					isHomePage: dTag === HOME_PAGE_D_TAG,
+				})
+				if (message.kind === 'warning') toast.warning(message.text, { duration: 10000 })
+				else toast.success(message.text)
 			} catch (error) {
 				const message = error instanceof Error ? error.message : 'Could not publish the page'
 				setErrors([message])
 				toast.error(message)
 			}
 		},
-		[dTag, enabled, chrome, publish, pubkey],
+		[dTag, enabled, chrome, publish, pubkey, liveState.live, isStorefront],
 	)
 
 	const handleDiscardDraft = useCallback(() => {
@@ -368,75 +385,70 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 		)
 	}, [liveHref])
 
+	const publishState = storefrontPublishState({
+		enabled,
+		live: liveState.live,
+		hasPublished: liveState.hasPublished,
+		dirty: isDirty,
+		noun: isStorefront ? 'shop' : 'page',
+	})
+
 	// The header-actions override keeps storefront visibility and the explicit
 	// publish flow together. The full header override lays them out in the
 	// two-row dashboard toolbar.
-	const headerActionsOverride = useMemo(
-		() =>
-			function StorefrontHeaderActions() {
-				return (
-					<div className="flex flex-wrap items-center justify-end gap-2" data-testid="storefront-builder-actions">
-						<div
-							className="flex shrink-0 items-center gap-1 rounded-lg border bg-background p-1"
-							role="group"
-							aria-label="Storefront visibility"
-						>
-							<label className="inline-flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium whitespace-nowrap">
-								<Globe2 className="size-4 text-muted-foreground" aria-hidden="true" />
-								<span>{enabled ? 'Public' : 'Private'}</span>
-								<Switch
-									checked={enabled}
-									onCheckedChange={handleToggleEnabled}
-									aria-label="Make this storefront public"
-									data-testid="storefront-enable-toggle"
-									size="sm"
-								/>
-							</label>
-						</div>
+	// The header actions read their state from context so the component Puck
+	// receives stays the same between renders. A new override on every state
+	// change would remount the Page settings menu and close it the moment the
+	// author flips "Show to visitors".
+	const editorHeaderState: EditorHeaderState = {
+		dTag,
+		handleDiscardDraft,
+		enabled,
+		isDirty,
+		isFullscreen,
+		isHomePage,
+		isStorefront,
+		liveHref,
+		nip05Entry,
+		requestChangeTemplate,
+		toggleFullscreen,
+		vanityEntry,
+		publish: { isPending: publish.isPending },
+	}
 
-						<PageSettingsMenu
-							chrome={chrome}
-							onChromeChange={handleToggleChrome}
-							onChangeTemplate={requestChangeTemplate}
-							onCopyLink={liveHref ? handleCopyLink : undefined}
-							addressHref={isStorefront ? '/dashboard/account/vanity-url' : undefined}
-							disabled={publish.isPending}
-						/>
-
-						<Button
-							size="lg"
-							className="shrink-0"
-							onClick={() => currentData.current && handlePublish(currentData.current)}
-							disabled={publish.isPending}
-							data-testid="storefront-publish"
-						>
-							{publish.isPending ? (
-								<Loader2 className="size-4 animate-spin" aria-hidden="true" />
-							) : (
-								<Send className="size-4" aria-hidden="true" />
-							)}
-							Publish
-						</Button>
-					</div>
-				)
-			},
-		[
-			enabled,
-			chrome,
-			handleToggleEnabled,
-			handleToggleChrome,
-			handlePublish,
-			publish.isPending,
-			requestChangeTemplate,
-			handleCopyLink,
-			liveHref,
-			isStorefront,
-		],
-	)
+	const headerActionsState: HeaderActionsState = {
+		chrome,
+		onChromeChange: handleToggleChrome,
+		onChangeTemplate: requestChangeTemplate,
+		onCopyLink: liveHref ? handleCopyLink : undefined,
+		addressHref: isStorefront ? '/dashboard/account/vanity-url' : undefined,
+		visible: enabled,
+		onVisibleChange: handleToggleEnabled,
+		pending: publish.isPending,
+		publishState,
+		onPublish: () => currentData.current && handlePublish(currentData.current),
+	}
 
 	const headerOverride = useMemo(
 		() =>
 			function StorefrontEditorHeader({ actions }: { actions: ReactNode }) {
+				// Read from context, not the closure, so this component keeps
+				// its identity (and any open menu) across the builder's renders.
+				const {
+					dTag,
+					handleDiscardDraft,
+					enabled,
+					isDirty,
+					isFullscreen,
+					isHomePage,
+					isStorefront,
+					liveHref,
+					nip05Entry,
+					requestChangeTemplate,
+					toggleFullscreen,
+					vanityEntry,
+					publish,
+				} = useContext(EditorHeaderContext)!
 				const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 				const { appState, dispatch, history } = usePuck()
 				const leftSidebarVisible = appState.ui.leftSideBarVisible
@@ -486,7 +498,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 								)}
 								{isHomePage && !enabled && (
 									<span className="text-xs font-medium text-destructive" data-testid="storefront-home-private">
-										Private: visitors won't see this page. Switch to Public before publishing.
+										Hidden: visitors won't see this page. Turn on Show to visitors in Page settings.
 									</span>
 								)}
 								{liveHref ? (
@@ -607,30 +619,91 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 					</header>
 				)
 			},
-		[
-			dTag,
-			handleDiscardDraft,
-			enabled,
-			isDirty,
-			isFullscreen,
-			isHomePage,
-			isStorefront,
-			liveHref,
-			nip05Entry,
-			publish.isPending,
-			requestChangeTemplate,
-			toggleFullscreen,
-			vanityEntry,
-		],
+		[],
 	)
 
 	const scrollableFieldsOverride = useMemo(
 		() =>
 			function ScrollableFields({ children }: { children: ReactNode }) {
+				const { selectedItem, config } = usePuck()
+				const type = selectedItem?.type
+				const guide = type ? storefrontBlockGuide(type) : null
+				const open = Boolean(selectedItem && helpFor === selectedItem.props?.id)
+				const label = type ? (config.components[type]?.label ?? type) : ''
 				return (
 					<div className="h-full min-h-0 overflow-y-auto overscroll-y-contain" data-testid="storefront-settings-scroll-area">
+						{guide && selectedItem && (
+							<div className="mx-3 mt-3 rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm" data-testid="storefront-block-guide">
+								<div className="flex items-start justify-between gap-2">
+									<div className="min-w-0">
+										<p className="font-semibold text-foreground">{label}</p>
+										<p className="text-xs text-muted-foreground">{guide.summary}</p>
+									</div>
+									<button
+										type="button"
+										aria-expanded={open}
+										onClick={() => setHelpFor(open ? null : (selectedItem.props?.id as string))}
+										className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10"
+										data-testid="storefront-block-guide-toggle"
+									>
+										<HelpCircle className="size-3.5" aria-hidden="true" /> What's this?
+									</button>
+								</div>
+								{open && (
+									<p className="mt-2 leading-relaxed text-foreground/80" data-testid="storefront-block-guide-help">
+										{guide.help}
+									</p>
+								)}
+							</div>
+						)}
 						{children}
 					</div>
+				)
+			},
+		[helpFor],
+	)
+
+	// Picture cards in the block drawer (ADR-0055). The card is the drag
+	// handle; Puck still owns the drag and the drop.
+	const drawerItemOverride = useMemo(
+		() =>
+			function StorefrontDrawerItem({ name }: { name: string; children: ReactNode }) {
+				return <BlockCard type={name} label={puckConfig.components[name]?.label ?? name} />
+			},
+		[puckConfig],
+	)
+
+	// The selected block's canvas label gets a "What's this?" that opens the
+	// explanation at the top of its settings.
+	const actionBarOverride = useMemo(
+		() =>
+			function StorefrontActionBar({ label, children, parentAction }: { label?: string; children: ReactNode; parentAction: ReactNode }) {
+				const { selectedItem, dispatch } = usePuck()
+				const id = selectedItem?.props?.id as string | undefined
+				const hasGuide = Boolean(selectedItem && storefrontBlockGuide(selectedItem.type))
+				return (
+					<ActionBar>
+						<ActionBar.Group>
+							{parentAction}
+							{label && <ActionBar.Label label={label} />}
+						</ActionBar.Group>
+						<ActionBar.Group>
+							{hasGuide && id && (
+								<ActionBar.Action
+									label="What's this?"
+									data-testid="storefront-action-whats-this"
+									onClick={(event) => {
+										event.stopPropagation()
+										setHelpFor(id)
+										dispatch({ type: 'setUi', ui: { rightSideBarVisible: true } })
+									}}
+								>
+									<HelpCircle size={16} aria-hidden="true" />
+								</ActionBar.Action>
+							)}
+							{children}
+						</ActionBar.Group>
+					</ActionBar>
 				)
 			},
 		[],
@@ -694,20 +767,35 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 				<div
 					className={cn('storefront-builder flex-1', publish.isPending && 'pointer-events-none opacity-60')}
 					data-testid="storefront-builder"
+					// The picture cards (ADR-0055) carry their own border and
+					// padding; Puck's own item chrome around them would double it.
+					style={DRAWER_CARD_VARS}
 				>
-					<Puck
-						config={puckConfig}
-						data={initialData}
-						onChange={handleChange}
-						onPublish={handlePublish}
-						overrides={{ header: headerOverride, headerActions: headerActionsOverride, fields: scrollableFieldsOverride }}
-						// Rendering inline instead of in an iframe keeps the canvas
-						// inside the app's own stylesheet and React tree, so blocks
-						// look in the editor exactly as they will on the page.
-						iframe={{ enabled: true, waitForStyles: true }}
-						viewports={EDITOR_VIEWPORTS}
-						height="100%"
-					/>
+					<EditorHeaderContext.Provider value={editorHeaderState}>
+						<HeaderActionsContext.Provider value={headerActionsState}>
+							<Puck
+								config={puckConfig}
+								data={initialData}
+								onChange={handleChange}
+								onPublish={handlePublish}
+								overrides={{
+									header: headerOverride,
+									headerActions: StorefrontHeaderActions,
+									fields: scrollableFieldsOverride,
+									drawerItem: drawerItemOverride,
+									actionBar: actionBarOverride,
+								}}
+								// Rendering inline instead of in an iframe keeps the canvas
+								// inside the app's own stylesheet and React tree, so blocks
+								// look in the editor exactly as they will on the page.
+								iframe={{ enabled: true, waitForStyles: true }}
+								viewports={EDITOR_VIEWPORTS}
+								// Wide enough for a picture card's name and one line on what it is for.
+								ui={{ leftSideBarWidth: 300 }}
+								height="100%"
+							/>
+						</HeaderActionsContext.Provider>
+					</EditorHeaderContext.Provider>
 				</div>
 			</div>
 
@@ -719,6 +807,14 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 		</StorefrontProvider>
 	)
 }
+
+const DRAWER_CARD_VARS = {
+	'--puck-drawer-item-space': '0px',
+	'--puck-drawer-item-border-width': '0px',
+	'--puck-drawer-item-color-bg': 'transparent',
+	'--puck-drawer-item-color-bg-hover': 'transparent',
+	'--puck-drawer-item-color-text-hover': 'inherit',
+} as CSSProperties
 
 /**
  * Desktop first. Puck picks the option closest to the window width and scales
@@ -746,8 +842,8 @@ function ChangeTemplateDialog({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Start over from a template?</AlertDialogTitle>
 					<AlertDialogDescription>
-						Picking a new template replaces every block currently on the canvas. This only affects your draft — nothing is published until
-						you press Publish, so your live page (if you have one) stays exactly as it is until then.
+						Picking a new template replaces every block currently on the canvas. This only affects your draft — nothing goes out until you
+						press Go live or Update, so your live page (if you have one) stays exactly as it is until then.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
@@ -758,5 +854,59 @@ function ChangeTemplateDialog({
 				</AlertDialogFooter>
 			</AlertDialogContent>
 		</AlertDialog>
+	)
+}
+
+interface HeaderActionsState {
+	chrome: StorefrontPageChrome
+	onChromeChange: (next: StorefrontPageChrome) => void
+	onChangeTemplate: () => void
+	onCopyLink?: () => void
+	addressHref?: string
+	visible: boolean
+	onVisibleChange: (next: boolean) => void
+	pending: boolean
+	publishState: StorefrontPublishState
+	onPublish: () => void
+}
+
+const HeaderActionsContext = createContext<HeaderActionsState | null>(null)
+
+interface EditorHeaderState {
+	dTag: string
+	handleDiscardDraft: () => void
+	enabled: boolean
+	isDirty: boolean
+	isFullscreen: boolean
+	isHomePage: boolean
+	isStorefront: boolean
+	liveHref: string | null
+	nip05Entry: ReturnType<typeof getNip05ForPubkey>
+	requestChangeTemplate: () => void
+	toggleFullscreen: () => void | Promise<void>
+	vanityEntry: ReturnType<typeof getVanityForPubkey>
+	publish: { isPending: boolean }
+}
+
+const EditorHeaderContext = createContext<EditorHeaderState | null>(null)
+
+// Page settings plus the one status and one button (ADR-0055).
+function StorefrontHeaderActions(_props: { children: ReactNode }) {
+	const state = useContext(HeaderActionsContext)
+	if (!state) return <></>
+	return (
+		<div className="flex flex-wrap items-center justify-end gap-2" data-testid="storefront-builder-actions">
+			<PageSettingsMenu
+				chrome={state.chrome}
+				onChromeChange={state.onChromeChange}
+				onChangeTemplate={state.onChangeTemplate}
+				onCopyLink={state.onCopyLink}
+				addressHref={state.addressHref}
+				visible={state.visible}
+				onVisibleChange={state.onVisibleChange}
+				disabled={state.pending}
+			/>
+			<PublishControls state={state.publishState} pending={state.pending} onPublish={state.onPublish} />
+		</div>
 	)
 }

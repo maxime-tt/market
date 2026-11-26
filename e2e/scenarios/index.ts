@@ -2,7 +2,8 @@ import { finalizeEvent, type EventTemplate, type VerifiedEvent } from 'nostr-too
 import { Relay, useWebSocketImplementation } from 'nostr-tools/relay'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import WebSocket from 'ws'
-import { devUser1, devUser2, WALLETED_USER_LUD16 } from '../../scripts/fixtures'
+import { devUser1, devUser2, devUser3, WALLETED_USER_LUD16 } from '../../scripts/fixtures'
+import { buildSellerFlagEventData } from '@sdk/core/seller/sellerFlag'
 import { RELAY_URL, TEST_APP_PRIVATE_KEY, TEST_APP_PUBLIC_KEY } from '../test-config'
 import { isAddressableKind } from 'nostr-tools/kinds'
 import { v4 as uuidv4 } from 'uuid'
@@ -95,7 +96,15 @@ async function seedBase(relay: Relay) {
 }
 
 async function seedMerchant(relay: Relay) {
-	console.log('  Seeding: merchant (shipping, payments, products)')
+	console.log('  Seeding: merchant (seller flags, shipping, payments, products)')
+
+	// The seller dashboard is gated on the person's own seller flag (ADR-0049).
+	// devUser1 is the merchant; devUser3 is the fresh author the storefront
+	// wizard spec signs in as, who has no products but does open the builder.
+	for (const user of [devUser1, devUser3]) {
+		const flag = buildSellerFlagEventData(TEST_APP_PUBLIC_KEY)
+		await publish(relay, user.sk, { ...flag, created_at: Math.floor(Date.now() / 1000) })
+	}
 
 	await seedShippingOption(relay, devUser1.sk, {
 		title: 'Worldwide Standard',
