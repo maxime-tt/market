@@ -7,6 +7,11 @@
  * `See all →`) and small previews the host mapped. It must never read as more
  * results: no product card appears inside it.
  *
+ * The body is ONE measured row: the card shows at most seven 120px tiles and,
+ * when the scope states more than the row shows, closes with a `+N more
+ * products` tile. A server render has no layout, so the card assumes the widest
+ * row there — which is what makes the static assertions below deterministic.
+ *
  * The card is asserted with a server render, like the sibling
  * `category-rows.test.tsx`. `See all →` is a click, and a server render has no
  * events, so that section installs happy-dom and a React root before `react-dom`
@@ -18,9 +23,12 @@ import { createElement } from 'react'
 import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ScopeRow } from './scope-row'
+import { ScopePreview } from './scope-preview'
+import { ScopePreviewMore } from './scope-preview-more'
 
 /** A stand-in for a host-rendered preview: the row must place it, not build it. */
-const samplePreview = (id: string) => createElement('div', { 'data-slot': 'scope-preview', 'data-testid': `preview-${id}` }, id)
+const samplePreview = (id: string) =>
+	createElement('div', { key: id, 'data-slot': 'scope-preview', 'data-testid': `preview-${id}` }, id)
 
 /** The card's own element, for assertions that must not see past its boundary. */
 const scopeCardMarkup = (markup: string): string => {
@@ -31,9 +39,15 @@ const scopeCardMarkup = (markup: string): string => {
 	return markup.slice(open, close)
 }
 
+/** How many previews the card rendered, by the stand-in's test id. */
+const previewCount = (markup: string): number => (markup.match(/data-testid="preview-/g) ?? []).length
+
+/** The open tags of every element carrying `slot`, so their classes can be read. */
+const openTags = (markup: string, slot: string): string[] => markup.match(new RegExp(`<[^>]*data-slot="${slot}"[^>]*>`, 'g')) ?? []
+
 describe('ScopeRow', () => {
 	test('renders a bounded card: a visible boundary around the scope', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }))
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte', previews: [] }))
 		expect(markup).toContain('data-testid="widget-scope-row-atelier-norte"')
 		expect(markup).toContain('data-scope="seller"')
 		// The boundary is the app's own bordered surface treatment.
@@ -45,12 +59,12 @@ describe('ScopeRow', () => {
 	})
 
 	test('a seller row leads with an avatar, a collection/category with a glyph', () => {
-		const seller = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }))
+		const seller = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte', previews: [] }))
 		expect(scopeCardMarkup(seller)).toContain('data-slot="avatar"')
 		expect(seller).not.toContain('data-slot="scope-card-glyph"')
 
 		for (const scope of ['collection', 'category'] as const) {
-			const markup = renderToStaticMarkup(createElement(ScopeRow, { scope, title: 'Kiln & Co' }))
+			const markup = renderToStaticMarkup(createElement(ScopeRow, { scope, title: 'Kiln & Co', previews: [] }))
 			expect(scopeCardMarkup(markup)).toContain('data-slot="scope-card-glyph"')
 			expect(scopeCardMarkup(markup)).not.toContain('data-slot="avatar"')
 		}
@@ -58,7 +72,7 @@ describe('ScopeRow', () => {
 
 	test('shows the resolved name over the wire fallback heading', () => {
 		const markup = renderToStaticMarkup(
-			createElement(ScopeRow, { scope: 'seller', title: 'npub1abcd…wxyz', name: 'atelier-norte' }),
+			createElement(ScopeRow, { scope: 'seller', title: 'npub1abcd…wxyz', name: 'atelier-norte', previews: [] }),
 		)
 		expect(scopeCardMarkup(markup)).toContain('atelier-norte')
 		// The avatar disc carries the resolved name's own initial.
@@ -68,13 +82,13 @@ describe('ScopeRow', () => {
 	})
 
 	test('renders no count when the service stated none, rather than a zero', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art' }))
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art', previews: [] }))
 		expect(markup).not.toContain('data-slot="scope-card-count"')
 		expect(markup).not.toContain('listings')
 	})
 
 	test('states the population the service counted, in its own word', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'collection', title: 'Kiln & Co', count: 1234 }))
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'collection', title: 'Kiln & Co', count: 1234, previews: [] }))
 		expect(markup).toContain('data-slot="scope-card-count"')
 		expect(markup).toContain('1,234 listings')
 	})
@@ -83,20 +97,24 @@ describe('ScopeRow', () => {
 		// Measured live: a shop that publishes one listing per size states 344
 		// listings for 25 products. The header states both, each in its own word.
 		const markup = renderToStaticMarkup(
-			createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', count: 344, productCount: 25 }),
+			createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', count: 344, productCount: 25, previews: [] }),
 		)
 		expect(markup).toContain('25 products · 344 listings')
 	})
 
 	test('states the product count alone when the service stated no listing count', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', productCount: 25 }))
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', productCount: 25, previews: [] }))
 		expect(markup).toContain('25 products')
 		expect(markup).not.toContain('listings')
 	})
 
 	test('renders the host’s previews inside the card body', () => {
 		const markup = renderToStaticMarkup(
-			createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }, samplePreview('one'), samplePreview('two')),
+			createElement(ScopeRow, {
+				scope: 'seller',
+				title: 'atelier-norte',
+				previews: [samplePreview('one'), samplePreview('two')],
+			}),
 		)
 		expect(markup).toContain('data-slot="scope-card-previews"')
 		expect(markup).toContain('preview-one')
@@ -105,28 +123,117 @@ describe('ScopeRow', () => {
 
 	test('never renders a product card inside the scope card', () => {
 		const markup = renderToStaticMarkup(
-			createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }, samplePreview('one')),
+			createElement(ScopeRow, {
+				scope: 'seller',
+				title: 'atelier-norte',
+				previews: [samplePreview('one')],
+			}),
 		)
 		expect(scopeCardMarkup(markup)).not.toContain('data-slot="product-card"')
 	})
 
 	test('links the heading, and `See all →`, to the scope’s own destination', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte', href: '/profile/abcdef01' }))
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte', href: '/profile/abcdef01', previews: [] }),
+		)
 		// The heading and `See all →` both lead to the same place: the scope's page.
 		expect(markup.match(/href="\/profile\/abcdef01"/g)).toHaveLength(2)
 		expect(markup).toContain('See all →')
 	})
 
 	test('renders no `See all →` when the row has nowhere to go', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art' }))
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art', previews: [] }))
 		expect(markup).not.toContain('See all')
 	})
 
 	test('sets no col-span: the host owns the row’s width', () => {
-		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art', className: 'col-span-full' }))
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'category', title: 'Art', className: 'col-span-full', previews: [] }),
+		)
 		// The caller's own class is honoured, and nothing here adds a second one.
 		expect(markup.match(/col-span-full/g)).toHaveLength(1)
 	})
+
+	test('renders six previews plus the `+N` tile when the scope states more than the strip shows', () => {
+		const previews = ['one', 'two', 'three', 'four', 'five', 'six'].map(samplePreview)
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', count: 344, productCount: 25, previews }),
+		)
+		// The static render has no layout, so the card assumes the widest strip:
+		// six previews and the closing tile. The placeholder states the same
+		// population the header states — 25 products, not 344 listings.
+		expect(previewCount(markup)).toBe(6)
+		expect(markup).toContain('25 products · 344 listings')
+		expect(markup).toContain('data-slot="scope-preview-more"')
+		expect(markup).toContain('+19 more products')
+		expect(markup).not.toContain('+338 more products')
+	})
+
+	test('a category states its single population in the placeholder', () => {
+		const previews = ['one', 'two', 'three', 'four', 'five', 'six'].map(samplePreview)
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art', count: 37, previews }))
+		expect(markup).toContain('+31 more products')
+	})
+
+	test('a seller without a product count falls back to its listing count', () => {
+		const previews = ['one', 'two', 'three', 'four', 'five', 'six'].map(samplePreview)
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', count: 344, previews }))
+		expect(markup).toContain('+338 more products')
+	})
+
+	test('states the overflow with thousands separators', () => {
+		const previews = ['one', 'two', 'three', 'four', 'five', 'six'].map(samplePreview)
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'collection', title: 'Kiln & Co', count: 1234, previews }))
+		expect(markup).toContain('+1,228 more products')
+	})
+
+	test('renders no placeholder when the scope states no more than the strip shows', () => {
+		const six = ['one', 'two', 'three', 'four', 'five', 'six'].map(samplePreview)
+		const equal = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', count: 344, productCount: 6, previews: six }),
+		)
+		expect(equal).not.toContain('data-slot="scope-preview-more"')
+		expect(previewCount(equal)).toBe(6)
+	})
+
+	test('renders no placeholder when the service states no count', () => {
+		const eight = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].map(samplePreview)
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art', previews: eight }))
+		// Without a stated population the strip spends every slot on previews, and
+		// the widest row still caps at seven.
+		expect(previewCount(markup)).toBe(7)
+		expect(markup).not.toContain('data-slot="scope-preview-more"')
+	})
+
+	test('keeps the strip to one row: no wrap, clipped, tiles never shrink', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, {
+				scope: 'seller',
+				title: 'satoshoes',
+				count: 344,
+				previews: [
+					createElement(ScopePreview, { key: 'one', href: '/p/one', title: 'Mug' }),
+					createElement(ScopePreview, { key: 'two', href: '/p/two', title: 'Bowl' }),
+				],
+			}),
+		)
+
+		const strip = openTags(markup, 'scope-card-previews')
+		expect(strip).toHaveLength(1)
+		// Flex rows default to nowrap; the clip keeps an over-wide row in its lane.
+		expect(strip[0]).toContain('flex')
+		expect(strip[0]).toContain('gap-3')
+		expect(strip[0]).toContain('overflow-hidden')
+
+		const previews = openTags(markup, 'scope-preview')
+		expect(previews).toHaveLength(2)
+		for (const tag of previews) expect(tag).toContain('shrink-0')
+
+		const more = openTags(markup, 'scope-preview-more')
+		expect(more).toHaveLength(1)
+		expect(more[0]).toContain('shrink-0')
+	})
+
 })
 
 // ---------------------------------------------------------------------------
@@ -199,6 +306,7 @@ describe('ScopeRow — See all →', () => {
 				createElement(ScopeRow, {
 					scope: 'collection',
 					title: 'Kiln & Co',
+					previews: [],
 					onSeeAll: () => {
 						fired += 1
 					},

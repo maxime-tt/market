@@ -8,9 +8,11 @@
  * shot, a two-line title and, when the listing states one, a muted price. No
  * seller line, no row menu, no add-to-cart, no stock note, no card chrome.
  *
- * The width is FIXED (`w-[132px]`, well under the results grid's 320px track),
+ * The width is FIXED (`w-[120px]`, well under the results grid's 320px track),
  * so the strip of previews cannot stretch — a scope card therefore never looks
- * like it added columns to the results grid.
+ * like it added columns to the results grid. Measured live: a 1000px card's
+ * strip is 966px wide; at 120px it fits seven tiles (7 × 120 + 6 × 12 = 912),
+ * the intended six products plus the scope's closing `+N` tile.
  *
  * Props only: the host resolves the profile and the price display, exactly as
  * it does for a result card.
@@ -46,7 +48,7 @@ export const ScopePreview: FC<ScopePreviewProps> = ({ href, title, image, priceL
 	<a
 		data-slot="scope-preview"
 		href={href}
-		className={cn('group flex w-[132px] shrink-0 flex-col gap-1.5', className)}
+		className={cn('group flex w-[120px] shrink-0 flex-col gap-1.5', className)}
 	>
 		<span
 			data-slot="scope-preview-shot"

@@ -517,6 +517,89 @@ function rowsFromHits(hits: readonly RabbitHoleHit[], products: readonly BrowseP
 }
 
 // ---------------------------------------------------------------------------
+// The spacing rule — how far apart a scope card sits in the results grid
+// ---------------------------------------------------------------------------
+
+/**
+ * How many GRID ROWS of products must precede the FIRST scope card.
+ *
+ * The unit is a ROW of the results grid, not a card: the grid is 3 columns at
+ * ≥1024px, 2 at ≥640px and 1 below, and the HOST measures that column count and
+ * passes it to {@link spaceScopeRows}. A grid row is therefore `columns` cards,
+ * which is why this number is multiplied by the measured count.
+ */
+export const SCOPE_ROWS_BEFORE_FIRST = 3
+
+/** How many GRID ROWS of products must separate two scope cards (same unit as {@link SCOPE_ROWS_BEFORE_FIRST}). */
+export const SCOPE_ROWS_BETWEEN = 2
+
+/**
+ * The page's rows, with every scope row placed where the grid can hold it.
+ *
+ * WHY this runs in the host and not here: only the renderer knows how many
+ * columns the grid has right now, and the rule is stated in GRID ROWS —
+ * {@link SCOPE_ROWS_BEFORE_FIRST} rows of products before the first scope row
+ * and {@link SCOPE_ROWS_BETWEEN} rows between any two. The host measures the
+ * column count and calls this; the client states the frame's own order.
+ *
+ * The product rows never move: same order, same positions. A scope row is never
+ * dropped and never overtaken — it waits in a FIFO queue, in frame order, and is
+ * placed at the FIRST position where the gap is satisfied:
+ * `SCOPE_ROWS_BEFORE_FIRST * columns` products since the top of the page for the
+ * first card, and `SCOPE_ROWS_BETWEEN * columns` since the previous placed one
+ * for any later card. A card the frame states too early is therefore PUSHED
+ * DOWN, not sent to the end: the counter resets on every placement, so each card
+ * keeps its own distance instead of the next one riding the surplus.
+ *
+ * The trailing append only ever runs for a page that RUNS OUT of products —
+ * whatever is still waiting then goes after the last product row, in frame
+ * order.
+ *
+ * `columns < 1` is treated as 1: a caller that has not measured the grid yet
+ * gets the single-column rule rather than a page whose scope rows all pile up at
+ * the bottom.
+ *
+ * Pure and total: the output is the input's rows, permuted — never dropped,
+ * never duplicated.
+ */
+export function spaceScopeRows(rows: BrowseSearchRow[], columns: number): BrowseSearchRow[] {
+	const perRow = columns < 1 ? 1 : Math.floor(columns)
+	const placed: BrowseSearchRow[] = []
+	const pending: BrowseSearchRow[] = []
+	// Products placed since the last PLACED scope row — what the card at the head
+	// of the queue is measured against.
+	let productsSinceScope = 0
+	let scopesPlaced = 0
+	/** Place from the queue, one card at a time, while the head's gap is satisfied. */
+	const flush = (): void => {
+		for (;;) {
+			const next = pending[0]
+			if (next === undefined) return
+			const required = (scopesPlaced === 0 ? SCOPE_ROWS_BEFORE_FIRST : SCOPE_ROWS_BETWEEN) * perRow
+			if (productsSinceScope < required) return
+			pending.shift()
+			placed.push(next)
+			scopesPlaced++
+			productsSinceScope = 0
+		}
+	}
+	for (const row of rows) {
+		if (row.kind === 'scope') {
+			pending.push(row)
+			flush()
+			continue
+		}
+		placed.push(row)
+		productsSinceScope++
+		flush()
+	}
+	// The page ran out of products: the cards still waiting go after the last
+	// product row, in frame order. Never dropped.
+	placed.push(...pending)
+	return placed
+}
+
+// ---------------------------------------------------------------------------
 // Request / response
 // ---------------------------------------------------------------------------
 
@@ -605,6 +688,20 @@ export interface RabbitHoleStreamStats {
 	relaysSeen: string[]
 	/** Always `false`: this snapshot is not a verdict. */
 	complete: false
+	/**
+	 * The page's own rows so far, in the frame's own order — the SAME composer
+	 * and the same rules the settled result's `rows` use ({@link rowsFromHits}),
+	 * over the products this snapshot states.
+	 *
+	 * WHY it rides the snapshot: a scope row is made of a `search` frame's own
+	 * scope hit, and those hits are on the wire before any relay answers. A host
+	 * that had to wait for the settled result could paint the bucket cards only
+	 * at the end of the read — exactly the gating the index paint removes.
+	 *
+	 * `undefined` until a `search` frame has arrived: a scope row exists only in
+	 * that frame's own order, so there is no page to state before it.
+	 */
+	rows?: BrowseSearchRow[]
 }
 
 /** What a read had delivered when it stopped before its verdict. */
@@ -668,7 +765,9 @@ export interface RabbitHoleSearchOptions {
 	 *
 	 * The products come from the same mapper and family collapse the settled
 	 * result uses, so a streamed card and the settled card for the same event
-	 * cannot disagree. Two honest limits:
+	 * cannot disagree. `stats.rows` states the page's own rows over those
+	 * products — the `search` frame's scope rows included, so a host paints the
+	 * bucket cards at index time. Two honest limits:
 	 *  - family rows are WITHHELD from snapshots (a family's row can still
 	 *    change identity while its parent is in flight, so a partial states no
 	 *    family at all; the settled result states it) — and a slim hit cannot
@@ -979,11 +1078,18 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	const emitProgress = (): void => {
 		if (!progressDirty || !ctx.onProducts) return
 		progressDirty = false
-		ctx.onProducts(toStreamedProducts(), {
+		const products = toStreamedProducts()
+		ctx.onProducts(products, {
 			eventsDelivered: deliveredEvents.length,
 			relaysAnswered: relaysAnswered(),
 			relaysSeen: [...relayOrder],
 			complete: false,
+			// The page's own rows, from the SAME composer the settled result
+			// uses, over the products known at this instant. The `search` frame
+			// lands first, so its scope rows are stated here — and a host paints
+			// the bucket cards before any relay has answered, instead of waiting
+			// for the read to settle.
+			rows: frameHits ? rowsFromHits(frameHits, products) : undefined,
 		})
 	}
 
@@ -1046,8 +1152,10 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				}
 				// Painted even when it is the only frame the read ever delivers
 				// — a visitor sees the index's answer without waiting for a
-				// relay to answer at all.
-				if (indexEvents.length > 0) progressDirty = true
+				// relay to answer at all. A frame of SCOPE hits alone paints
+				// too: a bucket card is made of its own hit and its sample, so
+				// an empty `indexEvents` is not "nothing to show".
+				if (indexEvents.length > 0 || hits.length > 0) progressDirty = true
 				break
 			}
 			case 'relay':

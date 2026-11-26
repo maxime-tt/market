@@ -850,6 +850,160 @@ describe('progressive browse search', () => {
 		expect(result.incomplete).toBeUndefined()
 	})
 
+	/**
+	 * The page's own rows on the snapshot, not only on the settled result: a
+	 * bucket card is made of a `search` frame's scope hit, and those hits are on
+	 * the wire before any relay answers.
+	 */
+	test('the published progress carries the frame’s rows, the scope rows included', async () => {
+		configureBrowseSearch({ provider: 'rabbithole' })
+		const key = browseSearchQueryOptions('ceramic mug', 100).queryKey
+		const sellerPubkey = 'c'.repeat(64)
+
+		const encoder = new TextEncoder()
+		let openGate: () => void = () => {}
+		const gate = new Promise<void>((resolve) => {
+			openGate = resolve
+		})
+		const body = new ReadableStream<Uint8Array>({
+			async start(controller) {
+				controller.enqueue(
+					encoder.encode(
+						`${JSON.stringify({
+							type: 'search',
+							candidateCount: 2,
+							hits: [
+								{
+									coordinate: `30402:${sellerPubkey}:rh-mug`,
+									event_id: 'rh-mug',
+									title: 'Ceramic Mug',
+									pubkey: sellerPubkey,
+									price_amount: 999,
+									currency: 'SATS',
+									category_tags: [],
+									relays_seen: ['wss://a'],
+									created_at: 1_700_000_000,
+								},
+								{
+									type: 'seller',
+									pubkey: sellerPubkey,
+									name: 'kiln',
+									display_name: 'Kiln & Co',
+									listing_count: 12,
+									sample: [
+										{
+											coordinate: `30402:${sellerPubkey}:rh-bowl`,
+											event_id: 'rh-bowl',
+											title: 'Sample Bowl',
+											pubkey: sellerPubkey,
+											price_amount: 1200,
+											currency: 'SATS',
+											category_tags: [],
+											relays_seen: [],
+											created_at: 1_700_000_000,
+										},
+									],
+								},
+							],
+						})}\n`,
+					),
+				)
+				// Everything else waits for the test: the page must be readable
+				// while the read is still open on the wire.
+				await gate
+				controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'event', event: rhEvent })}\n`))
+				controller.enqueue(encoder.encode(`${rhOutcome('complete', ['wss://a'], [])}\n`))
+				controller.close()
+			},
+		})
+		stubFetch(async () => new Response(body))
+
+		const pending = runQueryFn('ceramic mug')
+		await waitFor(() => (getBrowseSearchProgress(key)?.rows?.length ?? 0) === 2)
+
+		const snapshot = getBrowseSearchProgress(key)
+		// The page is on the snapshot in the frame's own order: the listing row,
+		// then the seller's bucket row — and no relay has answered yet.
+		expect(snapshot?.rows?.map((row) => row.kind)).toEqual(['product', 'scope'])
+		expect(snapshot?.eventsDelivered).toBe(0)
+		expect(snapshot?.complete).toBe(false)
+		// The bucket's sample is drawn by the bucket row, never as a product of
+		// its own.
+		expect(snapshot?.products.map((product) => product.id)).toEqual(['rh-mug'])
+
+		openGate()
+		const result = await pending
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'scope'])
+		expect(result.products.map((product) => product.id)).toEqual(['rh-mug'])
+	})
+
+	test('a frame of SCOPE hits alone still publishes a snapshot — the bucket row IS the content', async () => {
+		// No listing hit at all: the sample listing is drawn by its bucket row, so
+		// `products` is empty while the page has a row to paint. A store that
+		// judged a snapshot by its products alone would report "nothing yet" and
+		// the bucket would paint only when the read settled.
+		configureBrowseSearch({ provider: 'rabbithole' })
+		const key = browseSearchQueryOptions('kiln', 100).queryKey
+		const sellerPubkey = 'c'.repeat(64)
+
+		const encoder = new TextEncoder()
+		let openGate: () => void = () => {}
+		const gate = new Promise<void>((resolve) => {
+			openGate = resolve
+		})
+		const body = new ReadableStream<Uint8Array>({
+			async start(controller) {
+				controller.enqueue(
+					encoder.encode(
+						`${JSON.stringify({
+							type: 'search',
+							candidateCount: 0,
+							hits: [
+								{
+									type: 'seller',
+									pubkey: sellerPubkey,
+									name: 'kiln',
+									display_name: 'Kiln & Co',
+									listing_count: 12,
+									sample: [
+										{
+											coordinate: `30402:${sellerPubkey}:rh-bowl`,
+											event_id: 'rh-bowl',
+											title: 'Sample Bowl',
+											pubkey: sellerPubkey,
+											price_amount: 1200,
+											currency: 'SATS',
+											category_tags: [],
+											relays_seen: [],
+											created_at: 1_700_000_000,
+										},
+									],
+								},
+							],
+						})}\n`,
+					),
+				)
+				await gate
+				controller.enqueue(encoder.encode(`${rhOutcome('complete', ['wss://a'], [])}\n`))
+				controller.close()
+			},
+		})
+		stubFetch(async () => new Response(body))
+
+		const pending = runQueryFn('kiln')
+		await waitFor(() => (getBrowseSearchProgress(key)?.rows?.length ?? 0) === 1)
+
+		const snapshot = getBrowseSearchProgress(key)
+		expect(snapshot?.rows?.map((row) => row.kind)).toEqual(['scope'])
+		expect(snapshot?.products).toEqual([])
+		expect(snapshot?.complete).toBe(false)
+
+		openGate()
+		const result = await pending
+		expect(result.rows?.map((row) => row.kind)).toEqual(['scope'])
+		expect(result.products).toEqual([])
+	})
+
 	test('a snapshot is scoped to its own query key — another search never sees it', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
 		const mugKey = browseSearchQueryOptions('ceramic mug', 100).queryKey

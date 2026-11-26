@@ -35,7 +35,7 @@ import { isValidHexKey } from '@sdk/core/utils/utils'
 import { filterBlacklistedEvents } from '@sdk/config/blacklist'
 import { buildProductListFilter, isProductListed } from '@sdk/commerce/discovery'
 // Shared shapes and the canonical kind-30402 mappers (also used by the client).
-import { collapseProductFamilyEvents, type BrowseProduct, type BrowseSearchResult } from './browseProductMap'
+import { collapseProductFamilyEvents, type BrowseProduct, type BrowseSearchResult, type BrowseSearchRow } from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
 import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/commerce/discovery'
 // The product cache's own key set — the detail page resolves a URL code against it.
@@ -149,6 +149,19 @@ export interface BrowseSearchProgress {
 	relaysSeen: string[]
 	/** Always `false`: a snapshot from a running read is never a verdict. */
 	complete: false
+	/**
+	 * The page's own rows in the frame's own order, when the provider states
+	 * one — the SAME rows the settled result carries, from the same composer,
+	 * over the products this snapshot states.
+	 *
+	 * WHY it is here rather than only on the settled result: a `search` frame's
+	 * scope hits are what a bucket card is made of, and they land before any
+	 * relay answers. A host that had to wait for the read to settle could paint
+	 * the buckets only at the end of a seconds-long fan-out. Absent when no
+	 * provider states a page (the local stream interleaves nothing): a consumer
+	 * then renders `products` as single cards, exactly as before.
+	 */
+	rows?: BrowseSearchRow[]
 }
 
 /** What a read that has not delivered anything yet says — a stable identity, so `useSyncExternalStore` sees no change. */
@@ -196,10 +209,17 @@ function getProgressByKey(key: string): BrowseSearchProgress | null {
 	// `eventsDelivered` is 0 and no relay has been heard from — a rule keyed on
 	// those two alone would hide the paint and leave the grid empty until the
 	// fan-out answered, which is exactly the gating this snapshot exists to
-	// remove. The empty snapshot still reports `null`, so "said nothing yet" and
-	// "nothing to show" stay the same state.
+	// remove. A frame of SCOPE hits alone is the case that makes `rows` a
+	// condition of its own: its samples are bucket-card content, not products,
+	// so `products` is empty while the page has a row to paint. The empty
+	// snapshot still reports `null`, so "said nothing yet" and "nothing to show"
+	// stay the same state.
 	const hasContent =
-		snapshot !== undefined && (snapshot.products.length > 0 || snapshot.eventsDelivered > 0 || snapshot.relaysSeen.length > 0)
+		snapshot !== undefined &&
+		(snapshot.products.length > 0 ||
+			snapshot.eventsDelivered > 0 ||
+			snapshot.relaysSeen.length > 0 ||
+			(snapshot.rows?.length ?? 0) > 0)
 	return hasContent ? snapshot : null
 }
 
@@ -355,6 +375,10 @@ export function browseSearchQueryOptions(query: string, limit = 100) {
 									relaysAnswered: stats.relaysAnswered,
 									relaysSeen: stats.relaysSeen,
 									complete: false,
+									// The page's own rows ride the snapshot, from the
+									// client's own composer: the `search` frame's scope
+									// rows are here before any relay has answered.
+									rows: stats.rows,
 								}),
 						},
 					)

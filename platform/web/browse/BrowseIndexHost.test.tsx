@@ -30,6 +30,7 @@ let searchError = false
 /** The still-running read's snapshot: the products delivered so far (null once nothing has arrived). */
 let searchProgress: {
 	products: BrowseProduct[]
+	rows?: BrowseSearchRow[]
 	eventsDelivered: number
 	relaysAnswered: string[]
 	relaysSeen: string[]
@@ -378,17 +379,68 @@ describe('BrowseIndexHost interleaved rows', () => {
 		return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('</section>', at))
 	}
 
-	test('renders the frame order — a listing row, a scope row, a listing row', () => {
+	/**
+	 * The spacing rule, at the default column count. A static render has no DOM to
+	 * measure, so the host uses its default of 3 — the ≥1024px layout — and the
+	 * scope row must sit after THREE GRID ROWS of products, i.e. nine cards, not
+	 * wherever the frame happened to interleave it.
+	 */
+	test('a scope row is placed after three grid rows of products at the default 3 columns', () => {
+		const nine: BrowseProduct[] = Array.from({ length: 9 }, (_, i) => ({
+			...CERAMIC_BALL,
+			id: `p-${i}`,
+			eventId: `evt-p-${i}`,
+			title: `Product ${i}`,
+		}))
+		searchData = {
+			products: nine,
+			eose: ['wss://local'],
+			pending: [],
+			rows: [
+				...nine.map((product): BrowseSearchRow => ({ kind: 'product', product })),
+				{ kind: 'scope', scope: 'seller', title: 'Porto Ceramics', pubkey: PUBKEY_A, count: 12, products: [SAMPLE] },
+				{ kind: 'product', product: POUR_OVER },
+			],
+		}
+
+		const markup = renderHost({ q: 'ceramic' })
+		const ninth = markup.indexOf('data-testid="widget-product-card-p-8"')
+		const scope = markup.indexOf('data-slot="search-scope-row"')
+		const trailing = markup.indexOf('data-testid="widget-product-card-pour-over"')
+
+		expect(ninth).toBeGreaterThan(-1)
+		// Nine product cards — three grid rows at 3 columns — precede the scope row…
+		expect(scope).toBeGreaterThan(ninth)
+		// …and the listing that followed the scope row in the frame lands after it.
+		expect(trailing).toBeGreaterThan(scope)
+	})
+
+	test('a scope card renders its sample listings through `previews`, not children', () => {
 		searchData = ROWS_RESULT
 		const markup = renderHost({ q: 'ceramic' })
 
+		// The host hands the card preview NODES; the card owns the measured cap.
+		const card = scopeCardMarkup(markup)
+		expect(card).toContain('data-slot="scope-preview"')
+		expect(card).toContain('Speckled Tumbler')
+		expect(card).toContain(`href="${browseProductHref(SAMPLE)}"`)
+	})
+
+	test('an unplaceable scope row is deferred, never dropped — and later rows keep their order', () => {
+		searchData = ROWS_RESULT // one product, then the scope row
+		const markup = renderHost({ q: 'ceramic' })
+
+		// One product cannot fill the three rows the first scope card needs, so the
+		// scope row is deferred to the end — behind BOTH listings, not dropped.
 		const first = markup.indexOf('data-testid="widget-product-card-ceramic-ball"')
+		const second = markup.indexOf('data-testid="widget-product-card-pour-over"')
 		const scope = markup.indexOf('data-slot="search-scope-row"')
-		const last = markup.indexOf('data-testid="widget-product-card-pour-over"')
 
 		expect(first).toBeGreaterThan(-1)
-		expect(scope).toBeGreaterThan(first)
-		expect(last).toBeGreaterThan(scope)
+		expect(second).toBeGreaterThan(first)
+		expect(scope).toBeGreaterThan(second)
+		// Still rendered, with its previews intact.
+		expect(markup).toContain('data-testid="widget-scope-row-Porto Ceramics"')
 	})
 
 	test('a listing row renders exactly one card', () => {
@@ -615,6 +667,36 @@ describe('BrowseIndexHost streaming results', () => {
 		expect(markup).toContain('so far')
 		// Never the verdict sentence over a read that has not finished.
 		expect(markup).not.toContain('responded with')
+	})
+
+	test('paints the scope rows from `progress.rows` before the read settles, and the settled rows win', () => {
+		searchData = null
+		searchLoading = true
+		searchProgress = {
+			products: [CERAMIC_BALL],
+			rows: [
+				{ kind: 'product', product: CERAMIC_BALL },
+				{ kind: 'scope', scope: 'seller', title: 'Progress Seller', pubkey: PUBKEY_A, count: 4, products: [SAMPLE] },
+			],
+			eventsDelivered: 1,
+			relaysAnswered: ['wss://a'],
+			relaysSeen: ['wss://a'],
+			complete: false,
+		}
+
+		const streaming = renderHost()
+		// The bucket card is on screen with the `search` frame, before any verdict.
+		expect(streaming).toContain('data-slot="search-scope-row"')
+		expect(streaming).toContain('data-testid="widget-scope-row-Progress Seller"')
+
+		// The settled frame's own page replaces the snapshot once it lands.
+		searchData = ROWS_RESULT
+		searchLoading = false
+		searchProgress = null
+
+		const settled = renderHost()
+		expect(settled).toContain('data-testid="widget-scope-row-Porto Ceramics"')
+		expect(settled).not.toContain('Progress Seller')
 	})
 
 	test('a read that stopped without a verdict says so, and never states a count as the answer', () => {

@@ -20,7 +20,7 @@ describe('ScopePreview', () => {
 		expect(markup).toContain('Speckled Tumbler')
 		// A fixed width under the results grid's 320px track: a scope card can
 		// never stretch the grid.
-		expect(markup).toContain('w-[132px]')
+		expect(markup).toContain('w-[120px]')
 		expect(markup).toContain('line-clamp-2')
 	})
 

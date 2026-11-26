@@ -13,7 +13,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { formatPubkeyShort } from '@sdk/core/nostr/pubkeyDisplay'
-import type { BrowseProduct } from './browseProductMap'
+import { mapProduct, type BrowseProduct, type BrowseSearchRow } from './browseProductMap'
 import {
 	clampRabbitHoleLimit,
 	rabbitholeSearch,
@@ -22,6 +22,9 @@ import {
 	RABBITHOLE_LIMITS,
 	RABBITHOLE_SERVICE_TOTAL_DEADLINE_MS,
 	RABBITHOLE_TIMEOUT_HEADROOM_MS,
+	SCOPE_ROWS_BEFORE_FIRST,
+	SCOPE_ROWS_BETWEEN,
+	spaceScopeRows,
 } from './rabbitholeClient'
 
 // ---------------------------------------------------------------------------
@@ -1125,6 +1128,80 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 		// path is not an image source a card may paint.
 		expect(result.products.every((product) => product.image === undefined)).toBe(true)
 	})
+
+	test('a snapshot states the frame’s rows — scope rows included — before any relay event', async () => {
+		// The gate is the assertion: the rest of the stream does not exist on the
+		// wire until the FIRST snapshot has been handed over, so a client that
+		// composed the page only at settle time cannot pass this.
+		const sellerPubkey = 'b'.repeat(64)
+		const stream = gatedResponse(
+			[
+				JSON.stringify({
+					type: 'search',
+					candidateCount: 3,
+					hits: [
+						indexHit('e1', 'Index Mug'),
+						sellerHit(sellerPubkey, { sample: [indexHit('s1', 'Sample Bowl')] }),
+						indexHit('e2', 'Index Bowl'),
+					],
+				}),
+			],
+			[JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }), outcomeFrame('complete', ['wss://nos.lol'], [])],
+		)
+
+		const snapshots: Array<{ kinds: string[]; ids: string[]; eventsDelivered: number; relaysSeen: number }> = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(stream.response),
+				onProducts: (products, stats) => {
+					snapshots.push({
+						kinds: (stats.rows ?? []).map((row) => row.kind),
+						ids: products.map((product) => product.id),
+						eventsDelivered: stats.eventsDelivered,
+						relaysSeen: stats.relaysSeen.length,
+					})
+					if (snapshots.length === 1) stream.open()
+				},
+			},
+		)
+
+		// The FIRST snapshot is the index frame alone: the bucket row is already
+		// on the page, and no relay has been heard from.
+		const first = snapshots[0]!
+		expect(first.eventsDelivered).toBe(0)
+		expect(first.relaysSeen).toBe(0)
+		expect(first.ids).toEqual(['e1', 'e2'])
+		expect(first.kinds).toEqual(['product', 'scope', 'product'])
+		// The snapshot's page and the settled page are the same page, kind for
+		// kind — one composer feeds both.
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'scope', 'product'])
+	})
+
+	test('a frame of SCOPE hits alone still states a snapshot — its samples are page content', async () => {
+		// No listing hit at all: `products` is empty (a sample listing is drawn by
+		// its bucket row, not as a product of its own), yet the page has a row to
+		// paint. A snapshot rule keyed on products alone would hide it.
+		const sellerPubkey = 'b'.repeat(64)
+		const stream = gatedResponse(
+			[JSON.stringify({ type: 'search', candidateCount: 0, hits: [sellerHit(sellerPubkey, { sample: [indexHit('s1', 'Sample Bowl')] })] })],
+			[outcomeFrame('complete', ['wss://nos.lol'], [])],
+		)
+
+		const snapshots: Array<{ kinds: string[]; ids: string[] }> = []
+		await rabbitholeSearch(
+			{ q: 'kiln' },
+			{
+				fetchImpl: fetchReturning(stream.response),
+				onProducts: (products, stats) => {
+					snapshots.push({ kinds: (stats.rows ?? []).map((row) => row.kind), ids: products.map((product) => product.id) })
+					if (snapshots.length === 1) stream.open()
+				},
+			},
+		)
+
+		expect(snapshots[0]).toEqual({ kinds: ['scope'], ids: [] })
+	})
 })
 
 // ---------------------------------------------------------------------------
@@ -1555,5 +1632,167 @@ describe('rabbitholeSearch — the interleaved page', () => {
 		expect(result.rows?.map((row) => (row.kind === 'product' ? row.product.eventId : null))).toEqual(['e1', 'stray'])
 		// Nothing lost, nothing twice.
 		expect(result.rows).toHaveLength(result.products.length)
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The spacing rule — how far apart a scope card sits in the results grid
+// ---------------------------------------------------------------------------
+
+/** A product row for the spacing fixtures: a real mapped product, the shape the composer states. */
+function productRow(id: string): BrowseSearchRow {
+	return { kind: 'product', product: mapProduct(productEvent(id, `Product ${id}`))! }
+}
+
+/** `count` product rows, ids `<prefix>1..count` — the grid rows the spacing rule counts. */
+function productRows(prefix: string, count: number): BrowseSearchRow[] {
+	return Array.from({ length: count }, (_, index) => productRow(`${prefix}${index + 1}`))
+}
+
+/** A scope row for the spacing fixtures: a seller bucket with one sample card. */
+function scopeRow(id: string): BrowseSearchRow {
+	return {
+		kind: 'scope',
+		scope: 'seller',
+		title: id,
+		href: `/profile/${id}`,
+		count: 1,
+		products: [mapProduct(productEvent(`${id}-sample`, `Sample ${id}`))!],
+	}
+}
+
+/** A row's identity in the spacing assertions: a product's id, or a scope's title. */
+function rowKey(row: BrowseSearchRow): string {
+	return row.kind === 'product' ? row.product.id : row.title
+}
+
+describe('spaceScopeRows — the grid spacing rule', () => {
+	test('states the rule in GRID ROWS: 3 before the first scope card, 2 between any two', () => {
+		expect(SCOPE_ROWS_BEFORE_FIRST).toBe(3)
+		expect(SCOPE_ROWS_BETWEEN).toBe(2)
+	})
+
+	test('places the first scope card only after 3 grid rows of products — 9 cards at 3 columns, 3 at 1', () => {
+		const oneColumn = [...productRows('p', 3), scopeRow('s1')]
+		expect(spaceScopeRows(oneColumn, 1).map(rowKey)).toEqual(['p1', 'p2', 'p3', 's1'])
+		// One grid row short at 1 column is pushed down to the end of the page:
+		// there is no fourth product for it to wait behind.
+		expect(spaceScopeRows([...productRows('p', 2), scopeRow('s1')], 1).map(rowKey)).toEqual(['p1', 'p2', 's1'])
+
+		const threeColumns = [...productRows('p', 9), scopeRow('s1')]
+		const spaced = spaceScopeRows(threeColumns, 3)
+		expect(spaced.map(rowKey)).toEqual([...productRows('p', 9).map(rowKey), 's1'])
+		// The very row object, in the very place: nothing re-created on the way.
+		expect(spaced.at(-1)).toBe(threeColumns[9]!)
+	})
+
+	test('pushes an early scope card down to the first position its gap allows — the measured case', () => {
+		// Live on `q=bitcoin` at 3 columns, every scope card of the frame arrived
+		// before the products, and the page rendered all four consecutively after
+		// 96 products (gaps [96, 0, 0, 0]). A card stated too early must take its
+		// place where the grid can hold it instead of piling up at the bottom.
+		const early = [scopeRow('s1'), ...productRows('p', 9)]
+		const spaced = spaceScopeRows(early, 3)
+		expect(spaced.map(rowKey)).toEqual([...productRows('p', 9).map(rowKey), 's1'])
+		expect(spaced.findIndex((row) => rowKey(row) === 's1')).toBe(9)
+		expect(spaced.at(-1)).toBe(early[0])
+
+		// Two early cards: one after 9 products, the next after 6 more — the
+		// counter resets on each placement, so the second card does not ride the
+		// first one's surplus.
+		const two = [scopeRow('s1'), ...productRows('p', 9), scopeRow('s2'), ...productRows('q', 6)]
+		const pushed = spaceScopeRows(two, 3)
+		expect(pushed.findIndex((row) => rowKey(row) === 's1')).toBe(9)
+		// `s2` sits after the sixth product of the gap (index 15), so exactly 6
+		// products separate the two cards — 2 grid rows at 3 columns.
+		expect(pushed.findIndex((row) => rowKey(row) === 's2')).toBe(16)
+		expect(pushed.slice(10, 16).map(rowKey)).toEqual(productRows('q', 6).map(rowKey))
+		expect(pushed.map(rowKey)).toEqual([
+			...productRows('p', 9).map(rowKey),
+			's1',
+			...productRows('q', 6).map(rowKey),
+			's2',
+		])
+		// A page that RUNS OUT of products still states the card — after the last
+		// product row, never dropped.
+		const short = [scopeRow('s1'), ...productRows('p', 9), scopeRow('s2'), ...productRows('q', 3)]
+		const trailing = spaceScopeRows(short, 3)
+		expect(trailing.findIndex((row) => rowKey(row) === 's1')).toBe(9)
+		expect(trailing.at(-1)).toBe(short[10])
+		expect(trailing).toHaveLength(short.length)
+	})
+
+	test('keeps two scope cards 2 grid rows apart — 6 products at 3 columns, 2 at 1', () => {
+		const threeColumns = [...productRows('a', 9), scopeRow('s1'), ...productRows('b', 6), scopeRow('s2')]
+		expect(spaceScopeRows(threeColumns, 3).map(rowKey)).toEqual([
+			...productRows('a', 9).map(rowKey),
+			's1',
+			...productRows('b', 6).map(rowKey),
+			's2',
+		])
+
+		const oneColumn = [...productRows('a', 3), scopeRow('s1'), ...productRows('b', 2), scopeRow('s2')]
+		expect(spaceScopeRows(oneColumn, 1).map(rowKey)).toEqual([...productRows('a', 3).map(rowKey), 's1', ...productRows('b', 2).map(rowKey), 's2'])
+	})
+
+	test('a second scope card one grid row short is pushed down past the product that fills its gap', () => {
+		const page = [...productRows('a', 9), scopeRow('s1'), ...productRows('b', 5), scopeRow('s2'), productRow('c1'), productRow('c2')]
+		// 5 products are 1 grid row short of 2 rows at 3 columns: `s2` waits for the
+		// next product and takes its place right after it — not after the last one.
+		expect(spaceScopeRows(page, 3).map(rowKey)).toEqual([
+			...productRows('a', 9).map(rowKey),
+			's1',
+			...productRows('b', 5).map(rowKey),
+			'c1',
+			's2',
+			'c2',
+		])
+		// The same page at 1 column holds in place: 5 products are 5 rows there.
+		expect(spaceScopeRows(page, 1).map(rowKey)).toEqual([
+			...productRows('a', 9).map(rowKey),
+			's1',
+			...productRows('b', 5).map(rowKey),
+			's2',
+			'c1',
+			'c2',
+		])
+	})
+
+	test('a scope card that opens the page is pushed down, never dropped', () => {
+		const page = [scopeRow('s1'), productRow('p1'), productRow('p2'), productRow('p3')]
+		// Nothing precedes it, so it cannot open the page: it waits and takes the
+		// first place the gap allows — here, after the third product.
+		const spaced = spaceScopeRows(page, 1)
+		expect(spaced.map(rowKey)).toEqual(['p1', 'p2', 'p3', 's1'])
+		expect(spaced).toHaveLength(page.length)
+		expect(spaced.at(-1)).toBe(page[0])
+	})
+
+	test('a waiting scope card is never overtaken — the scope rows keep their frame order', () => {
+		// Both cards arrive before any product, in frame order. `s2` must not jump
+		// ahead of `s1`, and one placement at a time means the page runs out of
+		// products before `s2`'s own 2 rows are there.
+		const page = [scopeRow('s1'), scopeRow('s2'), ...productRows('p', 3)]
+		const spaced = spaceScopeRows(page, 1)
+		expect(spaced.map(rowKey)).toEqual(['p1', 'p2', 'p3', 's1', 's2'])
+		expect(spaced.indexOf(page[0]!)).toBeLessThan(spaced.indexOf(page[1]!))
+	})
+
+	test('treats a column count below 1 as 1 — an unmeasured grid still spaces', () => {
+		const page = [...productRows('p', 3), scopeRow('s1')]
+		expect(spaceScopeRows(page, 0).map(rowKey)).toEqual(['p1', 'p2', 'p3', 's1'])
+		expect(spaceScopeRows(page, -2).map(rowKey)).toEqual(spaceScopeRows(page, 1).map(rowKey))
+	})
+
+	test('never drops or duplicates a row — the page comes back permuted', () => {
+		const page = [scopeRow('s1'), productRow('p1'), productRow('p2'), scopeRow('s2'), productRow('p3'), productRow('p4')]
+		const spaced = spaceScopeRows(page, 2)
+		expect(spaced).toHaveLength(page.length)
+		// Identity, not equality: the same row objects, each exactly once.
+		expect(new Set(spaced).size).toBe(page.length)
+		// The composer never loses a product row: every card is here, in its own
+		// order, whether or not a scope card could take its place.
+		expect(spaced.filter((row) => row.kind === 'product')).toEqual(page.filter((row) => row.kind === 'product'))
+		expect(spaced.filter((row) => row.kind === 'scope')).toEqual(page.filter((row) => row.kind === 'scope'))
 	})
 })

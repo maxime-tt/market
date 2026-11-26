@@ -20,13 +20,20 @@
  *   and then lets the link navigate; modifier-clicks and middle-click are the
  *   browser's normal link behaviour.
  *
- * The results grid renders the service's own interleaved page when the settled
- * frame carries it (`result.rows`): a listing becomes a single card, and a
- * seller / collection / category row becomes one full-width scope CARD that
- * spans every card track and draws that row's own sample listings as small
- * previews. A frame with no `rows` (the local provider) renders its `products`
- * as single cards. The frame order is the render order — the host never
- * re-sorts.
+ * The results grid renders the service's own interleaved page whenever the frame
+ * carries one (`result.rows`, or `progress.rows` from the still-running read): a
+ * listing becomes a single card, and a seller / collection / category row
+ * becomes one full-width scope CARD that spans every card track and draws that
+ * row's own sample listings as small previews. A provider-partial now states its
+ * page, so the bucket cards paint with the `search` frame — before any relay
+ * answers — and the settled result replaces them in place. A frame with no page
+ * (the local provider) renders its `products` as single cards.
+ *
+ * The frame's own order is kept for the product rows, but the scope rows are
+ * SPACED by the grid's measured column count: the spacing rule is expressed in
+ * GRID ROWS (`SCOPE_ROWS_BEFORE_FIRST` / `SCOPE_ROWS_BETWEEN`), so the host
+ * measures the results grid's columns and applies it with the client's own
+ * `spaceScopeRows` before rendering — never the raw frame order.
  *
  * One tree, never one branch per state: the frame's `AppBar` owns the search
  * field in every state (it is mounted once by the root layout and never
@@ -36,7 +43,7 @@
  * search on the surface.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SearchField } from '@ui/browse/search-field'
 import { ProductCard } from '@ui/browse/product-card'
 import { BrowseIdle } from '@ui/browse/browse-idle'
@@ -51,6 +58,7 @@ import { formatPriceUnit, formatSats } from '@ui/utils/format'
 import { useBrowseSearch } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
 import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct } from '@platform/web/browse/browseProductMap'
+import { spaceScopeRows } from '@platform/web/browse/rabbitholeClient'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
 import {
 	getNormalizedProfileDisplayName,
@@ -127,6 +135,56 @@ const RESULTS_GRID_STYLE = {
  * as more of them.
  */
 const SCOPE_ROW_SPAN_STYLE = { gridColumn: '1 / -1' } as const
+
+/** The column count before the grid has been measured — the app's own ≥1024px layout. */
+const DEFAULT_RESULTS_GRID_COLUMNS = 3
+
+/**
+ * The column count the results grid is ACTUALLY rendering, measured from the
+ * DOM, plus the ref to hand that grid's element.
+ *
+ * WHY measured rather than a CSS breakpoint constant: the grid's tracks are
+ * `auto-fill` over a fixed 320px card, so the column count follows the GRID's
+ * own width — which the split view narrows without changing the viewport — not
+ * the media query a `grid-cols-3` class would encode. At the app's own
+ * breakpoints the count is 3 columns at ≥1024px, 2 at ≥640px and 1 below, but
+ * only a measurement stays correct when the pane shrinks.
+ *
+ * WHY the count is needed at all: the scope-spacing rule is expressed in GRID
+ * ROWS (`SCOPE_ROWS_BEFORE_FIRST` / `SCOPE_ROWS_BETWEEN`), and one row is
+ * `columns` cards — so the host must measure the grid before it can place a
+ * scope row with `spaceScopeRows`.
+ *
+ * `getComputedStyle` resolves `grid-template-columns` to the USED track list
+ * (`320px 320px`), so counting its entries IS the column count; it is clamped to
+ * at least 1. With no measurement — the static/server render, or an environment
+ * without `ResizeObserver` / `getComputedStyle` — the count stays
+ * `DEFAULT_RESULTS_GRID_COLUMNS`, so a page rendered without layout still spaces
+ * its scope rows.
+ */
+function useResultsGridColumns(): { gridRef: (node: HTMLDivElement | null) => void; columns: number } {
+	const [columns, setColumns] = useState(DEFAULT_RESULTS_GRID_COLUMNS)
+	const observerRef = useRef<ResizeObserver | null>(null)
+	// A callback ref, not an effect: the grid element renders conditionally (only
+	// in the results state), so an effect with an empty dep list would run once —
+	// while the grid may still be absent — and never observe it. The callback
+	// fires on every attach and detach, which is exactly the grid's lifetime.
+	const gridRef = useCallback((node: HTMLDivElement | null) => {
+		observerRef.current?.disconnect()
+		observerRef.current = null
+		if (!node || typeof ResizeObserver === 'undefined' || typeof getComputedStyle !== 'function') return
+		const measure = () => {
+			const tracks = getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length
+			setColumns(tracks >= 1 ? tracks : DEFAULT_RESULTS_GRID_COLUMNS)
+		}
+		measure()
+		const observer = new ResizeObserver(measure)
+		observer.observe(node)
+		observerRef.current = observer
+	}, [])
+	useEffect(() => () => observerRef.current?.disconnect(), [])
+	return { gridRef, columns }
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -276,7 +334,8 @@ interface BrowseScopeRowProps {
  * identity (name + picture) through the same `useProfile` seam a result card
  * uses — `row.pubkey` is present only on a seller row, and `useProfile` is
  * disabled for an absent key — and hands the props-only card one preview per
- * sample listing.
+ * sample listing as its `previews` list (not children), so the card owns the
+ * measured cap and decides how many fit its strip.
  *
  * The card keeps the wire's `title` as its fallback heading, so a seller whose
  * kind-0 states no name is still headed by the service's own label rather than
@@ -297,11 +356,8 @@ function BrowseScopeRow({ row }: BrowseScopeRowProps) {
 			count={row.count}
 			productCount={row.productCount}
 			href={row.href}
-		>
-			{row.products.map((product) => (
-				<BrowseScopePreview key={cardKey(product)} product={product} />
-			))}
-		</ScopeRow>
+			previews={row.products.map((product) => <BrowseScopePreview key={cardKey(product)} product={product} />)}
+		/>
 	)
 }
 
@@ -338,6 +394,10 @@ function BrowseScopeRow({ row }: BrowseScopeRowProps) {
  */
 export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHostProps) {
 	const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
+
+	// The results grid's own measured column count — the unit the scope-spacing
+	// rule is stated in. The ref is handed to the grid element below.
+	const { gridRef: resultsGridRef, columns: resultsGridColumns } = useResultsGridColumns()
 
 	const searchQuery = useBrowseSearch(q, 100)
 	const result = searchQuery.data ?? null
@@ -434,13 +494,27 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 		...pendingRelays.map((r: string) => ({ relay: r, status: 'pending' as const })),
 	]
 
-	// The settled frame's interleaved page — a card per listing, a full-width
-	// scope row per seller / collection / category. It is absent on the local
-	// provider (and while a read is still streaming), and then the flat
-	// `products` render as single cards instead. An empty list counts as absent
-	// too: falling back keeps the grid from painting blank over listings that
-	// did arrive.
-	const rows: BrowseSearchRow[] | null = result?.rows?.length ? result.rows : null
+	// The page's own rows: the SETTLED frame's page when it states one, else the
+	// running read's own snapshot (`progress.rows`). A provider-partial states its
+	// page, so the bucket cards paint with the `search` frame — before any relay
+	// answers — and the settled result then replaces them in place. It is absent
+	// on the local provider (which interleaves nothing) and on a snapshot that has
+	// not reached the frame; the flat `products` render as single cards instead.
+	// An empty list counts as absent too: falling back keeps the grid from
+	// painting blank over listings that did arrive.
+	const frameRows: BrowseSearchRow[] | null = result?.rows?.length ? result.rows : progress?.rows?.length ? progress.rows : null
+
+	// The frame's rows arranged for the grid's CURRENT column count. The spacing
+	// rule is stated in GRID ROWS (the client's `SCOPE_ROWS_BEFORE_FIRST` /
+	// `SCOPE_ROWS_BETWEEN`), and only the renderer knows the count — so placement
+	// is the host's, applied here and nowhere else. Product rows keep their order
+	// and positions; a scope row that cannot yet take its place is deferred, never
+	// dropped. Memoised on the two inputs so a re-render at the same column count
+	// does not re-permute the page.
+	const rows: BrowseSearchRow[] | null = useMemo(
+		() => (frameRows ? spaceScopeRows(frameRows, resultsGridColumns) : null),
+		[frameRows, resultsGridColumns],
+	)
 
 	// Empty state hints — real data only
 	const EMPTY_HINTS = [{ label: 'local index empty' }]
@@ -509,12 +583,12 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 	)
 
 	/**
-	 * The grid's children, in the frame's own order. With `rows` the service's
-	 * interleaved page IS the render order: a single card per listing, and a
-	 * full-width scope CARD (spanning every track) per seller / collection /
-	 * category, drawing that row's own sample listings as small previews. Without
-	 * `rows` the flat `products` are single cards. While the read is still
-	 * streaming only `products` exist, so the cards paint as they arrive.
+	 * The grid's children, in the order `rows` states. When `rows` is present the
+	 * page's own rows ARE the render order — already arranged for the grid's
+	 * measured column count by {@link spaceScopeRows} — so a single card per
+	 * listing and a full-width scope CARD (spanning every track) per seller /
+	 * collection / category, drawing that row's own sample listings as small
+	 * previews. Without `rows` the flat `products` are single cards.
 	 */
 	const cards: ReactNode = rows
 		? rows.map((row, rowIndex) =>
@@ -617,7 +691,7 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 					    skeleton placeholders while the read is still arriving, so the
 					    tracks never shift when the cards land. */}
 					{(showResultsSkeleton || hasResults) && (
-						<div data-slot="results-grid" className={RESULTS_GRID_CLASS} style={RESULTS_GRID_STYLE}>
+						<div ref={resultsGridRef} data-slot="results-grid" className={RESULTS_GRID_CLASS} style={RESULTS_GRID_STYLE}>
 							{showResultsSkeleton ? <SkeletonGrid rows={8} bare /> : cards}
 						</div>
 					)}
