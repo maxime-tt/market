@@ -8,9 +8,10 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ScopePreview } from './scope-preview'
+import { UiProvider } from '../provider/UiProvider'
 
 describe('ScopePreview', () => {
 	test('links the whole tile to the listing, at a fixed compact width', () => {
@@ -61,5 +62,23 @@ describe('ScopePreview', () => {
 		for (const slot of ['product-card', 'tools', 'tool-three-dots', 'price-row']) {
 			expect(markup).not.toContain(`data-slot="${slot}"`)
 		}
+	})
+
+	test('opens the listing through the app’s SPA link primitive, not a full document load', () => {
+		// A raw `<a href>` reloads the whole SPA, re-running boot and auth; the
+		// host swaps `UiLink` for the router's `Link`, so the tile must use that
+		// primitive. The marker stands in for the router link here.
+		const CustomLink = ({ href, children }: { href: string; children?: ReactNode }) =>
+			createElement('a', { 'data-router-link': '1', href }, children)
+		const markup = renderToStaticMarkup(
+			createElement(UiProvider, {
+				components: { Link: CustomLink },
+				children: createElement(ScopePreview, { href: '/products/pottery/mug-abcd1234', title: 'Speckled Tumbler' }),
+			}),
+		)
+		expect(markup).toContain('data-router-link="1"')
+		expect(markup).toContain('href="/products/pottery/mug-abcd1234"')
+		// The tile itself still carries its slot, which the router link cannot.
+		expect(markup).toContain('data-slot="scope-preview"')
 	})
 })

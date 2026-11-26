@@ -1291,6 +1291,56 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 			['mug', 'relay-rev', 'https://cdn.example/mug.png'],
 		])
 	})
+
+	test('a scope sample the read also delivered paints that listing’s image; an undelivered sample invents none', async () => {
+		// Measured live on `q=hat`: a seller's samples carried no `image_url`, yet
+		// some of those listings had their full payload delivered — the previews
+		// still fell back to generated art. The settled product IS the same
+		// listing, already enriched, so a matching sample must use it; a sample
+		// with no delivery still states nothing the slim hit cannot.
+		const sellerPubkey = 'b'.repeat(64)
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [
+					sellerHit(sellerPubkey, {
+						sample: [
+							indexHit('s1', 'Sample Bowl', { pubkey: sellerPubkey, coordinate: `30402:${sellerPubkey}:s1` }),
+							indexHit('s2', 'Sample Plate', { pubkey: sellerPubkey, coordinate: `30402:${sellerPubkey}:s2` }),
+						],
+					}),
+				],
+			}),
+			JSON.stringify({
+				type: 'event',
+				// A DIFFERENT revision id, same `d` and pubkey: the coordinate is
+				// what correlates the index's sample with the delivered payload.
+				event: {
+					id: 'delivered-s1',
+					pubkey: sellerPubkey,
+					kind: 30402,
+					created_at: 1_700_000_000,
+					content: 'sample bowl body',
+					tags: [
+						['d', 's1'],
+						['title', 'Sample Bowl'],
+						['image', 'https://cdn.example/sample.png'],
+					],
+				},
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'hat' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		const scopeRow = (result.rows ?? []).find((row) => row.kind === 'scope')
+		if (scopeRow?.kind !== 'scope') throw new Error('expected a seller scope row')
+		expect(scopeRow.products.map((product) => [product.id, product.image])).toEqual([
+			['s1', 'https://cdn.example/sample.png'],
+			['s2', undefined],
+		])
+	})
 })
 
 // ---------------------------------------------------------------------------

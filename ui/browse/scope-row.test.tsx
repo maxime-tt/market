@@ -19,12 +19,13 @@
  */
 
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ScopeRow } from './scope-row'
 import { ScopePreview } from './scope-preview'
 import { ScopePreviewMore } from './scope-preview-more'
+import { UiProvider } from '../provider/UiProvider'
 
 /** A stand-in for a host-rendered preview: the row must place it, not build it. */
 const samplePreview = (id: string) =>
@@ -139,6 +140,25 @@ describe('ScopeRow', () => {
 		// The heading and `See all →` both lead to the same place: the scope's page.
 		expect(markup.match(/href="\/profile\/abcdef01"/g)).toHaveLength(2)
 		expect(markup).toContain('See all →')
+	})
+
+	test('both destinations use the SPA link primitive, so neither reloads the document', () => {
+		// A raw `<a href>` re-runs boot and auth on this SPA; the host swaps
+		// `UiLink` for the router's `Link`, and both links must go through it.
+		const CustomLink = ({ href, children }: { href: string; children?: ReactNode }) =>
+			createElement('a', { 'data-router-link': '1', href }, children)
+		const markup = renderToStaticMarkup(
+			createElement(UiProvider, {
+				components: { Link: CustomLink },
+				children: createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte', href: '/profile/abcdef01', previews: [] }),
+			}),
+		)
+		expect(markup.match(/data-router-link="1"/g)).toHaveLength(2)
+		expect(markup.match(/href="\/profile\/abcdef01"/g)).toHaveLength(2)
+		// The `See all →` slot and test id survive on the wrapper the primitive
+		// cannot carry them on.
+		expect(markup).toContain('data-slot="scope-card-see-all"')
+		expect(markup).toContain('data-testid="widget-scope-row-see-all-atelier-norte"')
 	})
 
 	test('renders no `See all →` when the row has nowhere to go', () => {

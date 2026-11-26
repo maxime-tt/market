@@ -222,15 +222,31 @@ export const ScopeRow: FC<ScopeRowProps> = ({
 					)}
 				</div>
 				{(onSeeAll || href) && (
-					<a
-						href={href ?? '#'}
-						data-slot="scope-card-see-all"
-						data-testid={`widget-scope-row-see-all-${title}`}
-						onClick={handleSeeAll}
-						className="ml-auto shrink-0 text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
-					>
-						See all →
-					</a>
+					href ? (
+						<span
+							data-slot="scope-card-see-all"
+							data-testid={`widget-scope-row-see-all-${title}`}
+							className="ml-auto shrink-0"
+						>
+							<UiLink
+								href={href}
+								onClick={handleSeeAll}
+								className="text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
+							>
+								See all →
+							</UiLink>
+						</span>
+					) : (
+						<a
+							href="#"
+							data-slot="scope-card-see-all"
+							data-testid={`widget-scope-row-see-all-${title}`}
+							onClick={handleSeeAll}
+							className="ml-auto shrink-0 text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
+						>
+							See all →
+						</a>
+					)
 				)}
 			</header>
 			<div

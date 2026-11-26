@@ -327,9 +327,12 @@ function indexHitToEvent(hit: RabbitHoleListingHit): NostrEventLike | undefined 
  * as its own row does NOT: that row resolves to the SETTLED product instead
  * (see {@link rowsFromHits}), because the settled pipeline is what collapses
  * families, dedupes coordinates and lets the relay payload enrich the row in
- * place. A sample listing is never delivered as an `event` frame — there is
- * nothing that could enrich it — so it is mapped from its own hit, and the
- * hit's OWN `relays_seen` rides along the way the settled rows carry theirs.
+ * place. A sample never states a row of its own, but the read CAN deliver the
+ * same listing's payload as an `event` frame — the live index samples a
+ * revision the relay line also carries — so {@link scopeRowFromHit} prefers the
+ * settled product for a matching sample and falls back to this hit-mapped one
+ * only when nothing was delivered. That fallback keeps the hit's OWN
+ * `relays_seen`, the way the settled rows carry theirs.
  */
 function indexHitToProduct(hit: RabbitHoleListingHit): BrowseProduct | undefined {
 	const event = indexHitToEvent(hit)
@@ -356,15 +359,32 @@ type BrowseScopeRow = Extract<BrowseSearchRow, { kind: 'scope' }>
  * One scope hit -> its row: the heading, the scope's own destination, the
  * population the service counted, and the sample cards.
  *
- * The sample is mapped through {@link indexHitToProduct} — the same mapper the
- * rest of the seam goes through — so a scope's cards are shaped exactly like the
- * page's own listing cards. `title` falls back the way the rest of the app names
- * a nameless key: the seller's `display_name`, then `name`, then the short npub.
+ * The sample resolves through the SETTLED products first — the read's delivered
+ * payload for the same listing — and only falls back to
+ * {@link indexHitToProduct} when the read delivered nothing for it. Either way
+ * a scope's cards are shaped exactly like the page's own listing cards, so the
+ * same image pipeline feeds both. `title` falls back the way the rest of the app
+ * names a nameless key: the seller's `display_name`, then `name`, then the short
+ * npub.
  */
-function scopeRowFromHit(hit: RabbitHoleSellerHit | RabbitHoleCollectionHit | RabbitHoleCategoryHit): BrowseScopeRow {
+function scopeRowFromHit(
+	hit: RabbitHoleSellerHit | RabbitHoleCollectionHit | RabbitHoleCategoryHit,
+	byEventId: ReadonlyMap<string, BrowseProduct>,
+	byCoordinate: ReadonlyMap<string, BrowseProduct>,
+): BrowseScopeRow {
 	const scope: BrowseSearchScope = hit.type
+	// A sample is never a row of its own, but a listing whose payload the read
+	// DID deliver resolves to that SETTLED product — the delivered payload is
+	// what carries the image the slim hit omits. Matching is by event id first,
+	// then by coordinate, since the index and the relay can name the same
+	// listing address by different revisions.
 	const products = (hit.sample ?? [])
-		.map((sampleHit) => indexHitToProduct(sampleHit))
+		.map(
+			(sampleHit) =>
+				(sampleHit.event_id ? byEventId.get(sampleHit.event_id) : undefined) ??
+				(sampleHit.coordinate ? byCoordinate.get(sampleHit.coordinate) : undefined) ??
+				indexHitToProduct(sampleHit),
+		)
 		.filter((product): product is BrowseProduct => product !== undefined)
 
 	if (hit.type === 'seller') {
@@ -425,7 +445,10 @@ function listingIdentities(product: BrowseProduct): string[] {
  * NEITHER — a collapsed child, a filtered or deleted listing — states no row:
  * the page must not show a second card for a row the settled read folded away.
  * A brand row renders nothing. Scope rows are built from their own hit, and
- * their sample cards from the sample hits (nothing can enrich a sample).
+ * their sample cards from the sample hits — except that a sample whose listing
+ * the read also delivered resolves to that SETTLED product (see
+ * {@link scopeRowFromHit}), so its preview gets the payload's image, stock and
+ * price the slim hit omits.
  *
  * WHY a scope row with NO products is dropped: the service's page is not the
  * app's render list. Measured on the live index, a seller row can be a
@@ -482,7 +505,7 @@ function rowsFromHits(hits: readonly RabbitHoleHit[], products: readonly BrowseP
 	const scopeRows = new Map<number, BrowseScopeRow>()
 	for (const [index, hit] of hits.entries()) {
 		if (hit.type !== 'seller' && hit.type !== 'collection' && hit.type !== 'category') continue
-		const row = scopeRowFromHit(hit)
+		const row = scopeRowFromHit(hit, byEventId, byCoordinate)
 		if (row.products.length === 0) continue
 		scopeRows.set(index, row)
 		for (const product of row.products) for (const key of listingIdentities(product)) stated.add(key)
@@ -1150,8 +1173,9 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				// richer payload — instead of gating the grid on the fan-out.
 				const hits = frame.hits ?? []
 				// The frame's own order, kept for the rows built once the products
-				// are final. A scope row's sample listings live in this frame and
-				// nowhere else: no relay ever delivers them.
+				// are final. A scope row's sample listings live in this frame —
+				// though a listing whose payload the read also delivers resolves
+				// its preview to that settled product once the products settle.
 				frameHits = hits
 				for (const [rank, hit] of hits.entries()) {
 					// A scope row is not a listing: no `event_id`, no coordinate, no
