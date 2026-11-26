@@ -14,7 +14,15 @@ import { CollectionPickerField, ListPickerField, ProductPickerField, ProductRowP
 import { AuctionPickerField } from './fields/AuctionPickerField'
 import { ThemeColourList, ThemeTunePanel } from './fields/ThemePickerField'
 import { ImageUrlField } from './fields/ImageUrlField'
-import { Palette } from 'lucide-react'
+import { Link2, MoveVertical, Palette, Type } from 'lucide-react'
+import {
+	AccentTitleField,
+	FormattedTextField,
+	LinkPickerField,
+	SizeChoiceField,
+	STOREFRONT_BLOCK_GROUPS,
+	SwitchField,
+} from '@ui/storefront/editor'
 
 /**
  * The CMS component registry: what the Puck editor can put on a page.
@@ -74,6 +82,56 @@ const widthOptions = [
 	{ label: 'Normal', value: 'normal' },
 	{ label: 'Wide', value: 'wide' },
 ]
+
+/**
+ * Plain-words fields (ADR-0055). Each is a Puck custom field over the same
+ * prop the block always had, so documents and the schema are unchanged.
+ */
+function switchField(label: string, hint?: string) {
+	return {
+		type: 'custom' as const,
+		label,
+		render: ({ value, onChange, readOnly, name }: { value: unknown; onChange: (v: boolean) => void; readOnly?: boolean; name: string }) => (
+			<SwitchField
+				label={label}
+				hint={hint}
+				checked={Boolean(value)}
+				onChange={onChange}
+				readOnly={readOnly}
+				testId={`storefront-switch-${name}`}
+			/>
+		),
+	}
+}
+
+function linkField(label: string) {
+	return {
+		type: 'custom' as const,
+		label,
+		render: ({ value, onChange, readOnly, name }: { value: unknown; onChange: (v: string) => void; readOnly?: boolean; name: string }) => (
+			<FieldLabel label={label} icon={<Link2 className="size-4" />} readOnly={readOnly} el="div">
+				<LinkPickerField
+					value={typeof value === 'string' ? value : ''}
+					onChange={onChange}
+					readOnly={readOnly}
+					testId={`storefront-link-${name}`}
+				/>
+			</FieldLabel>
+		),
+	}
+}
+
+function accentTitleField(label: string) {
+	return {
+		type: 'custom' as const,
+		label,
+		render: ({ value, onChange, readOnly, id }: { value: unknown; onChange: (v: string) => void; readOnly?: boolean; id: string }) => (
+			<FieldLabel label={label} icon={<Type className="size-4" />} readOnly={readOnly} el="div">
+				<AccentTitleField id={id} label={label} value={typeof value === 'string' ? value : ''} onChange={onChange} readOnly={readOnly} />
+			</FieldLabel>
+		),
+	}
+}
 
 /**
  * The look currently selected on the page, read from Puck's own state.
@@ -163,19 +221,9 @@ function ThemeColourField({ readOnly }: { readOnly?: boolean }) {
 type RootRenderProps = { children?: React.ReactNode } & Partial<StorefrontRootProps> & Record<string, unknown>
 
 export const storefrontCmsConfig: Config = {
-	// Most-used first: who you are, what you sell, then words and pictures,
-	// with the Magazine and Zine groups last. Every group is offered on every
-	// page; nothing here is hidden per-page.
-	categories: {
-		identity: { title: 'Identity', components: ['ProfileHeader', 'Hero'] },
-		commerce: { title: 'Products', components: ['ProductGrid', 'FeaturedProduct', 'ProductRow'] },
-		content: { title: 'Content', components: ['Text', 'Image', 'LinkList', 'Search'] },
-		auctions: { title: 'Auctions', components: ['AuctionList'] },
-		browse: { title: 'Browse', components: ['Categories'] },
-		layout: { title: 'Layout', components: ['Divider', 'Spacer'] },
-		magazine: { title: 'Magazine', components: ['Ticker', 'CoverAuction', 'ProductSpread', 'CollectionRow', 'CategorySection'] },
-		zine: { title: 'Zine', components: ['AuctionBento', 'ClosingPicks'] },
-	},
+	// Grouped by what the author wants to do (ADR-0055), most-used first.
+	// Every group is offered on every page; nothing here is hidden per-page.
+	categories: Object.fromEntries(STOREFRONT_BLOCK_GROUPS.map((group) => [group.key, { title: group.title, components: group.components }])),
 
 	root: {
 		fields: {
@@ -217,38 +265,10 @@ export const storefrontCmsConfig: Config = {
 		ProfileHeader: {
 			label: 'Profile header',
 			fields: {
-				showBanner: {
-					type: 'radio',
-					label: 'Banner',
-					options: [
-						{ label: 'Show', value: true },
-						{ label: 'Hide', value: false },
-					],
-				},
-				fullScreen: {
-					type: 'radio',
-					label: 'Full-screen height',
-					options: [
-						{ label: 'On', value: true },
-						{ label: 'Off', value: false },
-					],
-				},
-				showAbout: {
-					type: 'radio',
-					label: 'About text',
-					options: [
-						{ label: 'Show', value: true },
-						{ label: 'Hide', value: false },
-					],
-				},
-				showNip05: {
-					type: 'radio',
-					label: 'Nostr address',
-					options: [
-						{ label: 'Show', value: true },
-						{ label: 'Hide', value: false },
-					],
-				},
+				showBanner: switchField('Banner picture', 'The wide picture from your profile'),
+				fullScreen: switchField('Fill the screen', 'Makes this block as tall as the window'),
+				showAbout: switchField('About text'),
+				showNip05: switchField('Nostr address'),
 				align: { type: 'select', label: 'Alignment', options: alignOptions },
 			},
 			defaultProps: { showBanner: true, fullScreen: false, showAbout: true, showNip05: true, align: 'center' },
@@ -274,9 +294,17 @@ export const storefrontCmsConfig: Config = {
 					),
 				},
 				ctaLabel: { type: 'text', label: 'Button label' },
-				ctaHref: { type: 'text', label: 'Button link', placeholder: 'https://… or /products' },
+				ctaHref: linkField('Button takes people to…'),
 				align: { type: 'select', label: 'Alignment', options: alignOptions },
-				minHeight: { type: 'number', label: 'Height (px)', min: 120, max: 1200, step: 20 },
+				minHeight: {
+					type: 'custom',
+					label: 'Height',
+					render: ({ value, onChange, readOnly }) => (
+						<FieldLabel label="Height" icon={<MoveVertical className="size-4" />} readOnly={readOnly} el="div">
+							<SizeChoiceField value={typeof value === 'number' ? value : undefined} onChange={onChange} readOnly={readOnly} />
+						</FieldLabel>
+					),
+				},
 			},
 			defaultProps: {
 				title: 'Welcome',
@@ -294,9 +322,20 @@ export const storefrontCmsConfig: Config = {
 			label: 'Text',
 			fields: {
 				markdown: {
-					type: 'textarea',
-					label: 'Text (markdown)',
-					placeholder: '# Heading\n\nSome **bold** text with a [link](https://example.com).',
+					type: 'custom',
+					label: 'Text',
+					render: ({ value, onChange, readOnly, id }) => (
+						<FieldLabel label="Text" icon={<Type className="size-4" />} readOnly={readOnly} el="div">
+							<FormattedTextField
+								id={id}
+								label="Text"
+								value={typeof value === 'string' ? value : ''}
+								onChange={onChange}
+								readOnly={readOnly}
+								placeholder="Write something about you or your shop. Use the bar above for headings, bold and links."
+							/>
+						</FieldLabel>
+					),
 				},
 				align: { type: 'select', label: 'Alignment', options: alignOptions },
 				width: { type: 'select', label: 'Width', options: widthOptions },
@@ -431,7 +470,7 @@ export const storefrontCmsConfig: Config = {
 						{ label: 'Square', value: false },
 					],
 				},
-				href: { type: 'text', label: 'Link to (optional)', placeholder: 'https://… or /products' },
+				href: linkField('Picture takes people to…'),
 			},
 			defaultProps: { url: '', alt: '', width: 'normal', rounded: true, href: '' },
 			render: renderBlock('Image'),
@@ -577,7 +616,7 @@ export const storefrontCmsConfig: Config = {
 					],
 				},
 				linkLabel: { type: 'text', label: 'Heading link text', placeholder: 'All auctions' },
-				linkHref: { type: 'text', label: 'Heading link address', placeholder: '/auctions' },
+				linkHref: linkField('Heading link takes people to…'),
 				emptyMessage: { type: 'text', label: 'Message when empty' },
 			},
 			defaultProps: {
@@ -594,8 +633,8 @@ export const storefrontCmsConfig: Config = {
 			render: renderBlock('AuctionList'),
 		},
 
-		// Magazine home blocks (ADR-0028). Titles take *one word* in asterisks
-		// for the italic accent.
+		// Magazine home blocks (ADR-0028). Titles keep *one word* in asterisks
+		// for the italic accent; the title field sets it ("Colour one word").
 		Ticker: {
 			label: 'Ticker strip',
 			fields: {
@@ -607,14 +646,7 @@ export const storefrontCmsConfig: Config = {
 						{ label: 'Big band', value: 'band' },
 					],
 				},
-				showLiveStats: {
-					type: 'radio',
-					label: 'Live auction figures',
-					options: [
-						{ label: 'Show', value: true },
-						{ label: 'Hide', value: false },
-					],
-				},
+				showLiveStats: switchField('Live auction figures'),
 				messages: {
 					type: 'array',
 					label: 'Your lines',
@@ -672,7 +704,7 @@ export const storefrontCmsConfig: Config = {
 		ProductSpread: {
 			label: 'Featured products spread',
 			fields: {
-				title: { type: 'text', label: 'Section title' },
+				title: accentTitleField('Section title'),
 				source: {
 					type: 'radio',
 					label: 'Products',
@@ -703,7 +735,7 @@ export const storefrontCmsConfig: Config = {
 					defaultItemProps: { text: 'Staff favourite' },
 				},
 				linkLabel: { type: 'text', label: 'Heading link text', placeholder: 'All products' },
-				linkHref: { type: 'text', label: 'Heading link address', placeholder: '/products' },
+				linkHref: linkField('Heading link takes people to…'),
 			},
 			defaultProps: {
 				title: 'Featured *products*',
@@ -720,7 +752,7 @@ export const storefrontCmsConfig: Config = {
 		CollectionRow: {
 			label: 'Collections row',
 			fields: {
-				title: { type: 'text', label: 'Section title' },
+				title: accentTitleField('Section title'),
 				source: {
 					type: 'radio',
 					label: 'Collections',
@@ -739,7 +771,7 @@ export const storefrontCmsConfig: Config = {
 				},
 				limit: { type: 'number', label: 'How many', min: 1, max: 8, step: 1 },
 				linkLabel: { type: 'text', label: 'Heading link text' },
-				linkHref: { type: 'text', label: 'Heading link address' },
+				linkHref: linkField('Heading link takes people to…'),
 			},
 			defaultProps: { title: 'Collections', source: 'featured', style: 'cards', limit: 4, linkLabel: '', linkHref: '' },
 			render: renderBlock('CollectionRow'),
@@ -749,7 +781,7 @@ export const storefrontCmsConfig: Config = {
 			label: 'Category section',
 			fields: {
 				label: { type: 'text', label: 'Label', placeholder: '01 / Category' },
-				title: { type: 'text', label: 'Title' },
+				title: accentTitleField('Title'),
 				subtitle: { type: 'text', label: 'Subtitle' },
 				tags: { type: 'text', label: 'Product tags (comma separated)', placeholder: 'bitcoin, node' },
 				style: {
@@ -772,16 +804,9 @@ export const storefrontCmsConfig: Config = {
 		AuctionBento: {
 			label: 'Auction bento',
 			fields: {
-				title: { type: 'text', label: 'Headline (*word* for the accent)' },
+				title: accentTitleField('Headline'),
 				intro: { type: 'textarea', label: 'Intro beside the headline' },
-				showLiveCount: {
-					type: 'radio',
-					label: 'Live count sticker',
-					options: [
-						{ label: 'Show', value: true },
-						{ label: 'Hide', value: false },
-					],
-				},
+				showLiveCount: switchField('Live count sticker'),
 				source: {
 					type: 'radio',
 					label: 'Lots',

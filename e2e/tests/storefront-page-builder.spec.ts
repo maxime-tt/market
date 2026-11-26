@@ -86,7 +86,7 @@ test.describe('storefront page builder', () => {
 		const toolbarRow = header.getByTestId('storefront-header-toolbar-row')
 		await expect(header.getByRole('heading', { name: 'Storefront' })).toBeVisible()
 		await expect(topRow.getByTestId('storefront-view-live')).toBeVisible()
-		await expect(topRow.getByTestId('storefront-enable-toggle')).toBeVisible()
+		await expect(topRow.getByTestId('storefront-status')).toBeVisible({ timeout: 20_000 })
 		await expect(topRow.getByTestId('storefront-publish')).toBeVisible({ timeout: 20_000 })
 		await expect(toolbarRow.getByTestId('storefront-sidebar-toggle')).toBeVisible()
 		await expect(toolbarRow.getByTestId('storefront-right-sidebar-toggle')).toBeVisible()
@@ -97,6 +97,23 @@ test.describe('storefront page builder', () => {
 		await topRow.getByTestId('page-settings-menu').click()
 		await expect(page.getByTestId('storefront-change-template')).toBeVisible()
 		await expect(page.getByTestId('page-chrome-toggle')).toBeVisible()
+		// "Show to visitors" moved here from the top bar (ADR-0055).
+		await expect(page.getByTestId('storefront-enable-toggle')).toBeVisible()
+		await page.keyboard.press('Escape')
+	}
+
+	/**
+	 * Flip "Show to visitors" in Page settings (ADR-0055) and close the menu.
+	 * Retried as a unit: the builder can re-render once while relay answers
+	 * for the published copy are still arriving, which closes an open menu.
+	 */
+	async function setShownToVisitors(page: Page, shown: boolean) {
+		const toggle = page.getByTestId('storefront-enable-toggle')
+		await expect(async () => {
+			if (!(await toggle.isVisible())) await page.getByTestId('page-settings-menu').click()
+			if ((await toggle.getAttribute('aria-checked', { timeout: 2_000 })) !== String(shown)) await toggle.click({ timeout: 2_000 })
+			await expect(toggle).toHaveAttribute('aria-checked', String(shown), { timeout: 1_000 })
+		}).toPass({ timeout: 15_000 })
 		await page.keyboard.press('Escape')
 	}
 
@@ -126,14 +143,16 @@ test.describe('storefront page builder', () => {
 		await openBuilder(merchantPage)
 
 		// The builder loads the author's published document.
-		await expect(merchantPage.getByText(SEED_MARKER)).toBeVisible({ timeout: 20_000 })
+		await expect(canvas(merchantPage).getByText(SEED_MARKER)).toBeVisible({ timeout: 20_000 })
 
 		// Select that block by clicking it in the canvas. The canvas is the
 		// production renderer with editor chrome, so this is the same element a
 		// visitor would see.
-		await merchantPage.getByText(SEED_MARKER).click()
+		await canvas(merchantPage).getByText(SEED_MARKER).click()
 
-		const markdownField = merchantPage.getByRole('textbox', { name: /Text \(markdown\)/i })
+		// Plain words (ADR-0055): a formatting bar over a field called "Text".
+		await expect(merchantPage.getByRole('button', { name: 'Bold' })).toBeVisible({ timeout: 10_000 })
+		const markdownField = merchantPage.getByRole('textbox', { name: 'Text', exact: true })
 		await expect(markdownField).toBeVisible({ timeout: 10_000 })
 		await markdownField.fill(`# ${headline}\n\nEverything here is made to order.`)
 		const draftViewLiveButton = merchantPage.getByTestId('storefront-header-top-row').getByTestId('storefront-view-live')
@@ -143,12 +162,18 @@ test.describe('storefront page builder', () => {
 		await draftPreview.close()
 
 		// Nothing reaches a relay until the author opts the page in and presses
-		// Publish — the editor's single network write.
-		await merchantPage.getByTestId('storefront-enable-toggle').click()
+		// the one button — the editor's single network write. Hidden and never
+		// live, the status says so; showing it turns the button into "Go live".
+		await expect(merchantPage.getByTestId('storefront-status')).toHaveAttribute('data-tone', 'hidden')
+		await setShownToVisitors(merchantPage, true)
+		await expect(merchantPage.getByTestId('storefront-status')).toHaveText(/Draft — not live yet/)
+		await expect(merchantPage.getByTestId('storefront-publish')).toHaveText(/Go live/)
 		await merchantPage.getByTestId('storefront-publish').click()
 
-		// The toast names the relays that acknowledged, not merely "saved".
-		await expect(merchantPage.getByText(/published to \d+ relay/i)).toBeVisible({ timeout: 20_000 })
+		// The toast says what visitors now see, not which relays answered.
+		await expect(merchantPage.getByText('Your shop is live')).toBeVisible({ timeout: 20_000 })
+		await expect(merchantPage.getByTestId('storefront-status')).toHaveAttribute('data-tone', 'live')
+		await expect(merchantPage.getByTestId('storefront-publish')).toBeDisabled()
 		await expect(merchantPage.getByTestId('storefront-publish-errors')).toHaveCount(0)
 		const publishedViewLiveButton = merchantPage.getByTestId('storefront-header-top-row').getByTestId('storefront-view-live')
 		await expect(publishedViewLiveButton).toBeVisible()
@@ -186,10 +211,11 @@ test.describe('storefront page builder', () => {
 
 		// Switching the page off restores the profile without destroying content.
 		await openBuilder(merchantPage)
-		await expect(merchantPage.getByRole('heading', { name: headline })).toBeVisible({ timeout: 20_000 })
-		await merchantPage.getByTestId('storefront-enable-toggle').click()
+		await expect(canvas(merchantPage).getByRole('heading', { name: headline })).toBeVisible({ timeout: 20_000 })
+		await setShownToVisitors(merchantPage, false)
+		await expect(merchantPage.getByTestId('storefront-publish')).toHaveText(/Hide shop/)
 		await merchantPage.getByTestId('storefront-publish').click()
-		await expect(merchantPage.getByText(/page is switched off/i)).toBeVisible({ timeout: 20_000 })
+		await expect(merchantPage.getByText('Your shop is hidden from visitors')).toBeVisible({ timeout: 20_000 })
 
 		const disabled = await fetchStorefrontEvent(MERCHANT_PK)
 		const disabledDocument = JSON.parse(disabled!.content)
@@ -219,11 +245,11 @@ test.describe('storefront page builder', () => {
 		// address — the seam this spec exists to pin.
 		await merchantPage.goto(`/admin/pages/${d}`)
 		await expect(merchantPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
-		await expect(merchantPage.getByText(marker)).toBeVisible({ timeout: 20_000 })
+		await expect(canvas(merchantPage).getByText(marker)).toBeVisible({ timeout: 20_000 })
 
-		await merchantPage.getByTestId('storefront-enable-toggle').click()
+		await setShownToVisitors(merchantPage, true)
 		await merchantPage.getByTestId('storefront-publish').click()
-		await expect(merchantPage.getByText(/published to \d+ relay/i)).toBeVisible({ timeout: 20_000 })
+		await expect(merchantPage.getByText('Your page is live')).toBeVisible({ timeout: 20_000 })
 
 		const event = await fetchStorefrontEvent(MERCHANT_PK, d)
 		expect(event).not.toBeNull()
@@ -355,13 +381,16 @@ test.describe('storefront setup wizard', () => {
 		// The editor opens seeded with the showcase template's blocks — proof the
 		// wizard's choice, not some other default, is what landed in Puck.
 		await expect(newUserPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
-		await expect(newUserPage.getByText('More from this shop')).toBeVisible({ timeout: 20_000 })
+		await expect(canvas(newUserPage).getByText('More from this shop')).toBeVisible({ timeout: 20_000 })
 
 		// A page that has never been published starts Public (ADR-0040), so
 		// the first Publish makes it visible without touching the switch.
+		await expect(newUserPage.getByTestId('storefront-status')).toHaveText(/Draft — not live yet/)
+		await newUserPage.getByTestId('page-settings-menu').click()
 		await expect(newUserPage.getByTestId('storefront-enable-toggle')).toHaveAttribute('aria-checked', 'true')
+		await newUserPage.keyboard.press('Escape')
 		await newUserPage.getByTestId('storefront-publish').click()
-		await expect(newUserPage.getByText(/published to \d+ relay/i)).toBeVisible({ timeout: 20_000 })
+		await expect(newUserPage.getByText('Your shop is live')).toBeVisible({ timeout: 20_000 })
 
 		const event = await fetchStorefrontEvent(NEW_USER_PK)
 		expect(event).not.toBeNull()
@@ -397,7 +426,7 @@ test.describe('storefront setup wizard', () => {
 
 		await newUserPage.goto(BUILDER_PATH)
 		await expect(newUserPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
-		await expect(newUserPage.getByText('Existing content')).toBeVisible({ timeout: 20_000 })
+		await expect(canvas(newUserPage).getByText('Existing content')).toBeVisible({ timeout: 20_000 })
 
 		await newUserPage.getByTestId('page-settings-menu').click()
 		await newUserPage.getByTestId('storefront-change-template').click()
@@ -406,7 +435,7 @@ test.describe('storefront setup wizard', () => {
 		// Backing out of the confirmation leaves the existing canvas untouched.
 		await newUserPage.getByRole('button', { name: 'Keep editing' }).click()
 		await expect(newUserPage.getByTestId('storefront-builder')).toBeVisible()
-		await expect(newUserPage.getByText('Existing content')).toBeVisible()
+		await expect(canvas(newUserPage).getByText('Existing content')).toBeVisible()
 
 		// Confirming reopens the wizard, this time with a way back (there is now
 		// an editor session to return to).
@@ -418,9 +447,15 @@ test.describe('storefront setup wizard', () => {
 
 		await newUserPage.getByTestId('storefront-wizard-cancel').click()
 		await expect(newUserPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 10_000 })
-		await expect(newUserPage.getByText('Existing content')).toBeVisible()
+		await expect(canvas(newUserPage).getByText('Existing content')).toBeVisible()
 	})
 })
+
+// The editor renders its canvas in an iframe (Puck `iframe.enabled`), so
+// block content is read from inside that frame.
+function canvas(page: Page) {
+	return page.getByTestId('storefront-builder').frameLocator('iframe').first()
+}
 
 // --- relay helpers -------------------------------------------------------
 

@@ -17,13 +17,9 @@ async function expectSignedIn(page: Page) {
 	await page.keyboard.press('Escape')
 }
 
-/** Signed out, "Sign in" is an item inside the account menu (ADR-0046 app bar), not a bar button. */
+/** Signed out, the account trigger is labelled "Sign in" and opens the login dialog directly. */
 async function expectSignedOut(page: Page) {
-	await expect(async () => {
-		await page.getByTestId('account-menu-trigger').click()
-		await expect(page.getByTestId('login-button')).toBeVisible({ timeout: 2_000 })
-	}).toPass({ timeout: 15_000 })
-	await page.keyboard.press('Escape')
+	await expect(page.getByTestId('account-menu-trigger')).toHaveAttribute('aria-label', 'Sign in', { timeout: 15_000 })
 }
 
 type TestFixtures = {
