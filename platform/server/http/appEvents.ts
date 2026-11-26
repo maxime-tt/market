@@ -6,6 +6,7 @@ import { getEventHandler } from '../EventHandler'
 import { renderPage, type RenderedPage } from '../routes/pageRender'
 import type { PageStore, StoredPage } from '../routes/pageStore'
 import type { RouteTable } from '../routes/routeTable'
+import type { Binding } from '@sdk/config/routeBindings'
 import type { BunRoutes } from './types'
 
 /**
@@ -98,6 +99,24 @@ export function createLevelLookup(): (pubkey: string) => AccessLevel {
 
 export const ACCEPTED_KINDS: readonly number[] = [STOREFRONT_PAGE_KIND, ROUTE_INTENT_KIND]
 
+/**
+ * Whether a path on this instance serves the author's page at `d` (ADR-0058):
+ * a page binding naming exactly `(author, d)`, or a series binding owned by
+ * `author` whose series the page declares with a `t` tag. Only these pages are
+ * read from the local store, so only these need storing from an author with
+ * no level. The bindings themselves are written by app, admin or editor keys.
+ */
+export function isBoundPage(bindings: readonly Binding[], author: string, d: string, series: readonly string[]): boolean {
+	return bindings.some(({ target }) =>
+		target.type === 'page'
+			? target.author === author && target.d === d
+			: target.type === 'series' && target.author === author && series.includes(target.series),
+	)
+}
+
+const pageSeries = (event: SignedEvent): string[] =>
+	event.tags.filter((tag) => tag[0] === 't' && typeof tag[1] === 'string' && tag[1].length > 0).map((tag) => tag[1]!)
+
 export function buildAppEventsRoutes(deps: AppEventsDeps): BunRoutes {
 	const render = deps.render ?? renderPage
 	const now = deps.now ?? (() => Math.floor(Date.now() / 1000))
@@ -119,9 +138,19 @@ export function buildAppEventsRoutes(deps: AppEventsDeps): BunRoutes {
 		// 1. The signature is the only identity.
 		if (!verifyEvent(event)) return fail(400, 'bad-signature')
 
-		// 2. The level comes from the server's own state, keyed on pubkey.
+		// 2. The level comes from the server's own state, keyed on pubkey. An
+		// author with no level may still store a page a path here already
+		// serves (ADR-0058); route intents stay app, admin and editor only.
 		const level = deps.levelOf(event.pubkey)
-		if (level !== 'app' && level !== 'admin' && level !== 'editor') return fail(403, 'no-acl')
+		const privileged = level === 'app' || level === 'admin' || level === 'editor'
+		if (!privileged) {
+			const d = event.tags.find((tag) => tag[0] === 'd')?.[1]
+			const bound =
+				event.kind === STOREFRONT_PAGE_KIND &&
+				typeof d === 'string' &&
+				isBoundPage(deps.routeTable.current().bindings, event.pubkey, d, pageSeries(event))
+			if (!bound) return fail(403, 'no-acl')
+		}
 
 		// 3. Kind allowlist.
 		if (!ACCEPTED_KINDS.includes(event.kind)) return fail(400, 'kind-not-allowed', `kind ${event.kind}`)

@@ -2,8 +2,7 @@
 
 ## Status
 
-Proposed — branch `feat/editor-intuitive`. Becomes Accepted when merged and checked on the live
-instance.
+Accepted — merged in PR #96 (2026-11-26).
 
 ## Date
 
