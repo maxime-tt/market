@@ -33,7 +33,7 @@ import { excludeDeleted } from '@sdk/core/event-store/read'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { isValidHexKey } from '@sdk/core/utils/utils'
 import { filterBlacklistedEvents } from '@sdk/config/blacklist'
-import { buildProductListFilter, isProductListed } from '@sdk/commerce/discovery'
+import { buildProductListFilter, getProductImages, isProductListed, type ProductReadEvent } from '@sdk/commerce/discovery'
 // Shared shapes and the canonical kind-30402 mappers (also used by the client).
 import { collapseProductFamilyEvents, type BrowseProduct, type BrowseSearchResult, type BrowseSearchRow } from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
@@ -41,6 +41,7 @@ import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/c
 // The product cache's own key set — the detail page resolves a URL code against it.
 import { productKeys } from '@sdk/core/query/queryKeyFactory'
 import { dedupeByCoordinate, rabbitholeSearch, RabbitHoleError } from './rabbitholeClient'
+import { resolveIndexedListing } from './resolveClient'
 
 // Re-exported so existing consumers (`BrowseIndexHost`) keep their imports.
 export type { BrowseProduct, BrowseSearchResult }
@@ -55,6 +56,8 @@ export const browseKeys = {
 	search: (filters: { query: string; limit?: number; provider: BrowseSearchProvider }) => [...browseKeys.all, 'search', filters] as const,
 	/** A seller's own listings (the seller-profile screen's list stream). */
 	sellerListings: (pubkey: string, limit: number) => [...browseKeys.all, 'seller-listings', pubkey, limit] as const,
+	/** A single listing's image, resolved by canonical coordinate for a scope preview. */
+	sampleImage: (coordinate: string) => [...browseKeys.all, 'sample-image', coordinate] as const,
 } as const
 
 // ---------------------------------------------------------------------------
@@ -537,4 +540,40 @@ export function sellerListingsQueryOptions(pubkey: string, limit = 50) {
 
 export function useSellerListings(pubkey: string, limit?: number) {
 	return useQuery(sellerListingsQueryOptions(pubkey, limit))
+}
+
+// ---------------------------------------------------------------------------
+// Scope preview image — one bounded single-entity read
+// ---------------------------------------------------------------------------
+
+/**
+ * A scope preview's image, resolved by the listing's canonical coordinate.
+ *
+ * A scope preview has no `image_url` on its index document when the document
+ * predates the field, and the index's `event_id` may be a stale revision — so
+ * neither the hit nor a by-id relay fetch can supply the picture. The same
+ * single-entity coordinate resolver the product page uses (ADR-0054) answers
+ * it instead: only a `found` verdict with an absolute http(s) image answers,
+ * and every other status (absent, not_indexed, unreachable, thrown) leaves the
+ * preview's deterministic art tile in place. One bounded request per
+ * image-less preview, cached for the coordinate's life. This is a
+ * single-entity read, never a list read.
+ */
+export function sampleImageQueryOptions(coordinate: string) {
+	return queryOptions({
+		queryKey: browseKeys.sampleImage(coordinate),
+		enabled: coordinate.length > 0 && getBrowseSearchProvider() === 'rabbithole',
+		staleTime: Number.POSITIVE_INFINITY,
+		queryFn: async (): Promise<string | null> => {
+			const response = await resolveIndexedListing({ coordinate })
+			if (response.status !== 'found' || !response.event) return null
+			const image = getProductImages(response.event as unknown as ProductReadEvent)[0]?.[1]
+			return typeof image === 'string' && /^https?:\/\//i.test(image) ? image : null
+		},
+	})
+}
+
+export function useSampleImage(coordinate: string | null): string | undefined {
+	const { data } = useQuery({ ...sampleImageQueryOptions(coordinate ?? ''), enabled: Boolean(coordinate) && getBrowseSearchProvider() === 'rabbithole' })
+	return data ?? undefined
 }

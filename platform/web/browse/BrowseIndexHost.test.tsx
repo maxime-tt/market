@@ -27,6 +27,8 @@ const PUBKEY_B = 'b'.repeat(64)
 let searchData: BrowseSearchResult | null = null
 let searchLoading = false
 let searchError = false
+/** Coordinates whose sampler resolves to an image, keyed by canonical coordinate. */
+let sampleImages = new Map<string, string>()
 /** The still-running read's snapshot: the products delivered so far (null once nothing has arrived). */
 let searchProgress: {
 	products: BrowseProduct[]
@@ -39,6 +41,7 @@ let searchProgress: {
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: searchData, isLoading: searchLoading, isError: searchError, progress: searchProgress }),
+	useSampleImage: (coordinate: string | null) => (coordinate ? sampleImages.get(coordinate) : undefined),
 }))
 
 // The seller-identity seam and the price-display path are reads too; stubbed so
@@ -187,6 +190,7 @@ beforeEach(() => {
 	searchLoading = false
 	searchError = false
 	searchProgress = null
+	sampleImages = new Map()
 	feedData = null
 	feedLoading = false
 	feedError = false
@@ -424,6 +428,16 @@ describe('BrowseIndexHost interleaved rows', () => {
 		expect(card).toContain('data-slot="scope-preview"')
 		expect(card).toContain('Speckled Tumbler')
 		expect(card).toContain(`href="${browseProductHref(SAMPLE)}"`)
+	})
+
+	test('a sample listing with no image resolves one through the coordinate sampler', () => {
+		searchData = ROWS_RESULT
+		const resolved = 'https://cdn.example/speckled-tumbler.png'
+		sampleImages.set(`30402:${SAMPLE.pubkey}:${SAMPLE.id}`, resolved)
+
+		const markup = renderHost({ q: 'ceramic' })
+		const card = scopeCardMarkup(markup)
+		expect(card).toContain(`src="${resolved}"`)
 	})
 
 	test('an unplaceable scope row is deferred, never dropped — and later rows keep their order', () => {

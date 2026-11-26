@@ -87,6 +87,7 @@ let searchData: BrowseSearchResult | null = { products: [ONEKEY, POUR_OVER], eos
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: searchData, isLoading: false, isError: false, progress: null }),
+	useSampleImage: () => undefined,
 	// The beacon reads the provider and base from this same module.
 	getBrowseSearchProvider: () => 'rabbithole',
 	getBrowseSearchBaseUrl: () => '/api/browse-search',

@@ -42,6 +42,7 @@ const FEED: BrowseIndexFeed = {
 
 mock.module('@platform/web/browse/browseQuery', () => ({
 	useBrowseSearch: () => ({ data: RESULTS, isLoading: false, isError: false }),
+	useSampleImage: () => undefined,
 }))
 
 mock.module('@platform/web/browse/browseIndexFeed', () => ({

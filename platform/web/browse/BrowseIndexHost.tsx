@@ -55,7 +55,7 @@ import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
 import { RelayIndicator, DeadSearchError } from '@ui/browse/relay-error'
 import { formatPriceUnit, formatSats } from '@ui/utils/format'
-import { useBrowseSearch } from '@platform/web/browse/browseQuery'
+import { useBrowseSearch, useSampleImage } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
 import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct } from '@platform/web/browse/browseProductMap'
 import { spaceScopeRows } from '@platform/web/browse/rabbitholeClient'
@@ -311,12 +311,16 @@ interface BrowseScopePreviewProps {
  */
 function BrowseScopePreview({ product }: BrowseScopePreviewProps) {
 	const price = useListingPriceDisplay(product.price, product.currency)
+	// The `id !== eventId` test means the listing carries a real `d` tag; an
+	// id-fallback product has no address to resolve.
+	const coordinate = !product.image && product.id !== product.eventId ? `30402:${product.pubkey}:${product.id}` : null
+	const resolvedImage = useSampleImage(coordinate)
 
 	return (
 		<ScopePreview
 			href={browseProductHref(product)}
 			title={product.title}
-			image={product.image}
+			image={product.image ?? resolvedImage}
 			priceLabel={price?.label ?? (typeof product.price === 'number' ? formatSats(product.price) : undefined)}
 			priceUnit={price?.unit ?? formatPriceUnit(product.currency)}
 			material={materialForPubkey(product.pubkey)}

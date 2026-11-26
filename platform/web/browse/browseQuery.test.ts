@@ -86,6 +86,7 @@ import {
 	getBrowseSearchProgress,
 	getBrowseSearchProvider,
 	resetBrowseSearchConfig,
+	sampleImageQueryOptions,
 	type BrowseSearchResult,
 } from './browseQuery'
 
@@ -1060,5 +1061,76 @@ describe('progressive browse search', () => {
 		expect(result.products).toEqual([])
 		expect(result.incomplete).toEqual({ reason: 'truncated', eventsDelivered: 0 })
 		expect(localStreamCalls).toBe(0)
+	})
+})
+
+describe('scope preview image sampler', () => {
+	const coordinate = `30402:${'a'.repeat(64)}:speckled-tumbler`
+	const envelope = {
+		coordinate,
+		relaysQueried: ['wss://a'],
+		relaysAnswered: ['wss://a'],
+		relaysFailed: [],
+		elapsedMs: 12,
+	}
+
+	async function runSampleImage(target: string): Promise<string | null> {
+		const options = sampleImageQueryOptions(target)
+		return await options.queryFn!({} as never)
+	}
+
+	function resolveResponse(body: unknown): Response {
+		return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+	}
+
+	test('a found coordinate resolves to its first absolute http(s) image', async () => {
+		configureBrowseSearch({ provider: 'rabbithole', baseUrl: '/api/browse-search' })
+		stubFetch(async (input) => {
+			expect(String(input)).toBe('/api/resolve')
+			return resolveResponse({
+				...envelope,
+				status: 'found',
+				event: { tags: [['image', 'https://cdn.example/a.png']] },
+			})
+		})
+
+		await expect(runSampleImage(coordinate)).resolves.toBe('https://cdn.example/a.png')
+	})
+
+	test('an absent coordinate resolves to no image', async () => {
+		configureBrowseSearch({ provider: 'rabbithole', baseUrl: '/api/browse-search' })
+		stubFetch(async () => resolveResponse({ ...envelope, coordinate: null, status: 'absent' }))
+
+		await expect(runSampleImage(coordinate)).resolves.toBeNull()
+	})
+
+	test('a found event with a non-http image resolves to no image', async () => {
+		configureBrowseSearch({ provider: 'rabbithole', baseUrl: '/api/browse-search' })
+		stubFetch(async () =>
+			resolveResponse({
+				...envelope,
+				status: 'found',
+				event: { tags: [['image', 'data:image/png;base64,AAAA']] },
+			}),
+		)
+		await expect(runSampleImage(coordinate)).resolves.toBeNull()
+
+		stubFetch(async () =>
+			resolveResponse({
+				...envelope,
+				status: 'found',
+				event: { tags: [['image', '/relative/a.png']] },
+			}),
+		)
+		await expect(runSampleImage(coordinate)).resolves.toBeNull()
+	})
+
+	test('a rejected resolve request rejects the sampler', async () => {
+		configureBrowseSearch({ provider: 'rabbithole', baseUrl: '/api/browse-search' })
+		stubFetch(async () => {
+			throw new Error('resolve service down')
+		})
+
+		await expect(runSampleImage(coordinate)).rejects.toThrow()
 	})
 })
