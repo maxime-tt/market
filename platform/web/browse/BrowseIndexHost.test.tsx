@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, tes
 import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Root } from 'react-dom/client'
-import type { BrowseProduct, BrowseSearchResult, BrowseSearchRow, UnavailableListing, UnresolvedReason } from './browseProductMap'
+import type { BrowseProduct, BrowseSearchResult, BrowseSearchRow, UnavailableListing, UnavailableSource } from './browseProductMap'
 import { browseProductHref } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
 
@@ -862,26 +862,63 @@ describe('BrowseIndexHost card identity', () => {
  * honest reason it is not the end.
  */
 describe('BrowseIndexHost settle-time truth', () => {
-	/** One unavailable listing, voiced with the reason the read recorded. */
-	const unavailable = (
-		id: string,
-		title: string,
-		reason: UnresolvedReason,
-	): UnavailableListing => ({
+	/** One unavailable listing, voiced with the source the read recorded. */
+	const unavailable = (id: string, title: string, source: UnavailableSource): UnavailableListing => ({
 		coordinate: `30402:${PUBKEY_A}:${id}`,
 		title,
 		href: `/products/${id}`,
 		relays: ['wss://rabbithole-a'],
-		reason,
+		source,
 	})
+	/** A listing the index itself confirmed gone, checked at a stated time. */
+	const checkedAt = Date.UTC(2026, 10, 20, 9, 5)
+	const indexGone = (id: string, title: string): UnavailableListing => unavailable(id, title, { verdict: 'index', checkedAt })
 
-	test('a listing no relay delivered is NOT a card, and IS in the footnote with its reason', () => {
+	test('a listing the index confirmed gone is NOT a card, and IS footnoted with the mark, its check time and the split', () => {
 		searchData = {
 			...RESULTS,
 			unavailable: [
-				unavailable('gone-absent', 'Withdrawn Mug', 'absent'),
-				unavailable('gone-unknown', 'Unreachable Mug', 'unknown'),
-				unavailable('gone-norelay', 'Orphan Mug', 'no_reachable_relay'),
+				indexGone('gone-index', 'Confirmed Gone Mug'),
+				unavailable('gone-absent', 'Withdrawn Mug', { verdict: 'absent' }),
+				unavailable('gone-unknown', 'Unreachable Mug', { verdict: 'unknown' }),
+				unavailable('gone-norelay', 'Orphan Mug', { verdict: 'no_reachable_relay' }),
+			],
+			candidateCount: 4,
+			pageRows: 4,
+			overflowCount: 0,
+		}
+
+		const markup = renderHost()
+
+		// The delivered listings are still cards…
+		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
+		expect(markup).toContain('data-testid="widget-product-card-pour-over"')
+		// …and no unavailable listing is one.
+		expect(markup).not.toContain('data-testid="widget-product-card-gone-index"')
+		expect(markup).not.toContain('data-testid="widget-product-card-gone-unknown"')
+
+		// The footnote states the read's own fact — true of BOTH kinds of entry —
+		// then the per-source split, then each listing with its own source.
+		expect(markup).toContain('data-slot="unavailable-footnote"')
+		expect(markup).toContain('4 listings were not shown as results')
+		// The claims the old lines made — true of only one half — are gone.
+		expect(markup).not.toContain('were not delivered by any relay')
+		expect(markup).not.toContain('could not be verified on any reachable relay')
+		expect(markup).toContain('1 confirmed gone from every relay that answered (checked 2026-11-20 09:05 UTC)')
+		expect(markup).toContain('1 withdrawn, or not on any relay that answered')
+		expect(markup).toContain('1 on a relay we could not ask')
+		expect(markup).toContain('1 no reachable relay')
+		expect(markup).toContain('href="/products/gone-unknown"')
+		expect(markup).toContain('Unreachable Mug')
+	})
+
+	test('a listing no relay delivered is NOT a card, and IS in the footnote with the read’s own reason', () => {
+		searchData = {
+			...RESULTS,
+			unavailable: [
+				unavailable('gone-absent', 'Withdrawn Mug', { verdict: 'absent' }),
+				unavailable('gone-unknown', 'Unreachable Mug', { verdict: 'unknown' }),
+				unavailable('gone-norelay', 'Orphan Mug', { verdict: 'no_reachable_relay' }),
 			],
 			candidateCount: 3,
 			pageRows: 3,
@@ -896,20 +933,19 @@ describe('BrowseIndexHost settle-time truth', () => {
 		// …and no unavailable listing is one.
 		expect(markup).not.toContain('data-testid="widget-product-card-gone-unknown"')
 
-		// The footnote states the read's own fact, then the per-reason split, then
-		// lists each listing with its reason.
 		expect(markup).toContain('data-slot="unavailable-footnote"')
-		expect(markup).toContain('3 listings were not delivered by any relay')
-		// The claim the old line made — true only for the relays-answered half —
-		// is gone, replaced by the split that says which half is which.
-		expect(markup).not.toContain('could not be verified on any reachable relay')
-		expect(markup).toContain('1 withdrawn or not on their relays')
-		expect(markup).toContain('2 on relays we could not ask')
+		expect(markup).toContain('3 listings were not shown as results')
+		expect(markup).toContain('1 withdrawn, or not on any relay that answered')
+		expect(markup).toContain('1 on a relay we could not ask')
+		expect(markup).toContain('1 no reachable relay')
 		expect(markup).toContain('href="/products/gone-unknown"')
 		expect(markup).toContain('Unreachable Mug')
+		// Each listing states its own source, in the read's vocabulary.
 		expect(markup).toContain('withdrawn, or not on any relay that answered')
 		expect(markup).toContain('on a relay we could not ask')
 		expect(markup).toContain('no reachable relay')
+		// The index's own claim is not among them: nothing here is mark-driven.
+		expect(markup).not.toContain('confirmed gone from every relay that answered')
 	})
 
 	test('a delivered listing stays a card, and there is no footnote', () => {

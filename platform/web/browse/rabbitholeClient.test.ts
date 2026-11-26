@@ -1383,7 +1383,7 @@ describe('rabbitholeSearch — delivered payloads ride along', () => {
 		// The settled card set is the relay's own answer: the ghost row left the
 		// grid at settle and is reported as unavailable instead.
 		expect(result.products.map((product) => product.id)).toEqual(['e1'])
-		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.reason])).toEqual([[`30402:${PUBKEY}:ghost`, 'absent']])
+		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.source.verdict])).toEqual([[`30402:${PUBKEY}:ghost`, 'absent']])
 		// …but the payload set is the WIRE's: a restated hit has no content or
 		// tags, so caching it as a product would seed a listing no reader accepts.
 		expect(result.events.map((event) => event.id)).toEqual(['e1'])
@@ -1444,7 +1444,7 @@ describe('rabbitholeSearch — settle-time truth', () => {
 				title: 'Ghost Mug',
 				href: '/products/gone',
 				relays: ['wss://b'],
-				reason: 'unknown',
+				source: { verdict: 'unknown' },
 			},
 		])
 	})
@@ -1469,7 +1469,7 @@ describe('rabbitholeSearch — settle-time truth', () => {
 
 		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
 
-		expect(result.unavailable?.map((listing) => [listing.title, listing.reason])).toEqual([
+		expect(result.unavailable?.map((listing) => [listing.title, listing.source.verdict])).toEqual([
 			['Absent Mug', 'absent'],
 			['Unknown Mug', 'unknown'],
 			['No Reach Mug', 'no_reachable_relay'],
@@ -1544,7 +1544,7 @@ describe('rabbitholeSearch — settle-time truth', () => {
 
 		// Both rows are unavailable (neither was delivered); the bogus reason is
 		// not adopted — each falls back to the client-side derivation.
-		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.reason])).toEqual([
+		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.source.verdict])).toEqual([
 			[`30402:${PUBKEY}:gone`, 'absent'],
 			[`30402:${PUBKEY}:odd`, 'absent'],
 		])
@@ -1625,6 +1625,263 @@ describe('rabbitholeSearch — settle-time truth', () => {
 
 		expect(error.code).toBe('truncated')
 		expect(error.partial?.products.map((product) => product.id)).toEqual(['ghost'])
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The index's own mark — a listing confirmed gone from the FIRST frame
+// ---------------------------------------------------------------------------
+
+/**
+ * `reachability: 'missing'` travels with every search hit: the index walked the
+ * listing's OWN relays and every one that answered has dropped the revision. The
+ * app must not paint such a row as findable — not while the read runs, and not at
+ * settle — while a relay that DELIVERS a revision for the same address still wins
+ * (the mark is a claim with a timestamp, not a veto). `unknown` and `reachable`
+ * change nothing.
+ */
+describe('rabbitholeSearch — the index’s reachability mark', () => {
+	const CHECKED_AT = 1_700_000_000_000
+
+	test('a marked hit never paints, and is footnoted with the mark and its check time', async () => {
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 2,
+				hits: [indexHit('e1', 'Index Mug'), indexHit('gone', 'Gone Mug', { reachability: 'missing', reachability_checked_at: CHECKED_AT })],
+			}),
+			// A relay answers for the OTHER listing only: `gone` is never delivered.
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const snapshots: string[][] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{ fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: (products) => snapshots.push(products.map((product) => product.id)) },
+		)
+
+		// Not painted for even ONE frame — the mark is in the first frame the read
+		// sees, so the card never appears only to vanish a second later.
+		expect(snapshots.length).toBeGreaterThan(0)
+		expect(snapshots.every((ids) => !ids.includes('gone'))).toBe(true)
+		// Absent from the settled grid too…
+		expect(result.products.map((product) => product.id)).toEqual(['e1'])
+		// …and stated in the footnote as the INDEX's own claim, with its time —
+		// not as one of the read's three reasons.
+		expect(result.unavailable).toEqual([
+			{
+				coordinate: `30402:${PUBKEY}:gone`,
+				title: 'Gone Mug',
+				href: '/products/gone',
+				relays: ['wss://nos.lol'],
+				source: { verdict: 'index', checkedAt: CHECKED_AT },
+			},
+		])
+	})
+
+	test('a marked hit is footnoted even when this read asked no relay for it', async () => {
+		// No `relays_seen` on the mark-driven hit and no `relay` frame at all: the
+		// read's own fan-out says NOTHING about this coordinate, so the entry can
+		// only come from the mark.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [indexHit('gone', 'Gone Mug', { relays_seen: [], reachability: 'missing', reachability_checked_at: CHECKED_AT })],
+			}),
+			outcomeFrame('complete', [], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.products).toEqual([])
+		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.source])).toEqual([
+			[`30402:${PUBKEY}:gone`, { verdict: 'index', checkedAt: CHECKED_AT }],
+		])
+	})
+
+	test('an `indexOnly` probe still names the marked listing — the mark is the frame’s fact, not the fan-out’s', async () => {
+		// An `indexOnly` probe dials no relay, so an UNMARKED row stays a card
+		// (demoting it would empty the read). The index's own mark is different: it
+		// is a claim the frame carried, and the probe must not hide it.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 2,
+				hits: [indexHit('e1', 'Index Mug'), indexHit('gone', 'Gone Mug', { reachability: 'missing', reachability_checked_at: CHECKED_AT })],
+			}),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.products.map((product) => product.id)).toEqual(['e1'])
+		expect(result.unavailable?.map((listing) => [listing.title, listing.source])).toEqual([
+			['Gone Mug', { verdict: 'index', checkedAt: CHECKED_AT }],
+		])
+	})
+
+	test('a delivered revision overrides the mark — a card, never a footnote', async () => {
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [indexHit('gone', 'Gone Mug', { reachability: 'missing', reachability_checked_at: CHECKED_AT })],
+			}),
+			JSON.stringify({ type: 'event', event: productEvent('gone', 'Gone Mug') }),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const snapshots: string[][] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{ fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: (products) => snapshots.push(products.map((product) => product.id)) },
+		)
+
+		// The card appears the moment the relay delivers it — never before…
+		expect(snapshots[0]).toEqual([])
+		expect(snapshots[snapshots.length - 1]).toEqual(['gone'])
+		// …and the delivery wins at settle: a card, and nothing to disclose.
+		expect(result.products.map((product) => product.id)).toEqual(['gone'])
+		expect(result.unavailable).toEqual([])
+	})
+
+	test('a delivered payload for the mark’s ADDRESS wins, even at a different revision id', async () => {
+		// The index named one revision and marked it gone; a relay returned a newer
+		// one for the same `d`. Matching by event id alone would keep the mark.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [
+					indexHit('index-rev', 'Mug', { coordinate: `30402:${PUBKEY}:mug`, reachability: 'missing', reachability_checked_at: CHECKED_AT }),
+				],
+			}),
+			JSON.stringify({
+				type: 'event',
+				event: {
+					id: 'relay-rev',
+					pubkey: PUBKEY,
+					kind: 30402,
+					created_at: 1_700_000_000,
+					content: 'mug body',
+					tags: [
+						['d', 'mug'],
+						['title', 'Mug'],
+					],
+				},
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.products.map((product) => [product.id, product.eventId])).toEqual([['mug', 'relay-rev']])
+		expect(result.unavailable).toEqual([])
+	})
+
+	test('an `unknown` mark changes nothing: painted while streaming, footnoted at settle with a read reason', async () => {
+		// The mark says a relay could not be asked — the listing may well be
+		// findable, so today's behaviour stands: a card while the read runs, and a
+		// footnote at settle carrying the READ's reason, never the mark.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [indexHit('u1', 'Maybe Mug', { reachability: 'unknown', reachability_checked_at: CHECKED_AT })],
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const snapshots: string[][] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{ fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: (products) => snapshots.push(products.map((product) => product.id)) },
+		)
+
+		// Card while streaming…
+		expect(snapshots[0]).toEqual(['u1'])
+		// …footnote at settle, with the read's own reason (its hint relay ANSWERED
+		// and held nothing) — not an index verdict.
+		expect(result.products).toEqual([])
+		expect(result.unavailable?.map((listing) => [listing.title, listing.source])).toEqual([
+			['Maybe Mug', { verdict: 'absent' }],
+		])
+	})
+
+	test('a frame with no `reachability` at all behaves exactly as it did — an older service', async () => {
+		const lines = [
+			JSON.stringify({ type: 'search', candidateCount: 2, hits: [indexHit('e1', 'Index Mug'), indexHit('ghost', 'Ghost Mug')] }),
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const snapshots: string[][] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{ fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: (products) => snapshots.push(products.map((product) => product.id)) },
+		)
+
+		// Unchanged: both index rows paint first (the mark is absent, so nothing is
+		// excluded), then the undelivered one leaves the grid at settle.
+		expect(snapshots[0]).toEqual(['e1', 'ghost'])
+		expect(result.products.map((product) => product.id)).toEqual(['e1'])
+		expect(result.unavailable?.map((listing) => [listing.title, listing.source])).toEqual([
+			['Ghost Mug', { verdict: 'absent' }],
+		])
+	})
+
+	test('a listing the index marked gone states no card inside a scope row’s sample either', async () => {
+		// A preview tile is a findable claim too: an undelivered sample the index
+		// confirmed gone is omitted, while a sample this read DID deliver (a
+		// different revision at the same address) still paints.
+		const sellerPubkey = 'b'.repeat(64)
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [
+					sellerHit(sellerPubkey, {
+						sample: [
+							indexHit('s1', 'Gone Bowl', {
+								pubkey: sellerPubkey,
+								coordinate: `30402:${sellerPubkey}:s1`,
+								reachability: 'missing',
+								reachability_checked_at: CHECKED_AT,
+							}),
+							indexHit('s2', 'Delivered Bowl', {
+								pubkey: sellerPubkey,
+								coordinate: `30402:${sellerPubkey}:s2`,
+								reachability: 'missing',
+								reachability_checked_at: CHECKED_AT,
+							}),
+						],
+					}),
+				],
+			}),
+			JSON.stringify({
+				type: 'event',
+				event: {
+					id: 'delivered-s2',
+					pubkey: sellerPubkey,
+					kind: 30402,
+					created_at: 1_700_000_000,
+					content: 'body',
+					tags: [
+						['d', 's2'],
+						['title', 'Delivered Bowl'],
+						['image', 'https://cdn.example/bowl.png'],
+					],
+				},
+			}),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const result = await rabbitholeSearch({ q: 'bowl' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		const scopeRow = (result.rows ?? []).find((row) => row.kind === 'scope')
+		if (scopeRow?.kind !== 'scope') throw new Error('expected a seller scope row')
+		expect(scopeRow.products.map((product) => [product.id, product.image])).toEqual([['s2', 'https://cdn.example/bowl.png']])
 	})
 })
 

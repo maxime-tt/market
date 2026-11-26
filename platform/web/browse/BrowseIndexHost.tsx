@@ -53,11 +53,18 @@ import { ScopePreview } from '@ui/browse/scope-preview'
 import { SkeletonGrid } from '@ui/browse/skeleton-grid'
 import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
-import { RelayIndicator, DeadSearchError, unavailableDisclosureLines, type RelayDetail, type RelayUnverified } from '@ui/browse/relay-error'
+import {
+	RelayIndicator,
+	DeadSearchError,
+	unavailableDisclosureLines,
+	unavailableSourceLabel,
+	type RelayDetail,
+	type RelayUnverified,
+} from '@ui/browse/relay-error'
 import { formatPriceUnit, formatSats } from '@ui/utils/format'
 import { useBrowseSearch, useSampleImage } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
-import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct, type UnavailableListing, type UnresolvedReason } from '@platform/web/browse/browseProductMap'
+import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct, type UnavailableListing } from '@platform/web/browse/browseProductMap'
 import { spaceScopeRows } from '@platform/web/browse/rabbitholeClient'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
 import {
@@ -370,35 +377,51 @@ function BrowseScopeRow({ row }: BrowseScopeRowProps) {
 // ---------------------------------------------------------------------------
 
 /**
- * How the footnote words each reason a listing is unavailable, in the read's
- * own vocabulary (never a fourth reason — the type is the three the service
- * states).
+ * The footnote's counts — the same numbers the popover discloses, from the
+ * listings themselves, in ONE pass and from ONE source (the entries' own
+ * `source`), so the two surfaces cannot disagree.
+ *
+ * `indexCheckedAt` is the OLDEST check time in the mark-driven group: the most
+ * conservative time to state about a group, since no entry in it is fresher.
  */
-const UNAVAILABLE_REASON_LABEL: Record<UnresolvedReason, string> = {
-	absent: 'withdrawn, or not on any relay that answered',
-	unknown: 'on a relay we could not ask',
-	no_reachable_relay: 'no reachable relay',
+function unverifiedCounts(listings: readonly UnavailableListing[]): RelayUnverified {
+	let index = 0
+	let absent = 0
+	let unknown = 0
+	let noReachableRelay = 0
+	let indexCheckedAt: number | undefined
+	for (const listing of listings) {
+		const source = listing.source
+		if (source.verdict === 'index') {
+			index++
+			indexCheckedAt = indexCheckedAt === undefined ? source.checkedAt : Math.min(indexCheckedAt, source.checkedAt)
+		} else if (source.verdict === 'absent') absent++
+		else if (source.verdict === 'unknown') unknown++
+		else noReachableRelay++
+	}
+	return { total: listings.length, index, indexCheckedAt, absent, unknown, noReachableRelay }
 }
 
 interface UnavailableFootnoteProps {
-	/** The listings the settled read could not verify — never cards in the grid. */
+	/** The listings the settled read could not show — never cards in the grid. */
 	listings: readonly UnavailableListing[]
 	/** The same split the popover discloses, so both read identically. */
 	unverified: RelayUnverified
 }
 
 /**
- * The settled footnote: the listings the index named that no relay delivered.
- * They are NOT results (the grid dropped them at settle), so they live below it
- * as a muted line plus a disclosure — with each listing's title linked to its
- * product page when a href could be built, and its reason in words. The
- * disclosure is the house `<details>` pattern so nothing is expanded unasked.
+ * The settled footnote: the listings the index named that are not results.
+ * Some are the index's own mark (confirmed gone, with the time it was checked);
+ * the rest are rows this read could not deliver. Neither is a result (the grid
+ * does not paint them), so they live below it as a muted line plus a disclosure
+ * — with each listing's title linked to its product page when a href could be
+ * built, and its own source in words. The disclosure is the house `<details>`
+ * pattern so nothing is expanded unasked.
  *
  * Both lines come from the popover's own helper
- * ({@link unavailableDisclosureLines}): the read's fact first ("N listings were
- * not delivered by any relay" — never "could not be verified on any reachable
- * relay", which is false for the half whose relays answered and held nothing),
- * then the per-reason split.
+ * ({@link unavailableDisclosureLines}) and the per-listing words from
+ * {@link unavailableSourceLabel}, so the footnote and the popover state the same
+ * facts in the same words.
  */
 function UnavailableFootnote({ listings, unverified }: UnavailableFootnoteProps) {
 	const [summary, ...split] = unavailableDisclosureLines(unverified)
@@ -411,7 +434,12 @@ function UnavailableFootnote({ listings, unverified }: UnavailableFootnoteProps)
 				</p>
 			))}
 			<details data-slot="unavailable-footnote-details" className="mt-1.5 rounded border border-border-default px-3 py-2">
-				<summary className="cursor-pointer">Show the listings we could not verify</summary>
+				{/* The summary states only what is true of BOTH kinds of entry: a
+				    marked listing was verified (and found gone), so "we could not
+				    verify" would be false about it. */}
+				<summary className="cursor-pointer">
+					Show the {listings.length.toLocaleString()} listing{listings.length === 1 ? '' : 's'}
+				</summary>
 				<ul data-slot="unavailable-list" className="mt-2 flex flex-col gap-1">
 					{listings.map((listing) => (
 						<li key={listing.coordinate} data-slot="unavailable-listing">
@@ -422,7 +450,7 @@ function UnavailableFootnote({ listings, unverified }: UnavailableFootnoteProps)
 							) : (
 								<span className="text-text-mid">{listing.title}</span>
 							)}
-							<span className="text-text-mid"> — {UNAVAILABLE_REASON_LABEL[listing.reason]}</span>
+							<span className="text-text-mid"> — {unavailableSourceLabel(listing.source)}</span>
 						</li>
 					))}
 				</ul>
@@ -627,17 +655,18 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 	const respondedCount = relayTotals.answered
 
 	/**
-	 * What the settled read could not verify — the footnote's own list, and the
+	 * What the settled read could not show — the footnote's own list, and the
 	 * counts the popover discloses. Empty (and undefined on a still-running read)
 	 * is a statement, never a default: the disclosure line only appears once the
 	 * read has a verdict to disclose.
+	 *
+	 * The list is the read's own: the index's MARK (confirmed gone, with the time
+	 * checked) unioned with the rows this read painted from the index and no relay
+	 * delivered. Both are already one entry per listing address — the client hands
+	 * the union, deduped.
 	 */
 	const unavailable: readonly UnavailableListing[] = result?.unavailable ?? []
-	const unverified = {
-		total: unavailable.length,
-		absent: unavailable.filter((listing) => listing.reason === 'absent').length,
-		unreachable: unavailable.filter((listing) => listing.reason !== 'absent').length,
-	}
+	const unverified = unverifiedCounts(unavailable)
 
 	/**
 	 * The page's completeness: how many rows the page holds, and how many the

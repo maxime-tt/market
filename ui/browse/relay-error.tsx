@@ -36,25 +36,83 @@ export interface RelayDetail {
 }
 
 /**
- * The listings the read could not verify — the counts the popover discloses.
+ * The listings the read could not show as results — the counts the popover
+ * discloses.
  *
- * Kept as three numbers, not a list: the popover states the split, the footnote
- * (in the results grid) states the listings themselves. Absent when the read
- * states nothing, in which case the popover omits the disclosure line entirely —
+ * Kept as numbers, not a list: the popover states the split, the footnote (in
+ * the results grid) states the listings themselves. Absent when the read states
+ * nothing, in which case the popover omits the disclosure line entirely —
  * "every result was delivered" is a claim, never a default.
+ *
+ * The FOUR sources are counted apart because they are four different facts, and
+ * the words must say which — a listing the INDEX confirmed gone is not a listing
+ * "on a relay we could not ask". `total` is the whole set and must equal their
+ * sum.
  */
 export interface RelayUnverified {
-	/** Listings no relay delivered. */
+	/** Listings not shown as results, whatever the source. */
 	total: number
-	/** How many were withdrawn, or not on any relay that ANSWERED ("withdrawn or not on their relays"). */
-	absent: number
+	/** Confirmed gone by the index's own mark (the index walked the listing's own relays). */
+	index: number
 	/**
-	 * How many sat on relays the read could not ask — failed, timed out, or never
-	 * dialed ("on relays we could not ask"). The FIELD keeps the contract's name;
-	 * the user-visible words live in {@link unavailableDisclosureLines}, which
-	 * states the fact without claiming the relay was unreachable.
+	 * The OLDEST check time in the `index` group, ms since the epoch — the claim's
+	 * expiry, and the most conservative time to state about a group: no entry in
+	 * it is fresher than this.
 	 */
-	unreachable: number
+	indexCheckedAt?: number
+	/** Withdrawn, or not on any relay that ANSWERED. */
+	absent: number
+	/** On a relay the read asked and could not get an answer from. */
+	unknown: number
+	/** No relay was dialed for it at all. */
+	noReachableRelay: number
+}
+
+/**
+ * Why ONE listing is unavailable, as the footnote and the disclosure word it.
+ * The read's three reasons, plus the index's own mark.
+ */
+export type UnavailableVerdict = 'index' | 'absent' | 'unknown' | 'no_reachable_relay'
+
+/** A source as the two surfaces state it: a verdict, and — for the index's own mark — when it was checked. */
+export interface UnavailableSourceLike {
+	verdict: UnavailableVerdict
+	checkedAt?: number
+}
+
+/**
+ * A check time as the claim's own expiry, stated in UTC.
+ *
+ * WHY UTC rather than the visitor's locale: the sentence is the same on every
+ * runner and every machine, so a test can assert it and two readers of the same
+ * page cannot read two different times. `YYYY-MM-DD HH:MM UTC` is unambiguous.
+ */
+function formatCheckedAt(ms: number | undefined): string {
+	if (typeof ms !== 'number' || !Number.isFinite(ms)) return 'time unknown'
+	const iso = new Date(ms).toISOString()
+	return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+}
+
+/**
+ * The words for ONE listing's absence from the results, in the read's own
+ * vocabulary — never a fourth reason, and never one word for two facts.
+ *
+ * The index's own verdict is a claim with a time and says so; the read's three
+ * reasons say what the read did or could not do.
+ */
+export function unavailableSourceLabel(source: UnavailableSourceLike): string {
+	// An exhaustive switch on the CLOSED union: a fifth verdict is a type error
+	// here, never a silent mislabel.
+	switch (source.verdict) {
+		case 'index':
+			return `confirmed gone from every relay that answered (checked ${formatCheckedAt(source.checkedAt)})`
+		case 'absent':
+			return 'withdrawn, or not on any relay that answered'
+		case 'unknown':
+			return 'on a relay we could not ask'
+		case 'no_reachable_relay':
+			return 'no reachable relay'
+	}
 }
 
 export interface RelayIndicatorProps {
@@ -128,20 +186,33 @@ const RELAY_GROUPS = [
  * The disclosure's own words, in ONE place.
  *
  * The popover's line and the results footnote's line must read IDENTICALLY, so
- * both render what this returns: the read's own fact first ("N listings were not
- * delivered by any relay" — not "could not be verified on any reachable relay",
- * which is false for the half whose relays answered and held nothing), then the
- * per-reason split.
+ * both render what this returns: the read's own fact first, then the per-source
+ * split.
+ *
+ * WHY the first line is "were not shown as results" rather than "were not
+ * delivered by any relay": the set now UNIONs the read's own undelivered rows
+ * with listings the INDEX had already confirmed gone. "not delivered by any
+ * relay" is FALSE about a mark-driven entry — the index did ask relays, and they
+ * answered — so the shared total states only what is true of both, and the split
+ * lines below carry the source of each.
  */
 export function unavailableDisclosureLines(unverified: RelayUnverified): string[] {
 	if (unverified.total === 0) return ['Every result was delivered by a relay']
 	const lines = [
 		`${unverified.total.toLocaleString()} listing${unverified.total === 1 ? '' : 's'} ${
 			unverified.total === 1 ? 'was' : 'were'
-		} not delivered by any relay`,
+		} not shown as results`,
 	]
-	if (unverified.absent > 0) lines.push(`${unverified.absent.toLocaleString()} withdrawn or not on their relays`)
-	if (unverified.unreachable > 0) lines.push(`${unverified.unreachable.toLocaleString()} on relays we could not ask`)
+	// The index's own claim first: it is the strongest one, and it carries its time.
+	if (unverified.index > 0)
+		lines.push(
+			`${unverified.index.toLocaleString()} confirmed gone from every relay that answered (checked ${formatCheckedAt(
+				unverified.indexCheckedAt,
+			)})`,
+		)
+	if (unverified.absent > 0) lines.push(`${unverified.absent.toLocaleString()} withdrawn, or not on any relay that answered`)
+	if (unverified.unknown > 0) lines.push(`${unverified.unknown.toLocaleString()} on a relay we could not ask`)
+	if (unverified.noReachableRelay > 0) lines.push(`${unverified.noReachableRelay.toLocaleString()} no reachable relay`)
 	return lines
 }
 

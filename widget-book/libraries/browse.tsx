@@ -499,7 +499,7 @@ const RelayIndicatorExpanded = () => (
 			{ relay: 'relay.foliax.xyz', state: 'failed', reason: 'no EOSE before the deadline', asked: 4 },
 			{ relay: 'relay.opennoderelay.net', state: 'skipped', reason: 'over the relay budget' },
 		]}
-		unverified={{ total: 5, absent: 3, unreachable: 2 }}
+		unverified={{ total: 5, index: 1, indexCheckedAt: Date.UTC(2026, 10, 20, 9, 5), absent: 2, unknown: 1, noReachableRelay: 1 }}
 	/>
 )
 

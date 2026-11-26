@@ -136,21 +136,35 @@ export interface RelayStat {
 export type UnresolvedReason = 'absent' | 'unknown' | 'no_reachable_relay'
 
 /**
- * One listing the index named that no reachable relay could confirm.
+ * Why a listing is unavailable — a discriminated union, because the two kinds of
+ * entry are DIFFERENT claims and must not be worded as one.
  *
- * At settle, a row that was only ever painted from the index is DEMOTED out of
- * the grid and reported here: it is a candidate the read could not verify, never
- * a result. `title` comes from the index hit restated as an event; `href` is the
- * listing's canonical product path when one can be built; `relays` and `reason`
- * come from the read's own `unresolved` record (or, against an older service,
- * from the hit's own relay hints).
+ * - `{ verdict: 'index', checkedAt }` — the index's own mark: the index walked
+ *   the listing's OWN relays and every one that ANSWERED has dropped the
+ *   revision. It is a claim with a timestamp (`checkedAt`, ms since the epoch),
+ *   and the time is the claim's expiry — how stale the verdict is. Never a veto:
+ *   a relay that DELIVERS a revision for the same address wins.
+ * - `{ verdict: <read reason> }` — the read's own finding
+ *   ({@link UnresolvedReason}): whether the relays it asked held the listing.
+ */
+export type UnavailableSource = { verdict: 'index'; checkedAt: number } | { verdict: UnresolvedReason }
+
+/**
+ * One listing the index named that is not a result of this read.
+ *
+ * Two entries reach here, and {@link UnavailableSource} says which: the index's
+ * own mark (confirmed gone, checked at a stated time) and a row this read
+ * painted from the index and no relay delivered. `title` comes from the index
+ * hit restated as an event; `href` is the listing's canonical product path when
+ * one can be built; `relays` come from the read's own `unresolved` record (or,
+ * against an older service, from the hit's own relay hints).
  */
 export interface UnavailableListing {
 	coordinate: string
 	title: string
 	href: string | null
 	relays: readonly string[]
-	reason: UnresolvedReason
+	source: UnavailableSource
 }
 
 /**
@@ -197,11 +211,12 @@ export interface BrowseSearchResult {
 	 */
 	incomplete?: BrowseSearchIncomplete
 	/**
-	 * The listings the index named that NO reachable relay delivered — the rows
+	 * The listings the index named that are NOT results of this read — the rows
 	 * a settled grid must NOT paint as cards, and the footnote it must list
-	 * instead. Absent when the provider states nothing about them (the local
-	 * stream verifies every listing it returns, so it states an explicit empty
-	 * list rather than leaving the field off).
+	 * instead, each with the {@link UnavailableSource} that says why. Absent when
+	 * the provider states nothing about them (the local stream verifies every
+	 * listing it returns, so it states an explicit empty list rather than leaving
+	 * the field off).
 	 */
 	unavailable?: UnavailableListing[]
 	/**

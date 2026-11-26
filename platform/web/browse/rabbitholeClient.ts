@@ -74,6 +74,20 @@ interface RabbitHoleListingHit {
 	 */
 	image_url?: string
 	created_at?: number
+	/**
+	 * The index's own verdict on whether the listing is still reachable on the
+	 * relays that carried it. ADDITIVE: absent on an older service, in which case
+	 * nothing is excluded from the paint for this reason.
+	 *
+	 * `missing` means the index walked the listing's OWN relays and every one
+	 * that ANSWERED has dropped the revision. `unknown` means a relay could not
+	 * be asked (or was never dialed), so nothing is known; `reachable` means one
+	 * still holds it. Only the literal `'missing'` is read as a mark — a typo, or
+	 * a provider's fourth verdict, is not one.
+	 */
+	reachability?: 'reachable' | 'missing' | 'unknown'
+	/** When `reachability` was established, ms since the epoch — the claim's age. */
+	reachability_checked_at?: number
 }
 
 /**
@@ -515,12 +529,19 @@ function scopeRowFromHit(
 	// then by coordinate, since the index and the relay can name the same
 	// listing address by different revisions.
 	const products = (hit.sample ?? [])
-		.map(
-			(sampleHit) =>
+		.map((sampleHit) => {
+			const delivered =
 				(sampleHit.event_id ? byEventId.get(sampleHit.event_id) : undefined) ??
-				(sampleHit.coordinate ? byCoordinate.get(sampleHit.coordinate) : undefined) ??
-				indexHitToProduct(sampleHit),
-		)
+				(sampleHit.coordinate ? byCoordinate.get(sampleHit.coordinate) : undefined)
+			if (delivered) return delivered
+			// The index confirmed this listing gone from every relay that answered
+			// and this read delivered nothing for it: a preview tile would be the
+			// same "findable" claim the grid's own mark rules out. A delivery would
+			// have won above, so the mark is never a veto — it only stops the
+			// undelivered one from painting.
+			if (sampleHit.reachability === 'missing') return undefined
+			return indexHitToProduct(sampleHit)
+		})
 		.filter((product): product is BrowseProduct => product !== undefined)
 
 	if (hit.type === 'seller') {
@@ -1136,8 +1157,13 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 * `unavailable` list. A listing hit that never resolves to an address or an
 	 * id states no row here (it can never be a card, so it is not a "listing the
 	 * read could not verify" either).
+	 *
+	 * `mark` is the index's own verdict when the hit said `reachability:
+	 * 'missing'`: the time it checked, or `undefined` when the hit carried no
+	 * mark. It travels WITH the listing so the settled entry states the index's
+	 * claim rather than the read's derivation.
 	 */
-	const indexListings: Array<{ event: NostrEventLike; coordinate: string | undefined; relaysSeen: string[] }> = []
+	const indexListings: Array<{ event: NostrEventLike; coordinate: string | undefined; relaysSeen: string[]; mark: number | undefined }> = []
 	/**
 	 * The page/completeness facts the `search` frame states: the index's
 	 * candidate total, the rows in the page, how many the diversity caps kept
@@ -1272,6 +1298,12 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 * ({@link unavailableListings}). The grid's paint while streaming is
 	 * untouched — the demotion happens only when the verdict is in, and never on
 	 * an `indexOnly` probe, which dials no relay by request.
+	 *
+	 * A row the index already MARKED `missing` never reaches here at all: it is
+	 * kept OUT of `indexEvents`, so it is not painted for even one frame (the
+	 * mark is in the first frame the read sees). A relay that delivers a revision
+	 * for its address still lands — appended by `paintedEvents`, which is what
+	 * makes a delivery win over the mark.
 	 */
 	const settledEvents = (): readonly NostrEventLike[] => {
 		if (!ctx.onProducts) return deliveredEvents
@@ -1283,16 +1315,29 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	}
 
 	/**
-	 * The listings the index named that no reachable relay delivered — the
+	 * The listings the index named that are not results of this read — the
 	 * settled footnote's own rows.
 	 *
-	 * The reason and the relay list come from the read's `unresolved` record by
-	 * coordinate when the service states one; against an OLDER service (no
-	 * `unresolved`) the reason is derived from the data already in hand
-	 * ({@link deriveUnresolvedReason}) and the relay list is the hit's own
-	 * `relays_seen`. A fourth reason is never invented.
+	 * TWO kinds of entry, and the source says which:
+	 *  - the index's own MARK (an earlier settle wrote `reachability: 'missing'`):
+	 *    the listing was verified against its OWN relays and every one that
+	 *    answered has dropped it. It is footnoted with the time it was checked,
+	 *    and it needs no fan-out at all to be stated;
+	 *  - a row THIS read painted from the index and no relay delivered, with the
+	 *    reason and relay list the read's own `unresolved` record states (or,
+	 *    against an OLDER service that states none, derived from the data in hand
+	 *    — {@link deriveUnresolvedReason} — over the hit's own `relays_seen`). A
+	 *    fourth reason is never invented.
+	 *
+	 * A listing a relay DELIVERED is never footnoted, whatever the mark says:
+	 * the mark is a claim with a timestamp, the delivery is now.
+	 *
+	 * `markOnly` is the `indexOnly` probe's reading: that read dials NO relay by
+	 * request, so every unmarked row is "never delivered" for the trivial reason
+	 * and stays a card — only the index's own mark is a fact that read did not
+	 * have to establish.
 	 */
-	const unavailableListings = (verdict: RabbitHoleOutcome | undefined): UnavailableListing[] => {
+	const unavailableListings = (verdict: RabbitHoleOutcome | undefined, markOnly: boolean): UnavailableListing[] => {
 		if (indexListings.length === 0) return []
 		const stated = new Map<string, UnresolvedHit>()
 		for (const hit of asUnresolvedHits(verdict?.unresolved) ?? []) stated.set(hit.coordinate, hit)
@@ -1301,20 +1346,33 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 		const answered = new Set(verdict?.relaysAnswered && verdict.relaysAnswered.length > 0 ? verdict.relaysAnswered : relaysAnswered())
 		const queried = new Set(verdict?.relaysQueried ?? [])
 		const unavailable: UnavailableListing[] = []
+		// One entry per listing ADDRESS: the index can hold two documents for one
+		// address (an edit is a new event id at the same coordinate), and the
+		// footnote states a listing once, exactly as the grid does.
+		const statedCoordinates = new Set<string>()
 		for (const listing of indexListings) {
+			if (markOnly && listing.mark === undefined) continue
 			if (indexRowWasDelivered(listing.event)) continue
 			// A hit that cannot be mapped (no title and no id) was never a card,
 			// so it is not a listing the read failed to verify either.
 			const product = mapProduct(listing.event)
 			if (!product) continue
 			const coordinate = listing.coordinate ?? eventAddress(listing.event) ?? listing.event.id
+			if (statedCoordinates.has(coordinate)) continue
+			statedCoordinates.add(coordinate)
 			const wire = stated.get(coordinate)
 			unavailable.push({
 				coordinate,
 				title: product.title,
 				href: browseProductHref(product),
 				relays: wire && wire.relays.length > 0 ? wire.relays : listing.relaysSeen,
-				reason: wire?.reason ?? deriveUnresolvedReason(listing.relaysSeen, answered, queried),
+				// The index's mark wins over the read's derivation: it is a
+				// different, stronger claim — checked against the listing's own
+				// relays, with the time it was checked.
+				source:
+					listing.mark !== undefined
+						? { verdict: 'index', checkedAt: listing.mark }
+						: { verdict: wire?.reason ?? deriveUnresolvedReason(listing.relaysSeen, answered, queried) },
 			})
 		}
 		return unavailable
@@ -1446,16 +1504,36 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 					// listing row, and is still treated as one.)
 					if (hit.type === 'brand' || hit.type === 'seller' || hit.type === 'collection' || hit.type === 'category') continue
 					const indexEvent = indexHitToEvent(hit)
+					// The index's own mark: it verified the listing against its own
+					// relays and every one that ANSWERED has dropped the revision.
+					// Read only as the literal word PLUS a real time — a typo, or a
+					// provider's fourth verdict, is not a mark.
+					const mark =
+						hit.reachability === 'missing' && typeof hit.reachability_checked_at === 'number'
+							? hit.reachability_checked_at
+							: undefined
 					if (indexEvent) {
-						indexEvents.push(indexEvent)
+						// A marked row is NOT painted from the index: it must not look
+						// findable for even one frame. It still rides the settled
+						// `unavailable` list with its check time, and a relay that
+						// DELIVERS a revision for the same address paints a normal card
+						// instead — the mark is a claim, not a veto.
+						if (mark === undefined) indexEvents.push(indexEvent)
 						// Kept beside the coordinate and hints the index stated — what
 						// the settled `unavailable` list needs to name the listing, link
-						// it and (against an older service) derive its reason.
-						indexListings.push({ event: indexEvent, coordinate: hit.coordinate, relaysSeen: hit.relays_seen ? [...hit.relays_seen] : [] })
+						// it, and (against an older service) derive its reason.
+						indexListings.push({
+							event: indexEvent,
+							coordinate: hit.coordinate,
+							relaysSeen: hit.relays_seen ? [...hit.relays_seen] : [],
+							mark,
+						})
 					}
 					// Rank by position in the service's own hit list. Keyed on
 					// `event_id` only — see `orderByHitRank` for why the coordinate
-					// is not usable as a ranking key.
+					// is not usable as a ranking key. A marked row keeps its rank too:
+					// the payload that overrides the mark must land in the index's own
+					// position, not unranked at the end.
 					if (hit.event_id && !hitRank.has(hit.event_id)) hitRank.set(hit.event_id, rank)
 					if (!hit.relays_seen || hit.relays_seen.length === 0) continue
 					if (hit.event_id) relaysByEventId.set(hit.event_id, [...hit.relays_seen])
@@ -1588,9 +1666,11 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				// An `indexOnly` probe dials no relay, so it accepted no payload.
 				events: [...deliveredEvents],
 				// …and dialed no relay, so it has no per-relay lines and nothing it
-				// failed to reach: an `indexOnly` probe asked for the index alone.
+				// failed to reach by delivery. The index's own MARK is different:
+				// it is a fact the frame stated, not a fan-out finding, so a
+				// listing the index confirmed gone is still named here.
 				relays: [],
-				unavailable: [],
+				unavailable: unavailableListings(undefined, true),
 				...pageFacts,
 			}
 		const truncated = new RabbitHoleError('truncated', 'RabbitHole: stream ended without an outcome frame')
@@ -1612,7 +1692,7 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 		// line, and the page's completeness facts. All derived from the verdict
 		// (or synthesised when an older service omits the new arrays).
 		relays: relayStatsFor(verdict.outcome),
-		unavailable: unavailableListings(verdict.outcome),
+		unavailable: unavailableListings(verdict.outcome, false),
 		...pageFacts,
 	}
 }

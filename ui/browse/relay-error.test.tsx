@@ -378,12 +378,19 @@ describe('RelayIndicator — the Details popover', () => {
 		container.remove()
 	})
 
-	test('discloses what could not be verified, in the footnote’s own words', async () => {
+	test('discloses what could not be shown, split by the source of each', async () => {
 		const { container, root } = await mountIndicator({
 			responded: 1,
 			totalProducts: 40,
 			relays: POPOVER_RELAYS,
-			unverified: { total: 5, absent: 3, unreachable: 2 },
+			unverified: {
+				total: 5,
+				index: 1,
+				indexCheckedAt: Date.UTC(2026, 10, 20, 9, 5),
+				absent: 2,
+				unknown: 1,
+				noReachableRelay: 1,
+			},
 		})
 		const chip = container.querySelector<HTMLButtonElement>('[data-testid="widget-relay-indicator-chip"]')
 		await act(async () => {
@@ -393,12 +400,19 @@ describe('RelayIndicator — the Details popover', () => {
 		const disclosure = container.querySelector('[data-slot="pop-disclosure"]')
 		expect(disclosure).not.toBeNull()
 		const text = disclosure!.textContent ?? ''
-		// The read's own fact, not "could not be verified on any reachable relay"
-		// (which is false for the half whose relays answered and held nothing).
-		expect(text).toContain('5 listings were not delivered by any relay')
-		expect(text).toContain('3 withdrawn or not on their relays')
-		expect(text).toContain('2 on relays we could not ask')
+		// The fact true of BOTH kinds of entry — never "not delivered by any
+		// relay" (false for a mark-driven one: the index did ask, and relays
+		// answered) and never "could not be verified on any reachable relay".
+		expect(text).toContain('5 listings were not shown as results')
+		expect(text).not.toContain('were not delivered by any relay')
 		expect(text).not.toContain('any reachable relay')
+		// The index's own claim is stated FIRST, with the time it was checked…
+		expect(text).toContain('1 confirmed gone from every relay that answered (checked 2026-11-20 09:05 UTC)')
+		// …and the read's three reasons are counted APART, never as one word for
+		// two different facts.
+		expect(text).toContain('2 withdrawn, or not on any relay that answered')
+		expect(text).toContain('1 on a relay we could not ask')
+		expect(text).toContain('1 no reachable relay')
 
 		await act(async () => {
 			root.unmount()
@@ -411,14 +425,36 @@ describe('RelayIndicator — the Details popover', () => {
 			responded: 1,
 			totalProducts: 3,
 			relays: [{ relay: 'wss://r1.example', state: 'answered' }],
-			unverified: { total: 1, absent: 1, unreachable: 0 },
+			unverified: { total: 1, index: 0, absent: 1, unknown: 0, noReachableRelay: 0 },
 		})
 		const chip = container.querySelector<HTMLButtonElement>('[data-testid="widget-relay-indicator-chip"]')
 		await act(async () => {
 			chip!.click()
 		})
 
-		expect(container.querySelector('[data-slot="pop-disclosure-total"]')?.textContent).toBe('1 listing was not delivered by any relay')
+		expect(container.querySelector('[data-slot="pop-disclosure-total"]')?.textContent).toBe('1 listing was not shown as results')
+
+		await act(async () => {
+			root.unmount()
+		})
+		container.remove()
+	})
+
+	test('states the index’s own claim with the OLDEST check time in the group', async () => {
+		const { container, root } = await mountIndicator({
+			responded: 1,
+			totalProducts: 3,
+			relays: [{ relay: 'wss://r1.example', state: 'answered' }],
+			unverified: { total: 2, index: 2, indexCheckedAt: Date.UTC(2026, 0, 2, 3, 4), absent: 0, unknown: 0, noReachableRelay: 0 },
+		})
+		const chip = container.querySelector<HTMLButtonElement>('[data-testid="widget-relay-indicator-chip"]')
+		await act(async () => {
+			chip!.click()
+		})
+
+		expect(container.querySelector('[data-slot="pop-disclosure-split"]')?.textContent).toBe(
+			'2 confirmed gone from every relay that answered (checked 2026-01-02 03:04 UTC)',
+		)
 
 		await act(async () => {
 			root.unmount()
@@ -431,7 +467,7 @@ describe('RelayIndicator — the Details popover', () => {
 			responded: 1,
 			totalProducts: 3,
 			relays: [{ relay: 'wss://r1.example', state: 'answered' }],
-			unverified: { total: 0, absent: 0, unreachable: 0 },
+			unverified: { total: 0, index: 0, absent: 0, unknown: 0, noReachableRelay: 0 },
 		})
 		const chip = container.querySelector<HTMLButtonElement>('[data-testid="widget-relay-indicator-chip"]')
 		await act(async () => {
