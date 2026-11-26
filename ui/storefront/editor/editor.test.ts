@@ -9,6 +9,8 @@ import { STOREFRONT_BLOCK_GROUPS, STOREFRONT_BLOCK_GUIDE, storefrontBlockGuide }
 import { defaultGoLiveNote, shouldCelebrateGoLive } from './GoLiveCelebration'
 import { applyFormat, buildLink, describeLink, formatAccentTitle, parseAccentTitle } from './PlainFields'
 import { storefrontPublishedMessage, storefrontPublishState } from './publishStatus'
+import { gettingStartedSteps } from './gettingStarted'
+import { insertReadySection, readySection, STOREFRONT_READY_SECTIONS } from './readySections'
 
 const base = { enabled: true, live: false, hasPublished: false, dirty: true, noun: 'shop' as const }
 
@@ -171,5 +173,68 @@ describe('go-live celebration (ADR-0056)', () => {
 			'Stacker Sue is open on Plebeian. Come and have a look: https://x.test/sue',
 		)
 		expect(defaultGoLiveNote('  ', 'https://x.test/p')).toBe('My shop is open on Plebeian. Come and have a look: https://x.test/p')
+	})
+})
+
+describe('ready-made sections (ADR-0057)', () => {
+	test('every block in every section passes the page schema', () => {
+		for (const section of STOREFRONT_READY_SECTIONS) {
+			for (const block of section.blocks) {
+				const parsed = StorefrontBlockSchema.safeParse({ type: block.type, props: { ...block.props, id: 'x' } })
+				if (!parsed.success) throw new Error(`${section.id}/${block.type}: ${parsed.error.message}`)
+			}
+		}
+	})
+	test('section ids are unique', () => {
+		const ids = STOREFRONT_READY_SECTIONS.map((s) => s.id)
+		expect(new Set(ids).size).toBe(ids.length)
+	})
+	test('inserts after the selected block, with fresh ids', () => {
+		const content = [
+			{ type: 'Hero', props: { id: 'a' } },
+			{ type: 'Text', props: { id: 'b' } },
+		]
+		let n = 0
+		const section = readySection('story')!
+		const result = insertReadySection(content, section, 0, (type) => `${type}-${++n}`)
+		expect(result.firstIndex).toBe(1)
+		expect(result.content.map((b) => b.props.id)).toEqual(['a', 'Text-1', 'ProductGrid-2', 'b'])
+		expect(section.blocks[0]!.props.id).toBeUndefined()
+	})
+	test('nothing selected, or a stale index: adds at the end', () => {
+		const content = [{ type: 'Hero', props: { id: 'a' } }]
+		expect(insertReadySection(content, readySection('auction')!, null, () => 'x').firstIndex).toBe(1)
+		expect(insertReadySection(content, readySection('auction')!, 7, () => 'x').firstIndex).toBe(1)
+	})
+})
+
+describe('getting-started checklist (ADR-0057)', () => {
+	const empty = { blocks: [], root: { theme: 'default', palette: '' }, profileHasBanner: false, productCount: 0, live: false }
+	const done = (input: Parameters<typeof gettingStartedSteps>[0]) =>
+		Object.fromEntries(gettingStartedSteps(input).map((step) => [step.id, step.done]))
+
+	test('a fresh page has nothing ticked', () => {
+		expect(done(empty)).toEqual({ banner: false, product: false, colours: false, live: false })
+	})
+	test('banner: a hero picture, an image, or the profile banner shown in the header', () => {
+		expect(done({ ...empty, blocks: [{ type: 'Hero', props: { imageUrl: 'https://x/y.jpg' } }] }).banner).toBe(true)
+		expect(done({ ...empty, blocks: [{ type: 'Hero', props: { imageUrl: '' } }] }).banner).toBe(false)
+		expect(done({ ...empty, blocks: [{ type: 'ProfileHeader', props: { showBanner: true } }] }).banner).toBe(false)
+		expect(done({ ...empty, profileHasBanner: true, blocks: [{ type: 'ProfileHeader', props: { showBanner: true } }] }).banner).toBe(true)
+		expect(done({ ...empty, profileHasBanner: true, blocks: [{ type: 'ProfileHeader', props: { showBanner: false } }] }).banner).toBe(false)
+	})
+	test('product: needs both a listed product and a product block', () => {
+		const grid = [{ type: 'ProductGrid', props: {} }]
+		expect(done({ ...empty, blocks: grid }).product).toBe(false)
+		expect(done({ ...empty, productCount: 2 }).product).toBe(false)
+		expect(done({ ...empty, blocks: grid, productCount: 2 }).product).toBe(true)
+		expect(done({ ...empty, blocks: grid, productCount: null }).product).toBe(false)
+	})
+	test('colours: a theme other than the default, or a palette', () => {
+		expect(done({ ...empty, root: { theme: 'bold' } }).colours).toBe(true)
+		expect(done({ ...empty, root: { theme: 'default', palette: 'sunset' } }).colours).toBe(true)
+	})
+	test('live follows the live state', () => {
+		expect(done({ ...empty, live: true }).live).toBe(true)
 	})
 })
