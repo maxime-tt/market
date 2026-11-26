@@ -267,31 +267,33 @@ describe('AppBar by experience', () => {
 		expect(markup).toContain('data-slot="search-slot"')
 	})
 
-	test('the seller experience renders neither the nav list nor the search', async () => {
+	// ADR-0059: opening the dashboard from the account menu must not hide the
+	// main menu, or the console reads as a dead end. The nav list and the
+	// account menu stay; only the product search is browse-only.
+	test('the seller experience keeps the main nav and account menu, without the search', async () => {
 		amISeller = true
 		navWide = true
 		const markup = await renderBar('/dashboard')
 
-		expect(markup).not.toContain('data-slot="app-bar-nav"')
+		expect(markup).toContain('data-slot="app-bar-nav"')
+		expect(markup).toContain('data-testid="widget-app-bar-nav-products"')
 		expect(markup).not.toContain('data-testid="widget-search-field"')
 		expect(markup).not.toContain('data-slot="search-slot"')
-		// The brand, the exit to browse and the panel trigger all stay; the
-		// account menu belongs to browse only.
 		expect(markup).toContain('data-testid="home-link"')
-		expect(markup).not.toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('data-testid="account-menu-trigger"')
 		expect(markup).toContain('data-testid="go-to-browse"')
 		expect(markup).toContain('data-testid="mobile-menu-button"')
 	})
 
-	test('the admin experience renders neither the nav list nor the search', async () => {
+	test('the admin experience keeps the main nav and account menu, without the search', async () => {
 		amISeller = true
 		amIAdmin = true
 		navWide = true
 		const markup = await renderBar('/admin/team')
 
-		expect(markup).not.toContain('data-slot="app-bar-nav"')
+		expect(markup).toContain('data-slot="app-bar-nav"')
 		expect(markup).not.toContain('data-testid="widget-search-field"')
-		expect(markup).not.toContain('data-testid="account-menu-trigger"')
+		expect(markup).toContain('data-testid="account-menu-trigger"')
 		expect(markup).toContain('data-testid="go-to-browse"')
 		expect(markup).toContain('data-testid="mobile-menu-button"')
 	})
@@ -306,7 +308,8 @@ describe('AppBar by experience', () => {
 		const seller = await renderBar('/dashboard')
 		expect(seller).toContain('data-testid="console-bar-title"')
 		expect(seller).toContain('Dashboard')
-		expect(seller).toContain('data-slot="admin-appearance"')
+		// The appearance control moved to App Settings (ADR-0059).
+		expect(seller).not.toContain('data-slot="admin-appearance"')
 
 		amIAdmin = true
 		const admin = await renderBar('/admin/team')
@@ -374,16 +377,13 @@ describe('AppBar by experience', () => {
 		navWide = true
 		const markup = await renderBar('/dashboard')
 
-		expect(markup).not.toContain('data-slot="app-bar-nav"')
 		expect(markup).not.toContain('data-testid="widget-search-field"')
 		expect(markup).toContain('data-testid="console-bar-title"')
-		expect(markup).toContain('data-slot="admin-appearance"')
 	})
 
 	test('the onboarding door renders the console bar without the role', async () => {
 		const markup = await renderBar('/dashboard/onboarding')
 
-		expect(markup).not.toContain('data-slot="app-bar-nav"')
 		expect(markup).not.toContain('data-testid="widget-search-field"')
 		expect(markup).toContain('data-testid="console-bar-title"')
 	})
