@@ -41,8 +41,8 @@ setting that is rarely changed, and the owner asked for it to live with the othe
 ## Consequences
 
 - The dashboard and admin console no longer read as a separate app with no way back.
-- The console theme can only be changed from App Settings, which is admin-only. A seller who is not
-  an admin keeps whatever theme was last chosen in that browser, or the default. If sellers need
+- The console theme can only be changed from App Settings, which only the instance owner can open. Anyone who is not the owner
+  keeps whatever theme was last chosen in that browser, or the default. If sellers need
   the control, a seller settings page can mount the same `AppearanceSettings` component.
 - Tests: `platform/web/layout/AppBar.test.tsx` now asserts the nav list and account menu on console
   paths and no appearance control in the bar; `ui/admin-theme/appearance-settings.test.tsx` covers
