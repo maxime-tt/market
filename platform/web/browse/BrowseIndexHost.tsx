@@ -53,7 +53,7 @@ import { ScopePreview } from '@ui/browse/scope-preview'
 import { SkeletonGrid } from '@ui/browse/skeleton-grid'
 import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
-import { RelayIndicator, DeadSearchError, type RelayDetail } from '@ui/browse/relay-error'
+import { RelayIndicator, DeadSearchError, unavailableDisclosureLines, type RelayDetail, type RelayUnverified } from '@ui/browse/relay-error'
 import { formatPriceUnit, formatSats } from '@ui/utils/format'
 import { useBrowseSearch, useSampleImage } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
@@ -383,22 +383,33 @@ const UNAVAILABLE_REASON_LABEL: Record<UnresolvedReason, string> = {
 interface UnavailableFootnoteProps {
 	/** The listings the settled read could not verify — never cards in the grid. */
 	listings: readonly UnavailableListing[]
+	/** The same split the popover discloses, so both read identically. */
+	unverified: RelayUnverified
 }
 
 /**
- * The settled footnote: the listings the index named that no reachable relay
- * delivered. They are NOT results (the grid dropped them at settle), so they
- * live below it as a muted line plus a disclosure — with each listing's title
- * linked to its product page when a href could be built, and its reason in
- * words. The disclosure is the house `<details>` pattern so nothing is expanded
- * unasked.
+ * The settled footnote: the listings the index named that no relay delivered.
+ * They are NOT results (the grid dropped them at settle), so they live below it
+ * as a muted line plus a disclosure — with each listing's title linked to its
+ * product page when a href could be built, and its reason in words. The
+ * disclosure is the house `<details>` pattern so nothing is expanded unasked.
+ *
+ * Both lines come from the popover's own helper
+ * ({@link unavailableDisclosureLines}): the read's fact first ("N listings were
+ * not delivered by any relay" — never "could not be verified on any reachable
+ * relay", which is false for the half whose relays answered and held nothing),
+ * then the per-reason split.
  */
-function UnavailableFootnote({ listings }: UnavailableFootnoteProps) {
+function UnavailableFootnote({ listings, unverified }: UnavailableFootnoteProps) {
+	const [summary, ...split] = unavailableDisclosureLines(unverified)
 	return (
 		<div data-slot="unavailable-footnote" className="mt-4 text-xs text-text-mid">
-			<p data-slot="unavailable-footnote-line">
-				{listings.length.toLocaleString()} listing{listings.length === 1 ? '' : 's'} could not be verified on any reachable relay.
-			</p>
+			<p data-slot="unavailable-footnote-line">{summary}</p>
+			{split.map((line) => (
+				<p key={line} data-slot="unavailable-footnote-split">
+					{line}
+				</p>
+			))}
 			<details data-slot="unavailable-footnote-details" className="mt-1.5 rounded border border-border-default px-3 py-2">
 				<summary className="cursor-pointer">Show the listings we could not verify</summary>
 				<ul data-slot="unavailable-list" className="mt-2 flex flex-col gap-1">
@@ -850,7 +861,7 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 					{/* Footnote — the listings the read could not verify. They are NOT
 					    cards in the grid (the settled products dropped them), so they
 					    are named here instead, muted, behind a disclosure. */}
-					{result && unavailable.length > 0 && <UnavailableFootnote listings={unavailable} />}
+					{result && unavailable.length > 0 && <UnavailableFootnote listings={unavailable} unverified={unverified} />}
 
 					{/* Footer — the end of the results, stated honestly, once the read
 					    has a verdict. A read that stopped early has none, so it states

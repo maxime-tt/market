@@ -160,25 +160,43 @@ describe('RelayIndicator', () => {
 		)
 		expect(answered).toContain('widget-relay-indicator-chip')
 		expect(answered).toContain('>Details<')
-		// Nothing went unanswered, so the chip carries no count.
-		expect(answered).not.toContain('unreachable')
+		// Nothing went unanswered, so the chip carries no count at all.
+		expect(answered).not.toContain('relay-chip-count')
+		expect(answered).not.toContain('failed')
+		expect(answered).not.toContain('not asked')
 	})
 
-	test('the chip appends the unreachable count as muted text, never as the only label', () => {
+	test('the chip states the failed and not-asked counts apart, never one wrong word', () => {
 		const markup = renderToStaticMarkup(
 			createElement(RelayIndicator, {
 				responded: 1,
 				totalProducts: 7,
 				relays: [
 					{ relay: 'wss://r1.example', state: 'answered' },
-					{ relay: 'wss://r2.example', state: 'failed' },
-					{ relay: 'wss://r3.example', state: 'skipped' },
+					{ relay: 'wss://r2.example', state: 'failed', reason: 'no EOSE before the deadline' },
+					{ relay: 'wss://r3.example', state: 'skipped', reason: 'over the relay budget' },
+					{ relay: 'wss://r4.example', state: 'skipped', reason: 'unhealthy relay' },
 				],
 			}),
 		)
-		// The label is always `Details`; the count rides beside it.
+		// The label is always `Details`; the two counts ride beside it, each in
+		// its own word — a budget skip is NOT a failure.
 		expect(markup).toContain('>Details<')
-		expect(markup).toContain('· 2 unreachable')
+		expect(markup).toContain('· 1 failed')
+		expect(markup).toContain('· 2 not asked')
+		expect(markup).not.toContain('unreachable')
+	})
+
+	test('the indicator root sits ABOVE the results grid, so the popover cannot hide under a card', () => {
+		const markup = renderToStaticMarkup(createElement(RelayIndicator, { responded: 1, totalProducts: 7 }))
+
+		// A card's own overlay and tools are `z-10` (`ui/browse/product-card.tsx`)
+		// and the grid comes later in the DOM; an equal z-index painted the popover
+		// UNDER the cards (measured live). The indicator's context is higher.
+		const at = markup.indexOf('data-slot="relay-indicator"')
+		const rootTag = markup.slice(markup.lastIndexOf('<', at), markup.indexOf('>', at) + 1)
+		expect(rootTag).toContain('z-30')
+		expect(rootTag).not.toContain('z-10')
 	})
 
 	test('while the read runs the chip counts what has not answered, as pending', () => {
@@ -195,7 +213,7 @@ describe('RelayIndicator', () => {
 		)
 		expect(markup).toContain('>Details<')
 		expect(markup).toContain('· 1 pending')
-		expect(markup).not.toContain('unreachable')
+		expect(markup).not.toContain('not asked')
 	})
 })
 
@@ -319,7 +337,7 @@ async function mountIndicator(props: Parameters<typeof RelayIndicator>[0]): Prom
 }
 
 describe('RelayIndicator — the Details popover', () => {
-	test('renders per-relay state, asked and products, grouped Answered / Failed / Unreachable', async () => {
+	test('renders per-relay state, asked and products, grouped Answered / Failed / Not asked', async () => {
 		const { container, root } = await mountIndicator({ responded: 1, totalProducts: 40, relays: POPOVER_RELAYS })
 		const chip = container.querySelector<HTMLButtonElement>('[data-testid="widget-relay-indicator-chip"]')
 		expect(chip).not.toBeNull()
@@ -334,15 +352,25 @@ describe('RelayIndicator — the Details popover', () => {
 		// The head states the same numbers the footer does.
 		expect(text).toContain('Relay details')
 		expect(text).toContain('3 relays · 40 products')
-		// One group per state, each named.
+		// One group per state, each named. A budget skip is `Not asked`, never
+		// "unreachable" — it is not a failure and not necessarily a bad relay.
 		expect(text).toContain('Answered')
 		expect(text).toContain('Failed')
-		expect(text).toContain('Unreachable')
-		// The per-relay line: state, `asked N` and `P products`.
+		expect(text).toContain('Not asked')
+		expect(text).not.toContain('Unreachable')
+		// The answered row states its own counts…
 		expect(text).toContain('asked 12')
 		expect(text).toContain('18 products')
-		expect(text).toContain('asked 6')
+		// …and every NON-answered row states WHY, in place of the counts.
+		expect(text).toContain('socket error')
+		expect(text).toContain('over the relay budget')
 		expect(container.querySelectorAll('[data-slot="pop-row"]').length).toBe(3)
+		expect(container.querySelectorAll('[data-slot="pop-reason"]').length).toBe(2)
+
+		// The panel is INSIDE the indicator's own (higher) stacking context, so the
+		// grid's `z-10` card overlays cannot paint over it.
+		expect(container.querySelector('[data-slot="relay-indicator"]')?.getAttribute('class')).toContain('z-30')
+		expect(popover!.getAttribute('class')).toContain('z-10')
 
 		await act(async () => {
 			root.unmount()
@@ -350,7 +378,7 @@ describe('RelayIndicator — the Details popover', () => {
 		container.remove()
 	})
 
-	test('discloses what could not be verified, split by why', async () => {
+	test('discloses what could not be verified, in the footnote’s own words', async () => {
 		const { container, root } = await mountIndicator({
 			responded: 1,
 			totalProducts: 40,
@@ -365,9 +393,32 @@ describe('RelayIndicator — the Details popover', () => {
 		const disclosure = container.querySelector('[data-slot="pop-disclosure"]')
 		expect(disclosure).not.toBeNull()
 		const text = disclosure!.textContent ?? ''
-		expect(text).toContain('5 listings could not be verified on any reachable relay')
+		// The read's own fact, not "could not be verified on any reachable relay"
+		// (which is false for the half whose relays answered and held nothing).
+		expect(text).toContain('5 listings were not delivered by any relay')
 		expect(text).toContain('3 withdrawn or not on their relays')
 		expect(text).toContain('2 on relays we could not ask')
+		expect(text).not.toContain('any reachable relay')
+
+		await act(async () => {
+			root.unmount()
+		})
+		container.remove()
+	})
+
+	test('the singular disclosure reads "1 listing was"', async () => {
+		const { container, root } = await mountIndicator({
+			responded: 1,
+			totalProducts: 3,
+			relays: [{ relay: 'wss://r1.example', state: 'answered' }],
+			unverified: { total: 1, absent: 1, unreachable: 0 },
+		})
+		const chip = container.querySelector<HTMLButtonElement>('[data-testid="widget-relay-indicator-chip"]')
+		await act(async () => {
+			chip!.click()
+		})
+
+		expect(container.querySelector('[data-slot="pop-disclosure-total"]')?.textContent).toBe('1 listing was not delivered by any relay')
 
 		await act(async () => {
 			root.unmount()
@@ -387,7 +438,7 @@ describe('RelayIndicator — the Details popover', () => {
 			chip!.click()
 		})
 
-		expect(container.querySelector('[data-slot="pop-disclosure-none"]')?.textContent).toBe('Every result was delivered by a relay')
+		expect(container.querySelector('[data-slot="pop-disclosure"]')?.textContent).toContain('Every result was delivered by a relay')
 
 		await act(async () => {
 			root.unmount()

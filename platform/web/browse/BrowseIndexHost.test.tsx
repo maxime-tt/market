@@ -896,9 +896,15 @@ describe('BrowseIndexHost settle-time truth', () => {
 		// …and no unavailable listing is one.
 		expect(markup).not.toContain('data-testid="widget-product-card-gone-unknown"')
 
-		// The footnote names the count, then lists each listing with its reason.
+		// The footnote states the read's own fact, then the per-reason split, then
+		// lists each listing with its reason.
 		expect(markup).toContain('data-slot="unavailable-footnote"')
-		expect(markup).toContain('3 listings could not be verified on any reachable relay')
+		expect(markup).toContain('3 listings were not delivered by any relay')
+		// The claim the old line made — true only for the relays-answered half —
+		// is gone, replaced by the split that says which half is which.
+		expect(markup).not.toContain('could not be verified on any reachable relay')
+		expect(markup).toContain('1 withdrawn or not on their relays')
+		expect(markup).toContain('2 on relays we could not ask')
 		expect(markup).toContain('href="/products/gone-unknown"')
 		expect(markup).toContain('Unreachable Mug')
 		expect(markup).toContain('withdrawn, or not on any relay that answered')

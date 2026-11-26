@@ -3,10 +3,10 @@
  *
  * Frame `X_kMCMIsAp__state-relay-error-1440.html`:
  * - Minimal indicator: "9 relays responded with 40 products"
- * - Details chip: ALWAYS on screen, "Details" plus the unreachable count
- * - Popover (on expand): per-relay rows grouped Answered / Failed / Unreachable,
- *   each with its `asked` / product counts, then the disclosure of what could not
- *   be verified at all; Escape and an outside press dismiss it
+ * - Details chip: ALWAYS on screen, "Details" plus the failed / not-asked counts
+ * - Popover (on expand): per-relay rows grouped Answered / Failed / Not asked,
+ *   each stating its counts or the reason it did not answer, then the disclosure
+ *   of what could not be verified at all; Escape and an outside press dismiss it
  * - Dead-search panel: left-accented error bar with retry
  */
 
@@ -24,7 +24,7 @@ export interface RelayDetail {
 	/**
 	 * How the relay ended the read: `answered` (EOSE), `failed` (errored or
 	 * missed EOSE) or `skipped` (hinted but never dialed). Rendered as the row's
-	 * state word, and grouped under Answered / Failed / Unreachable.
+	 * state word, and grouped under Answered / Failed / Not asked.
 	 */
 	state: 'answered' | 'failed' | 'skipped'
 	/** Why a `failed` / `skipped` relay is not `answered`. */
@@ -44,11 +44,16 @@ export interface RelayDetail {
  * "every result was delivered" is a claim, never a default.
  */
 export interface RelayUnverified {
-	/** Listings no reachable relay delivered. */
+	/** Listings no relay delivered. */
 	total: number
-	/** How many were withdrawn, or not on any relay that ANSWERED. */
+	/** How many were withdrawn, or not on any relay that ANSWERED ("withdrawn or not on their relays"). */
 	absent: number
-	/** How many sat on relays the read could not ask (failed, timed out, or never dialed). */
+	/**
+	 * How many sat on relays the read could not ask — failed, timed out, or never
+	 * dialed ("on relays we could not ask"). The FIELD keeps the contract's name;
+	 * the user-visible words live in {@link unavailableDisclosureLines}, which
+	 * states the fact without claiming the relay was unreachable.
+	 */
 	unreachable: number
 }
 
@@ -106,14 +111,39 @@ export interface DeadSearchErrorProps {
 
 /**
  * The three relay states, in the order the popover groups them, with the words
- * the UI uses for each. `skipped` reads as `Unreachable`: a relay hinted but
- * never dialed could not be reached either way.
+ * the UI uses for each.
+ *
+ * `skipped` reads `Not asked`, NOT "Unreachable": measured live, eleven relays
+ * were grouped "unreachable" that had merely lost the relay BUDGET (they answer
+ * fine in other searches). The state means the read never dialed them, and the
+ * group says exactly that.
  */
 const RELAY_GROUPS = [
 	{ state: 'answered', heading: 'Answered', word: 'answered', dot: 'bg-fill-ink' },
 	{ state: 'failed', heading: 'Failed', word: 'failed', dot: 'bg-fill-accent' },
-	{ state: 'skipped', heading: 'Unreachable', word: 'unreachable', dot: 'bg-text-mid' },
+	{ state: 'skipped', heading: 'Not asked', word: 'not asked', dot: 'bg-text-mid' },
 ] as const satisfies ReadonlyArray<{ state: RelayDetail['state']; heading: string; word: string; dot: string }>
+
+/**
+ * The disclosure's own words, in ONE place.
+ *
+ * The popover's line and the results footnote's line must read IDENTICALLY, so
+ * both render what this returns: the read's own fact first ("N listings were not
+ * delivered by any relay" — not "could not be verified on any reachable relay",
+ * which is false for the half whose relays answered and held nothing), then the
+ * per-reason split.
+ */
+export function unavailableDisclosureLines(unverified: RelayUnverified): string[] {
+	if (unverified.total === 0) return ['Every result was delivered by a relay']
+	const lines = [
+		`${unverified.total.toLocaleString()} listing${unverified.total === 1 ? '' : 's'} ${
+			unverified.total === 1 ? 'was' : 'were'
+		} not delivered by any relay`,
+	]
+	if (unverified.absent > 0) lines.push(`${unverified.absent.toLocaleString()} withdrawn or not on their relays`)
+	if (unverified.unreachable > 0) lines.push(`${unverified.unreachable.toLocaleString()} on relays we could not ask`)
+	return lines
+}
 
 /**
  * Relay indicator: the read's relay state, always present.
@@ -126,12 +156,13 @@ const RELAY_GROUPS = [
  * stopped before its verdict (`incomplete`) states the interruption instead;
  * the verdict sentence is not reachable from either branch. Once the counts
  * are known they stay on screen; the per-relay breakdown (which relay answered,
- * which failed, which was never reachable) is behind the `Details` chip.
+ * which failed, which the budget never asked) is behind the `Details` chip.
  *
  * The chip is ALWAYS on screen — the popover is the read's only full account of
- * itself — and when a relay did not answer it appends the count as muted text
- * ("Details · 2 unreachable"), never as the whole label. A failing relay is
- * NORMAL: results are kept, and the details are on demand.
+ * itself — and when a relay did not answer it appends the two counts as muted
+ * text ("Details · 3 failed · 8 not asked"), never as the whole label and never
+ * as one word for two different facts. A failing relay is NORMAL: results are
+ * kept, and the details are on demand.
  */
 export const RelayIndicator: FC<RelayIndicatorProps> = ({
 	responded,
@@ -149,7 +180,13 @@ export const RelayIndicator: FC<RelayIndicatorProps> = ({
 	// The caller may state a responded count without a per-relay list; the
 	// larger of the two is the only total that cannot undercount.
 	const totalRelays = Math.max(relays.length, responded)
-	const unreachable = Math.max(0, totalRelays - responded)
+	// The two ways a relay did not answer are DIFFERENT facts (a failure vs the
+	// relay budget skipping it), so the chip states them apart, and only when
+	// they exist. While the read runs there is no split to make yet — everything
+	// unanswered is simply pending.
+	const failedCount = relays.filter((relay) => relay.state === 'failed').length
+	const notAskedCount = relays.filter((relay) => relay.state === 'skipped').length
+	const unansweredCount = totalRelays - responded
 
 	// Dismissal is the popover's own business: Escape closes it, and so does a
 	// press anywhere outside. Neither listener exists while it is closed, so a
@@ -187,7 +224,13 @@ export const RelayIndicator: FC<RelayIndicatorProps> = ({
 				'leading-none',
 				'text-text-mid',
 				'font-variant-numeric-tabular-nums',
+				// The indicator's OWN stacking context, ABOVE the results grid: a card's
+				// overlay and tools are `z-10` (`ui/browse/product-card.tsx`) and the grid
+				// comes later in the DOM, so an equal z-index would paint the popover UNDER
+				// the cards (measured live). `z-30` wins over the grid's `z-10`; the popover
+				// keeps its own `z-10` INSIDE this context.
 				'relative',
+				'z-30',
 				className,
 			)}
 		>
@@ -247,11 +290,18 @@ export const RelayIndicator: FC<RelayIndicatorProps> = ({
 				onClick={() => setExpanded((open) => !open)}
 			>
 				<span>Details</span>
-				{unreachable > 0 && (
-					<span data-slot="relay-chip-count" className="text-text-mid">
-						· {unreachable} {loading ? 'pending' : 'unreachable'}
-					</span>
-				)}
+				{loading
+					? unansweredCount > 0 && (
+							<span data-slot="relay-chip-count" className="text-text-mid">
+								· {unansweredCount} pending
+							</span>
+						)
+					: (failedCount > 0 || notAskedCount > 0) && (
+							<span data-slot="relay-chip-count" className="text-text-mid">
+								{failedCount > 0 && <> · {failedCount} failed</>}
+								{notAskedCount > 0 && <> · {notAskedCount} not asked</>}
+							</span>
+						)}
 				<svg
 					className={cn('size-3', 'text-text-mid', 'transition-transform', expanded && 'rotate-180')}
 					viewBox="0 0 24 24"
@@ -346,16 +396,25 @@ export const RelayIndicator: FC<RelayIndicatorProps> = ({
 											</span>
 											<div data-slot="pop-status" className={cn('flex', 'items-center', 'gap-1.5', 'text-[11.5px]', 'text-text-mid')}>
 												<div className={cn('size-[6px]', 'rounded-full', 'flex-none', group.dot)} />
-												<span data-slot="pop-state">{group.word}</span>
-												{typeof relay.asked === 'number' && (
-													<span data-slot="pop-asked" className="tabular-nums">
-														asked {relay.asked.toLocaleString()}
-													</span>
-												)}
-												{typeof relay.products === 'number' && (
-													<span data-slot="pop-products" className="tabular-nums">
-														{relay.products.toLocaleString()} {relay.products === 1 ? 'product' : 'products'}
-													</span>
+												{relay.state === 'answered' ? (
+													<>
+														<span data-slot="pop-state">{group.word}</span>
+														{typeof relay.asked === 'number' && (
+															<span data-slot="pop-asked" className="tabular-nums">
+																asked {relay.asked.toLocaleString()}
+															</span>
+														)}
+														{typeof relay.products === 'number' && (
+															<span data-slot="pop-products" className="tabular-nums">
+																{relay.products.toLocaleString()} {relay.products === 1 ? 'product' : 'products'}
+															</span>
+														)}
+													</>
+												) : (
+													/* A relay that did not answer states WHY, in place of the
+													   counts it never produced; with no reason on the wire, the
+													   state word is the honest fallback. */
+													<span data-slot="pop-reason">{relay.reason ?? group.word}</span>
 												)}
 											</div>
 										</div>
@@ -365,32 +424,19 @@ export const RelayIndicator: FC<RelayIndicatorProps> = ({
 						)
 					})}
 
-					{/* Disclosure — the products that could not be shown, split by why */}
+					{/* Disclosure — the products that could not be shown, split by why.
+					    The words come from `unavailableDisclosureLines`, the SAME helper
+					    the results footnote renders, so the two can never drift. */}
 					{unverified && (
 						<div
 							data-slot="pop-disclosure"
 							className={cn('mt-2.5', 'pt-2', 'border-t', 'border-border-strong', 'text-[11.5px]', 'text-text-mid', 'leading-relaxed')}
 						>
-							{unverified.total === 0 ? (
-								<span data-slot="pop-disclosure-none">Every result was delivered by a relay</span>
-							) : (
-								<>
-									<div data-slot="pop-disclosure-total">
-										<b className="font-normal text-text-high">{unverified.total.toLocaleString()}</b> listing
-										{unverified.total === 1 ? '' : 's'} could not be verified on any reachable relay
-									</div>
-									{unverified.absent > 0 && (
-										<div data-slot="pop-disclosure-absent">
-											{unverified.absent.toLocaleString()} withdrawn or not on their relays
-										</div>
-									)}
-									{unverified.unreachable > 0 && (
-										<div data-slot="pop-disclosure-unreachable">
-											{unverified.unreachable.toLocaleString()} on relays we could not ask
-										</div>
-									)}
-								</>
-							)}
+							{unavailableDisclosureLines(unverified).map((line, index) => (
+								<div key={line} data-slot={index === 0 ? 'pop-disclosure-total' : 'pop-disclosure-split'}>
+									{index === 0 ? <b className="font-normal text-text-high">{line}</b> : line}
+								</div>
+							))}
 						</div>
 					)}
 				</div>
