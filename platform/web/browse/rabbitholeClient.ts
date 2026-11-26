@@ -30,10 +30,15 @@ import {
 	collapseProductFamilyEvents,
 	isProductFamilyEvent,
 	mapProduct,
+	browseProductHref,
 	type BrowseProduct,
 	type BrowseSearchResult,
 	type BrowseSearchRow,
 	type BrowseSearchScope,
+	type RelayStat,
+	type RelayStatState,
+	type UnavailableListing,
+	type UnresolvedReason,
 } from './browseProductMap'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 // The app's own short-pubkey label, for a seller the index knows no name for.
@@ -139,6 +144,22 @@ interface RabbitHoleSearchFrame {
 	candidateCount?: number
 	/** The interleaved page: listing rows and scope rows share one order. */
 	hits?: RabbitHoleHit[]
+	/**
+	 * The rows the page's diversity caps kept OUT of the page, best-ranked first.
+	 * ADDITIVE: `hits` is exactly the page, and this is where the rows a cap
+	 * pushed down stay reachable. Only its LENGTH is used here (the footer's
+	 * honest "first N of M"); the rows themselves are not rendered.
+	 */
+	overflow?: unknown[]
+	/**
+	 * The rows actually in the page — the service states `hits.length`. Kept
+	 * because a caller should read the page's own count, not re-derive it.
+	 */
+	pageRows?: number
+	/** The full-set scan could not read the whole index (its `maxTotalHits` cap). */
+	truncated?: boolean
+	/** How many documents the scan reached; short of `candidateCount` exactly when `truncated`. */
+	scanned?: number
 	searchTimeMs?: number
 	candidatesWithHints?: number
 }
@@ -165,6 +186,18 @@ interface RabbitHoleDroppedFrame {
 	id?: string
 }
 
+/**
+ * One fan-out coordinate the read delivered nothing for, as the service states
+ * it. `relays` is every relay hinted for the coordinate (the same set a caller
+ * may state beside the reason). Mirrors {@link UnavailableListing} minus the
+ * title/href the client derives by restating the index hit.
+ */
+interface UnresolvedHit {
+	coordinate: string
+	reason: UnresolvedReason
+	relays: string[]
+}
+
 interface RabbitHoleOutcome {
 	relaysQueried: string[]
 	relaysAnswered: string[]
@@ -178,6 +211,23 @@ interface RabbitHoleOutcome {
 	 * "pending" chip to reach it. Type the wire, not the wish.
 	 */
 	relaysFailed: Array<{ relay: string; reason?: string }>
+	/**
+	 * Per-relay status, with the coordinates each relay was asked for and the
+	 * products it is a source of. OPTIONAL: an older service does not send it,
+	 * and a caller then synthesises the list from `relaysAnswered` /
+	 * `relaysFailed` above (never by reading an absent array as "no relays").
+	 *
+	 * Validated structurally on read ({@link asRelayStats}) for the same reason
+	 * `relaysFailed` is typed rather than wished: the wire is untrusted, and one
+	 * malformed entry must be dropped, not handed to a renderer.
+	 */
+	relays?: RelayStat[]
+	/**
+	 * The fan-out coordinates that produced NO delivered product, with why and
+	 * the relays hinted. OPTIONAL: absent on an older service, in which case the
+	 * client derives the reason from the index hit's own relay hints.
+	 */
+	unresolved?: UnresolvedHit[]
 	deadlineHit?: boolean
 	eventsDelivered?: number
 	eventsDeduped?: number
@@ -213,6 +263,92 @@ const FRAME_TYPES: readonly string[] = ['search', 'relay', 'event', 'dropped', '
 function isRabbitHoleFrame(value: unknown): value is RabbitHoleFrame {
 	if (typeof value !== 'object' || value === null || !('type' in value) || typeof value.type !== 'string') return false
 	return FRAME_TYPES.includes(value.type)
+}
+
+/** The three relay states, as the wire spells them. */
+const RELAY_STATES: readonly string[] = ['answered', 'failed', 'skipped']
+
+/** The three unresolved reasons, as the wire spells them. */
+const UNRESOLVED_REASONS: readonly string[] = ['absent', 'unknown', 'no_reachable_relay']
+
+/**
+ * The `outcome.relays` array, validated entry by entry.
+ *
+ * The wire is untrusted and the field is new: a malformed entry is DROPPED
+ * rather than handed to a renderer (the crash the untyped `relaysFailed` caused,
+ * this time without a compiler's help). `undefined` when the service sent no
+ * array at all — the caller then synthesises from `relaysAnswered` /
+ * `relaysFailed`, and never reports "0 relays" about a service that simply did
+ * not say.
+ */
+function asRelayStats(value: unknown): RelayStat[] | undefined {
+	if (!Array.isArray(value)) return undefined
+	const stats: RelayStat[] = []
+	for (const entry of value) {
+		if (typeof entry !== 'object' || entry === null) continue
+		// One cast at the boundary; every field the code then reads is checked.
+		const candidate = entry as Partial<RelayStat> & { reason?: unknown; asked?: unknown; products?: unknown }
+		if (typeof candidate.relay !== 'string' || typeof candidate.state !== 'string' || !RELAY_STATES.includes(candidate.state))
+			continue
+		stats.push({
+			relay: candidate.relay,
+			state: candidate.state as RelayStatState,
+			...(typeof candidate.reason === 'string' ? { reason: candidate.reason } : {}),
+			...(typeof candidate.asked === 'number' ? { asked: candidate.asked } : {}),
+			...(typeof candidate.products === 'number' ? { products: candidate.products } : {}),
+		})
+	}
+	return stats
+}
+
+/**
+ * The `outcome.unresolved` array, validated the same way. An entry whose reason
+ * is not one of the three known words is dropped — a fourth reason is never
+ * invented, and a typo must not become one.
+ */
+function asUnresolvedHits(value: unknown): UnresolvedHit[] | undefined {
+	if (!Array.isArray(value)) return undefined
+	const hits: UnresolvedHit[] = []
+	for (const entry of value) {
+		if (typeof entry !== 'object' || entry === null) continue
+		const candidate = entry as { coordinate?: unknown; reason?: unknown; relays?: unknown }
+		if (typeof candidate.coordinate !== 'string' || typeof candidate.reason !== 'string' || !UNRESOLVED_REASONS.includes(candidate.reason))
+			continue
+		const relays = candidate.relays
+		hits.push({
+			coordinate: candidate.coordinate,
+			reason: candidate.reason as UnresolvedReason,
+			relays: Array.isArray(relays) ? relays.filter((relay): relay is string => typeof relay === 'string') : [],
+		})
+	}
+	return hits
+}
+
+/**
+ * Why a listing the index named and no relay delivered was not delivered —
+ * derived CLIENT-SIDE, only when the service states no `unresolved` record
+ * (an older service).
+ *
+ * The rule is the one the service's own vocabulary encodes, read from the data
+ * already in hand: a hint from a relay that ANSWERED (and held nothing) means
+ * `absent`; a hint from a relay the read ASKED but which did not answer means
+ * `unknown`; a listing whose hints were never dialed at all means
+ * `no_reachable_relay`. Never a fourth reason.
+ */
+function deriveUnresolvedReason(
+	relaysSeen: readonly string[],
+	relaysAnswered: ReadonlySet<string>,
+	relaysQueried: ReadonlySet<string>,
+): UnresolvedReason {
+	if (relaysSeen.some((relay) => relaysAnswered.has(relay))) return 'absent'
+	if (relaysSeen.some((relay) => relaysQueried.has(relay))) return 'unknown'
+	return 'no_reachable_relay'
+}
+
+/** A delivered event's canonical address (`30402:<pubkey>:<d>`), or undefined when it carries no address. */
+function eventAddress(event: NostrEventLike): string | undefined {
+	const dTag = event.tags.find((tag) => tag[0] === 'd')?.[1]
+	return dTag && event.pubkey ? `30402:${event.pubkey}:${dTag}` : undefined
 }
 
 // ---------------------------------------------------------------------------
@@ -994,6 +1130,21 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	// mapper and collapse as the delivered payloads. They are collected BEFORE
 	// any relay answers, which is what lets the grid paint at index time.
 	const indexEvents: NostrEventLike[] = []
+	/**
+	 * The listing hits, restated as events AND kept beside the coordinate and
+	 * relay hints the index stated for each — the raw material of the settled
+	 * `unavailable` list. A listing hit that never resolves to an address or an
+	 * id states no row here (it can never be a card, so it is not a "listing the
+	 * read could not verify" either).
+	 */
+	const indexListings: Array<{ event: NostrEventLike; coordinate: string | undefined; relaysSeen: string[] }> = []
+	/**
+	 * The page/completeness facts the `search` frame states: the index's
+	 * candidate total, the rows in the page, how many the diversity caps kept
+	 * out, and whether the scan could read the whole set. Kept as an object so
+	 * it spreads straight onto the result; absent keys are simply not stated.
+	 */
+	let pageFacts: Pick<BrowseSearchResult, 'candidateCount' | 'pageRows' | 'overflowCount' | 'truncated' | 'scanned'> = {}
 	const seenEventIds = new Set<string>()
 	let outcome: RabbitHoleOutcomeFrame | null = null
 	let lineBuffer = ''
@@ -1092,16 +1243,110 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	}
 
 	/**
+	 * Whether the read delivered a payload for this index row — by exact id, or
+	 * by the row's canonical address (the index may name one revision, a relay
+	 * another).
+	 *
+	 * This is the ONE rule that separates a delivered result from a placeholder:
+	 * a row that was merely PAINTED from the index and never confirmed by a
+	 * relay is not a result, and at settle it leaves the grid (and is reported
+	 * as `unavailable`).
+	 */
+	const indexRowWasDelivered = (indexEvent: NostrEventLike): boolean => {
+		if (deliveredEvents.some((event) => event.id === indexEvent.id)) return true
+		const address = eventAddress(indexEvent)
+		if (!address) return false
+		return deliveredEvents.some((event) => eventAddress(event) === address)
+	}
+
+	/**
 	 * The events the SETTLED result states.
 	 *
 	 * A caller that did not opt into progressive delivery (`onProducts`) gets
 	 * exactly what it got before the index painted anything: the delivered
-	 * payloads only. A caller that DID opt in keeps the rows it was shown —
-	 * dropping an index row at the moment the read settles would make a card
-	 * disappear from under the visitor's cursor, which is the gating this
-	 * removes, merely moved to the end of the stream.
+	 * payloads only. A caller that DID opt in keeps the rows it was shown — but a
+	 * row no relay ever delivered is DEMOTED here, at settle: while the read was
+	 * running it was an honest placeholder (the index's own answer, painted
+	 * before the fan-out), and once the read is over it would be a claim the
+	 * read cannot support. It becomes a footnote entry instead of a card
+	 * ({@link unavailableListings}). The grid's paint while streaming is
+	 * untouched — the demotion happens only when the verdict is in, and never on
+	 * an `indexOnly` probe, which dials no relay by request.
 	 */
-	const settledEvents = (): readonly NostrEventLike[] => (ctx.onProducts ? paintedEvents() : deliveredEvents)
+	const settledEvents = (): readonly NostrEventLike[] => {
+		if (!ctx.onProducts) return deliveredEvents
+		// An `indexOnly` probe dials NO relay by request, so every row is "never
+		// delivered" for the trivial reason; demoting them would empty a read
+		// whose whole point is the index's own answer. Its page is the index's.
+		if (ctx.indexOnly) return paintedEvents()
+		return paintedEvents().filter((event) => indexRowWasDelivered(event))
+	}
+
+	/**
+	 * The listings the index named that no reachable relay delivered — the
+	 * settled footnote's own rows.
+	 *
+	 * The reason and the relay list come from the read's `unresolved` record by
+	 * coordinate when the service states one; against an OLDER service (no
+	 * `unresolved`) the reason is derived from the data already in hand
+	 * ({@link deriveUnresolvedReason}) and the relay list is the hit's own
+	 * `relays_seen`. A fourth reason is never invented.
+	 */
+	const unavailableListings = (verdict: RabbitHoleOutcome | undefined): UnavailableListing[] => {
+		if (indexListings.length === 0) return []
+		const stated = new Map<string, UnresolvedHit>()
+		for (const hit of asUnresolvedHits(verdict?.unresolved) ?? []) stated.set(hit.coordinate, hit)
+		// The relays that answered and the ones dialed: the verdict's own lists
+		// when it states them, else what the `relay` frames said.
+		const answered = new Set(verdict?.relaysAnswered && verdict.relaysAnswered.length > 0 ? verdict.relaysAnswered : relaysAnswered())
+		const queried = new Set(verdict?.relaysQueried ?? [])
+		const unavailable: UnavailableListing[] = []
+		for (const listing of indexListings) {
+			if (indexRowWasDelivered(listing.event)) continue
+			// A hit that cannot be mapped (no title and no id) was never a card,
+			// so it is not a listing the read failed to verify either.
+			const product = mapProduct(listing.event)
+			if (!product) continue
+			const coordinate = listing.coordinate ?? eventAddress(listing.event) ?? listing.event.id
+			const wire = stated.get(coordinate)
+			unavailable.push({
+				coordinate,
+				title: product.title,
+				href: browseProductHref(product),
+				relays: wire && wire.relays.length > 0 ? wire.relays : listing.relaysSeen,
+				reason: wire?.reason ?? deriveUnresolvedReason(listing.relaysSeen, answered, queried),
+			})
+		}
+		return unavailable
+	}
+
+	/**
+	 * The read's per-relay lines, each relay's own state with the coordinates it
+	 * was asked for and the products it is a source of.
+	 *
+	 * The service's `outcome.relays` wins when it states one (structurally
+	 * validated). An OLDER service states none, so the list is SYNTHESISED from
+	 * what it does state — `relaysAnswered` -> `answered`, `relaysFailed` ->
+	 * `failed` with its reason — and, with no verdict at all, from the `relay`
+	 * frames. A caller never has to read an absent array as "no relays".
+	 */
+	const relayStatsFor = (verdict: RabbitHoleOutcome | undefined): RelayStat[] => {
+		const stated = asRelayStats(verdict?.relays)
+		if (stated && stated.length > 0) return stated
+		if (verdict) {
+			return [
+				...verdict.relaysAnswered.map((relay): RelayStat => ({ relay, state: 'answered' })),
+				...verdict.relaysFailed.map((failure): RelayStat =>
+					typeof failure === 'string'
+						? { relay: failure, state: 'failed' }
+						: { relay: failure.relay, state: 'failed', ...(failure.reason ? { reason: failure.reason } : {}) },
+				),
+			]
+		}
+		return relayOrder.map((relay): RelayStat =>
+			relayState.get(relay) === 'answered' ? { relay, state: 'answered' } : { relay, state: 'failed', reason: 'did not answer' },
+		)
+	}
 
 	/**
 	 * The rows a partial may honestly state: everything EXCEPT family rows.
@@ -1140,12 +1385,20 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 * family row is as final as it will ever get, and the caller must show it
 	 * as incomplete rather than discard it.
 	 *
+	 * The rows are the SAME ones the caller was already painting (`paintedEvents`
+	 * for an opted-in caller) — a cut read demotes nothing, because it reached no
+	 * verdict and has no footnote to hand a demoted row to.
+	 *
 	 * A partial states NO `rows`: a scope row only exists in the `search`
 	 * frame's own order, and a caller that paints early keeps `products` alone.
 	 * The settled result is the one that states the page.
 	 */
 	const partialResult = (): RabbitHolePartialResult => ({
-		products: toProducts(settledEvents()),
+		// A read that STOPPED is not settled: it has no verdict, so nothing is
+		// demoted here. Dropping an index row at the cut would make a card vanish
+		// with no footnote to catch it — the caller reports the whole read as
+		// incomplete instead, and the demotion stays a settled read's business.
+		products: toProducts(ctx.onProducts ? paintedEvents() : deliveredEvents),
 		eventsDelivered: deliveredEvents.length,
 		// The relay payloads themselves, never the index's restated hits: only a
 		// real payload can seed the product cache a detail read resolves against.
@@ -1177,13 +1430,29 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				// though a listing whose payload the read also delivers resolves
 				// its preview to that settled product once the products settle.
 				frameHits = hits
+				// The page's own completeness facts, read off the frame without
+				// inventing any: `pageRows` falls back to the page's length only
+				// because the service states exactly that (`hits.length`).
+				pageFacts = {
+					...(typeof frame.candidateCount === 'number' ? { candidateCount: frame.candidateCount } : {}),
+					pageRows: typeof frame.pageRows === 'number' ? frame.pageRows : hits.length,
+					...(Array.isArray(frame.overflow) ? { overflowCount: frame.overflow.length } : {}),
+					...(typeof frame.truncated === 'boolean' ? { truncated: frame.truncated } : {}),
+					...(typeof frame.scanned === 'number' ? { scanned: frame.scanned } : {}),
+				}
 				for (const [rank, hit] of hits.entries()) {
 					// A scope row is not a listing: no `event_id`, no coordinate, no
 					// fan-out. (A hit with no `type` at all is an older frame's
 					// listing row, and is still treated as one.)
 					if (hit.type === 'brand' || hit.type === 'seller' || hit.type === 'collection' || hit.type === 'category') continue
 					const indexEvent = indexHitToEvent(hit)
-					if (indexEvent) indexEvents.push(indexEvent)
+					if (indexEvent) {
+						indexEvents.push(indexEvent)
+						// Kept beside the coordinate and hints the index stated — what
+						// the settled `unavailable` list needs to name the listing, link
+						// it and (against an older service) derive its reason.
+						indexListings.push({ event: indexEvent, coordinate: hit.coordinate, relaysSeen: hit.relays_seen ? [...hit.relays_seen] : [] })
+					}
 					// Rank by position in the service's own hit list. Keyed on
 					// `event_id` only — see `orderByHitRank` for why the coordinate
 					// is not usable as a ranking key.
@@ -1318,17 +1587,33 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				rows,
 				// An `indexOnly` probe dials no relay, so it accepted no payload.
 				events: [...deliveredEvents],
+				// …and dialed no relay, so it has no per-relay lines and nothing it
+				// failed to reach: an `indexOnly` probe asked for the index alone.
+				relays: [],
+				unavailable: [],
+				...pageFacts,
 			}
 		const truncated = new RabbitHoleError('truncated', 'RabbitHole: stream ended without an outcome frame')
 		truncated.partial = partialResult()
 		throw truncated
 	}
+	// The stream ended with its `outcome` frame — the guard above is what makes
+	// that true. TypeScript cannot follow an assignment made inside `dispatchLine`
+	// (it reads the variable as `never` here), so the verdict is asserted once,
+	// at this boundary, rather than re-read from the wire.
+	const verdict = outcome as RabbitHoleOutcomeFrame
 	return {
-		...toBrowseSearchResult(outcome, ranked, relayOrder, relayState),
+		...toBrowseSearchResult(verdict, ranked, relayOrder, relayState),
 		rows,
 		// The raw payloads the read accepted — the caller seeds the product cache
 		// from these so a painted card's detail link resolves without a relay read.
 		events: [...deliveredEvents],
+		// The honesty layer: what the read could not deliver, each relay's own
+		// line, and the page's completeness facts. All derived from the verdict
+		// (or synthesised when an older service omits the new arrays).
+		relays: relayStatsFor(verdict.outcome),
+		unavailable: unavailableListings(verdict.outcome),
+		...pageFacts,
 	}
 }
 

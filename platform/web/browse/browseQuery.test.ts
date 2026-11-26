@@ -183,6 +183,20 @@ describe('browse search provider switch', () => {
 		expect(localStreamCalls).toBe(1)
 	})
 
+	test('the local provider states an empty unavailable, synthesised relays and whole-page facts', async () => {
+		// A caller renders the footnote/disclosure footer from these fields, so
+		// the local stream must STATE them (empty is a statement) rather than
+		// leave a caller guessing. It verifies every listing it returns, so
+		// `unavailable` is empty; its bounded stream is the whole set.
+		const result = await runQueryFn('ceramic mug')
+
+		expect(result.unavailable).toEqual([])
+		expect(result.relays).toEqual([{ relay: 'wss://local', state: 'answered' }])
+		expect(result.candidateCount).toBe(1)
+		expect(result.pageRows).toBe(1)
+		expect(result.overflowCount).toBe(0)
+	})
+
 	test('switching to rabbithole answers from the streamed NDJSON, not the local stream', async () => {
 		configureBrowseSearch({ provider: 'rabbithole' })
 		stubFetch(async () =>
@@ -469,7 +483,10 @@ describe('browse search seeds the product cache', () => {
 
 		const result = await runQueryFn('ceramic mug')
 
-		expect(result.products.map((product) => product.id)).toEqual(['rh-mug', 'ghost-mug'])
+		// The settled grid is the relay's answer alone; the ghost row is demoted
+		// out of it and reported as unverified instead.
+		expect(result.products.map((product) => product.id)).toEqual(['rh-mug'])
+		expect(result.unavailable?.map((listing) => listing.coordinate)).toEqual([`30402:${'c'.repeat(64)}:ghost-mug`])
 		expect(queryClient.getQueryData<NostrEventLike>(productKeys.details('rh-mug'))).toEqual(rhEvent)
 		expect(queryClient.getQueryData(productKeys.details('ghost-mug'))).toBeUndefined()
 	})
@@ -845,9 +862,11 @@ describe('progressive browse search', () => {
 
 		openGate()
 		const result = await pending
-		// The settled read keeps the painted rows and enriches the one whose
-		// event arrived; the other stays as the index painted it.
-		expect(result.products.map((product) => product.id)).toEqual(['rh-mug', 'still-coming'])
+		// The settled read keeps the row whose payload arrived and DEMOTES the one
+		// that never did: at settle the slim placeholder is not a result, so it
+		// leaves the grid and is reported instead.
+		expect(result.products.map((product) => product.id)).toEqual(['rh-mug'])
+		expect(result.unavailable?.map((listing) => listing.coordinate)).toEqual([`30402:${'c'.repeat(64)}:still-coming`])
 		expect(result.incomplete).toBeUndefined()
 	})
 

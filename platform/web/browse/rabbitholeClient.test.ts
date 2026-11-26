@@ -162,9 +162,11 @@ describe('rabbitholeSearch — the streamed response', () => {
 		for (const entry of result.pending) {
 			expect(typeof entry).toBe('string')
 		}
-		// And the shape the indicator is built from — the one that crashed.
-		const relayDetails = result.pending.map((relay) => ({ relay, status: 'pending' as const }))
-		expect(relayDetails[0]?.relay).toBe('wss://b')
+		// And the shape the indicator is built from — the one that crashed. The
+		// per-relay stat keeps the failure as a STRING relay plus its reason, never
+		// the wire object rendered as a React child.
+		const failed = result.relays?.find((relay) => relay.relay === 'wss://b')
+		expect(failed).toEqual({ relay: 'wss://b', state: 'failed', reason: 'socket error' })
 	})
 
 	test('deduplicates events by id (a relay re-sends the same payload)', async () => {
@@ -1064,12 +1066,14 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 		const optedOut = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
 		expect(optedOut.products.map((product) => product.id)).toEqual(['e1'])
 
-		// …while the caller that DID opt in keeps the card it was shown, so the
-		// grid does not lose a listing at the moment the read settles.
+		// …and the caller that DID opt in sees the SAME set at settle: a row no
+		// relay ever delivered is demoted out of the grid (it was an honest
+		// placeholder while the read ran, never a result) and reported instead.
 		const optedIn = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
-		expect(optedIn.products.map((product) => product.id)).toEqual(['e1', 'ghost'])
+		expect(optedIn.products.map((product) => product.id)).toEqual(['e1'])
 		// The verdict itself is untouched by the opt-in.
 		expect(optedIn.eose).toEqual(optedOut.eose)
+		expect(optedIn.unavailable).toEqual(optedOut.unavailable)
 	})
 
 	/**
@@ -1104,11 +1108,12 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 			},
 		)
 
-		// First paint, from the index alone.
+		// First paint, from the index alone: the photo the index states.
 		expect(painted[0]?.image).toBe('https://example.test/mug.png')
-		// And the settled card keeps it, because the index is the only source
-		// that ever stated it.
-		expect(result.products[0]?.image).toBe('https://example.test/mug.png')
+		// At settle the dead-relay row is not a card at all — it is reported as
+		// unavailable instead, with the title the index restated.
+		expect(result.products).toEqual([])
+		expect(result.unavailable?.map((listing) => listing.title)).toEqual(['Photo Mug'])
 	})
 
 	test('states no image when the hit carries none — `has_image` is never read as a URL', async () => {
@@ -1121,12 +1126,24 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 			outcomeFrame('complete', ['wss://nos.lol'], []),
 		]
 
-		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+		const painted: BrowseProduct[] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(ndjsonResponse(lines)),
+				onProducts: (products) => {
+					if (products.length === 2 && painted.length === 0) painted.push(...products.map((product) => ({ ...product })))
+				},
+			},
+		)
 
-		expect(result.products.map((product) => product.id)).toEqual(['no-url', 'not-a-url'])
-		// `has_image: true` says a photo exists, never which — and a relative
-		// path is not an image source a card may paint.
-		expect(result.products.every((product) => product.image === undefined)).toBe(true)
+		// The painted rows are the index's own, and no image is invented on them
+		// (`has_image: true` says a photo exists, never which; a relative path is
+		// no source at all).
+		expect(painted.map((product) => product.id)).toEqual(['no-url', 'not-a-url'])
+		expect(painted.every((product) => product.image === undefined)).toBe(true)
+		// Neither was delivered, so neither is a settled card.
+		expect(result.products).toEqual([])
 	})
 
 	test('a snapshot states the frame’s rows — scope rows included — before any relay event', async () => {
@@ -1173,9 +1190,10 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 		expect(first.relaysSeen).toBe(0)
 		expect(first.ids).toEqual(['e1', 'e2'])
 		expect(first.kinds).toEqual(['product', 'scope', 'product'])
-		// The snapshot's page and the settled page are the same page, kind for
-		// kind — one composer feeds both.
-		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'scope', 'product'])
+		// The settled page states the DELIVERED listing only: `e2` was never
+		// delivered, so it is not a row (it is reported as unavailable instead).
+		expect(result.rows?.map((row) => row.kind)).toEqual(['product', 'scope'])
+		expect(result.unavailable?.map((listing) => listing.coordinate)).toEqual([`30402:${PUBKEY}:e2`])
 	})
 
 	test('a frame of SCOPE hits alone still states a snapshot — its samples are page content', async () => {
@@ -1286,10 +1304,12 @@ describe('rabbitholeSearch — the index frame paints the grid', () => {
 
 		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
 
+		// The slug hit never correlates with the delivered payload, so at settle it
+		// is not a second card: it is demoted and reported as unverified.
 		expect(result.products.map((product) => [product.id, product.eventId, product.image])).toEqual([
-			['mug-some-blog-slug', 'index-rev', 'https://cdn.example/index.png'],
 			['mug', 'relay-rev', 'https://cdn.example/mug.png'],
 		])
+		expect(result.unavailable?.map((listing) => listing.coordinate)).toEqual([`30402:${PUBKEY}:mug-some-blog-slug`])
 	})
 
 	test('a scope sample the read also delivered paints that listing’s image; an undelivered sample invents none', async () => {
@@ -1360,8 +1380,10 @@ describe('rabbitholeSearch — delivered payloads ride along', () => {
 
 		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
 
-		// The opted-in card set still paints the ghost row…
-		expect(result.products.map((product) => product.id)).toEqual(['e1', 'ghost'])
+		// The settled card set is the relay's own answer: the ghost row left the
+		// grid at settle and is reported as unavailable instead.
+		expect(result.products.map((product) => product.id)).toEqual(['e1'])
+		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.reason])).toEqual([[`30402:${PUBKEY}:ghost`, 'absent']])
 		// …but the payload set is the WIRE's: a restated hit has no content or
 		// tags, so caching it as a product would seed a listing no reader accepts.
 		expect(result.events.map((event) => event.id)).toEqual(['e1'])
@@ -1385,6 +1407,224 @@ describe('rabbitholeSearch — delivered payloads ride along', () => {
 
 		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
 		expect(result.events).toEqual([])
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The settle-time truth: what could not be verified, who said so, and how much
+// ---------------------------------------------------------------------------
+
+/** One `outcome` frame with an explicit `outcome` object — the new fields included. */
+function outcomeWith(outcome: Record<string, unknown>, status: 'complete' | 'partial' = 'complete'): string {
+	return JSON.stringify({ type: 'outcome', status, outcome })
+}
+
+describe('rabbitholeSearch — settle-time truth', () => {
+	test('a wire `unresolved` gives the footnote its reason and relay list, and a delivered hit stays a card', async () => {
+		const lines = [
+			JSON.stringify({ type: 'search', candidateCount: 2, hits: [indexHit('e1', 'Index Mug'), indexHit('gone', 'Ghost Mug')] }),
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Index Mug') }),
+			outcomeWith({
+				relaysQueried: ['wss://a', 'wss://b'],
+				relaysAnswered: ['wss://a'],
+				relaysFailed: [{ relay: 'wss://b', reason: 'socket error' }],
+				// The service says exactly which coordinate failed, why, and where it was hinted.
+				unresolved: [{ coordinate: `30402:${PUBKEY}:gone`, reason: 'unknown', relays: ['wss://b'] }],
+			}),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		// The delivered hit is a card; the never-delivered one is NOT.
+		expect(result.products.map((product) => product.id)).toEqual(['e1'])
+		// …and the wire's own record is what the footnote states, verbatim.
+		expect(result.unavailable).toEqual([
+			{
+				coordinate: `30402:${PUBKEY}:gone`,
+				title: 'Ghost Mug',
+				href: '/products/gone',
+				relays: ['wss://b'],
+				reason: 'unknown',
+			},
+		])
+	})
+
+	test('the reason is derived client-side when an older service sends no `unresolved`', async () => {
+		// Three undelivered hits, one per reason the vocabulary allows:
+		//   - `absent` — a hint from a relay that ANSWERED and held nothing;
+		//   - `unknown` — a hint from a relay that was ASKED but did not answer;
+		//   - `no_reachable_relay` — a hint from a relay never dialed.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 3,
+				hits: [
+					indexHit('h-absent', 'Absent Mug', { relays_seen: ['wss://a'] }),
+					indexHit('h-unknown', 'Unknown Mug', { relays_seen: ['wss://b'] }),
+					indexHit('h-noreach', 'No Reach Mug', { relays_seen: ['wss://c'] }),
+				],
+			}),
+			outcomeFrame('partial', ['wss://a'], ['wss://b']),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		expect(result.unavailable?.map((listing) => [listing.title, listing.reason])).toEqual([
+			['Absent Mug', 'absent'],
+			['Unknown Mug', 'unknown'],
+			['No Reach Mug', 'no_reachable_relay'],
+		])
+		// The relay list, with no wire record to read, is the hit's own hint.
+		expect(result.unavailable?.map((listing) => listing.relays)).toEqual([['wss://a'], ['wss://b'], ['wss://c']])
+	})
+
+	test('an older service’s `relays` is synthesised from answered and failed, and the wire’s own is read when present', async () => {
+		const older = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([JSON.stringify({ type: 'search', candidateCount: 0, hits: [] }), outcomeFrame('partial', ['wss://a'], ['wss://b'])]),
+				),
+			},
+		)
+		expect(older.relays).toEqual([
+			{ relay: 'wss://a', state: 'answered' },
+			{ relay: 'wss://b', state: 'failed', reason: 'socket error' },
+		])
+
+		// The new shape is read verbatim — state, asked and products included —
+		// and a malformed entry is DROPPED, not handed to a renderer.
+		const newer = await rabbitholeSearch(
+			{ q: 'mug' },
+			{
+				fetchImpl: fetchReturning(
+					ndjsonResponse([
+						JSON.stringify({ type: 'search', candidateCount: 0, hits: [] }),
+						outcomeWith({
+							relaysQueried: ['wss://a', 'wss://b', 'wss://c'],
+							relaysAnswered: ['wss://a'],
+							relaysFailed: [],
+							relays: [
+								{ relay: 'wss://a', state: 'answered', asked: 4, products: 3 },
+								{ relay: 'wss://b', state: 'failed', reason: 'timeout', asked: 2 },
+								{ relay: 'wss://c', state: 'skipped', reason: 'over the relay budget' },
+								{ relay: 'wss://bad' },
+								{ state: 'answered' },
+							],
+						}),
+					]),
+				),
+			},
+		)
+		expect(newer.relays).toEqual([
+			{ relay: 'wss://a', state: 'answered', asked: 4, products: 3 },
+			{ relay: 'wss://b', state: 'failed', reason: 'timeout', asked: 2 },
+			{ relay: 'wss://c', state: 'skipped', reason: 'over the relay budget' },
+		])
+	})
+
+	test('an `unresolved` entry with an unknown reason word is dropped — a fourth reason is never invented', async () => {
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 2,
+				hits: [indexHit('gone', 'Ghost Mug', { relays_seen: ['wss://a'] }), indexHit('odd', 'Odd Mug', { relays_seen: ['wss://a'] })],
+			}),
+			outcomeWith({
+				relaysQueried: ['wss://a'],
+				relaysAnswered: ['wss://a'],
+				relaysFailed: [],
+				unresolved: [
+					{ coordinate: `30402:${PUBKEY}:odd`, reason: 'on_a_break', relays: ['wss://a'] },
+				],
+			}),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: () => {} })
+
+		// Both rows are unavailable (neither was delivered); the bogus reason is
+		// not adopted — each falls back to the client-side derivation.
+		expect(result.unavailable?.map((listing) => [listing.coordinate, listing.reason])).toEqual([
+			[`30402:${PUBKEY}:gone`, 'absent'],
+			[`30402:${PUBKEY}:odd`, 'absent'],
+		])
+	})
+
+	test('the page and completeness facts come off the search frame, and absent keys stay absent', async () => {
+		const withFacts = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 40,
+				pageRows: 3,
+				overflow: [{ type: 'listing' }, { type: 'seller' }],
+				truncated: true,
+				scanned: 30,
+				hits: [indexHit('e1', 'Mug')],
+			}),
+			outcomeFrame('complete', ['wss://a'], []),
+		]
+		const stated = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(withFacts)) })
+		expect(stated.candidateCount).toBe(40)
+		expect(stated.pageRows).toBe(3)
+		expect(stated.overflowCount).toBe(2)
+		expect(stated.truncated).toBe(true)
+		expect(stated.scanned).toBe(30)
+
+		// An older frame states neither `overflow` nor the page's own count; the
+		// length is the one fact it does imply, and nothing else is invented.
+		const bare = [
+			JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Mug')] }),
+			outcomeFrame('complete', ['wss://a'], []),
+		]
+		const unstated = await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(ndjsonResponse(bare)) })
+		expect(unstated.candidateCount).toBe(1)
+		expect(unstated.pageRows).toBe(1)
+		expect(unstated.overflowCount).toBeUndefined()
+		expect(unstated.truncated).toBeUndefined()
+		expect(unstated.scanned).toBeUndefined()
+	})
+
+	test('the streaming paint keeps its index rows — the demotion happens only at settle', async () => {
+		// The grid must not lose a card under the cursor while the read runs: the
+		// snapshot still carries the never-delivered row, and only the verdict
+		// demotes it.
+		const lines = [
+			JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('ghost', 'Ghost Mug')] }),
+			JSON.stringify({ type: 'event', event: productEvent('e1', 'Different Mug') }),
+			outcomeFrame('complete', ['wss://nos.lol'], []),
+		]
+
+		const snapshots: string[][] = []
+		const result = await rabbitholeSearch(
+			{ q: 'mug' },
+			{ fetchImpl: fetchReturning(ndjsonResponse(lines)), onProducts: (products) => snapshots.push(products.map((product) => product.id)) },
+		)
+
+		// While streaming, the index row is on screen…
+		expect(snapshots[0]).toEqual(['ghost'])
+		// …at settle it is not a card.
+		expect(result.products.map((product) => product.id)).toEqual(['e1'])
+		expect(result.unavailable?.map((listing) => listing.title)).toEqual(['Ghost Mug'])
+	})
+
+	test('a read CUT before its verdict demotes nothing — the cards it painted stay', async () => {
+		// A cut read has no verdict and no footnote: dropping its index rows at the
+		// cut would make cards vanish with nowhere to name them, which is exactly
+		// what "reported as incomplete" is for.
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				const encoder = new TextEncoder()
+				controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('ghost', 'Ghost Mug')] })}\n`))
+				controller.close() // no outcome frame: the stream was cut
+			},
+		})
+
+		const error = (await rabbitholeSearch({ q: 'mug' }, { fetchImpl: fetchReturning(new Response(body)), onProducts: () => {} }).catch(
+			(caught: unknown) => caught,
+		)) as RabbitHoleError
+
+		expect(error.code).toBe('truncated')
+		expect(error.partial?.products.map((product) => product.id)).toEqual(['ghost'])
 	})
 })
 

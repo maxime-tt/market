@@ -426,8 +426,8 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 				totalProducts={listings.length}
 				productsLabel="products from this seller"
 				relays={[
-					...eoseRelays.map((relay) => ({ relay, status: 'responded' as const })),
-					...pendingRelays.map((relay) => ({ relay, status: 'pending' as const })),
+					...eoseRelays.map((relay) => ({ relay, state: 'answered' as const })),
+					...pendingRelays.map((relay) => ({ relay, state: 'failed' as const })),
 				]}
 			/>
 		) : undefined

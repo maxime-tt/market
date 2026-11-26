@@ -53,11 +53,11 @@ import { ScopePreview } from '@ui/browse/scope-preview'
 import { SkeletonGrid } from '@ui/browse/skeleton-grid'
 import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
-import { RelayIndicator, DeadSearchError } from '@ui/browse/relay-error'
+import { RelayIndicator, DeadSearchError, type RelayDetail } from '@ui/browse/relay-error'
 import { formatPriceUnit, formatSats } from '@ui/utils/format'
 import { useBrowseSearch, useSampleImage } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
-import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct } from '@platform/web/browse/browseProductMap'
+import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct, type UnavailableListing, type UnresolvedReason } from '@platform/web/browse/browseProductMap'
 import { spaceScopeRows } from '@platform/web/browse/rabbitholeClient'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
 import {
@@ -366,6 +366,106 @@ function BrowseScopeRow({ row }: BrowseScopeRowProps) {
 }
 
 // ---------------------------------------------------------------------------
+// The honesty layer — the footnote and the footer under the results
+// ---------------------------------------------------------------------------
+
+/**
+ * How the footnote words each reason a listing is unavailable, in the read's
+ * own vocabulary (never a fourth reason — the type is the three the service
+ * states).
+ */
+const UNAVAILABLE_REASON_LABEL: Record<UnresolvedReason, string> = {
+	absent: 'withdrawn, or not on any relay that answered',
+	unknown: 'on a relay we could not ask',
+	no_reachable_relay: 'no reachable relay',
+}
+
+interface UnavailableFootnoteProps {
+	/** The listings the settled read could not verify — never cards in the grid. */
+	listings: readonly UnavailableListing[]
+}
+
+/**
+ * The settled footnote: the listings the index named that no reachable relay
+ * delivered. They are NOT results (the grid dropped them at settle), so they
+ * live below it as a muted line plus a disclosure — with each listing's title
+ * linked to its product page when a href could be built, and its reason in
+ * words. The disclosure is the house `<details>` pattern so nothing is expanded
+ * unasked.
+ */
+function UnavailableFootnote({ listings }: UnavailableFootnoteProps) {
+	return (
+		<div data-slot="unavailable-footnote" className="mt-4 text-xs text-text-mid">
+			<p data-slot="unavailable-footnote-line">
+				{listings.length.toLocaleString()} listing{listings.length === 1 ? '' : 's'} could not be verified on any reachable relay.
+			</p>
+			<details data-slot="unavailable-footnote-details" className="mt-1.5 rounded border border-border-default px-3 py-2">
+				<summary className="cursor-pointer">Show the listings we could not verify</summary>
+				<ul data-slot="unavailable-list" className="mt-2 flex flex-col gap-1">
+					{listings.map((listing) => (
+						<li key={listing.coordinate} data-slot="unavailable-listing">
+							{listing.href ? (
+								<a href={listing.href} className="text-text-mid underline hover:text-text-high">
+									{listing.title}
+								</a>
+							) : (
+								<span className="text-text-mid">{listing.title}</span>
+							)}
+							<span className="text-text-mid"> — {UNAVAILABLE_REASON_LABEL[listing.reason]}</span>
+						</li>
+					))}
+				</ul>
+			</details>
+		</div>
+	)
+}
+
+interface ResultsFooterProps {
+	/** Relays that answered. */
+	answered: number
+	/** Every relay the read touched (answered, failed or skipped). */
+	totalRelays: number
+	/** Products the page shows. */
+	products: number
+	/** Rows in the page the visitor is reading. */
+	pageRows: number
+	/** The whole set the page was drawn from (never smaller than `pageRows`). */
+	totalRows: number
+	/** Whether the page IS the whole set — the caller's own reading of the counts. */
+	wholeSet: boolean
+}
+
+/**
+ * The end of the results, stated honestly.
+ *
+ * `End of results` is only true when the page IS the whole set; when the index
+ * matched more rows than the page holds (or the page's diversity caps kept rows
+ * out, or the scan could not read the whole index), the footer says so and names
+ * the first N of M. Pagination is deliberately NOT implemented — the wire takes
+ * no offset — so the footer says that too, rather than implying a next page.
+ *
+ * The summary line is the SAME pair of numbers the popover head states
+ * (`R relays · P products`, split as `R of T relays answered`), computed once in
+ * the host and handed to both.
+ */
+function ResultsFooter({ answered, totalRelays, products, pageRows, totalRows, wholeSet }: ResultsFooterProps) {
+	return (
+		<div data-slot="results-footer" className="mt-6 flex flex-col items-center gap-1 text-xs text-text-mid">
+			<span data-slot="results-footer-end">End of results</span>
+			<span data-slot="results-footer-summary">
+				{answered} of {totalRelays} relay{totalRelays === 1 ? '' : 's'} answered · {products.toLocaleString()} product
+				{products === 1 ? '' : 's'}
+			</span>
+			{!wholeSet && (
+				<span data-slot="results-footer-page">
+					Showing the first {pageRows.toLocaleString()} of {totalRows.toLocaleString()} — pagination is not available yet
+				</span>
+			)}
+		</div>
+	)
+}
+
+// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -491,12 +591,55 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 	const pendingRelays = result
 		? result.pending
 		: (progress?.relaysSeen ?? []).filter((relay) => !(progress?.relaysAnswered ?? []).includes(relay))
-	const totalRelays = eoseRelays.length + pendingRelays.length
-	const respondedCount = eoseRelays.length
-	const relayDetails: Array<{ relay: string; status: 'responded' | 'pending' }> = [
-		...eoseRelays.map((r: string) => ({ relay: r, status: 'responded' as const })),
-		...pendingRelays.map((r: string) => ({ relay: r, status: 'pending' as const })),
-	]
+	/**
+	 * The read's per-relay lines — the ONE source the chip, its popover and the
+	 * footer all read. The settled read's own (`result.relays`, each relay with
+	 * its state, `asked` and `products`) when it states them; otherwise
+	 * synthesised from the seam's `eose` / `pending` (the same vocabulary, one
+	 * step coarser: answered vs not). A still-running read has only its own relay
+	 * frames, so the same synthesis runs over `progress`.
+	 */
+	const relayDetails: RelayDetail[] = result?.relays
+		? result.relays
+		: [
+				...eoseRelays.map((relay): RelayDetail => ({ relay, state: 'answered' })),
+				...pendingRelays.map((relay): RelayDetail => ({ relay, state: 'failed' })),
+			]
+	// One summary, computed once: the indicator's verdict line, the popover head
+	// and the footer's summary all state THESE numbers, so they cannot disagree.
+	const relayTotals = {
+		answered: relayDetails.filter((relay) => relay.state === 'answered').length,
+		total: relayDetails.length,
+		products: products.length,
+	}
+	const totalRelays = relayTotals.total
+	const respondedCount = relayTotals.answered
+
+	/**
+	 * What the settled read could not verify — the footnote's own list, and the
+	 * counts the popover discloses. Empty (and undefined on a still-running read)
+	 * is a statement, never a default: the disclosure line only appears once the
+	 * read has a verdict to disclose.
+	 */
+	const unavailable: readonly UnavailableListing[] = result?.unavailable ?? []
+	const unverified = {
+		total: unavailable.length,
+		absent: unavailable.filter((listing) => listing.reason === 'absent').length,
+		unreachable: unavailable.filter((listing) => listing.reason !== 'absent').length,
+	}
+
+	/**
+	 * The page's completeness: how many rows the page holds, and how many the
+	 * whole set has. `candidateCount` is the index's real total; the page's own
+	 * rows plus the rows its caps kept out is the floor when the index stated no
+	 * total. A truncated scan makes the page partial too, whatever the counts say.
+	 */
+	const pageRows = relayTotals.products
+	const totalRows = Math.max(result?.candidateCount ?? pageRows, pageRows + (result?.overflowCount ?? 0))
+	// The page is the whole set only when nothing says otherwise: a larger
+	// candidate total, rows its caps kept out, or a scan that could not even
+	// read the index.
+	const pageIsWholeSet = !result?.truncated && totalRows <= pageRows
 
 	// The page's own rows: the SETTLED frame's page when it states one, else the
 	// running read's own snapshot (`progress.rows`). A provider-partial states its
@@ -557,9 +700,13 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 			<span aria-hidden="true" className="h-px flex-1 bg-border-default" />
 			<RelayIndicator
 				className="shrink-0"
-				responded={respondedCount}
-				totalProducts={products.length}
+				responded={relayTotals.answered}
+				totalProducts={relayTotals.products}
 				relays={relayDetails}
+				// The disclosure is a SETTLED read's to make: while the read is
+				// running there is no "could not be verified" list yet, so the
+				// popover omits the line rather than claiming every result arrived.
+				unverified={result ? unverified : undefined}
 				loading={searchQuery.isLoading}
 				incomplete={Boolean(result?.incomplete)}
 			/>
@@ -700,6 +847,25 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 						</div>
 					)}
 
+					{/* Footnote — the listings the read could not verify. They are NOT
+					    cards in the grid (the settled products dropped them), so they
+					    are named here instead, muted, behind a disclosure. */}
+					{result && unavailable.length > 0 && <UnavailableFootnote listings={unavailable} />}
+
+					{/* Footer — the end of the results, stated honestly, once the read
+					    has a verdict. A read that stopped early has none, so it states
+					    nothing here rather than claiming the end. */}
+					{result && !result.incomplete && (
+						<ResultsFooter
+							answered={relayTotals.answered}
+							totalRelays={relayTotals.total}
+							products={relayTotals.products}
+							pageRows={pageRows}
+							totalRows={totalRows}
+							wholeSet={pageIsWholeSet}
+						/>
+					)}
+
 					{/* Error state — dead search (all relays failed) */}
 					{searchQuery.isError && respondedCount === 0 && (
 						<DeadSearchError
@@ -714,10 +880,15 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 
 					{/* Empty marketplace — every relay answered, none matched. A read
 					    that stopped early (`incomplete`) has no verdict, so it never
-					    renders this: "nothing matched" would be a claim it cannot make. */}
-					{!searchQuery.isLoading && result && result.products.length === 0 && !result.incomplete && !searchQuery.isError && (
-						<EmptyStateBrowse query={q} hints={EMPTY_HINTS} {...emptyCopy} />
-					)}
+					    renders this: "nothing matched" would be a claim it cannot make.
+					    Nor does it render when listings could not be VERIFIED — those
+					    are not "no match", they are an unanswered question. */}
+					{!searchQuery.isLoading &&
+						result &&
+						result.products.length === 0 &&
+						unavailable.length === 0 &&
+						!result.incomplete &&
+						!searchQuery.isError && <EmptyStateBrowse query={q} hints={EMPTY_HINTS} {...emptyCopy} />}
 				</main>
 			)}
 

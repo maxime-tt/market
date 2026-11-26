@@ -337,10 +337,10 @@ const RelayIndicatorDefault = () => (
 		responded={3}
 		totalProducts={1208}
 		relays={[
-			{ relay: 'nostr.wine', status: 'responded' },
-			{ relay: 'relay.damus.io', status: 'responded' },
-			{ relay: 'nos.lol', status: 'responded' },
-			{ relay: 'relay.nostr.band', status: 'pending' },
+			{ relay: 'nostr.wine', state: 'answered' },
+			{ relay: 'relay.damus.io', state: 'answered' },
+			{ relay: 'nos.lol', state: 'answered' },
+			{ relay: 'relay.nostr.band', state: 'failed' },
 		]}
 	/>
 )
@@ -492,13 +492,14 @@ const RelayIndicatorExpanded = () => (
 		responded={3}
 		totalProducts={40}
 		relays={[
-			{ relay: 'relay.damus.io', status: 'responded' },
-			{ relay: 'nostr.wine', status: 'responded' },
-			{ relay: 'nos.lol', status: 'responded' },
-			{ relay: 'relay.nostr.band', status: 'pending' },
-			{ relay: 'relay.foliax.xyz', status: 'pending' },
-			{ relay: 'relay.opennoderelay.net', status: 'pending' },
+			{ relay: 'relay.damus.io', state: 'answered', asked: 12, products: 18 },
+			{ relay: 'nostr.wine', state: 'answered', asked: 10, products: 15 },
+			{ relay: 'nos.lol', state: 'answered', asked: 9, products: 7 },
+			{ relay: 'relay.nostr.band', state: 'failed', reason: 'socket error', asked: 6 },
+			{ relay: 'relay.foliax.xyz', state: 'failed', reason: 'no EOSE before the deadline', asked: 4 },
+			{ relay: 'relay.opennoderelay.net', state: 'skipped', reason: 'over the relay budget' },
 		]}
+		unverified={{ total: 5, absent: 3, unreachable: 2 }}
 	/>
 )
 
@@ -683,7 +684,7 @@ const SearchResultsGridNoFacets = () => (
 // or RabbitHole). Both answer the SAME query and render the SAME products; the
 // difference is the relay verdict. The RabbitHole `partial` verdict (a relay
 // failed) reaches the UI as the relay-failure state — the `RelayIndicator`
-// shows the failed relay in `pending` — and is never flattened into a plain
+// groups the failed relay under `Failed` — and is never flattened into a plain
 // result. These are literals (the harness is props-only) rendered through the
 // same `ui/` components the app host uses.
 
@@ -756,14 +757,14 @@ const SearchProviderCompare = () => (
 				<div className="text-[10.5px] tracking-[0.14em] uppercase text-text-mid">
 					local · <span className="text-text-high">complete</span>
 				</div>
-				{/* complete → every relay answered, so no indicator (nothing to flag) */}
+				{/* complete → every relay answered; the Details chip is always on screen, with no unreachable count */}
 				<RelayIndicator
 					responded={3}
 					totalProducts={COMPARE_CARDS.length}
 					relays={[
-						{ relay: 'nostr.wine', status: 'responded' },
-						{ relay: 'relay.damus.io', status: 'responded' },
-						{ relay: 'nos.lol', status: 'responded' },
+						{ relay: 'nostr.wine', state: 'answered' },
+						{ relay: 'relay.damus.io', state: 'answered' },
+						{ relay: 'nos.lol', state: 'answered' },
 					]}
 				/>
 				<CompareGrid />
@@ -779,9 +780,9 @@ const SearchProviderCompare = () => (
 					responded={2}
 					totalProducts={COMPARE_CARDS.length}
 					relays={[
-						{ relay: 'nostr.wine', status: 'responded' },
-						{ relay: 'relay.damus.io', status: 'responded' },
-						{ relay: 'relay.nostr.band', status: 'pending' },
+						{ relay: 'nostr.wine', state: 'answered' },
+						{ relay: 'relay.damus.io', state: 'answered' },
+						{ relay: 'relay.nostr.band', state: 'failed' },
 					]}
 				/>
 				<CompareGrid />
@@ -800,8 +801,8 @@ const SearchProviderRabbitholeDead = () => (
 				responded={0}
 				totalProducts={0}
 				relays={[
-					{ relay: 'nostr.wine', status: 'pending' },
-					{ relay: 'relay.damus.io', status: 'pending' },
+					{ relay: 'nostr.wine', state: 'failed' },
+					{ relay: 'relay.damus.io', state: 'failed' },
 				]}
 			/>
 			<DeadSearchError
@@ -860,9 +861,9 @@ const SELLER_STATUS = (
 		totalProducts={SELLER_LISTINGS.length}
 		productsLabel="products from this seller"
 		relays={[
-			{ relay: 'nostr.wine', status: 'responded' },
-			{ relay: 'relay.damus.io', status: 'responded' },
-			{ relay: 'relay.nostr.band', status: 'pending' },
+			{ relay: 'nostr.wine', state: 'answered' },
+			{ relay: 'relay.damus.io', state: 'answered' },
+			{ relay: 'relay.nostr.band', state: 'failed' },
 		]}
 	/>
 )

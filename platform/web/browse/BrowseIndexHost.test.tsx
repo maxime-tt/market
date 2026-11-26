@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, tes
 import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Root } from 'react-dom/client'
-import type { BrowseProduct, BrowseSearchResult, BrowseSearchRow } from './browseProductMap'
+import type { BrowseProduct, BrowseSearchResult, BrowseSearchRow, UnavailableListing, UnresolvedReason } from './browseProductMap'
 import { browseProductHref } from './browseProductMap'
 import type { BrowseIndexFeed } from './browseIndexFeed'
 
@@ -847,5 +847,114 @@ describe('BrowseIndexHost card identity', () => {
 
 		// Exactly the clicked listing's menu, not every listing that shares its `d`.
 		expect(openTriggers()).toEqual([triggers[0]])
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The settle-time truth — the footnote and the footer
+// ---------------------------------------------------------------------------
+
+/**
+ * What the settled grid must and must not say. The read verifies a listing by
+ * DELIVERING it; a row that was only painted from the index is demoted at settle
+ * (`result.unavailable`) and must leave the grid and appear as a muted footnote —
+ * never the other way round. The footer states the end of the results, or the
+ * honest reason it is not the end.
+ */
+describe('BrowseIndexHost settle-time truth', () => {
+	/** One unavailable listing, voiced with the reason the read recorded. */
+	const unavailable = (
+		id: string,
+		title: string,
+		reason: UnresolvedReason,
+	): UnavailableListing => ({
+		coordinate: `30402:${PUBKEY_A}:${id}`,
+		title,
+		href: `/products/${id}`,
+		relays: ['wss://rabbithole-a'],
+		reason,
+	})
+
+	test('a listing no relay delivered is NOT a card, and IS in the footnote with its reason', () => {
+		searchData = {
+			...RESULTS,
+			unavailable: [
+				unavailable('gone-absent', 'Withdrawn Mug', 'absent'),
+				unavailable('gone-unknown', 'Unreachable Mug', 'unknown'),
+				unavailable('gone-norelay', 'Orphan Mug', 'no_reachable_relay'),
+			],
+			candidateCount: 3,
+			pageRows: 3,
+			overflowCount: 0,
+		}
+
+		const markup = renderHost()
+
+		// The delivered listings are still cards…
+		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
+		expect(markup).toContain('data-testid="widget-product-card-pour-over"')
+		// …and no unavailable listing is one.
+		expect(markup).not.toContain('data-testid="widget-product-card-gone-unknown"')
+
+		// The footnote names the count, then lists each listing with its reason.
+		expect(markup).toContain('data-slot="unavailable-footnote"')
+		expect(markup).toContain('3 listings could not be verified on any reachable relay')
+		expect(markup).toContain('href="/products/gone-unknown"')
+		expect(markup).toContain('Unreachable Mug')
+		expect(markup).toContain('withdrawn, or not on any relay that answered')
+		expect(markup).toContain('on a relay we could not ask')
+		expect(markup).toContain('no reachable relay')
+	})
+
+	test('a delivered listing stays a card, and there is no footnote', () => {
+		searchData = { ...RESULTS, unavailable: [], candidateCount: 2, pageRows: 2, overflowCount: 0 }
+
+		const markup = renderHost()
+
+		expect(markup).toContain('data-testid="widget-product-card-ceramic-ball"')
+		expect(markup).not.toContain('data-slot="unavailable-footnote"')
+	})
+
+	test('the footer says End of results when the page is the whole set', () => {
+		searchData = { ...RESULTS, unavailable: [], candidateCount: 2, pageRows: 2, overflowCount: 0 }
+
+		const markup = renderHost()
+
+		expect(markup).toContain('data-slot="results-footer"')
+		expect(markup).toContain('End of results')
+		expect(markup).toContain('1 of 1 relay answered · 2 products')
+		// The page IS the whole set, so nothing claims otherwise.
+		expect(markup).not.toContain('Showing the first')
+		expect(markup).not.toContain('pagination is not available yet')
+	})
+
+	test('the footer states the honest “first N of M” when the page is not the whole set', () => {
+		searchData = { ...RESULTS, unavailable: [], candidateCount: 40, pageRows: 2, overflowCount: 3 }
+
+		const markup = renderHost()
+
+		expect(markup).toContain('End of results')
+		expect(markup).toContain('Showing the first 2 of 40 — pagination is not available yet')
+	})
+
+	test('a truncated scan is never claimed as the whole set', () => {
+		searchData = { ...RESULTS, unavailable: [], candidateCount: 2, pageRows: 2, overflowCount: 0, truncated: true, scanned: 2 }
+
+		const markup = renderHost()
+
+		expect(markup).toContain('pagination is not available yet')
+	})
+
+	test('a read with no verdict states no end of results', () => {
+		searchData = {
+			...RESULTS,
+			unavailable: [],
+			incomplete: { reason: 'timeout', eventsDelivered: 2 },
+		}
+
+		const markup = renderHost()
+
+		expect(markup).not.toContain('data-slot="results-footer"')
+		expect(markup).not.toContain('End of results')
 	})
 })

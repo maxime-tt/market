@@ -35,7 +35,13 @@ import { isValidHexKey } from '@sdk/core/utils/utils'
 import { filterBlacklistedEvents } from '@sdk/config/blacklist'
 import { buildProductListFilter, getProductImages, isProductListed, type ProductReadEvent } from '@sdk/commerce/discovery'
 // Shared shapes and the canonical kind-30402 mappers (also used by the client).
-import { collapseProductFamilyEvents, type BrowseProduct, type BrowseSearchResult, type BrowseSearchRow } from './browseProductMap'
+import {
+	collapseProductFamilyEvents,
+	type BrowseProduct,
+	type BrowseSearchResult,
+	type BrowseSearchRow,
+	type RelayStat,
+} from './browseProductMap'
 // Canonical read model: sdk/commerce/discovery/productReadModel.ts
 import { getProductCategories, getProductSummary, getProductTitle } from '@sdk/commerce/discovery'
 // The product cache's own key set — the detail page resolves a URL code against it.
@@ -292,7 +298,27 @@ async function searchLocal(query: string, limit: number): Promise<BrowseSearchRe
 	// above is unchanged — the collapse is presentation grouping on what the
 	// query already matched, not a second ranking pass.
 	const products = collapseProductFamilyEvents(matched)
-	return { products, eose: caughtUpInfo?.eose ?? [], pending: caughtUpInfo?.pending ?? [] }
+	const eose = caughtUpInfo?.eose ?? []
+	const pending = caughtUpInfo?.pending ?? []
+	// The local stream verifies every listing it returns, so it states an empty
+	// `unavailable` (a provider that says nothing would make a caller render no
+	// footnote at all; an explicit empty list is a statement). Its per-relay
+	// lines are synthesised from the same verdict: a relay that reached EOSE
+	// answered, one that did not failed. The page IS the whole set — a bounded
+	// stream has no page/overflow to disclose.
+	return {
+		products,
+		eose,
+		pending,
+		unavailable: [],
+		relays: [
+			...eose.map((relay): RelayStat => ({ relay, state: 'answered' })),
+			...pending.map((relay): RelayStat => ({ relay, state: 'failed' })),
+		],
+		candidateCount: products.length,
+		pageRows: products.length,
+		overflowCount: 0,
+	}
 }
 
 /**

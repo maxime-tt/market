@@ -96,6 +96,64 @@ export interface BrowseProduct {
 }
 
 /**
+ * The state a relay ended a search read in.
+ *
+ * - `answered` — reached EOSE;
+ * - `failed` — errored or missed EOSE (the reason says which);
+ * - `skipped` — hinted but never dialed (unhealthy, or over the relay budget).
+ *
+ * NOT the SDK's relay-health `RelayStat` (`sdk/config/relaySelection.ts`), which
+ * is a probe sample; this is one relay's line in one read's verdict.
+ */
+export type RelayStatState = 'answered' | 'failed' | 'skipped'
+
+/**
+ * One relay's own line in the read's verdict.
+ *
+ * `asked` counts the coordinates the relay was asked for and `products` the
+ * delivered products it is a source of (an event several relays returned counts
+ * for each). Both are absent on an older service — the popover then states what
+ * it knows and nothing more.
+ */
+export interface RelayStat {
+	relay: string
+	state: RelayStatState
+	/** Why a `failed` / `skipped` relay is not `answered`. */
+	reason?: string
+	/** Coordinates this relay was asked for. */
+	asked?: number
+	/** Delivered products this relay is a source of. */
+	products?: number
+}
+
+/**
+ * Why a fan-out coordinate produced no delivered product.
+ *
+ * - `absent` — every relay asked ANSWERED and none held it;
+ * - `unknown` — at least one asked relay failed or timed out and none held it;
+ * - `no_reachable_relay` — no relay was dialed for it at all.
+ */
+export type UnresolvedReason = 'absent' | 'unknown' | 'no_reachable_relay'
+
+/**
+ * One listing the index named that no reachable relay could confirm.
+ *
+ * At settle, a row that was only ever painted from the index is DEMOTED out of
+ * the grid and reported here: it is a candidate the read could not verify, never
+ * a result. `title` comes from the index hit restated as an event; `href` is the
+ * listing's canonical product path when one can be built; `relays` and `reason`
+ * come from the read's own `unresolved` record (or, against an older service,
+ * from the hit's own relay hints).
+ */
+export interface UnavailableListing {
+	coordinate: string
+	title: string
+	href: string | null
+	relays: readonly string[]
+	reason: UnresolvedReason
+}
+
+/**
  * Return shape for the browse search stream — products plus relay status.
  *
  * `eose` / `pending` are the seam's relay vocabulary: relays that answered and
@@ -103,6 +161,13 @@ export interface BrowseProduct {
  * `relaysAnswered` -> `eose`, `relaysFailed` -> `pending` — so a `partial`
  * verdict carries its failed relays in `pending` (the relay-failure state) and
  * is never flattened into a plain result.
+ *
+ * The fields below `pending` are the HONESTY layer: what the read could not
+ * deliver ({@link UnavailableListing}), each relay's own line in the verdict
+ * ({@link RelayStat}), and the page's completeness facts. Every one of them is
+ * OPTIONAL because a provider that does not state it says NOTHING — a caller
+ * must degrade (render no footnote, no per-relay counts) rather than read an
+ * absent field as a zero.
  */
 export interface BrowseSearchResult {
 	/** Filtered products from the stream. */
@@ -131,6 +196,35 @@ export interface BrowseSearchResult {
 	 * a slow relay came to look like a settled empty search.
 	 */
 	incomplete?: BrowseSearchIncomplete
+	/**
+	 * The listings the index named that NO reachable relay delivered — the rows
+	 * a settled grid must NOT paint as cards, and the footnote it must list
+	 * instead. Absent when the provider states nothing about them (the local
+	 * stream verifies every listing it returns, so it states an explicit empty
+	 * list rather than leaving the field off).
+	 */
+	unavailable?: UnavailableListing[]
+	/**
+	 * Per-relay status, `answered` / `failed` / `skipped`, with the coordinates
+	 * each relay was asked for and the products it is a source of. Absent on an
+	 * older service — a caller then states the read's own `eose` / `pending`
+	 * lines and nothing more.
+	 */
+	relays?: RelayStat[]
+	/** How many candidates the index matched — the total a "first N of M" line names. */
+	candidateCount?: number
+	/** How many rows the service actually put in the page (the service states `hits.length`). */
+	pageRows?: number
+	/** How many rows the page's diversity caps kept OUT of the page. */
+	overflowCount?: number
+	/**
+	 * The index's full-set scan could not read the whole candidate set (its
+	 * `maxTotalHits` cap). A caller must disclose this rather than present the
+	 * page as describing everything.
+	 */
+	truncated?: boolean
+	/** How many documents the scan reached; short of `candidateCount` exactly when `truncated`. */
+	scanned?: number
 }
 
 /** The three scope dimensions a search page interleaves with its listing rows. */
