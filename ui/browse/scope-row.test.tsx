@@ -1,12 +1,13 @@
 /**
  * ui/browse/scope-row.test.tsx — the search page's scope rows.
  *
- * A scope row is the browse-by-category row's anatomy reused for a population
- * the service matched (a seller, a collection, a category): the shared header —
- * heading, optional count, optional `See all →` over the strong rule — and the
- * sample cards the host mapped.
+ * A scope row is a *bucket* the service matched (a seller, a collection, a
+ * category), not a result: it renders as a bounded card — a visible boundary,
+ * an identity header (the seller's avatar or a glyph, the heading, the count,
+ * `See all →`) and small previews the host mapped. It must never read as more
+ * results: no product card appears inside it.
  *
- * The header and the cards are asserted with a server render, like the sibling
+ * The card is asserted with a server render, like the sibling
  * `category-rows.test.tsx`. `See all →` is a click, and a server render has no
  * events, so that section installs happy-dom and a React root before `react-dom`
  * is evaluated — the pattern `search-field.test.tsx` uses.
@@ -18,39 +19,95 @@ import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ScopeRow } from './scope-row'
 
-/** A stand-in for a host-rendered product card: the row must place it, not build it. */
-const sampleCard = (id: string) => createElement('article', { 'data-testid': `card-${id}` }, id)
+/** A stand-in for a host-rendered preview: the row must place it, not build it. */
+const samplePreview = (id: string) => createElement('div', { 'data-slot': 'scope-preview', 'data-testid': `preview-${id}` }, id)
+
+/** The card's own element, for assertions that must not see past its boundary. */
+const scopeCardMarkup = (markup: string): string => {
+	const at = markup.indexOf('data-slot="scope-card"')
+	expect(at).toBeGreaterThan(-1)
+	const open = markup.lastIndexOf('<', at)
+	const close = markup.indexOf('</section>', at)
+	return markup.slice(open, close)
+}
 
 describe('ScopeRow', () => {
-	test('renders the scope’s heading, its dimension, and the shared header rule', () => {
+	test('renders a bounded card: a visible boundary around the scope', () => {
 		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }))
 		expect(markup).toContain('data-testid="widget-scope-row-atelier-norte"')
 		expect(markup).toContain('data-scope="seller"')
+		// The boundary is the app's own bordered surface treatment.
+		expect(markup).toContain('data-slot="scope-card"')
+		expect(markup).toContain('rounded-xl')
+		expect(markup).toContain('border-border-default')
+		expect(markup).toContain('bg-surface-raised')
 		expect(markup).toContain('atelier-norte')
-		// The one row convention: the browse-by-category header's own rule.
-		expect(markup).toContain('data-slot="scope-row-header"')
-		expect(markup).toContain('border-border-strong')
+	})
+
+	test('a seller row leads with an avatar, a collection/category with a glyph', () => {
+		const seller = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }))
+		expect(scopeCardMarkup(seller)).toContain('data-slot="avatar"')
+		expect(seller).not.toContain('data-slot="scope-card-glyph"')
+
+		for (const scope of ['collection', 'category'] as const) {
+			const markup = renderToStaticMarkup(createElement(ScopeRow, { scope, title: 'Kiln & Co' }))
+			expect(scopeCardMarkup(markup)).toContain('data-slot="scope-card-glyph"')
+			expect(scopeCardMarkup(markup)).not.toContain('data-slot="avatar"')
+		}
+	})
+
+	test('shows the resolved name over the wire fallback heading', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'seller', title: 'npub1abcd…wxyz', name: 'atelier-norte' }),
+		)
+		expect(scopeCardMarkup(markup)).toContain('atelier-norte')
+		// The avatar disc carries the resolved name's own initial.
+		expect(scopeCardMarkup(markup)).toContain('>A</span>')
+		// The heading is the resolved name, not the wire's fallback label.
+		expect(scopeCardMarkup(markup)).toContain('>atelier-norte</h2>')
 	})
 
 	test('renders no count when the service stated none, rather than a zero', () => {
 		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'category', title: 'Art' }))
-		expect(markup).not.toContain('data-slot="scope-row-count"')
+		expect(markup).not.toContain('data-slot="scope-card-count"')
 		expect(markup).not.toContain('listings')
 	})
 
 	test('states the population the service counted, in its own word', () => {
 		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'collection', title: 'Kiln & Co', count: 1234 }))
-		expect(markup).toContain('data-slot="scope-row-count"')
+		expect(markup).toContain('data-slot="scope-card-count"')
 		expect(markup).toContain('1,234 listings')
 	})
 
-	test('renders the host’s cards inside the row', () => {
+	test('states a seller’s products beside its listings, so variations are never read as products', () => {
+		// Measured live: a shop that publishes one listing per size states 344
+		// listings for 25 products. The header states both, each in its own word.
 		const markup = renderToStaticMarkup(
-			createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }, sampleCard('one'), sampleCard('two')),
+			createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', count: 344, productCount: 25 }),
 		)
-		expect(markup).toContain('data-slot="scope-row-items"')
-		expect(markup).toContain('card-one')
-		expect(markup).toContain('card-two')
+		expect(markup).toContain('25 products · 344 listings')
+	})
+
+	test('states the product count alone when the service stated no listing count', () => {
+		const markup = renderToStaticMarkup(createElement(ScopeRow, { scope: 'seller', title: 'satoshoes', productCount: 25 }))
+		expect(markup).toContain('25 products')
+		expect(markup).not.toContain('listings')
+	})
+
+	test('renders the host’s previews inside the card body', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }, samplePreview('one'), samplePreview('two')),
+		)
+		expect(markup).toContain('data-slot="scope-card-previews"')
+		expect(markup).toContain('preview-one')
+		expect(markup).toContain('preview-two')
+	})
+
+	test('never renders a product card inside the scope card', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ScopeRow, { scope: 'seller', title: 'atelier-norte' }, samplePreview('one')),
+		)
+		expect(scopeCardMarkup(markup)).not.toContain('data-slot="product-card"')
 	})
 
 	test('links the heading, and `See all →`, to the scope’s own destination', () => {

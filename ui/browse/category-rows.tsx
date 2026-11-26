@@ -12,10 +12,11 @@
  * shot and the 14px title every other Browse card now uses too. See
  * `product-card.tsx`.
  *
- * The row header itself is shared: `BrowseRowHeader` is the one place the
- * anatomy — `h2`, count, `See all →`, strong rule — is written, and both this
- * row and the search page's scope rows (`scope-row.tsx`) use it, so the app
- * keeps one row convention instead of two that drift.
+ * The row header itself is written once: `BrowseRowHeader` is the one place the
+ * anatomy — `h2`, count, `See all →`, strong rule — is written for a browse-by-
+ * category row. The search page's scope rows (`scope-row.tsx`) are a *bounded
+ * card* of their own instead: a bucket matched by a search is not a category
+ * row, and rendering it with this open anatomy made it read as more results.
  *
  * The count is the row's loaded item count, and it is labelled `loaded`: the
  * Browse read is a bounded kind-30402 set, so the frame's market-wide
@@ -60,21 +61,19 @@ export interface CategoryRowsProps {
 }
 
 // ---------------------------------------------------------------------------
-// The shared row header — the one row anatomy, shared with `scope-row.tsx`
+// The category row header — the one row anatomy of a browse-by-category row
 // ---------------------------------------------------------------------------
 
 export interface BrowseRowHeaderProps {
-	/** The row's `h2`: a category name, a seller's display name, a collection's title. */
+	/** The row's `h2`: the category name. */
 	title: string
-	/** The row convention's slug, used for its slot and test-id names (`category-row`, `scope-row`). */
+	/** The row convention's slug, used for its slot and test-id names (`category-row`). */
 	slot: string
 	/**
 	 * The population beside the title and the word it is counted in. Both halves
 	 * are required together: `CategoryRow` says `loaded`, because its read is a
 	 * bounded kind-30402 set and the frame's market-wide item count is not a
-	 * number this app can measure, while a scope row says `listings`, the
-	 * population the service counted for that scope. A bare number would be a
-	 * number about nothing.
+	 * number this app can measure. A bare number would be a number about nothing.
 	 */
 	count?: { value: number; label: string }
 	/** The row's own destination, which renders the title as a link. */

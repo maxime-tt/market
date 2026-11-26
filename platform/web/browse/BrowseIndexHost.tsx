@@ -22,10 +22,11 @@
  *
  * The results grid renders the service's own interleaved page when the settled
  * frame carries it (`result.rows`): a listing becomes a single card, and a
- * seller / collection / category row becomes one full-width `ScopeRow` that
- * spans every card track and draws that row's own sample listings. A frame with
- * no `rows` (the local provider) renders its `products` as single cards. The
- * frame order is the render order — the host never re-sorts.
+ * seller / collection / category row becomes one full-width scope CARD that
+ * spans every card track and draws that row's own sample listings as small
+ * previews. A frame with no `rows` (the local provider) renders its `products`
+ * as single cards. The frame order is the render order — the host never
+ * re-sorts.
  *
  * One tree, never one branch per state: the frame's `AppBar` owns the search
  * field in every state (it is mounted once by the root layout and never
@@ -41,11 +42,12 @@ import { ProductCard } from '@ui/browse/product-card'
 import { BrowseIdle } from '@ui/browse/browse-idle'
 import { CategoryRow, CategoryRows } from '@ui/browse/category-rows'
 import { ScopeRow } from '@ui/browse/scope-row'
+import { ScopePreview } from '@ui/browse/scope-preview'
 import { SkeletonGrid } from '@ui/browse/skeleton-grid'
 import { EmptyStateBrowse } from '@ui/browse/empty-state-browse'
 import { ProductArtMount, SKELETON_SHIMMER_CSS } from '@ui/browse/art'
 import { RelayIndicator, DeadSearchError } from '@ui/browse/relay-error'
-import { formatPriceUnit } from '@ui/utils/format'
+import { formatPriceUnit, formatSats } from '@ui/utils/format'
 import { useBrowseSearch } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
 import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct } from '@platform/web/browse/browseProductMap'
@@ -120,8 +122,9 @@ const RESULTS_GRID_STYLE = {
 
 /**
  * A scope row (a seller, collection or category) is ONE grid item: it spans
- * every card track, so its heading and its own sample cards read as a
- * full-width row between the listings — the same shape as a home category row.
+ * every card track, so its card — identity header, count, `See all →` and its
+ * small previews — reads as a bounded bucket between the listings rather than
+ * as more of them.
  */
 const SCOPE_ROW_SPAN_STYLE = { gridColumn: '1 / -1' } as const
 
@@ -212,6 +215,93 @@ function BrowseResultCard({ product, menuOpen, href, sellerHref, onSelect, onThr
 			onThreeDots={onThreeDots}
 			onCopyLink={onCopyLink}
 		/>
+	)
+}
+
+/**
+ * A listing's IDENTITY (`pubkey:d`) — the key every card in this grid uses, and
+ * the key the menu open-state is tracked by. Never the `d` alone: the index
+ * holds several sellers' listings that share a `d` (measured on the live market
+ * — `barattolo-60` alone is several sellers'), so an `id`-only key collides
+ * across the list; React's keyed reconciliation then leaves stale cards in the
+ * grid (measured: 70 cards for 68 rows, the two extra repeating an existing
+ * href) and a row menu opens on every seller's card that shares the tag. The
+ * identity is unique in both lists — `rows` is deduped by it, and so is
+ * `products` (by coordinate) — and it is the SAME key in the streaming and
+ * settled states, so a card is reused rather than remounted when the frame's
+ * rows replace the flat products.
+ *
+ * Module-level because both the result cards and a scope card's previews key
+ * their children by it.
+ */
+function cardKey(product: BrowseProduct): string {
+	return `${product.pubkey}:${product.id}`
+}
+
+interface BrowseScopePreviewProps {
+	product: BrowseProduct
+}
+
+/**
+ * One preview in a scope card: the listing's canonical product path, its title,
+ * image and the price as the app's display path resolves it.
+ *
+ * A component of its own because the price read is a hook and the scope card
+ * maps over its products — the same reason `BrowseResultCard` exists. A sats
+ * listing (which `useListingPriceDisplay` deliberately leaves alone) falls back
+ * to the app's own sats formatting, so a preview states the price the card would.
+ */
+function BrowseScopePreview({ product }: BrowseScopePreviewProps) {
+	const price = useListingPriceDisplay(product.price, product.currency)
+
+	return (
+		<ScopePreview
+			href={browseProductHref(product)}
+			title={product.title}
+			image={product.image}
+			priceLabel={price?.label ?? (typeof product.price === 'number' ? formatSats(product.price) : undefined)}
+			priceUnit={price?.unit ?? formatPriceUnit(product.currency)}
+			material={materialForPubkey(product.pubkey)}
+		/>
+	)
+}
+
+interface BrowseScopeRowProps {
+	/** The service's scope row, as it crossed the seam. */
+	row: Extract<BrowseSearchRow, { kind: 'scope' }>
+}
+
+/**
+ * One search-page scope card, host-wired: it resolves the seller's kind-0
+ * identity (name + picture) through the same `useProfile` seam a result card
+ * uses — `row.pubkey` is present only on a seller row, and `useProfile` is
+ * disabled for an absent key — and hands the props-only card one preview per
+ * sample listing.
+ *
+ * The card keeps the wire's `title` as its fallback heading, so a seller whose
+ * kind-0 states no name is still headed by the service's own label rather than
+ * a blank.
+ */
+function BrowseScopeRow({ row }: BrowseScopeRowProps) {
+	const { data: profileData } = useProfile(row.pubkey)
+	const name = getNormalizedProfileDisplayName(profileData?.profile) ?? undefined
+	const picture = getNormalizedProfilePicture(profileData?.profile) || undefined
+
+	return (
+		<ScopeRow
+			scope={row.scope}
+			title={row.title}
+			name={name}
+			picture={picture}
+			pubkey={row.pubkey}
+			count={row.count}
+			productCount={row.productCount}
+			href={row.href}
+		>
+			{row.products.map((product) => (
+				<BrowseScopePreview key={cardKey(product)} product={product} />
+			))}
+		</ScopeRow>
 	)
 }
 
@@ -400,21 +490,6 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 	)
 
 	/**
-	 * A listing's IDENTITY (`pubkey:d`) — the key every card in this grid uses,
-	 * and the key the menu open-state is tracked by. Never the `d` alone: the
-	 * index holds several sellers' listings that share a `d` (measured on the
-	 * live market — `barattolo-60` alone is several sellers'), so an `id`-only
-	 * key collides across the list; React's keyed reconciliation then leaves
-	 * stale cards in the grid (measured: 70 cards for 68 rows, the two extra
-	 * repeating an existing href) and a row menu opens on every seller's card
-	 * that shares the tag. The identity is unique in both lists — `rows` is
-	 * deduped by it, and so is `products` (by coordinate) — and it is the SAME
-	 * key in the streaming and settled states, so a card is reused rather than
-	 * remounted when the frame's rows replace the flat products.
-	 */
-	const cardKey = (product: BrowseProduct): string => `${product.pubkey}:${product.id}`
-
-	/**
 	 * One card for one listing, with the host's own wiring: its canonical product
 	 * path, the seller's profile link, the click report and the row menu. The
 	 * caller supplies the `key`, because the same listing can appear in more than
@@ -436,10 +511,10 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 	/**
 	 * The grid's children, in the frame's own order. With `rows` the service's
 	 * interleaved page IS the render order: a single card per listing, and a
-	 * full-width `ScopeRow` (spanning every track) per seller / collection /
-	 * category, drawing that row's own sample listings. Without `rows` the flat
-	 * `products` are single cards. While the read is still streaming only
-	 * `products` exist, so the cards paint as they arrive.
+	 * full-width scope CARD (spanning every track) per seller / collection /
+	 * category, drawing that row's own sample listings as small previews. Without
+	 * `rows` the flat `products` are single cards. While the read is still
+	 * streaming only `products` exist, so the cards paint as they arrive.
 	 */
 	const cards: ReactNode = rows
 		? rows.map((row, rowIndex) =>
@@ -447,9 +522,7 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 					resultCard(row.product, cardKey(row.product))
 				) : (
 					<div key={`scope-${rowIndex}`} data-slot="search-scope-row" style={SCOPE_ROW_SPAN_STYLE}>
-						<ScopeRow scope={row.scope} title={row.title} count={row.count} href={row.href}>
-							{row.products.map((product) => resultCard(product, `scope-${rowIndex}-${cardKey(product)}`))}
-						</ScopeRow>
+						<BrowseScopeRow row={row} />
 					</div>
 				),
 			)

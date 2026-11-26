@@ -156,7 +156,16 @@ const SAMPLE: BrowseProductWithRelays = {
  */
 const ROWS: BrowseSearchRow[] = [
 	{ kind: 'product', product: CERAMIC_BALL },
-	{ kind: 'scope', scope: 'seller', title: 'Porto Ceramics', href: `/profile/${PUBKEY_A}`, count: 12, products: [SAMPLE] },
+	{
+		kind: 'scope',
+		scope: 'seller',
+		title: 'Porto Ceramics',
+		href: `/profile/${PUBKEY_A}`,
+		pubkey: PUBKEY_A,
+		count: 12,
+		productCount: 3,
+		products: [SAMPLE],
+	},
 	{ kind: 'product', product: POUR_OVER },
 ]
 
@@ -362,6 +371,13 @@ describe('BrowseIndexHost interleaved rows', () => {
 		return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('>', at) + 1)
 	}
 
+	/** The scope CARD itself — what is inside its boundary, and nothing past it. */
+	const scopeCardMarkup = (markup: string) => {
+		const at = markup.indexOf('data-slot="scope-card"')
+		expect(at).toBeGreaterThan(-1)
+		return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('</section>', at))
+	}
+
 	test('renders the frame order — a listing row, a scope row, a listing row', () => {
 		searchData = ROWS_RESULT
 		const markup = renderHost({ q: 'ceramic' })
@@ -383,25 +399,41 @@ describe('BrowseIndexHost interleaved rows', () => {
 		expect(occurrences.length).toBe(1)
 	})
 
-	test('a scope row spans every track and draws its own sample listing', () => {
+	test('a scope row spans every track and draws its own sample listings as previews', () => {
 		searchData = ROWS_RESULT
 		const markup = renderHost({ q: 'ceramic' })
 
 		// The row is ONE grid item spanning every card track.
 		expect(scopeWrapperTag(markup)).toContain('grid-column:1 / -1')
 
-		// It is the app's own scope row, carrying the service's own facts.
+		// It is the app's own scope card, carrying the service's own facts.
 		expect(markup).toContain('data-testid="widget-scope-row-Porto Ceramics"')
 		expect(markup).toContain('data-scope="seller"')
-		expect(markup).toContain('12 listings')
+		// Both populations, each in its own word: a seller's listing count counts
+		// listing coordinates, so it must never stand alone as a product count.
+		expect(markup).toContain('3 products · 12 listings')
 		expect(markup).toContain(`href="/profile/${PUBKEY_A}"`)
 
-		// …and the row's OWN sample card sits INSIDE the row, not in a listing row.
-		const sample = markup.indexOf('data-testid="widget-product-card-seller-sample"')
-		expect(sample).toBeGreaterThan(markup.indexOf('data-slot="search-scope-row"'))
-		// The scope's cards are the home category-row presentation: no top rule.
-		expect(markup.slice(sample, sample + 700)).toContain('pt-4')
-		expect(markup.slice(sample, sample + 700)).not.toContain('border-t border-border-strong')
+		// …and the row's OWN sample listing sits INSIDE the card as a preview, not
+		// as a results card: a scope row must never read as more results.
+		const card = scopeCardMarkup(markup)
+		expect(card).toContain('data-slot="scope-preview"')
+		expect(card).toContain('Speckled Tumbler')
+		expect(card).not.toContain('data-slot="product-card"')
+	})
+
+	test('a seller scope row shows the resolved kind-0 name and avatar', () => {
+		searchData = ROWS_RESULT
+		profileName = 'Porto Kiln Atelier'
+		profilePicture = 'https://example.test/porto.png'
+		const markup = renderHost({ q: 'ceramic' })
+
+		const card = scopeCardMarkup(markup)
+		// The resolved name wins over the wire's own heading, and the avatar rides
+		// the same profile read a result card uses.
+		expect(card).toContain('Porto Kiln Atelier')
+		expect(card).toContain('data-slot="avatar"')
+		expect(card).toContain(`data-pubkey="${PUBKEY_A}"`)
 	})
 
 	test('a frame with no rows renders its products as single cards', () => {

@@ -146,8 +146,23 @@ export type BrowseSearchRow =
 			title: string
 			/** The scope's own destination when it has one (a seller's `/profile/<pubkey>`, a collection's page). */
 			href?: string
+			/**
+			 * The seller's pubkey — present ONLY on a seller row, where the host
+			 * resolves the seller's kind-0 name and avatar with it. A collection or
+			 * a category is not a key, so neither carries one.
+			 */
+			pubkey?: string
 			/** The population the service counted for this scope, when it stated one. */
 			count?: number
+			/**
+			 * The seller's DISTINCT PRODUCTS, when the service stated them. A seller's
+			 * `count` is a listing-coordinate count, so a shop that publishes one
+			 * listing per size states hundreds of listings for a handful of products
+			 * (measured live: 344 listings, 25 products). The card states both, in
+			 * those words, so neither number is read as the other. Sellers only — a
+			 * collection's and a category's count is already the population it means.
+			 */
+			productCount?: number
 			/** The scope's sample listings, mapped through the ONE mapper. */
 			products: BrowseProduct[]
 	  }

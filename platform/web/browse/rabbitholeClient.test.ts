@@ -1176,7 +1176,7 @@ describe('rabbitholeSearch — delivered payloads ride along', () => {
 // The interleaved page — a scope row beside its listing rows
 // ---------------------------------------------------------------------------
 
-/** A SELLER scope hit as the service states it: a heading, a count, and its own sample listings. */
+/** A SELLER scope hit as the service states it: a heading, its populations, and its own sample listings. */
 function sellerHit(pubkey: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
 		type: 'seller',
@@ -1184,6 +1184,7 @@ function sellerHit(pubkey: string, overrides: Record<string, unknown> = {}): Rec
 		name: 'kiln',
 		display_name: 'Kiln & Co',
 		listing_count: 12,
+		product_count: 3,
 		...overrides,
 	}
 }
@@ -1228,12 +1229,21 @@ describe('rabbitholeSearch — the interleaved page', () => {
 		expect(listingRow.product).toMatchObject({ eventId: 'e1', title: 'Index Mug', stock: '3' })
 
 		if (sellerRow?.kind !== 'scope') throw new Error('expected a seller scope row')
-		expect(sellerRow).toMatchObject({ scope: 'seller', title: 'Kiln & Co', href: `/profile/${sellerPubkey}`, count: 12 })
+		expect(sellerRow).toMatchObject({
+			scope: 'seller',
+			title: 'Kiln & Co',
+			href: `/profile/${sellerPubkey}`,
+			// The seller row carries the key its kind-0 identity is resolved from.
+			pubkey: sellerPubkey,
+			count: 12,
+		})
 		// The row's cards are its OWN sample, in the sample's own order.
 		expect(sellerRow.products.map((product) => product.id)).toEqual(['s1', 's2'])
 
 		if (categoryRow?.kind !== 'scope') throw new Error('expected a category scope row')
 		expect(categoryRow).toMatchObject({ scope: 'category', title: 'pottery', count: 40 })
+		// A category is not a key, so it carries no pubkey.
+		expect(categoryRow.pubkey).toBeUndefined()
 		expect(categoryRow.products.map((product) => product.id)).toEqual(['c1'])
 	})
 
@@ -1367,6 +1377,34 @@ describe('rabbitholeSearch — the interleaved page', () => {
 			title: 'stocked',
 			href: `/profile/${stockedSeller}`,
 		})
+	})
+
+	test('a seller row states the service’s product count, and no other scope does', async () => {
+		// A seller's `listing_count` counts listing coordinates, so a shop that
+		// publishes one listing per size states hundreds for a handful of products
+		// (measured live: 344 listings, 25 products). The row carries both numbers;
+		// a collection or a category has no such split and carries none.
+		const sellerPubkey = 'b'.repeat(64)
+		const frame = {
+			type: 'search',
+			candidateCount: 3,
+			hits: [
+				sellerHit(sellerPubkey, { listing_count: 344, product_count: 25, sample: [indexHit('s1', 'Sample Bowl')] }),
+				{ type: 'collection', title: 'Kiln & Co', d_tag: 'kiln', count: 9, sample: [indexHit('c1', 'Collection Bowl')] },
+				{ type: 'category', title: 'pottery', category_top: 'home', count: 40, sample: [indexHit('g1', 'Category Bowl')] },
+			],
+		}
+
+		const result = await rabbitholeSearch(
+			{ q: 'bowl' },
+			{ fetchImpl: fetchReturning(ndjsonResponse([JSON.stringify(frame), outcomeFrame('complete', ['wss://nos.lol'], [])])) },
+		)
+
+		const scopes = result.rows?.filter((row) => row.kind === 'scope') ?? []
+		expect(scopes[0]).toMatchObject({ scope: 'seller', count: 344, productCount: 25 })
+		expect(scopes[1]).toMatchObject({ scope: 'collection' })
+		expect(scopes[1]).not.toHaveProperty('productCount')
+		expect(scopes[2]).not.toHaveProperty('productCount')
 	})
 
 	test('a scope row absorbs the listings it previews — no duplicate single slots', async () => {

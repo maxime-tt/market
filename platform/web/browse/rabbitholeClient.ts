@@ -83,6 +83,12 @@ interface RabbitHoleSellerHit {
 	display_name: string | null
 	/** Listings this seller has in the index. */
 	listing_count: number
+	/**
+	 * DISTINCT products this seller has — one per product family, so a shop's
+	 * variations do not inflate it. Absent from an index built before the service
+	 * derived it, in which case the row states listings alone.
+	 */
+	product_count?: number
 	/** Coordinates of the listing rows collapsed into this row, best first. */
 	grouped_listings?: string[]
 	/** How many listing rows were collapsed. */
@@ -367,7 +373,12 @@ function scopeRowFromHit(hit: RabbitHoleSellerHit | RabbitHoleCollectionHit | Ra
 			scope,
 			title: hit.display_name || hit.name || formatPubkeyShort(hit.pubkey),
 			href: sellerHrefFor(hit.pubkey),
+			// The seller IS the key here, so the row carries it: the host resolves
+			// the seller's kind-0 name and avatar from it, and `title` above is the
+			// fallback heading for a seller whose kind-0 states none.
+			pubkey: hit.pubkey,
 			count: hit.listing_count,
+			productCount: hit.product_count,
 			products,
 		}
 	}
