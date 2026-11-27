@@ -21,9 +21,9 @@ import { ArenaCreateRefusalError } from '@sdk/commerce/auctions/auctionPublishVa
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { walletOps } from '@platform/web/wallet/walletOps'
 import { getUser, signNostrEvent, type EventTemplate } from '@platform/web/ndkPublishContext'
-import { createWebNostrIo, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { createWebNostrIo, createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { getReadContext } from '@platform/web/readContext'
-import type { EventStorePort } from '@sdk/core'
+import type { EventFilter, EventStorePort } from '@sdk/core'
 import { runAuctionWinnerClaimAppAdapter } from '@platform/web/auctions/auctionWorkflowAdapters'
 import { createPrivateAuctionClaimMessageForActiveSigner } from '@platform/web/readContext'
 import { recordAuctionDeletion } from '@platform/web/auctions/auctionsQuery'
@@ -34,7 +34,9 @@ import { toast } from 'sonner'
 import { v4 as uuidv4 } from 'uuid'
 import { auctionFormToCreateInput } from '@sdk/commerce/auctions/auctionPublishValidation'
 import type { AuctionFormData } from '@sdk/commerce/auctions/auctionForm'
-import type { ArenaCreatePublishResult } from '@sdk/commerce/auctions/arena'
+import type { ArenaCreatePublisher, ArenaCreatePublishResult, ArenaCreateSigner } from '@sdk/commerce/auctions/arena'
+// Deep import: the arena barrel is owned elsewhere; this slice adds no export to it.
+import { republishArenaCreate, selectArenaRepublishRoot, type StoredArenaCreate } from '@sdk/commerce/auctions/arena/arenaRepublish'
 import type { ArenaCreateRules } from '@sdk/commerce/auctions/auctionPublishValidation'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import { arenaCreateRulesFromParams } from '@sdk/commerce/auctions/arena'
@@ -198,6 +200,158 @@ export const usePublishAuctionMutation = () => {
 		onError: (error) => {
 			console.error('Failed to publish auction:', error)
 			toast.error(`Failed to publish auction: ${error instanceof Error ? error.message : String(error)}`)
+		},
+	})
+}
+
+// =========================================================================
+// Republish — re-offer a stored create the chain has not accepted
+// =========================================================================
+
+/** Which stored create to re-offer: the seller whose dashboard asked, and the lot's `d`. */
+export interface RepublishAuctionTarget {
+	/** The seller's pubkey — the create's author, and the signer. */
+	seller: string
+	/** The auction's `d` value (its identity within the seller). */
+	d: string
+}
+
+/** How long the republish's create read waits before it re-offers what it has. */
+const REPUBLISH_READ_DEADLINE_MS = 8000
+
+/**
+ * Read the seller's stored kind-1440 create(s) for `d` through the app's shared read
+ * context (same relay set as every other arena read). The filter is the lot's identity:
+ * `authors:[seller]` names the seller's creates and `#d` narrows to this lot.
+ *
+ * A relay that fails mid-stream is health, not a throw: the read re-offers what arrived,
+ * and the selector refuses when nothing did. `createAdmit === null` on a surface covers
+ * a create the chain never read and one it is still propagating; this read is
+ * deliberately blind to that distinction — it re-offers the create, and the chain's own
+ * rules (not this path) decide whether the coordinate may be rooted again.
+ */
+async function readStoredArenaCreates(target: RepublishAuctionTarget, relays: readonly string[]): Promise<StoredArenaCreate[]> {
+	const context = createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, relays, {
+		deadlineMs: REPUBLISH_READ_DEADLINE_MS,
+	})
+	const controller = new AbortController()
+	const timer = setTimeout(() => controller.abort(), REPUBLISH_READ_DEADLINE_MS)
+	const byId = new Map<string, StoredArenaCreate>()
+	try {
+		const filters: EventFilter[] = [{ kinds: [ARENA_AUCTION_CREATE_KIND], authors: [target.seller], '#d': [target.d] }]
+		for await (const item of context.stream(filters, { signal: controller.signal, bounded: true })) {
+			if (item.type !== 'event') break
+			const event = item.event
+			if (typeof event.id === 'string' && event.id.length > 0) {
+				byId.set(event.id, {
+					id: event.id,
+					pubkey: event.pubkey,
+					created_at: event.created_at,
+					tags: event.tags,
+					content: event.content,
+				})
+			}
+		}
+	} catch {
+		// A relay that fails mid-stream is health, not a throw: re-offer what arrived.
+	} finally {
+		clearTimeout(timer)
+	}
+	return [...byId.values()]
+}
+
+/**
+ * The I/O the republish needs, injected so the selector and the refusals are testable
+ * without a socket. `read` is the only network seam; the production wiring is
+ * {@link republishAuction}.
+ */
+export interface RepublishAuctionDeps {
+	read: (target: RepublishAuctionTarget, relays: readonly string[]) => Promise<StoredArenaCreate[]>
+	signer: ArenaCreateSigner
+	publisher: ArenaCreatePublisher
+	relays: readonly string[]
+	now: number
+}
+
+/**
+ * Re-offer the seller's stored create for `d`: select the root form
+ * ({@link selectArenaRepublishRoot}: no `e` tag preferred, then the smallest
+ * `created_at`), then publish it verbatim with a fresh `created_at`. Throws when no
+ * stored create was read, and — through {@link republishArenaCreate} — when no relay
+ * accepts the re-offer, so a caller never treats an unaccepted republish as listed.
+ */
+export async function republishStoredAuctionCreate(
+	target: RepublishAuctionTarget,
+	deps: RepublishAuctionDeps,
+): Promise<ArenaCreatePublishResult> {
+	const creates = await deps.read(target, deps.relays)
+	const root = selectArenaRepublishRoot(creates)
+	if (root === null) {
+		throw new Error(
+			`No stored auction create for ${target.seller}:${target.d} was found on the configured relays, so there is nothing to republish.`,
+		)
+	}
+	return republishArenaCreate(root, {
+		signer: deps.signer,
+		publisher: deps.publisher,
+		relays: deps.relays,
+		now: deps.now,
+	})
+}
+
+/**
+ * The production wiring behind {@link useRepublishAuctionMutation}: read through the
+ * app's shared read context, sign with the active signer's capability, publish through
+ * the shared `NostrIo` — the same signer/publisher/relay resolution as
+ * {@link publishAuctionCreate}.
+ */
+export const republishAuction = async (target: RepublishAuctionTarget): Promise<ArenaCreatePublishResult> => {
+	const capability = getActiveSignerCapability()
+	if (capability === null) {
+		throw new Error('Sign in to republish an auction: no signer is available.')
+	}
+	const sellerPubkey = await capability.getPublicKey()
+	if (sellerPubkey !== target.seller) {
+		throw new Error('You can only republish your own auctions.')
+	}
+
+	// `NostrIo` is never closed: it shares the app's pool (`sdkNostrIo.ts`).
+	const io = createWebNostrIo()
+	const relays = [...webRelayPolicy('query')]
+	return republishStoredAuctionCreate(target, {
+		read: readStoredArenaCreates,
+		signer: {
+			pubkey: sellerPubkey,
+			sign: async (template) => (await capability.signEvent({ ...template, pubkey: sellerPubkey })) as unknown as Event,
+		},
+		publisher: { publish: (event) => io.publish(event) },
+		relays,
+		now: Math.floor(Date.now() / 1000),
+	})
+}
+
+/**
+ * Re-publish one of the seller's auctions to the relays with a fresh `created_at`, so a
+ * lot the chain has not accepted yet can be re-offered. Invalidates the auction queries
+ * the same way {@link usePublishAuctionMutation} does, so the seller dashboard refetches.
+ */
+export const useRepublishAuctionMutation = () => {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (target: RepublishAuctionTarget) => republishAuction(target),
+		onSuccess: async (result) => {
+			const user = await getUser()
+			const userPubkey = user?.pubkey || ''
+			await queryClient.invalidateQueries({ queryKey: auctionKeys.all })
+			if (userPubkey) {
+				await queryClient.invalidateQueries({ queryKey: auctionKeys.byPubkey(userPubkey) })
+			}
+			toast.success(`Auction republished at ${result.coordinate}`)
+		},
+		onError: (error) => {
+			console.error('Failed to republish auction:', error)
+			toast.error(`Failed to republish auction: ${error instanceof Error ? error.message : String(error)}`)
 		},
 	})
 }

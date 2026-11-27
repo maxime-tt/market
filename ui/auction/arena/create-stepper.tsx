@@ -37,6 +37,7 @@
  * Props-only: no relay, no signer, no promise (`ui/AGENTS.md`).
  */
 
+import { cn } from '../../utils/cn'
 import type { ArenaCreateAcceptanceState, ArenaCreatePublishedFacts } from '@sdk/commerce/auctions/arena'
 import { createRefusalLabel } from './model'
 
@@ -95,10 +96,7 @@ export function createAcceptanceStepper(state: ArenaCreateAcceptanceState): Aren
 	switch (state.phase) {
 		case 'published':
 			return {
-				steps: [
-					step('publish', 'done', publishDetail(state)),
-					step('accept', 'active', ACCEPT_ACTIVE_DETAIL),
-				],
+				steps: [step('publish', 'done', publishDetail(state)), step('accept', 'active', ACCEPT_ACTIVE_DETAIL)],
 				active: 'accept',
 				complete: false,
 			}
@@ -106,21 +104,14 @@ export function createAcceptanceStepper(state: ArenaCreateAcceptanceState): Aren
 			return {
 				steps: [
 					step('publish', 'done', publishDetail(state)),
-					step(
-						'accept',
-						'done',
-						`The chain accepted this listing at height ${state.acceptedHeight.toLocaleString()}.`,
-					),
+					step('accept', 'done', `The chain accepted this listing at height ${state.acceptedHeight.toLocaleString()}.`),
 				],
 				active: null,
 				complete: true,
 			}
 		case 'refused':
 			return {
-				steps: [
-					step('publish', 'done', publishDetail(state)),
-					step('accept', 'failed', createRefusalLabel(state.reason)),
-				],
+				steps: [step('publish', 'done', publishDetail(state)), step('accept', 'failed', createRefusalLabel(state.reason))],
 				active: null,
 				complete: false,
 			}
@@ -140,6 +131,11 @@ function publishDetail(state: ArenaCreatePublishedFacts): string {
  * The steps, as the form shows them. It decides no fact — it renders what
  * {@link createAcceptanceStepper} concluded, and states the active and complete
  * steps in data attributes so a test (and a stylesheet) can tell them apart.
+ *
+ * The step in progress carries an animated indicator (`animate-spin`) in place
+ * of its number, the same one {@link BidStepper} uses so the circle keeps its
+ * `h-6 w-6` rhythm. A hairline rail joins one step's circle to the next so the
+ * two read as one sequence rather than two unrelated rows.
  */
 export function CreateAcceptanceStepper({ stepper }: { stepper: ArenaCreateStepper }) {
 	return (
@@ -150,21 +146,43 @@ export function CreateAcceptanceStepper({ stepper }: { stepper: ArenaCreateStepp
 			data-complete={stepper.complete ? 'true' : 'false'}
 		>
 			{stepper.steps.map((step, index) => (
-				<li key={step.key} className="flex items-start gap-3" data-slot="arena-create-step" data-step={step.key} data-status={step.status}>
+				<li
+					key={step.key}
+					className="relative flex items-start gap-3"
+					data-slot="arena-create-step"
+					data-step={step.key}
+					data-status={step.status}
+				>
+					{index < stepper.steps.length - 1 ? (
+						<span
+							aria-hidden="true"
+							data-slot="arena-create-step-rail"
+							className="absolute left-3 top-6 -bottom-3 w-px -translate-x-1/2 bg-border-default"
+						/>
+					) : null}
 					<span
 						aria-hidden="true"
-						className={
-							'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ' +
-							(step.status === 'done'
-								? 'bg-emerald-500/15 text-emerald-500'
-								: step.status === 'failed'
-									? 'bg-red-500/15 text-red-500'
-									: step.status === 'active'
-										? 'bg-amber-500/15 text-amber-500'
-										: 'bg-surface-raised text-text-mid')
-						}
+						className={cn(
+							'relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors',
+							step.status === 'done' && 'border-success bg-success-muted text-success-muted-foreground',
+							step.status === 'active' && 'border-focus bg-focus/10 text-focus',
+							step.status === 'failed' && 'border-error bg-error-muted text-error',
+							step.status === 'pending' && 'border-border-default bg-surface-raised text-text-mid',
+						)}
 					>
-						{step.status === 'done' ? '✓' : step.status === 'failed' ? '✕' : index + 1}
+						{step.status === 'active' ? (
+							<span
+								className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+								role="progressbar"
+								aria-label={`${step.label} in progress`}
+							/>
+						) : step.status === 'done' ? (
+							'✓'
+						) : step.status === 'failed' ? (
+							'✕'
+						) : (
+							index + 1
+						)}
 					</span>
 					<span className="flex min-w-0 flex-col">
 						<b className="text-sm text-text-high">{step.label}</b>

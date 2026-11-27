@@ -128,6 +128,16 @@ export interface ArenaListSelection {
 	 * the caller. `true` reveals labeled lots; absent/false keeps the ADR-0009 gate.
 	 */
 	showTestListings?: boolean
+	/**
+	 * Whether to keep lots the chain has **not** admitted (`createAdmit === null`).
+	 * Absent/false is discovery's rule — the public `/auctions` index, the featured
+	 * strip and the storefront list all drop an unadmitted coordinate. `true` is
+	 * the **seller's own** list, for whom an unadmitted create is precisely the lot
+	 * worth showing: it is the seller's listing that has not reached the chain, and
+	 * the one a republish can repair. Even when included, `hideEnded`, the sort and
+	 * the test-label gate still apply.
+	 */
+	includeUnaccepted?: boolean
 	/** `snapshot.verdictDivergence`, so a card can flag relay disagreement. */
 	divergences?: readonly ArenaVerdictDivergence[]
 }
@@ -137,9 +147,11 @@ export interface ArenaListSelectionResult {
 	cards: ArenaAuctionCardModel[]
 	/**
 	 * How many **discoverable** lots the read delivered, before the hide-ended
-	 * filter. Neither test-labeled lots nor lots the chain has not accepted are in
-	 * this count: they are not discovery results, so an all-labeled (or
-	 * all-unaccepted) list must not be blamed on a filter the reader set.
+	 * filter. Neither test-labeled lots nor — for a discovery caller — lots the
+	 * chain has not accepted are in this count: they are not discovery results, so
+	 * an all-labeled (or all-unaccepted) list must not be blamed on a filter the
+	 * reader set. A caller that opts in with `includeUnaccepted` (the seller's own
+	 * list) counts those lots, because for that caller they are the result.
 	 */
 	total: number
 }
@@ -205,7 +217,12 @@ export function selectArenaListCards(snapshot: ArenaAuctionSnapshot | null, sele
 	// same one the featured strip and the storefront list apply — and it runs
 	// before the test-label filter, so a lot nobody follows is not a discovery
 	// result the reader's toggle can reveal.
-	const views = followedAuctionViews(snapshot?.auctions ?? [])
+	//
+	// The seller's own list opts out (`includeUnaccepted`) on purpose: a create
+	// the chain has not admitted is exactly the lot its seller must see — the
+	// listing that has not reached the chain, and the one a republish repairs.
+	// Every public surface keeps the drop.
+	const views = selection.includeUnaccepted ? [...(snapshot?.auctions ?? [])] : followedAuctionViews(snapshot?.auctions ?? [])
 	// ADR-0009: a `test`-labeled lot is not a discovery result. The SDK filter
 	// fails open until a label read has populated the store, so an unloaded label
 	// state hides nothing. The reader's toggle reveals labeled lots again.
