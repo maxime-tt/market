@@ -251,14 +251,18 @@ export function NotificationFeedView({
 									{row.body && (
 										<p className={cn('text-text-mid', isPanel ? 'line-clamp-1 text-[11px]' : 'line-clamp-2 text-xs')}>{row.body}</p>
 									)}
-									{row.actions.length > 0 && (
-										<div className="mt-0.5 flex flex-wrap gap-1.5">
-											{row.actions.map((action) => (
-												<FeedAction key={action.id} action={action} isPanel={isPanel} renderLink={renderLink} />
-											))}
-										</div>
-									)}
 								</div>
+								{row.actions.length > 0 && (
+									/* Capped at half the row so a long action set wraps instead of squeezing the text. */
+									<div
+										data-testid={`notification-actions-${row.id}`}
+										className="flex max-w-[50%] shrink-0 flex-wrap items-center justify-end gap-1.5 self-center"
+									>
+										{row.actions.map((action) => (
+											<FeedAction key={action.id} action={action} isPanel={isPanel} renderLink={renderLink} />
+										))}
+									</div>
+								)}
 							</li>
 						)
 					})}

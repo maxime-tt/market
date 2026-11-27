@@ -55,6 +55,22 @@ describe('NotificationFeedView', () => {
 		expect(markup).toContain('href="/dashboard/orders/o"')
 	})
 
+	test('actions sit in their own right-aligned column, after the text', () => {
+		const markup = render({
+			rows: [
+				{
+					id: 'r2',
+					category: 'messages',
+					title: 'Message',
+					timeLabel: 'now',
+					unread: false,
+					actions: [{ id: 'reply', label: 'Reply', primary: true, kind: 'link', href: '/messages/x' }],
+				},
+			],
+		})
+		expect(markup).toMatch(/<\/span><\/div><\/div><div data-testid="notification-actions-r2" class="[^"]*justify-end/)
+	})
+
 	test('relay text is rendered as text, never as markup', () => {
 		const markup = render({
 			rows: [
