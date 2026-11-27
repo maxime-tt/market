@@ -83,6 +83,8 @@ export const RESERVED_NAMES: readonly string[] = [
 	'seed-media',
 	// The invite-link prefix (ADR-0042), reserved so nobody can register it.
 	'join',
+	// The plugin and app marketplace (ADR-0060).
+	'workshop',
 ]
 
 /**
@@ -96,7 +98,8 @@ export const RESERVED_NAMES: readonly string[] = [
  * landing page of the experience that left the `/dashboard` prefix in ADR-0049
  * item 5 — makes these 16. ADR-0053 added `/lists` (the user-lists screen, the
  * seller's `/dashboard/catalog/lists` and the admin's `/admin/lists` being
- * prefix-served), for 17.
+ * prefix-served), for 17. ADR-0060 added `/workshop`, the plugin and app
+ * marketplace, for 18.
  *
  * Increment 2 replaces this hand-kept list with a generated artefact and a
  * drift test (`sdk/config/compiledInSegments.ts`). Until then the split logic
@@ -120,6 +123,7 @@ export const COMPILED_IN_NAMES: readonly string[] = [
 	'purchases',
 	'setup',
 	'wallet',
+	'workshop',
 ]
 
 /**

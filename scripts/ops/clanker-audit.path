@@ -1,0 +1,10 @@
+# Clanker Audit (ADR-0060): "Run audit now" on the Security page drops this flag.
+[Unit]
+Description=Run Clanker Audit when an admin asks
+
+[Path]
+PathExists=/home/deployer/reckless-data/clanker-audit/run-requested
+Unit=clanker-audit.service
+
+[Install]
+WantedBy=paths.target

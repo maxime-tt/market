@@ -31,6 +31,8 @@ import {
 	UserPlus,
 	Users,
 	Wallet,
+	Puzzle,
+	ShieldCheck,
 } from 'lucide-react'
 
 /**
@@ -72,6 +74,8 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/admin/pages': FileText,
 	'/admin/pages/home': House,
 	'/admin/lists': ListChecks,
+	'/admin/plugins': Puzzle,
+	'/admin/security': ShieldCheck,
 	'/dashboard/other/about': Info,
 	'/dashboard/account/invites': UserPlus,
 	'/dashboard/account/causes': Megaphone,

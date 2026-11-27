@@ -41,6 +41,17 @@ export const RelaySelectionSchema = z.object({
 	banned: z.array(RelayUrlSchema).max(100),
 })
 
+/**
+ * A Workshop plugin this site has added (ADR-0060). The id is the plugin's
+ * manifest id (`plebeian.clanker-audit`). Absent from the list means not added.
+ */
+export const PluginSettingSchema = z.object({
+	id: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,62}$/),
+	enabled: z.boolean(),
+	addedAt: z.number().int().nonnegative().optional(),
+	version: z.string().max(32).optional(),
+})
+
 export const AppSettingsSchema = z.object({
 	name: z.string(),
 	displayName: z.string(),
@@ -65,6 +76,7 @@ export const AppSettingsSchema = z.object({
 	socialLinks: SocialLinksSchema.optional(),
 	supportContact: z.string().min(1).optional(),
 	relaySelection: RelaySelectionSchema.optional(),
+	plugins: z.array(PluginSettingSchema).max(50).optional(),
 })
 
 export const ExtendedSettingsSchema = z.object({
@@ -72,5 +84,6 @@ export const ExtendedSettingsSchema = z.object({
 })
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>
+export type PluginSetting = z.infer<typeof PluginSettingSchema>
 export type SocialLinks = z.infer<typeof SocialLinksSchema>
 export type ExtendedSettings = z.infer<typeof ExtendedSettingsSchema>

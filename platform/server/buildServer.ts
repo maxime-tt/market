@@ -2,6 +2,7 @@ import { serve, type Server } from 'bun'
 import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
+import { buildClankerAuditRoutes } from './http/clankerAudit'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
 import { seoRoutes, withCompiledInPageMeta } from './seo/routes'
@@ -347,6 +348,8 @@ export function buildServer({
 	// static assets, the ingest endpoint and routed pages now.
 	const routes: BunRoutes = {
 		...configRoutes,
+		// ADR-0060: admin-only Clanker Audit report, signed with NIP-98.
+		...buildClankerAuditRoutes(),
 		...zapPurchaseRoutes,
 		...nip05Routes,
 		...staticRoutes,

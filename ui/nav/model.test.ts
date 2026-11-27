@@ -78,6 +78,8 @@ const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/relays', '📡', 'Relays', true],
 	['/admin/blacklists', '🚫', 'Blacklists', true],
 	['/admin/featured-items', '⭐', 'Featured Items', true],
+	['/admin/plugins', '🧩', 'Plugins', true],
+	['/admin/security', '🛡️', 'Security', true],
 ]
 
 const EXPECTED: ReadonlyArray<ExpectedRow> = [...SELLER_EXPECTED, ...ADMIN_EXPECTED]
@@ -140,7 +142,7 @@ describe('ADMIN_NAV shape', () => {
 	})
 
 	test('section order and headings', () => {
-		expect(ADMIN_NAV.map((section) => section.title)).toEqual(['SITE', 'APP SETTINGS'])
+		expect(ADMIN_NAV.map((section) => section.title)).toEqual(['SITE', 'APP SETTINGS', 'PLUGINS'])
 	})
 
 	test('every admin item is admin-only', () => {
@@ -327,7 +329,17 @@ describe('resolveNavView', () => {
 
 	test('shows every section with visible items to admins', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: true })
-		expect(view.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER', 'SITE', 'APP SETTINGS'])
+		expect(view.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER', 'SITE', 'APP SETTINGS', 'PLUGINS'])
+	})
+
+	test('a plugin row appears only once the site adds that plugin', () => {
+		const paths = (plugins?: ReadonlySet<string>) =>
+			resolveNavView(ADMIN_NAV, '/admin/plugins', noCounts, { isAdmin: true, addedPlugins: plugins })
+				.flatMap((section) => section.items)
+				.map((entry) => entry.path)
+		expect(paths()).toContain('/admin/plugins')
+		expect(paths()).not.toContain('/admin/security')
+		expect(paths(new Set(['plebeian.clanker-audit']))).toContain('/admin/security')
 	})
 
 	test('shows every section while the admin check is still loading', () => {
