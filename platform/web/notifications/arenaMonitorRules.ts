@@ -29,7 +29,13 @@
  * retargeted to a field that does not exist.
  */
 
-import { ARENA_AUCTION_BID_KIND, ARENA_AUCTION_CREATE_KIND, ARENA_VERDICT_KIND } from '@sdk/commerce/auctions/constants'
+import {
+	ARENA_AUCTION_BID_KIND,
+	ARENA_AUCTION_CREATE_KIND,
+	ARENA_LOT_SCHEMA,
+	ARENA_LOT_STATE_KIND,
+	ARENA_VERDICT_KIND,
+} from '@sdk/commerce/auctions/constants'
 import { arenaAuctionCoordinate } from '@sdk/commerce/auctions/arena'
 
 /** The part of an NDK event (or any relay event) these rules read. */
@@ -56,8 +62,7 @@ const jsonObject = (content: string): Record<string, unknown> | null => {
 	}
 }
 
-const finiteNumber = (value: unknown): number | null =>
-	typeof value === 'number' && Number.isFinite(value) ? value : null
+const finiteNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 
 /** A lot's identity on the wire: its `d`, its coordinate, and the create version it supersedes. */
 export interface ArenaCreateIdentity {
@@ -190,12 +195,76 @@ export function arenaVerdictKey(event: ArenaEventLike, watched: readonly { coord
 	if (event.kind !== ARENA_VERDICT_KIND) return ''
 	const content = jsonObject(event.content)
 	const auctionId = tagValue(event.tags, 'auction') || (typeof content?.auction_id === 'string' ? content.auction_id.trim() : '')
+	return bindWatchedLot(auctionId, watched)
+}
+
+/**
+ * Resolve a lot reference — an `auction` tag or a `content.auction_id` — to a watched lot's
+ * coordinate. A full coordinate must name a watched lot; a bare `d` must match exactly one watched
+ * lot (a `d` is scoped to its seller, so it can name several); anything else is '' — never a guess.
+ */
+function bindWatchedLot(auctionId: string, watched: readonly { coordinate: string; d: string }[]): string {
 	if (!auctionId) return ''
-
-	if (auctionId.includes(':')) {
-		return watched.some((lot) => lot.coordinate === auctionId) ? auctionId : ''
-	}
-
+	if (auctionId.includes(':')) return watched.some((lot) => lot.coordinate === auctionId) ? auctionId : ''
 	const matches = watched.filter((lot) => lot.d === auctionId)
 	return matches.length === 1 ? matches[0].coordinate : ''
+}
+
+/** The committed end a kind-1449 `arena.lot.v1` states, bound to a watched lot. */
+export interface ArenaLotStateBinding {
+	/** The watched lot's coordinate, `1440:<seller>:<d>`. */
+	coordinate: string
+	/** `content.end_time` — the end the chain committed. */
+	endTime: number
+	/**
+	 * `content.extensions` — the **per-bid ordinal** of the extension that produced this end, or
+	 * `null` when unstated. Never "extended N times" (see `arenaLotState.ts`).
+	 */
+	extensionOrdinal: number | null
+}
+
+/**
+ * Bind one kind-1449 committed end (`arena.lot.v1`) to a watched lot — the anti-snipe **extension**
+ * the chain publishes while a lot is open, and the end a close is scheduled at.
+ *
+ * Kind 1449 carries three schemas — `arena.lot.v1` (a lot's committed end), `arena.bidadmit.v1` and
+ * `arena.createadmit.v1` — so the schema decides whether the event states an end at all: a bid
+ * admission carries the same `auction` tag and no `end_time`, and must never be read as an
+ * extension. The lot is named and bound exactly as a verdict is ({@link bindWatchedLot}).
+ *
+ * This is the notification lane's **light** parse, like every other rule in this module: the lot
+ * page's own read (`arenaLotState.ts`'s `parseArenaLotStateEvent`) is the authority on a committed
+ * end — it verifies the signature and the mandatory anchor. A notification decides nothing about
+ * money, and the page a user lands on states the verified fact.
+ */
+export function arenaLotStateBinding(
+	event: ArenaEventLike,
+	watched: readonly { coordinate: string; d: string }[],
+): ArenaLotStateBinding | null {
+	if (event.kind !== ARENA_LOT_STATE_KIND) return null
+	const content = jsonObject(event.content)
+	if (content === null || content.schema !== ARENA_LOT_SCHEMA) return null
+
+	const auctionId = tagValue(event.tags, 'auction') || (typeof content.auction_id === 'string' ? content.auction_id.trim() : '')
+	const coordinate = bindWatchedLot(auctionId, watched)
+	if (coordinate === '') return null
+
+	const endTime = finiteNumber(content.end_time)
+	if (endTime === null) return null
+
+	return { coordinate, endTime, extensionOrdinal: finiteNumber(content.extensions) }
+}
+
+/**
+ * Whether one bidder holds the **highest** summed position on a lot — "the current top bidder" the
+ * watched lane notifies for. Ties refuse: a lane that cannot tell which of two equal positions the
+ * chain will rank first does not claim a lead. The totals are this lane's own approximation
+ * ({@link arenaBidPositions}); the lot read stays the authority on a position.
+ */
+export function arenaBidderLeads(positions: Record<string, Record<string, number>>, coordinate: string, bidder: string): boolean {
+	const lot = positions[coordinate]
+	if (lot === undefined) return false
+	const own = lot[bidder] ?? 0
+	if (own <= 0) return false
+	return Object.entries(lot).every(([other, amount]) => other === bidder || amount < own)
 }

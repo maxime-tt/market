@@ -5,11 +5,15 @@
  * It does three things the pure `ui/auction/arena/*` surfaces may not:
  *
  * 1. **Reads the relays.** {@link useArenaLotRead} consumes the verified arena
- *    read (`auctionSurfacesRead.ts` → `arenaAuctionRead.ts`) to its caught-up
- *    marker. It is a one-shot subscription that can be **reopened** by a key,
- *    which is the whole mechanism by which a bid the app presumed published
- *    becomes one the read has actually **seen** — a relay must serve it, never
- *    the app's own optimism (`AuctionBidHost.tsx:51-57`).
+ *    read (`auctionSurfacesRead.ts` → `arenaAuctionRead.ts`). While a lot page is
+ *    open it is a **live** subscription that never closes: the collector keeps
+ *    consuming past the read's caught-up marker and reopens the read when it ends
+ *    (a read ends at its own deadline), so another bidder's bid, the chain's
+ *    anti-snipe extension or a later admission reaches the page without a reload.
+ *    Its state is an accumulator, so reopening never blanks the page. A reopen is
+ *    still driven by a key (`refreshKey`) for a published bid, the panel's settle
+ *    poll, an identity transition and the page's own retry — a relay must serve a
+ *    bid, never the app's own optimism (`AuctionBidHost.tsx:51-57`).
  * 2. **Projects** one canonical `ArenaAuctionView` into the plain read-models
  *    the surfaces render (`toAuctionDetailModel`, `toVerdictPanelModel`) and
  *    resolves the route's `d` to a lot (`arenaLotRead.ts`).
@@ -33,17 +37,25 @@
  *   (`verdict-panel.tsx:23-41`), and there is no quorum to apply.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from '@tanstack/react-store'
 import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { ndkStore } from '@platform/web/ndk/ndkStore'
+import { authStore } from '@platform/web/auth/authStore'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
-import { arenaLotFilters, arenaLotFollowUpFilters, type ArenaAuctionView } from '@sdk/commerce/auctions/arena'
+import { arenaChainClock, arenaLotFilters, arenaLotFollowUpFilters, type ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
-import { collectArenaSurfacesRead, type ArenaSurfacesReadState } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import {
+	collectArenaSurfacesRead,
+	createArenaSurfacesReadAccumulator,
+	type ArenaSurfacesReadAccumulator,
+	type ArenaSurfacesReadState,
+} from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
 import { ArenaLotView } from '@ui/auctions/arena-lot/arena-lot-view'
 import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
@@ -68,25 +80,45 @@ const EMPTY_READ: ArenaSurfacesReadState = {
 }
 
 /**
- * The lot read, reopenable by `refreshKey`.
+ * The lot read: **live** while the page is open, reopenable by `refreshKey`.
  *
  * A near-twin of `useArenaSurfacesRead` (`auctionSurfacesRead.ts:306-342`) with
- * two differences: the key, and **lot-scoped filters**. The read logic is **not**
- * duplicated — both shells call the same {@link collectArenaSurfacesRead} over
- * the same `createWebArenaAuctionRead`; the lot detail asks for one lot
+ * three differences: a named lot's read stays subscribed (`live`), the key, and
+ * **lot-scoped filters**. The read logic is **not** duplicated — both shells call
+ * the same {@link collectArenaSurfacesRead} over the same
+ * `createWebArenaAuctionRead`; the lot detail asks for one lot
  * (`arenaLotFilters`) instead of subscribing to the whole-arena firehose, which
- * is the subscription the app relay is slow to answer. A route that could not
- * bump a key could watch a just-published bid never appear, because the read it
- * closed after settling would never look again.
+ * is the subscription the app relay is slow to answer. The accumulator behind the
+ * key is what keeps a reopen from blanking the page: a route that could not bump a
+ * key could watch a just-published bid never appear, and one that restarted its
+ * read on every bump would show "Reading the auction from relays…" for as long as
+ * the new REQ took.
  */
 export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState {
 	const { d, seller, refreshKey } = init
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_READ)
 
-	const relays = useMemo(() => [...webRelayPolicy('query')], [])
+	// The relay set is the app's own query relays, read **live** from `ndkStore`
+	// rather than snapshotted at mount: a relay a login adds joins an already-open
+	// read instead of waiting for the next remount. The selector keeps this host
+	// from re-rendering for a store change that did not move the list; `relaysKey`
+	// is what makes the effect re-subscribe when the set itself changes.
+	const explicitRelayUrls = useStore(ndkStore, (state) => state.explicitRelayUrls)
+	const relays = useMemo(() => [...explicitRelayUrls], [explicitRelayUrls])
 	const relaysKey = relays.join('|')
 
+	// What a previous read of this same lot already collected. A reopen — a
+	// published bid, the bid panel's settle poll, an identity transition, a manual
+	// retry — continues that read instead of restarting it: a fresh read starts
+	// with an empty projection, so the page would blank to "Reading the auction
+	// from relays…" for as long as the new REQ took.
+	const readRef = useRef<{ lot: string; accumulator: ArenaSurfacesReadAccumulator } | null>(null)
+
 	useEffect(() => {
+		const lot = `${d ?? ''}|${seller ?? ''}`
+		if (readRef.current?.lot !== lot) readRef.current = { lot, accumulator: createArenaSurfacesReadAccumulator() }
+		const accumulator = readRef.current.accumulator
+
 		const controller = new AbortController()
 		let cancelled = false
 
@@ -113,6 +145,15 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 
 		void collectArenaSurfacesRead(read, {
 			signal: controller.signal,
+			// **A named lot stays subscribed while its page is open.** The read keeps
+			// delivering past its caught-up marker and the collector reopens it when
+			// it ends (a read ends at its own deadline), so another bidder's bid, a
+			// chain anti-snipe extension (kind 1449, `arena.lot.v1`) or a later
+			// admission reaches the page without a reload. The whole-arena read
+			// (`d === null`, the index) is deliberately left one-shot: it is the
+			// firehose, and a cycle cut at the read's deadline would never catch up.
+			live: d !== null && relays.length > 0,
+			accumulator,
 			onProgress: (progress) => {
 				if (!cancelled) setState(progress)
 			},
@@ -250,9 +291,40 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 					newestTime: read.snapshot.highestCommitment?.time ?? null,
 					now,
 				})
+	// The **chain clock** as of this render. The read built its own label with the
+	// wall clock it finished at, so handing that label straight through freezes it
+	// ("30 s ago" forever). Same commitments, the page's own ticking `now`: the age
+	// advances with the clock instead of with the last read.
+	const chainClock = useMemo(
+		() =>
+			read.chainClock === null || read.snapshot === null
+				? read.chainClock
+				: arenaChainClock({
+						stateCommitments: read.snapshot.stateCommitments,
+						commitmentForks: read.snapshot.commitmentForks,
+						now,
+						previous: read.chainClock,
+					}),
+		[read.chainClock, read.snapshot, now],
+	)
 
 	// Called before any early return: hooks run in the same order on every render.
-	const bid = useAuctionBidController({ model: detail, readStatus: read.status, now, chainAdvancing, onPublished, onRefresh })
+	//
+	// The viewer key is the bid controller's **reset key**: the panel's state
+	// machine (phase, position, the escrow locktime it funded against) is per
+	// identity, so a login/logout must not leave the previous identity's phase on
+	// screen. It is the same `authStore` the controller reads its viewer from —
+	// one identity source, not a second one.
+	const viewerKey = useStore(authStore, (state) => (state.isAuthenticated ? (state.user?.pubkey ?? 'anon') : 'anon'))
+	const bid = useAuctionBidController({
+		model: detail,
+		readStatus: read.status,
+		now,
+		chainAdvancing,
+		resetKey: viewerKey,
+		onPublished,
+		onRefresh,
+	})
 
 	if (lookup.kind === 'ambiguous') {
 		return <ArenaLotAmbiguous candidates={lookup.candidates} status={read.status} relayHealth={read.relayHealth} />
@@ -266,7 +338,7 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 				relayHealth={read.relayHealth}
 				now={now}
 				backHref={backHref}
-				chainClockLabel={read.chainClock === null ? null : chainClockLabel(read.chainClock)}
+				chainClockLabel={chainClock === null ? null : chainClockLabel(chainClock)}
 				sellerIdentity={view === null ? undefined : <UserCardHost pubkey={view.seller} subtitle="npub" />}
 				renderName={(pubkey) => <BidderName pubkey={pubkey} />}
 				bid={detail === null ? null : bid}

@@ -19,6 +19,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useReducer, useState } from 'react'
 import { z } from 'zod'
 import { ArenaAuctionLotHost, useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
+import { subscribeToAuthIdentity } from '@platform/web/auth/authStore'
 
 const auctionDetailSearchSchema = z.object({
 	/** Optional seller pubkey, to disambiguate a `d` that more than one seller published. */
@@ -42,16 +43,35 @@ function AuctionDetailRoute() {
 		return () => clearInterval(id)
 	}, [])
 
-	// The read is one-shot and **lot-scoped** (`arenaLotFilters`): it asks for
-	// this lot, not the whole-arena firehose. A bid the app published exists, for
-	// this page, only once a relay serves it — so a successful publish bumps this
-	// key and reopens the read (see `useArenaLotRead`).
-	//
-	// The bid panel polls the same bump while the chain has not settled a
-	// published bid (`AuctionBidHost.tsx` `ARENA_BID_SETTLE_POLL_MS`): one read's
-	// freshness decays with the wall clock, so a page that never re-read could
-	// only ever turn its own staleness into a claim about the chain.
+	// The read is **live and lot-scoped** (`arenaLotFilters`): it stays subscribed
+	// to this lot, not the whole-arena firehose, for as long as the page is open
+	// (`useArenaLotRead`), so a later bid, a chain extension or an admission
+	// arrives without a reload. This key is the deliberate **reopen** on top of
+	// that: a bid the app published exists, for this page, only once a relay
+	// serves it, so a successful publish bumps it — and the bid panel polls the
+	// same bump while the chain has not settled a published bid
+	// (`AuctionBidHost.tsx` `ARENA_BID_SETTLE_POLL_MS`), because a read that has
+	// stood still could only ever turn its own staleness into a claim about the
+	// chain. A reopen continues the read's own state, so it never blanks the page.
 	const [refreshKey, bumpRefresh] = useReducer((key: number) => key + 1, 0)
+
+	// A signed-in identity transition — login, logout, a switch to another user —
+	// reopens the read. The lot itself is public (the same data for every viewer),
+	// but the panel it feeds is not: the bid controller's `resetKey` is the
+	// viewer's pubkey, and this bump re-reads under the new identity instead of
+	// leaving the page on what the previous one read. A login that adds relays is
+	// already handled by the read's own relay key.
+	useEffect(() => {
+		let initial = true
+		return subscribeToAuthIdentity(() => {
+			if (initial) {
+				initial = false
+				return
+			}
+			bumpRefresh()
+		})
+	}, [])
+
 	const read = useArenaLotRead({ d: auctionId, seller: seller ?? null, refreshKey })
 
 	return (

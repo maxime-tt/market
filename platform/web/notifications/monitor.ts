@@ -13,7 +13,12 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '@tanstack/react-store'
 import { authStore } from '@platform/web/auth/authStore'
-import { ARENA_AUCTION_BID_KIND, ARENA_AUCTION_CREATE_KIND, ARENA_VERDICT_KIND } from '@sdk/commerce/auctions/constants'
+import {
+	ARENA_AUCTION_BID_KIND,
+	ARENA_AUCTION_CREATE_KIND,
+	ARENA_LOT_STATE_KIND,
+	ARENA_VERDICT_KIND,
+} from '@sdk/commerce/auctions/constants'
 import { ndkActions } from '@platform/web/ndk/ndkStore'
 import { appNotifications } from './instance'
 import { produceAppNotification, reconcileAppNotificationCounts } from './producers'
@@ -39,8 +44,10 @@ import { ORDER_GENERAL_KIND, ORDER_MESSAGE_TYPE, ORDER_PROCESS_KIND } from '@sdk
 import { fetchProductsByPubkey } from '@platform/web/products/productQuery'
 import {
 	arenaBidBinding,
+	arenaBidderLeads,
 	arenaBidPositions,
 	arenaCreateIdentity,
+	arenaLotStateBinding,
 	arenaPhaseWindow,
 	arenaVerdictKey,
 	type ArenaBidBinding,
@@ -55,6 +62,7 @@ type NDKKind = NonNullable<NDKFilter['kinds']>[number]
 const AUCTION_CREATE_KIND_NDK = ARENA_AUCTION_CREATE_KIND as NDKKind
 const AUCTION_BID_KIND_NDK = ARENA_AUCTION_BID_KIND as NDKKind
 const AUCTION_VERDICT_KIND_NDK = ARENA_VERDICT_KIND as NDKKind
+const AUCTION_LOT_STATE_KIND_NDK = ARENA_LOT_STATE_KIND as NDKKind
 const PRODUCT_KIND_NDK = PRODUCT_KIND as NDKKind
 const COMMENT_KIND_NDK = 1111 as NDKKind
 const LIVE_ACTIVITY_KIND_NDK = LIVE_ACTIVITY_KIND as unknown as NDKKind
@@ -723,11 +731,35 @@ export const useNotificationMonitor = () => {
 				}
 
 				const lastSeenBidUpdates = readMarks.getLastSeenBidUpdates()
+
+				/**
+				 * Tell the **current top bidder** when a lot they lead closes. Only the leader: a
+				 * bidder who was outbid has already been told that, and the chain's own verdict
+				 * covers the outcome (`useAuctionWinMonitor`). The lead is re-checked at the
+				 * moment the timer fires, against the positions the live bid subscription has
+				 * kept current — never against the totals of the read that scheduled it.
+				 */
+				const scheduledWatchedCloseKeys = new Set<string>()
+				const scheduleWatchedLotClose = (coordinate: string, endTime: number) => {
+					if (!coordinate || scheduledWatchedCloseKeys.has(coordinate)) return
+					const runIn = endTime * 1000 - Date.now()
+					if (runIn <= 0) return
+					scheduledWatchedCloseKeys.add(coordinate)
+					// `window.setTimeout`, not the bare global: `phaseTimeoutIds` is cleared with
+					// `window.clearTimeout` below, and the DOM timer returns a number.
+					const timeoutId = window.setTimeout(() => {
+						scheduledWatchedCloseKeys.delete(coordinate)
+						if (isCancelled) return
+						if (!arenaBidderLeads(watchedPositions, coordinate, user.pubkey)) return
+						console.log('[NotificationMonitor] Watched auction closed:', coordinate)
+						produceAppNotification({ kind: 'bid-update', auctionKey: coordinate, createdAt: nowSeconds() })
+					}, runIn)
+					phaseTimeoutIds.push(timeoutId)
+				}
+
 				const newHigherBidEvents = watchedBidFeed.filter(
 					({ event, binding }) =>
-						event.pubkey !== user.pubkey &&
-						(event.created_at ?? 0) > lastSeenBidUpdates &&
-						bidderOutbidsOwnPosition(event, binding),
+						event.pubkey !== user.pubkey && (event.created_at ?? 0) > lastSeenBidUpdates && bidderOutbidsOwnPosition(event, binding),
 				)
 
 				// The terminal event of an arena lot is its 1445 verdict. A verdict names its lot by the
@@ -744,6 +776,39 @@ export const useNotificationMonitor = () => {
 					seenVerdictEventIds.add(event.id)
 					return true
 				})
+
+				// The watched lots' **ends**. A create states one, and the chain commits another
+				// every time an anti-snipe bid extends the lot (kind 1449, `arena.lot.v1`) — the
+				// extension a page that never re-reads can never show, and the end a close is
+				// scheduled at. The create is regular and immutable, so one `#d` read finds it (a
+				// `d` is short and indexed); the committed end is read by `#auction`, the arena's
+				// own lot tag, which the live relay answers for exactly the lot it names
+				// (measured 2026-11-27, `auctionReadFilters.ts`).
+				const watchedLotEnds = new Map<string, number>()
+				const watchedLotDValues = uniqueStrings(watchedLots.map((lot) => lot.d))
+				const watchedLotCoordinates = watchedLots.map((lot) => lot.coordinate)
+				for (const event of await fetchScopeEvents({
+					kind: AUCTION_CREATE_KIND_NDK,
+					scopeFilters: watchedLotDValues.length > 0 ? [{ tagName: '#d', values: watchedLotDValues }] : [],
+				})) {
+					const identity = arenaCreateIdentity(event)
+					if (!identity || identity.supersedes) continue
+					if (!watchedLotsByCoordinate.has(identity.coordinate)) continue
+					const phaseWindow = arenaPhaseWindow(event)
+					if (phaseWindow?.cutoffAt != null) watchedLotEnds.set(identity.coordinate, phaseWindow.cutoffAt)
+				}
+				const watchedLotStateEvents = await fetchScopeEvents({
+					kind: AUCTION_LOT_STATE_KIND_NDK,
+					scopeFilters: watchedLotCoordinates.length > 0 ? [{ tagName: '#auction', values: watchedLotCoordinates }] : [],
+				})
+				for (const event of watchedLotStateEvents) {
+					const binding = arenaLotStateBinding(event, watchedLots)
+					if (!binding) continue
+					// The latest committed end wins: the chain publishes one per extension, and an
+					// extension only ever moves the end later.
+					const prior = watchedLotEnds.get(binding.coordinate)
+					if (prior === undefined || binding.endTime > prior) watchedLotEnds.set(binding.coordinate, binding.endTime)
+				}
 
 				if (isCancelled) return
 
@@ -856,6 +921,15 @@ export const useNotificationMonitor = () => {
 					if (phaseWindow) scheduleAuctionPhaseNotification(lot.key, phaseWindow)
 				}
 
+				// A close for every watched lot the user currently **leads**, at the end the chain
+				// committed (or, while no extension has been read, the create's own).
+				for (const lot of watchedLots) {
+					const endTime = watchedLotEnds.get(lot.coordinate)
+					if (endTime === undefined) continue
+					if (!arenaBidderLeads(watchedPositions, lot.coordinate, user.pubkey)) continue
+					scheduleWatchedLotClose(lot.coordinate, endTime)
+				}
+
 				const handleSellerBidEvent = (event: NDKEvent) => {
 					if (!event.id || seenAuctionEventIds.has(event.id)) return
 					seenAuctionEventIds.add(event.id)
@@ -885,6 +959,27 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New higher bid on watched auction:', event.id)
 					produceAppNotification({ kind: 'bid-update', createdAt: event.created_at || nowSeconds() })
+				}
+
+				/**
+				 * A committed end for a watched lot (kind 1449, `arena.lot.v1`) — the anti-snipe
+				 * **extension** the chain publishes while a lot is open. An end that did not move is
+				 * the one already known (a validator re-publishing, or a re-read): nothing is
+				 * announced twice, and the close is rescheduled at the end that did move. Only the
+				 * bidder who **leads** is told: whoever was just outbid is told that instead.
+				 */
+				const handleWatchedLotStateEvent = (event: NDKEvent) => {
+					const binding = arenaLotStateBinding(event, watchedLots)
+					if (!binding) return
+					const prior = watchedLotEnds.get(binding.coordinate)
+					if (prior !== undefined && binding.endTime <= prior) return
+					watchedLotEnds.set(binding.coordinate, binding.endTime)
+					if (!isNewBidUpdate(event)) return
+					if (!arenaBidderLeads(watchedPositions, binding.coordinate, user.pubkey)) return
+
+					console.log('[NotificationMonitor] Watched auction extended:', event.id)
+					produceAppNotification({ kind: 'bid-update', auctionKey: binding.coordinate, createdAt: event.created_at || nowSeconds() })
+					scheduleWatchedLotClose(binding.coordinate, binding.endTime)
 				}
 
 				const handleSellerLiveChatEvent = (event: NDKEvent) => {
@@ -1118,6 +1213,14 @@ export const useNotificationMonitor = () => {
 
 				watchedVerdictSubscription.on('event', handleWatchedVerdictEvent)
 				subscriptionsRef.current.push(watchedVerdictSubscription)
+				// The committed end of a watched lot — the chain's anti-snipe extension, and the end
+				// the close is scheduled at. A 1449 names its lot with the `auction` tag, which the
+				// live relay answers for exactly the lot it names (measured 2026-11-27).
+				subscribeScopeEvents({
+					kind: AUCTION_LOT_STATE_KIND_NDK,
+					scopeFilters: watchedLotCoordinates.length > 0 ? [{ tagName: '#auction', values: watchedLotCoordinates }] : [],
+					onEvent: handleWatchedLotStateEvent,
+				})
 				subscribeScopeEvents({
 					kind: COMMENT_KIND_NDK,
 					scopeFilters: commentTargetScopeFilters({ targetKind: PRODUCT_KIND_NDK, targetCoordinates: sellerProductCoordinates }),
