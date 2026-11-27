@@ -1,0 +1,21 @@
+# Clanker Audit (ADR-0060). Install with docs/clanker-audit.md.
+# Runs as root because it reads the firewall, SSH settings and other accounts.
+# It only reads: it never changes the server.
+[Unit]
+Description=Clanker Audit weekly security check-up
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# A run asked for from the Security page leaves this flag; clear it first.
+ExecStartPre=/bin/rm -f /home/deployer/reckless-data/clanker-audit/run-requested
+ExecStart=/usr/bin/python3 /home/deployer/reckless/platform/extensions/clanker-audit/clanker_audit.py --state /var/lib/clanker-audit --publish /home/deployer/reckless-data/clanker-audit/latest.json --publish-owner deployer --quiet
+# Exit code 2 means "findings to fix", not a failed run.
+SuccessExitStatus=1 2
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+ProtectHome=read-only
+ReadWritePaths=/var/lib/clanker-audit /home/deployer/reckless-data/clanker-audit
+PrivateTmp=true

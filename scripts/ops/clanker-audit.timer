@@ -1,0 +1,11 @@
+# Clanker Audit (ADR-0060): every Monday at 06:00, and once after a missed run.
+[Unit]
+Description=Weekly Clanker Audit
+
+[Timer]
+OnCalendar=Mon *-*-* 06:00:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

@@ -285,6 +285,15 @@ export const ADMIN_NAV: readonly NavSection[] = [
 			}),
 		],
 	},
+	{
+		// Optional add-ons from the Workshop (ADR-0060). Each plugin's own page sits here.
+		title: 'PLUGINS',
+		adminOnly: true,
+		items: [
+			item('/admin/plugins', '🧩', 'Plugins', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/admin/security', '🛡️', 'Security', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+		],
+	},
 ]
 
 /**

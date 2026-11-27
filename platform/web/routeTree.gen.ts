@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WorkshopRouteImport } from './routes/workshop'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as PurchasesRouteImport } from './routes/purchases'
@@ -45,8 +46,10 @@ import { Route as DashboardLayoutDashboardNotificationsRouteImport } from './rou
 import { Route as DashboardLayoutDashboardMessagesRouteImport } from './routes/_dashboard-layout/dashboard/messages'
 import { Route as DashboardLayoutDashboardAboutRouteImport } from './routes/_dashboard-layout/dashboard/about'
 import { Route as AdminLayoutAdminTeamRouteImport } from './routes/_admin-layout/admin/team'
+import { Route as AdminLayoutAdminSecurityRouteImport } from './routes/_admin-layout/admin/security'
 import { Route as AdminLayoutAdminRoutesRouteImport } from './routes/_admin-layout/admin/routes'
 import { Route as AdminLayoutAdminRelaysRouteImport } from './routes/_admin-layout/admin/relays'
+import { Route as AdminLayoutAdminPluginsRouteImport } from './routes/_admin-layout/admin/plugins'
 import { Route as AdminLayoutAdminPagesRouteImport } from './routes/_admin-layout/admin/pages'
 import { Route as AdminLayoutAdminListsRouteImport } from './routes/_admin-layout/admin/lists'
 import { Route as AdminLayoutAdminFeaturedItemsRouteImport } from './routes/_admin-layout/admin/featured-items'
@@ -101,6 +104,11 @@ import { Route as DashboardLayoutDashboardAppSettingsRoutesNewRouteImport } from
 import { Route as DashboardLayoutDashboardAppSettingsRoutesPathRouteImport } from './routes/_dashboard-layout/dashboard/app-settings/routes.$path'
 import { Route as DashboardLayoutDashboardAppSettingsPagesDRouteImport } from './routes/_dashboard-layout/dashboard/app-settings/pages.$d'
 
+const WorkshopRoute = WorkshopRouteImport.update({
+	id: '/workshop',
+	path: '/workshop',
+	getParentRoute: () => rootRouteImport,
+} as any)
 const WalletRoute = WalletRouteImport.update({
 	id: '/wallet',
 	path: '/wallet',
@@ -279,6 +287,11 @@ const AdminLayoutAdminTeamRoute = AdminLayoutAdminTeamRouteImport.update({
 	path: '/admin/team',
 	getParentRoute: () => AdminLayoutRoute,
 } as any)
+const AdminLayoutAdminSecurityRoute = AdminLayoutAdminSecurityRouteImport.update({
+	id: '/admin/security',
+	path: '/admin/security',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
 const AdminLayoutAdminRoutesRoute = AdminLayoutAdminRoutesRouteImport.update({
 	id: '/admin/routes',
 	path: '/admin/routes',
@@ -287,6 +300,11 @@ const AdminLayoutAdminRoutesRoute = AdminLayoutAdminRoutesRouteImport.update({
 const AdminLayoutAdminRelaysRoute = AdminLayoutAdminRelaysRouteImport.update({
 	id: '/admin/relays',
 	path: '/admin/relays',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminPluginsRoute = AdminLayoutAdminPluginsRouteImport.update({
+	id: '/admin/plugins',
+	path: '/admin/plugins',
 	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminPagesRoute = AdminLayoutAdminPagesRouteImport.update({
@@ -569,6 +587,7 @@ export interface FileRoutesByFullPath {
 	'/purchases': typeof PurchasesRoute
 	'/setup': typeof SetupRoute
 	'/wallet': typeof WalletRoute
+	'/workshop': typeof WorkshopRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
@@ -586,8 +605,10 @@ export interface FileRoutesByFullPath {
 	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
 	'/admin/lists': typeof AdminLayoutAdminListsRoute
 	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/admin/plugins': typeof AdminLayoutAdminPluginsRoute
 	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
 	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/admin/security': typeof AdminLayoutAdminSecurityRoute
 	'/admin/team': typeof AdminLayoutAdminTeamRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
 	'/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
@@ -660,6 +681,7 @@ export interface FileRoutesByTo {
 	'/purchases': typeof PurchasesRoute
 	'/setup': typeof SetupRoute
 	'/wallet': typeof WalletRoute
+	'/workshop': typeof WorkshopRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
@@ -677,8 +699,10 @@ export interface FileRoutesByTo {
 	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
 	'/admin/lists': typeof AdminLayoutAdminListsRoute
 	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/admin/plugins': typeof AdminLayoutAdminPluginsRoute
 	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
 	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/admin/security': typeof AdminLayoutAdminSecurityRoute
 	'/admin/team': typeof AdminLayoutAdminTeamRoute
 	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
 	'/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
@@ -754,6 +778,7 @@ export interface FileRoutesById {
 	'/purchases': typeof PurchasesRoute
 	'/setup': typeof SetupRoute
 	'/wallet': typeof WalletRoute
+	'/workshop': typeof WorkshopRoute
 	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
 	'/collection/$collectionId': typeof CollectionCollectionIdRoute
 	'/join/$': typeof JoinSplatRoute
@@ -771,8 +796,10 @@ export interface FileRoutesById {
 	'/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
 	'/_admin-layout/admin/lists': typeof AdminLayoutAdminListsRoute
 	'/_admin-layout/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/_admin-layout/admin/plugins': typeof AdminLayoutAdminPluginsRoute
 	'/_admin-layout/admin/relays': typeof AdminLayoutAdminRelaysRoute
 	'/_admin-layout/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/_admin-layout/admin/security': typeof AdminLayoutAdminSecurityRoute
 	'/_admin-layout/admin/team': typeof AdminLayoutAdminTeamRoute
 	'/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
 	'/_dashboard-layout/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
@@ -847,6 +874,7 @@ export interface FileRouteTypes {
 		| '/purchases'
 		| '/setup'
 		| '/wallet'
+		| '/workshop'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
@@ -864,8 +892,10 @@ export interface FileRouteTypes {
 		| '/admin/featured-items'
 		| '/admin/lists'
 		| '/admin/pages'
+		| '/admin/plugins'
 		| '/admin/relays'
 		| '/admin/routes'
+		| '/admin/security'
 		| '/admin/team'
 		| '/dashboard/about'
 		| '/dashboard/messages'
@@ -938,6 +968,7 @@ export interface FileRouteTypes {
 		| '/purchases'
 		| '/setup'
 		| '/wallet'
+		| '/workshop'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
@@ -955,8 +986,10 @@ export interface FileRouteTypes {
 		| '/admin/featured-items'
 		| '/admin/lists'
 		| '/admin/pages'
+		| '/admin/plugins'
 		| '/admin/relays'
 		| '/admin/routes'
+		| '/admin/security'
 		| '/admin/team'
 		| '/dashboard/about'
 		| '/dashboard/messages'
@@ -1031,6 +1064,7 @@ export interface FileRouteTypes {
 		| '/purchases'
 		| '/setup'
 		| '/wallet'
+		| '/workshop'
 		| '/auctions/$auctionId'
 		| '/collection/$collectionId'
 		| '/join/$'
@@ -1048,8 +1082,10 @@ export interface FileRouteTypes {
 		| '/_admin-layout/admin/featured-items'
 		| '/_admin-layout/admin/lists'
 		| '/_admin-layout/admin/pages'
+		| '/_admin-layout/admin/plugins'
 		| '/_admin-layout/admin/relays'
 		| '/_admin-layout/admin/routes'
+		| '/_admin-layout/admin/security'
 		| '/_admin-layout/admin/team'
 		| '/_dashboard-layout/dashboard/about'
 		| '/_dashboard-layout/dashboard/messages'
@@ -1125,6 +1161,7 @@ export interface RootRouteChildren {
 	PurchasesRoute: typeof PurchasesRoute
 	SetupRoute: typeof SetupRoute
 	WalletRoute: typeof WalletRoute
+	WorkshopRoute: typeof WorkshopRoute
 	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
 	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
 	JoinSplatRoute: typeof JoinSplatRoute
@@ -1142,6 +1179,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
 	interface FileRoutesByPath {
+		'/workshop': {
+			id: '/workshop'
+			path: '/workshop'
+			fullPath: '/workshop'
+			preLoaderRoute: typeof WorkshopRouteImport
+			parentRoute: typeof rootRouteImport
+		}
 		'/wallet': {
 			id: '/wallet'
 			path: '/wallet'
@@ -1394,6 +1438,13 @@ declare module '@tanstack/react-router' {
 			preLoaderRoute: typeof AdminLayoutAdminTeamRouteImport
 			parentRoute: typeof AdminLayoutRoute
 		}
+		'/_admin-layout/admin/security': {
+			id: '/_admin-layout/admin/security'
+			path: '/admin/security'
+			fullPath: '/admin/security'
+			preLoaderRoute: typeof AdminLayoutAdminSecurityRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
 		'/_admin-layout/admin/routes': {
 			id: '/_admin-layout/admin/routes'
 			path: '/admin/routes'
@@ -1406,6 +1457,13 @@ declare module '@tanstack/react-router' {
 			path: '/admin/relays'
 			fullPath: '/admin/relays'
 			preLoaderRoute: typeof AdminLayoutAdminRelaysRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/plugins': {
+			id: '/_admin-layout/admin/plugins'
+			path: '/admin/plugins'
+			fullPath: '/admin/plugins'
+			preLoaderRoute: typeof AdminLayoutAdminPluginsRouteImport
 			parentRoute: typeof AdminLayoutRoute
 		}
 		'/_admin-layout/admin/pages': {
@@ -1810,8 +1868,10 @@ interface AdminLayoutRouteChildren {
 	AdminLayoutAdminFeaturedItemsRoute: typeof AdminLayoutAdminFeaturedItemsRoute
 	AdminLayoutAdminListsRoute: typeof AdminLayoutAdminListsRoute
 	AdminLayoutAdminPagesRoute: typeof AdminLayoutAdminPagesRouteWithChildren
+	AdminLayoutAdminPluginsRoute: typeof AdminLayoutAdminPluginsRoute
 	AdminLayoutAdminRelaysRoute: typeof AdminLayoutAdminRelaysRoute
 	AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
+	AdminLayoutAdminSecurityRoute: typeof AdminLayoutAdminSecurityRoute
 	AdminLayoutAdminTeamRoute: typeof AdminLayoutAdminTeamRoute
 	AdminLayoutAdminIndexRoute: typeof AdminLayoutAdminIndexRoute
 }
@@ -1822,8 +1882,10 @@ const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
 	AdminLayoutAdminFeaturedItemsRoute: AdminLayoutAdminFeaturedItemsRoute,
 	AdminLayoutAdminListsRoute: AdminLayoutAdminListsRoute,
 	AdminLayoutAdminPagesRoute: AdminLayoutAdminPagesRouteWithChildren,
+	AdminLayoutAdminPluginsRoute: AdminLayoutAdminPluginsRoute,
 	AdminLayoutAdminRelaysRoute: AdminLayoutAdminRelaysRoute,
 	AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
+	AdminLayoutAdminSecurityRoute: AdminLayoutAdminSecurityRoute,
 	AdminLayoutAdminTeamRoute: AdminLayoutAdminTeamRoute,
 	AdminLayoutAdminIndexRoute: AdminLayoutAdminIndexRoute,
 }
@@ -2035,6 +2097,7 @@ const rootRouteChildren: RootRouteChildren = {
 	PurchasesRoute: PurchasesRoute,
 	SetupRoute: SetupRoute,
 	WalletRoute: WalletRoute,
+	WorkshopRoute: WorkshopRoute,
 	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
 	CollectionCollectionIdRoute: CollectionCollectionIdRoute,
 	JoinSplatRoute: JoinSplatRoute,
