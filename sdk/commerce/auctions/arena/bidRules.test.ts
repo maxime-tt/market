@@ -88,6 +88,30 @@ function input(over: Partial<ArenaBidCheckInput> = {}): ArenaBidCheckInput {
 	return { model: detail(), status: 'settled', now: 2000, bidder: SIGNED_IN, raw: '1000', ...over }
 }
 
+/**
+ * The chain's admission fact (kind 1449, `arena.bidadmit.v1`) for one leg: the
+ * `position` the leg belonged to, as `applyBid` computed it.
+ */
+function admit(over: {
+	bidId: string
+	bidder?: string
+	amount?: number
+	position: number
+	height?: number
+}): ArenaAuctionDetailModel['admissions'][string] {
+	return {
+		bidId: over.bidId,
+		bidder: over.bidder ?? BIDDER,
+		amount: over.amount ?? over.position,
+		position: over.position,
+		highBid: over.bidId,
+		height: over.height ?? 3490,
+		blockHash: 'ab'.repeat(32),
+		eventId: `admit-${over.bidId}`,
+		validatorPubkey: 'validator-1',
+	}
+}
+
 // =========================================================================
 // The money rule: integer sats and nothing else
 // =========================================================================
@@ -218,6 +242,137 @@ describe('ownArenaPosition — what the bidder already holds, never a guessed ze
 		expect(ownArenaPosition(model, BIDDER, 'settled')).toBe(100)
 	})
 
+	test('only the highest chain-admitted position is leading: an outbid leg’s admission is not own', () => {
+		// The chain admitted 118 for the bidder, then a 120 bid took the lead and
+		// flipped every previous leading leg to `outbid`. The 118 admission is
+		// still on the wire (the chain publishes one per bid); the bidder holds
+		// nothing, so their position is 0, never the stale sum.
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 120,
+			positions: [
+				{ bidder: BIDDER, total: 118 },
+				{ bidder: OTHER, total: 120 },
+			],
+			admissions: {
+				'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118, height: 10 }),
+				'b-120': admit({ bidId: 'b-120', bidder: OTHER, position: 120, height: 11 }),
+			},
+		})
+		expect(ownArenaPosition(model, BIDDER, 'settled')).toBe(0)
+		// The leader still reads their own admitted position.
+		expect(ownArenaPosition(model, OTHER, 'settled')).toBe(120)
+	})
+
+	test('a 1443-named leg contributes nothing, even when it is the only admission left', () => {
+		// The read already drops a refunded leg from `positions`, and the admit
+		// keeps the receipt on the leg it names: nothing is own, and the whole
+		// target must be the delta.
+		const model = detail({
+			bidCount: 1,
+			topBidTotal: 118,
+			positions: [],
+			admissions: { 'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118 }) },
+			refundsByBid: { 'b-118': 400 },
+		})
+		expect(ownArenaPosition(model, BIDDER, 'settled')).toBe(0)
+	})
+
+	test('a leg whose admission is merely unread still counts: the read’s sum is an upper bound', () => {
+		// The 100 leg was admitted; the later 118 re-bid is on the relay with no
+		// admission fact yet. The read cannot tell that from a leg the chain
+		// refused, so it counts it: own 118, which can only make the delta too
+		// small (the chain refuses, or admits below the typed intent). Not
+		// counting it would under-state own and make the bidder pay more than the
+		// intent, which is the direction that loses money.
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 118,
+			positions: [{ bidder: BIDDER, total: 118 }],
+			admissions: { 'b-100': admit({ bidId: 'b-100', bidder: BIDDER, position: 100, height: 10 }) },
+		})
+		expect(ownArenaPosition(model, BIDDER, 'settled')).toBe(118)
+	})
+
+	test('the top holder’s own is the read’s leg sum, so a self-raise past its admit is included', () => {
+		// The chain holds 121 + 9 = 130 for the viewer; the 9 leg’s admit has not
+		// been read, so the greatest-height admit is the 121 leg. The value is the
+		// read’s sum (130), never the admit’s stale position (121).
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 130,
+			positions: [{ bidder: BIDDER, total: 130 }],
+			admissions: { 'b-121': admit({ bidId: 'b-121', bidder: BIDDER, position: 121, height: 10 }) },
+		})
+		expect(ownArenaPosition(model, BIDDER, 'settled')).toBe(130)
+		expect(checkArenaBid(input({ model, raw: '140' }))).toMatchObject({
+			allowed: true,
+			reason: 'ok',
+			ownPosition: 130,
+			amount: 10,
+			minimum: 133,
+		})
+	})
+
+	test('two bidders tied at one height and position leave the leader unknowable: null, not a guess', () => {
+		// Not a state the chain can commit; if the read holds one, `0` would hand
+		// the chain the whole intent on top of its own position — refuse instead.
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 118,
+			positions: [
+				{ bidder: BIDDER, total: 118 },
+				{ bidder: OTHER, total: 118 },
+			],
+			admissions: {
+				'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118, height: 10 }),
+				'o-118': admit({ bidId: 'o-118', bidder: OTHER, position: 118, height: 10 }),
+			},
+		})
+		expect(ownArenaPosition(model, BIDDER, 'settled')).toBeNull()
+		expect(checkArenaBid(input({ model, raw: '124' }))).toMatchObject({
+			allowed: false,
+			reason: 'own-position-unknown',
+			ownPosition: null,
+		})
+	})
+
+	test('the viewer’s own unadmitted leg at the top of `positions` is still not own', () => {
+		// The operator’s follow-up state: the failed 6-sat re-bid sits at the top
+		// of the read’s sums (118 + 6 = 124) because its leg was never admitted.
+		// The chain refused it, so its admission does not exist and the rival’s
+		// admit is the current top: own is 0, never the read’s 124.
+		const model = detail({
+			bidCount: 3,
+			topBidTotal: 124,
+			positions: [
+				{ bidder: BIDDER, total: 124 },
+				{ bidder: OTHER, total: 121 },
+			],
+			admissions: {
+				'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118, height: 10 }),
+				'b-121': admit({ bidId: 'b-121', bidder: OTHER, position: 121, height: 11 }),
+			},
+		})
+		expect(ownArenaPosition(model, BIDDER, 'settled')).toBe(0)
+	})
+
+	test('with no admission fact read, the read’s live-leg sum is trusted exactly as before', () => {
+		// Nothing on the wire says which relay legs the chain took, so the read's
+		// refund-excluded sum is the only estimate — the pre-admission behaviour.
+		const displaced = detail({
+			bidCount: 2,
+			topBidTotal: 120,
+			positions: [
+				{ bidder: BIDDER, total: 118 },
+				{ bidder: OTHER, total: 120 },
+			],
+		})
+		expect(ownArenaPosition(displaced, BIDDER, 'settled')).toBe(118)
+		const leading = detail({ bidCount: 1, topBidTotal: 118, positions: [{ bidder: BIDDER, total: 118 }] })
+		expect(ownArenaPosition(leading, BIDDER, 'settled')).toBe(118)
+	})
+
 	test('a position the read could not settle is null, not zero', () => {
 		const model = detail({ positions: [{ bidder: BIDDER, total: null }] })
 		expect(ownArenaPosition(model, BIDDER, 'settled')).toBeNull()
@@ -322,6 +477,68 @@ describe('checkArenaBid — the typed position, and the delta it publishes', () 
 		const check = checkArenaBid(input({ model, raw: '102' }))
 		expect(check).toMatchObject({ allowed: true, reason: 'ok', amount: 2, minimum: 102, ownPosition: 100 })
 		expect(check.ownPosition! + check.amount!).toBe(102)
+	})
+
+	test('the operator’s case: an outbid 118 re-bids the whole 124, not a 6-sat delta', () => {
+		// The bidder held the top at 118; a 120 bid took the lead. The chain marks
+		// every previous leading leg outbid and refunds it (kind 1443), but the
+		// refund receipt may not have landed: the 118 leg still reads as a live sum
+		// and its admission is still on the wire. The delta is right only while the
+		// bidder still holds the top, so the whole 124 must be published.
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 120,
+			positions: [
+				{ bidder: BIDDER, total: 118 },
+				{ bidder: OTHER, total: 120 },
+			],
+			admissions: {
+				'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118, height: 10 }),
+				'b-120': admit({ bidId: 'b-120', bidder: OTHER, position: 120, height: 11 }),
+			},
+		})
+		expect(checkArenaBid(input({ model, raw: '124' }))).toMatchObject({
+			allowed: true,
+			reason: 'ok',
+			ownPosition: 0,
+			amount: 124,
+			minimum: 123,
+		})
+	})
+
+	test('the unchanged complementary case: while still leading at 118 the same re-bid is the 6-sat delta', () => {
+		const model = detail({
+			bidCount: 1,
+			topBidTotal: 118,
+			positions: [{ bidder: BIDDER, total: 118 }],
+			admissions: { 'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118 }) },
+		})
+		expect(checkArenaBid(input({ model, raw: '124' }))).toMatchObject({
+			allowed: true,
+			reason: 'ok',
+			ownPosition: 118,
+			amount: 6,
+			minimum: 121,
+		})
+	})
+
+	test('a 1443 that names the re-bid’s dead leg voids it: the whole 124 is still the amount', () => {
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 120,
+			positions: [{ bidder: OTHER, total: 120 }],
+			admissions: {
+				'b-118': admit({ bidId: 'b-118', bidder: BIDDER, position: 118, height: 10 }),
+				'b-120': admit({ bidId: 'b-120', bidder: OTHER, position: 120, height: 11 }),
+			},
+			refundsByBid: { 'b-118': 400 },
+		})
+		expect(checkArenaBid(input({ model, raw: '124' }))).toMatchObject({
+			allowed: true,
+			reason: 'ok',
+			ownPosition: 0,
+			amount: 124,
+		})
 	})
 
 	test('a non-leader with no position publishes the whole intent as the delta', () => {

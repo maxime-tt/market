@@ -59,6 +59,7 @@ const SELLER = 'seller-alice'
 // A canonical pubkey on purpose: the publish path hashes a signed event, and
 // `getEventHash` refuses a non-hex key — a real signer always yields hex.
 const BIDDER = 'be'.repeat(32)
+const OTHER = 'ce'.repeat(32)
 const SIGNED_IN: ArenaBidderState = { pubkey: BIDDER, wallet: 'ready' }
 const NOW = 2000
 const ROOT = 'ab'.repeat(32)
@@ -463,6 +464,51 @@ describe('publishArenaBid — the publish path re-checks even when the button wa
 		expect(content.amount).toBe(2)
 		// The money locked is the delta — 2 sats, not the 102 the bidder typed.
 		expect(content.proofs.reduce((sum: number, proof: { amount: number }) => sum + proof.amount, 0)).toBe(2)
+	})
+
+	test('the operator’s case reaches the wire as the whole 124 after the 118 leg was outbid', async () => {
+		// The bidder held the top at 118; a 121 bid took the lead. The chain marks
+		// the 118 leg outbid and refunds it (kind 1443), but the receipt is not on
+		// the wire yet; the chain’s admit facts are. Only the current top leg is
+		// own, so a 124 target must sign amount 124, never a 6-sat delta.
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 121,
+			positions: [
+				{ bidder: BIDDER, total: 118 },
+				{ bidder: OTHER, total: 121 },
+			],
+			admissions: {
+				'b-118': {
+					bidId: 'b-118',
+					bidder: BIDDER,
+					amount: 118,
+					position: 118,
+					highBid: 'b-118',
+					height: 10,
+					blockHash: 'ab'.repeat(32),
+					eventId: 'a-118',
+					validatorPubkey: 'v1',
+				},
+				'b-121': {
+					bidId: 'b-121',
+					bidder: OTHER,
+					amount: 121,
+					position: 121,
+					highBid: 'b-121',
+					height: 11,
+					blockHash: 'ab'.repeat(32),
+					eventId: 'a-121',
+					validatorPubkey: 'v1',
+				},
+			},
+		})
+		const pub = publisher([{ url: RELAY_A, accepted: true }])
+		const result = await publishArenaBid(bid({ model, raw: '124' }), options({ publisher: pub, funding: await funded(124), fundingTerms }))
+		expect(result.state).toMatchObject({ phase: 'presumed', amount: 124 })
+		const content = JSON.parse(pub.sent[0].content)
+		expect(content.amount).toBe(124)
+		expect(content.proofs.reduce((sum: number, proof: { amount: number }) => sum + proof.amount, 0)).toBe(124)
 	})
 
 	test('an escrow funded with the intent (102) rather than the delta (2) is refused before signing', async () => {
