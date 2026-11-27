@@ -2,7 +2,7 @@ import './catalogue-theme.css'
 import type { ReactNode } from 'react'
 import { catalogueCssVars, type CatalogueMode } from './catalogue-preset'
 import { bidCountLabel, priceLine, ARENA_UNKNOWN_END_LABEL, phaseLabel } from '@ui/auction/arena/model'
-import type { ArenaAuctionCardModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionCardModel, ArenaAuctionPhase, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /**
  * The Catalogue list, Layout A — the pplx baseline's light editorial grid.
@@ -84,10 +84,25 @@ export interface CatalogueLotCardProps {
 	now: number
 	/** Host-resolved link target for this lot. */
 	href: string
+	/**
+	 * A caller-owned action rendered **outside** the card's anchor. The card is a
+	 * single `<a>`; a `button` nested inside it would be invalid HTML and would
+	 * navigate on click, so the action lives beside the link. Omitted → the card
+	 * renders byte-identically to before (the public surfaces pass nothing).
+	 */
+	actions?: ReactNode
+	/**
+	 * The visible label for a phase. Defaults to the shared {@link phaseLabel}; a
+	 * seller surface passes {@link sellerPhaseLabel} so its own unaccepted lot
+	 * reads "Unconfirmed / Not On Chain" while every public card keeps the public
+	 * words.
+	 */
+	phaseLabelFor?: (phase: ArenaAuctionPhase) => string
 }
 
 /**
- * The Layout A **lot card** — one `<a>` in the grid.
+ * The Layout A **lot card** — one `<a>` in the grid (plus an optional action
+ * rendered *beside* the anchor, never inside it).
  *
  * Extracted so every list surface that shows arena lots (the `/auctions` index,
  * the featured strip, the seller dashboard) renders the **same** card: one
@@ -97,15 +112,15 @@ export interface CatalogueLotCardProps {
  * The `data-slot`/`data-phase`/`data-verdict` attributes are the card's stable
  * contract for tests and the assembler; the `data-state` mirrors the read state.
  */
-export function CatalogueLotCard({ card, status, now, href }: CatalogueLotCardProps) {
+export function CatalogueLotCard({ card, status, now, href, actions, phaseLabelFor = phaseLabel }: CatalogueLotCardProps) {
 	const timer = card.endsAt !== null ? formatRemaining(card.endsAt, now) : ARENA_UNKNOWN_END_LABEL
-	return (
+	const anchor = (
 		<a
 			data-slot="arena-auction-card"
 			data-state={status}
 			data-phase={card.phase}
 			data-verdict={card.verdict ?? 'unknown'}
-			className="cat__card"
+			className={actions === undefined || actions === null ? 'cat__card' : 'cat__card flex-1'}
 			href={href}
 		>
 			<div className="cat__shot">
@@ -127,12 +142,23 @@ export function CatalogueLotCard({ card, status, now, href }: CatalogueLotCardPr
 					<span className="cat__timer">{timer}</span>
 				</div>
 				<span className="cat__state">
-					{phaseLabel(card.phase)}
+					{phaseLabelFor(card.phase)}
 					{card.verdict !== null ? ` · ${card.verdict}` : ''}
 					{card.divergent ? ' · relays disagree' : ''} · {bidCountLabel(card.bidCount, status)}
 				</span>
 			</div>
 		</a>
+	)
+	// No action → the anchor is the whole card, exactly as before. With an action
+	// the anchor stays the card and the action sits *beside* it: the grid item
+	// becomes this column, the anchor fills it (`flex-1`), and the link keeps its
+	// own hit target so a click on the action never navigates.
+	if (actions === undefined || actions === null) return anchor
+	return (
+		<div className="flex min-w-0 flex-col">
+			{anchor}
+			<div className="mt-2 flex justify-end">{actions}</div>
+		</div>
 	)
 }
 
@@ -148,6 +174,14 @@ export interface CatalogueCardsProps {
 	now: number
 	/** Host-resolved link target for one lot. */
 	hrefFor: (card: ArenaAuctionCardModel) => string
+	/** Per-card visible phase label; defaults to the shared `phaseLabel`. */
+	phaseLabelFor?: (phase: ArenaAuctionPhase) => string
+	/**
+	 * Per-card action rendered **outside** the anchor (see
+	 * {@link CatalogueLotCardProps.actions}). Returning `null` for a card renders
+	 * it exactly as a public caller would. Omitted → no card carries an action.
+	 */
+	actionsFor?: (card: ArenaAuctionCardModel) => ReactNode
 }
 
 /**
@@ -159,7 +193,16 @@ export interface CatalogueCardsProps {
  * `.cat` token root, with the page's full-viewport `min-height` overridden to 0
  * so the tokens apply without the section claiming a screen.
  */
-export function CatalogueCards({ cards, status, relayHealth, now, hrefFor, mode = 'light' }: CatalogueCardsProps) {
+export function CatalogueCards({
+	cards,
+	status,
+	relayHealth,
+	now,
+	hrefFor,
+	mode = 'light',
+	phaseLabelFor,
+	actionsFor,
+}: CatalogueCardsProps) {
 	return (
 		<div className="cat" style={{ ...catalogueCssVars(mode), minHeight: 0 }}>
 			<div
@@ -170,7 +213,15 @@ export function CatalogueCards({ cards, status, relayHealth, now, hrefFor, mode 
 				data-total={relayHealth.total}
 			>
 				{cards.map((card) => (
-					<CatalogueLotCard key={card.coordinate} card={card} status={status} now={now} href={hrefFor(card)} />
+					<CatalogueLotCard
+						key={card.coordinate}
+						card={card}
+						status={status}
+						now={now}
+						href={hrefFor(card)}
+						phaseLabelFor={phaseLabelFor}
+						actions={actionsFor?.(card)}
+					/>
 				))}
 			</div>
 		</div>

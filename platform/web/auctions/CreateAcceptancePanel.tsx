@@ -29,10 +29,8 @@
 
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { Button } from '@ui/primitives/button'
-import {
-	CreateAcceptanceStepper,
-	createAcceptanceStepper,
-} from '@ui/auction/arena/create-stepper'
+import { StatusBadge } from '@ui/shared/status-badge'
+import { CreateAcceptanceStepper, createAcceptanceStepper } from '@ui/auction/arena/create-stepper'
 import { useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
 import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
 import type { ArenaCreateAcceptanceState, ArenaCreatePublishedFacts } from '@sdk/commerce/auctions/arena'
@@ -53,19 +51,49 @@ export interface CreateAcceptancePanelProps {
 	onOpenListing: () => void
 	/** The seller's "leave this" click — always available, so a wait never traps them. */
 	onBack: () => void
+	/**
+	 * The seller's "publish this create again" click, offered whenever the chain
+	 * has not accepted. The panel owns no mutation (`ui/AGENTS.md`): the host runs
+	 * the republish and hands back the new event's facts through `create`.
+	 */
+	onRepublish?: () => void
+	/** True while the host's republish is in flight; the button is disabled and shows a spinner. */
+	republishPending?: boolean
 }
 
-export function CreateAcceptancePanel({ create, onOpenListing, onBack }: CreateAcceptancePanelProps) {
-	const [refreshKey, bumpRefresh] = useReducer((key: number) => key + 1, 0)
-	// The lot's own read, the same shell the lot page uses (`/auctions/<d>?seller=`).
-	const read = useArenaLotRead({ d: create.d, seller: create.seller, refreshKey })
-	const [state, setState] = useState<ArenaCreateAcceptanceState>(() => ({
+/** The acceptance state one just-published create starts in: nothing read yet. */
+function acceptanceStateFromCreate(create: PublishedAuctionCreate): ArenaCreateAcceptanceState {
+	return {
 		phase: 'published',
 		eventId: create.eventId,
 		coordinate: create.coordinate,
 		acceptedBy: create.acceptedBy,
 		totalRelays: create.totalRelays,
-	}))
+	}
+}
+
+export function CreateAcceptancePanel({
+	create,
+	onOpenListing,
+	onBack,
+	onRepublish,
+	republishPending = false,
+}: CreateAcceptancePanelProps) {
+	const [refreshKey, bumpRefresh] = useReducer((key: number) => key + 1, 0)
+	// The lot's own read, the same shell the lot page uses (`/auctions/<d>?seller=`).
+	const read = useArenaLotRead({ d: create.d, seller: create.seller, refreshKey })
+	const [state, setState] = useState<ArenaCreateAcceptanceState>(() => acceptanceStateFromCreate(create))
+	const [seededEventId, setSeededEventId] = useState(create.eventId)
+
+	// A republish re-signs the create to a **new** event id (its `created_at`
+	// changes, so its hash does). The previous create's conclusion — accepted,
+	// refused, or nothing read — is not this create's, so the panel starts
+	// reading the new one from scratch. Without this it would keep showing a
+	// refusal that names the event we just replaced, and would stop polling.
+	if (seededEventId !== create.eventId) {
+		setSeededEventId(create.eventId)
+		setState(acceptanceStateFromCreate(create))
+	}
 
 	// The lot the read delivered, if any. `resolveArenaLot` is the route's own
 	// resolver, so this panel cannot disagree with the lot page about which lot a
@@ -91,14 +119,26 @@ export function CreateAcceptancePanel({ create, onOpenListing, onBack }: CreateA
 	}, [concluded])
 
 	const stepper = createAcceptanceStepper(state)
+	// The seller-facing phrase for this exact state, shared with the seller
+	// dashboard's "Your Auctions" list: any create the chain has not accepted
+	// (still reading, or refused) is unconfirmed and not on chain. The public
+	// `phaseLabel` copy is left alone: discovery surfaces say "Not accepted".
+	const notAccepted = state.phase !== 'accepted'
 
 	return (
 		<div className="flex flex-col gap-5" data-slot="arena-create-acceptance" data-phase={state.phase}>
 			<div className="space-y-1">
-				<h2 className="text-sm font-semibold text-text-high">The relays stored your listing</h2>
+				<div className="flex flex-wrap items-center gap-2">
+					<h2 className="text-sm font-semibold text-text-high">The relays stored your listing</h2>
+					{notAccepted && (
+						<span data-testid="arena-create-unconfirmed">
+							<StatusBadge status="unaccepted" tone="warning" label="Unconfirmed / Not On Chain" />
+						</span>
+					)}
+				</div>
 				<p className="text-xs text-text-mid">
-					A relay accepting the signed event is storage, not a listing. This waits for the chain’s own create-admission fact
-					(<span className="font-mono">arena.createadmit.v1</span>) — an auction the chain has not accepted is not listed.
+					A relay accepting the signed event is storage, not a listing. This waits for the chain’s own create-admission fact (
+					<span className="font-mono">arena.createadmit.v1</span>) — an auction the chain has not accepted is not listed.
 				</p>
 			</div>
 
@@ -106,8 +146,8 @@ export function CreateAcceptancePanel({ create, onOpenListing, onBack }: CreateA
 
 			{state.phase === 'published' && (
 				<p className="text-xs text-text-mid" data-testid="arena-create-still-reading">
-					Still reading the relays for the chain’s word on this listing ({create.coordinate}). This is not an acceptance, and
-					not a refusal: neither fact has arrived yet.
+					Still reading the relays for the chain’s word on this listing ({create.coordinate}). This is not an acceptance, and not a refusal:
+					neither fact has arrived yet.
 				</p>
 			)}
 
@@ -115,6 +155,18 @@ export function CreateAcceptancePanel({ create, onOpenListing, onBack }: CreateA
 				{state.phase === 'accepted' && (
 					<Button type="button" onClick={onOpenListing} data-testid="arena-create-open-listing">
 						Open the listing
+					</Button>
+				)}
+				{notAccepted && (
+					<Button type="button" variant="secondary" onClick={onRepublish} disabled={republishPending} data-testid="arena-create-republish">
+						{republishPending && (
+							<span
+								className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+								role="progressbar"
+								aria-label="Republish in progress"
+							/>
+						)}
+						Republish
 					</Button>
 				)}
 				<Button type="button" variant="secondary" onClick={onBack} data-testid="arena-create-back">

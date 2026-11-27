@@ -29,7 +29,6 @@ platform/web/routes/collection.$collectionId.tsx|raw-palette|2
 platform/web/routes/community.index.tsx|raw-palette|8
 platform/web/routes/posts.$postId.tsx|raw-palette|1
 platform/web/routes/setup.tsx|raw-palette|6
-ui/auction/arena/create-stepper.tsx|raw-palette|6
 ui/auth/nostr-connect-qr-view.tsx|parked-scheme-white|1
 ui/community/social-lists.tsx|parked-caller-surface|1
 ui/migration/migration-progress-dialog.tsx|parked-scrim|1

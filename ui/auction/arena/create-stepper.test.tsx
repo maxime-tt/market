@@ -77,6 +77,40 @@ describe('CreateAcceptanceStepper — the presenter states what the derivation c
 		expect(markup).toContain('data-step="accept" data-status="active"')
 	})
 
+	test('the active step spins instead of showing its number', () => {
+		const markup = html({ phase: 'published', ...FACTS })
+		// The in-progress circle carries the same animated indicator as the bid
+		// stepper, named by the step it belongs to.
+		expect(markup).toContain('animate-spin')
+		expect(markup).toContain('role="progressbar"')
+		expect(markup).toContain('aria-label="Chain acceptance in progress"')
+		// The number it used to render (`2`, the accept step's index) is gone.
+		expect(markup).not.toContain('>2<')
+	})
+
+	test('done and failed steps still show their glyph, never a spinner', () => {
+		const accepted = html({ phase: 'accepted', acceptedHeight: 4_210, ...FACTS })
+		expect(accepted).toContain('✓')
+		expect(accepted).not.toContain('animate-spin')
+
+		const refused = html({ phase: 'refused', reason: 'title required (max 120 chars)', ...FACTS })
+		expect(refused).toContain('✕')
+		expect(refused).not.toContain('animate-spin')
+	})
+
+	test('no step renders a raw palette class — the circles use theme tokens', () => {
+		for (const state of [
+			{ phase: 'published', ...FACTS },
+			{ phase: 'accepted', acceptedHeight: 4_210, ...FACTS },
+			{ phase: 'refused', reason: 'title required (max 120 chars)', ...FACTS },
+		] as ArenaCreateAcceptanceState[]) {
+			const markup = html(state)
+			expect(markup).not.toContain('emerald-')
+			expect(markup).not.toContain('red-')
+			expect(markup).not.toContain('amber-')
+		}
+	})
+
 	test('an accepted create renders both steps done and complete', () => {
 		const markup = html({ phase: 'accepted', acceptedHeight: 4_210, ...FACTS })
 		expect(markup).toContain('data-complete="true"')

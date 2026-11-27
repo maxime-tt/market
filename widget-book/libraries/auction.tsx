@@ -32,8 +32,9 @@ import {
 	AuctionTechnicalRow,
 } from '@ui/auction/auction-detail-views'
 import { ArenaLotView, type ArenaLotBidProps } from '@ui/auctions/arena-lot/arena-lot-view'
+import { CreateAcceptanceStepper, createAcceptanceStepper } from '@ui/auction/arena/create-stepper'
 import { arenaRequiredRaise } from '@sdk/commerce/auctions/arena'
-import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
+import type { ArenaAuctionDetailModel, ArenaCreateAcceptanceState } from '@sdk/commerce/auctions/arena'
 import type { WidgetLibrary } from '../libraries'
 
 /**
@@ -585,6 +586,32 @@ function ArenaLotDemo({ model, now, blocked }: { model: ArenaAuctionDetailModel;
 			renderName={arenaRenderName}
 			bid={bid}
 		/>
+	)
+}
+
+/**
+ * The create-acceptance stepper's whole life, literal: still reading (the
+ * acceptance step spins), accepted (both steps done), and refused (the chain's
+ * words). Rendered stacked so the owner sees all three states at once.
+ */
+function CreateAcceptanceStepperDemo() {
+	const facts = {
+		eventId: 'create-stepper-demo',
+		coordinate: '1440:demo-seller:lot-demo',
+		acceptedBy: ['wss://relay.one', 'wss://relay.two'],
+		totalRelays: 3,
+	}
+	const states: ArenaCreateAcceptanceState[] = [
+		{ phase: 'published', ...facts },
+		{ phase: 'accepted', acceptedHeight: 4_210, ...facts },
+		{ phase: 'refused', reason: 'title required (max 120 chars)', ...facts },
+	]
+	return (
+		<div className="flex max-w-md flex-col gap-6">
+			{states.map((state) => (
+				<CreateAcceptanceStepper key={state.phase} stepper={createAcceptanceStepper(state)} />
+			))}
+		</div>
 	)
 }
 
@@ -1230,6 +1257,10 @@ export const auction: WidgetLibrary = {
 					/>
 				</div>
 			),
+		},
+		{
+			name: 'CreateAcceptanceStepper',
+			render: () => <CreateAcceptanceStepperDemo />,
 		},
 	],
 }

@@ -30,6 +30,7 @@ import { PRODUCT_CATEGORIES } from '@sdk/config/constants'
 import { authStore } from '@platform/web/auth/authStore'
 import {
 	usePublishAuctionMutation,
+	useRepublishAuctionMutation,
 	useArenaCreateRules,
 	type AuctionFormData,
 	type AuctionV4vSplitRowInput,
@@ -39,6 +40,7 @@ import { CreateAcceptancePanel, type PublishedAuctionCreate } from '@platform/we
 import { Input } from '@ui/primitives/input'
 import { Label } from '@ui/primitives/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/primitives/select'
+import type { ArenaCreatePublishResult } from '@sdk/commerce/auctions/arena'
 import { useNavigate } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { ArrowLeft, Trash2 } from 'lucide-react'
@@ -69,6 +71,63 @@ const INITIAL_FORM: AuctionFormData = {
 }
 
 const TAB_ORDER: AuctionTab[] = ['name', 'auction', 'category', 'image', 'split']
+
+/**
+ * The `published` facts a publish result describes, addressed to the seller who
+ * signed it. One mapping for both the first publish and a republish, so the
+ * acceptance panel always watches the **current** event's identity.
+ */
+export function publishedCreateFromResult(result: ArenaCreatePublishResult, seller: string): PublishedAuctionCreate {
+	return {
+		eventId: result.eventId,
+		coordinate: result.coordinate,
+		acceptedBy: result.acceptedBy,
+		totalRelays: result.totalRelays,
+		d: result.d,
+		seller,
+	}
+}
+
+/**
+ * The republish wiring the acceptance panel's button needs. The panel is
+ * presentational (`ui/AGENTS.md`): it owns no mutation, so the host runs the
+ * create's own publish path again and hands the panel the **new** event's facts.
+ *
+ * A republish copies the stored create's tags and content **verbatim** and
+ * re-signs with a fresh `created_at`, so the lot address (`d`, `seller`) is
+ * unchanged while the event id is not — which is why the new identity matters:
+ * `nextCreateAcceptanceState` keys a kind-1450 refusal on the create event id,
+ * and a refusal that named the replaced event must not fail the new one.
+ *
+ * It restores the auction **root** exactly as first published; it corrects
+ * nothing. If the chain has in fact already rooted this coordinate, its own
+ * rules refuse a second root ("update must reference the auction root") and it
+ * publishes that refusal, which the panel then reads by the new event id.
+ *
+ * Success and failure are toasts from the mutation itself
+ * (`useRepublishAuctionMutation`'s `onSuccess`/`onError`, the same shape as
+ * `usePublishAuctionMutation`); this hook only maps a success onto `published`.
+ */
+export function useAuctionRepublish(
+	published: PublishedAuctionCreate | null,
+	setPublished: (create: PublishedAuctionCreate) => void,
+): { onRepublish: () => void; republishPending: boolean } {
+	const republish = useRepublishAuctionMutation()
+	const onRepublish = () => {
+		if (published === null) return
+		republish
+			.mutateAsync({ seller: published.seller, d: published.d })
+			.then((result) => {
+				setPublished(publishedCreateFromResult(result, published.seller))
+			})
+			.catch(() => {
+				// The mutation's own `onError` surfaces the failure (toast). Keeping the
+				// panel on the first create and re-enabling the button is all that is
+				// left: a failed republish changed nothing.
+			})
+	}
+	return { onRepublish, republishPending: republish.isPending }
+}
 
 const VALIDATION_FIELD_LABELS: Record<AuctionPublishValidationField, string> = {
 	auctionId: 'Auction id',
@@ -367,6 +426,9 @@ export function AuctionFormContent() {
 	 * still the thing on screen.
 	 */
 	const [published, setPublished] = useState<PublishedAuctionCreate | null>(null)
+	// The seller's "publish this create again" path. The panel is dumb; this hook
+	// runs the mutation and hands the panel the republished event's facts.
+	const { onRepublish, republishPending } = useAuctionRepublish(published, setPublished)
 	// The chain's own create rules (kind 1448), read from the relay: the
 	// pre-flight is the chain's rules, never a second hardcoded copy. `null`
 	// until a reading arrives, and a `null` rule is not checked.
@@ -502,14 +564,7 @@ export function AuctionFormContent() {
 			// for the chain's own create-admission fact (`arena.createadmit.v1`) and
 			// says "still reading" until it (or a refusal) arrives. Navigating here
 			// would send the seller to a lot the app does not follow yet.
-			setPublished({
-				eventId: result.eventId,
-				coordinate: result.coordinate,
-				acceptedBy: result.acceptedBy,
-				totalRelays: result.totalRelays,
-				d: result.d,
-				seller: userPubkey,
-			})
+			setPublished(publishedCreateFromResult(result, userPubkey))
 		} catch (error) {
 			console.error('Failed to submit auction form:', error)
 			setPublishError(error instanceof Error ? error.message : String(error))
@@ -533,6 +588,8 @@ export function AuctionFormContent() {
 		return (
 			<CreateAcceptancePanel
 				create={published}
+				onRepublish={onRepublish}
+				republishPending={republishPending}
 				onOpenListing={() => {
 					closeSheet()
 					navigate({ to: '/auctions/$auctionId', params: { auctionId: published.d }, search: { seller: published.seller } })

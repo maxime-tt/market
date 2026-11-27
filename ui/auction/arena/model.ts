@@ -160,6 +160,21 @@ export function phaseLabel(phase: ArenaAuctionPhase): string {
 	return ARENA_UNKNOWN_END_LABEL
 }
 
+/**
+ * The **seller-scoped** label for a lot's phase. It differs from
+ * {@link phaseLabel} in exactly one case: a create the chain has not admitted
+ * is *this seller's* unfinished listing. The public word for it ("Not
+ * accepted") is the reader's fact about someone else's lot; the seller's own
+ * list says the plainer truth — the create is published but the chain has not
+ * taken it yet ("Unconfirmed / Not On Chain"). Every other phase delegates, so
+ * the two labels cannot drift.
+ *
+ * The shared {@link phaseLabel} copy must not change: public surfaces keep it.
+ */
+export function sellerPhaseLabel(phase: ArenaAuctionPhase): string {
+	return phase === 'unaccepted' ? 'Unconfirmed / Not On Chain' : phaseLabel(phase)
+}
+
 export function phaseTone(phase: ArenaAuctionPhase): StatusTone {
 	if (phase === 'open') return 'success'
 	if (phase === 'ended') return 'neutral'

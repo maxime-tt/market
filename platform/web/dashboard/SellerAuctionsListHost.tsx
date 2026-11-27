@@ -18,6 +18,15 @@
  * `arenaListSortOptions`, `arenaListPartialNotice`), and only the empty
  * sentences are seller-scoped. There is no second read and no second projection.
  *
+ * ## The one gate that differs, and why
+ *
+ * The shared projection drops a coordinate the chain has not admitted, because
+ * discovery only follows what the chain accepted. This page opts in
+ * (`includeUnaccepted: true`): a create the chain has not taken is exactly the
+ * listing *this* page exists to show — the seller's own lot that never reached
+ * the chain — and the one it offers a **Republish** for. Every public caller
+ * keeps the drop.
+ *
  * ## Honesty, carried over unchanged
  *
  * The read state is a prop and is never re-derived: `loading` claims no count,
@@ -36,6 +45,8 @@ import {
 import { CatalogueCards } from '@ui/auctions/catalogue/catalogue-view'
 import { AuctionFiltersView } from '@ui/auction/auction-list-views'
 import type { ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
+import { sellerPhaseLabel } from '@ui/auction/arena/model'
+import { useRepublishAuctionMutation } from '@platform/web/auctions/auctionPublish'
 import { Button } from '@ui/wrappers/button'
 import { sellerAuctionHref } from '@platform/web/dashboard/sellerAuctionHref'
 
@@ -100,6 +111,41 @@ export function sellerListEmptyMessage(status: ArenaSurfaceStatus): SellerListMe
 }
 
 // =========================================================================
+// The one repair — a lot the chain never took
+// =========================================================================
+
+/**
+ * Re-publish a lot the chain has not admitted, as a card action.
+ *
+ * The mutation is `auctionPublish.ts`'s (`useRepublishAuctionMutation`): it reads
+ * the seller's root 1440 create for `d` and offers it to the relays again with a
+ * fresh `created_at`. This component only wires it to a button and shows the
+ * canonical pending state; the hook's own invalidation of `auctionKeys` refetches
+ * this list, so the lot re-reads here if the chain admits it.
+ *
+ * The chain is the arbiter, not this button. `createAdmit === null` also covers a
+ * create the chain refused or is still propagating, and if the chain has already
+ * rooted the coordinate its own rules refuse a second root — it publishes that
+ * refusal, the hook surfaces it, and the rejection is swallowed here so a refused
+ * republish is a message rather than an unhandled rejection.
+ */
+function SellerRepublishButton({ seller, d }: { seller: string; d: string }) {
+	const { mutateAsync, isPending } = useRepublishAuctionMutation()
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			pending={isPending}
+			onClick={() => {
+				void mutateAsync({ seller, d }).catch(() => {})
+			}}
+		>
+			Republish
+		</Button>
+	)
+}
+
+// =========================================================================
 // The host
 // =========================================================================
 
@@ -143,6 +189,10 @@ export function SellerAuctionsListHost({
 		status,
 		sort,
 		hideEnded,
+		// The seller's own list is the one place an unadmitted create belongs: it
+		// is the seller's listing that has not reached the chain. Every public
+		// caller keeps the shared drop.
+		includeUnaccepted: true,
 		divergences: scoped?.verdictDivergence,
 	})
 
@@ -182,6 +232,8 @@ export function SellerAuctionsListHost({
 						relayHealth={relayHealth}
 						now={now}
 						hrefFor={(card) => sellerAuctionHref(card.d, card.seller)}
+						phaseLabelFor={sellerPhaseLabel}
+						actionsFor={(card) => (card.phase === 'unaccepted' ? <SellerRepublishButton seller={seller} d={card.d} /> : null)}
 					/>
 				</>
 			) : filteredToNothing ? (
