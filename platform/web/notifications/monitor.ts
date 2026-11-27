@@ -25,6 +25,18 @@ import { produceAppNotification, reconcileAppNotificationCounts } from './produc
 import { readMarks } from './readMarks'
 import type { AppNotificationEvent } from './rules'
 import {
+	auctionBidFeedItem,
+	auctionCommentFeedItem,
+	auctionPhaseFeedItem,
+	messageFeedItem,
+	orderEventFeedItem,
+	outbidFeedItem,
+	productCommentFeedItem,
+	verdictFeedItem,
+	type NotificationFeedItem,
+} from './feed'
+import { notificationFeedActions } from './feedStore'
+import {
 	PRODUCT_KIND,
 	getSellerProductNotificationScope,
 	registerSellerProductNotificationScope,
@@ -288,6 +300,8 @@ export const useNotificationMonitor = () => {
 
 		// Mark as monitoring to prevent duplicate subscriptions
 		isMonitoringRef.current = true
+		// The feed is a projection of this session's reads (ADR-0054 §1): start empty, refill below.
+		notificationFeedActions.clear()
 
 		console.log('[NotificationMonitor] Starting notification monitoring for user:', user.pubkey)
 
@@ -393,14 +407,18 @@ export const useNotificationMonitor = () => {
 			if (phaseWindow.startAt > readMarks.getLastSeenAuctionLive(auctionKey)) {
 				scheduleAt(phaseWindow.startAt, scheduledAuctionLiveKeys, () => {
 					console.log('[NotificationMonitor] Seller auction went live:', auctionKey)
-					produceAppNotification({ kind: 'auction-live', auctionKey, createdAt: nowSeconds() })
+					const createdAt = nowSeconds()
+					produceAppNotification({ kind: 'auction-live', auctionKey, createdAt })
+					notificationFeedActions.upsert(auctionPhaseFeedItem('auction-live', auctionKey, createdAt))
 				})
 			}
 
 			if (phaseWindow.cutoffAt !== null && phaseWindow.cutoffAt > readMarks.getLastSeenAuctionSettlementBegins(auctionKey)) {
 				scheduleAt(phaseWindow.cutoffAt, scheduledAuctionSettlementKeys, () => {
 					console.log('[NotificationMonitor] Seller auction entered settlement:', auctionKey)
-					produceAppNotification({ kind: 'auction-settlement', auctionKey, createdAt: nowSeconds() })
+					const createdAt = nowSeconds()
+					produceAppNotification({ kind: 'auction-settlement', auctionKey, createdAt })
+					notificationFeedActions.upsert(auctionPhaseFeedItem('auction-settlement', auctionKey, createdAt))
 				})
 			}
 		}
@@ -445,18 +463,11 @@ export const useNotificationMonitor = () => {
 					}
 				})
 
-				// Fetch recent purchase updates (orders where user is buyer)
-				const purchaseFilter: NDKFilter = {
-					kinds: [ORDER_PROCESS_KIND],
-					authors: [user.pubkey],
-					limit: 100,
-				}
-
-				const purchaseEvents = await ndk.fetchEvents(purchaseFilter)
-
-				// Filter for purchase updates (payment requests, status updates, shipping updates)
-				// Exclude order creation events since those are initiated by the buyer
-				const newPurchaseUpdates = Array.from(purchaseEvents).filter((event) => {
+				// Purchase updates (orders where the user is the buyer): the seller's type 2/3/4 events
+				// p-tag the buyer, so they are already in the `#p: [me]` order read above. The read this
+				// replaces asked for events AUTHORED by the user and then kept only those NOT authored by
+				// the user, so it was always empty (ADR-0054 §6).
+				const newPurchaseUpdates = Array.from(orderEvents).filter((event) => {
 					const typeTag = event.tags.find((tag) => tag[0] === 'type')
 					const isUpdate =
 						typeTag?.[1] === ORDER_MESSAGE_TYPE.PAYMENT_REQUEST ||
@@ -899,6 +910,42 @@ export const useNotificationMonitor = () => {
 				for (const event of newVerdictEvents) bulkEvents.push({ kind: 'bid-update', createdAt: event.created_at || nowForBulk })
 				reconcileAppNotificationCounts(appNotifications, bulkEvents)
 
+				// The feed (ADR-0054): one item per event this pass read. Orders, buyer updates and
+				// messages include read ones (the reads are bounded by `limit`); the auction families
+				// were read from their last-seen mark, so only unread ones are here.
+				const bulkFeed: (NotificationFeedItem | null)[] = []
+				for (const event of orderEvents) bulkFeed.push(orderEventFeedItem(event, user.pubkey, nowForBulk))
+				for (const event of messageEvents) bulkFeed.push(messageFeedItem(event, user.pubkey, nowForBulk))
+				for (const event of newSellerBidEvents) bulkFeed.push(auctionBidFeedItem(event, sellerAuctionKeyForBid(event), nowForBulk))
+				for (const event of newSellerLiveChatEvents) {
+					const auctionKey = resolveScopedKeyFromLookups(getTagValues(event, ['a', 'A']), [sellerAuctionKeyByLiveActivityCoordinate])
+					bulkFeed.push(auctionCommentFeedItem(event, auctionKey, 'live-chat', nowForBulk))
+				}
+				for (const event of newSellerAuctionCommentEvents) {
+					const auctionKey = resolveScopedKeyFromLookups(getTagValues(event, ['a', 'A', 'e', 'E']), [
+						sellerAuctionKeyByCoordinate,
+						sellerAuctionKeyByEventId,
+						sellerAuctionKeyByRootEventId,
+					])
+					bulkFeed.push(auctionCommentFeedItem(event, auctionKey, 'thread', nowForBulk))
+				}
+				for (const event of newSellerProductCommentEvents) {
+					const productKey = resolveScopedKeyFromLookups(getTagValues(event, ['a', 'A', 'e', 'E']), [
+						sellerProductKeyByCoordinate,
+						sellerProductKeyByEventId,
+					])
+					bulkFeed.push(productCommentFeedItem(event, productKey, nowForBulk))
+				}
+				for (const auctionKey of Object.keys(unseenAuctionLiveCountsByAuction)) {
+					bulkFeed.push(auctionPhaseFeedItem('auction-live', auctionKey, nowForBulk))
+				}
+				for (const auctionKey of Object.keys(unseenAuctionSettlementBeginsCountsByAuction)) {
+					bulkFeed.push(auctionPhaseFeedItem('auction-settlement', auctionKey, nowForBulk))
+				}
+				for (const { event, binding } of newHigherBidEvents) bulkFeed.push(outbidFeedItem(event, binding.coordinate, nowForBulk))
+				for (const event of newVerdictEvents) bulkFeed.push(verdictFeedItem(event, arenaVerdictKey(event, watchedLots), nowForBulk))
+				notificationFeedActions.upsert(...bulkFeed)
+
 				console.log('[NotificationMonitor] Initial counts:', {
 					orders: newOrders.length,
 					messages: totalUnseenMessages,
@@ -939,6 +986,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New auction bid received:', event.id)
 					produceAppNotification({ kind: 'auction-bid', auctionKey, bidEventId: event.id, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(auctionBidFeedItem(event, auctionKey, nowSeconds()))
 				}
 
 				const handleWatchedBidEvent = (event: NDKEvent) => {
@@ -959,6 +1007,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New higher bid on watched auction:', event.id)
 					produceAppNotification({ kind: 'bid-update', createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(outbidFeedItem(event, binding.coordinate, nowSeconds()))
 				}
 
 				/**
@@ -991,6 +1040,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New live chat comment on seller auction:', event.id)
 					produceAppNotification({ kind: 'auction-comment', auctionKey, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(auctionCommentFeedItem(event, auctionKey, 'live-chat', nowSeconds()))
 				}
 
 				const subscribeSellerLiveActivityCoordinate = (liveActivityCoordinate: string) => {
@@ -1080,6 +1130,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New thread comment on seller auction:', event.id)
 					produceAppNotification({ kind: 'auction-thread-comment', auctionKey, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(auctionCommentFeedItem(event, auctionKey, 'thread', nowSeconds()))
 				}
 
 				const handleSellerProductCommentEvent = (event: NDKEvent) => {
@@ -1094,6 +1145,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New thread comment on seller product:', event.id)
 					produceAppNotification({ kind: 'product-comment', productKey, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(productCommentFeedItem(event, productKey, nowSeconds()))
 				}
 
 				const subscribeSellerProductScope = (tagName: ProductScopeTag, value: string) => {
@@ -1146,10 +1198,12 @@ export const useNotificationMonitor = () => {
 					if (!event.id || seenVerdictEventIds.has(event.id)) return
 					seenVerdictEventIds.add(event.id)
 					if (event.pubkey === user.pubkey || !isNewBidUpdate(event)) return
-					if (!arenaVerdictKey(event, watchedLots)) return
+					const verdictKey = arenaVerdictKey(event, watchedLots)
+					if (!verdictKey) return
 
 					console.log('[NotificationMonitor] New verdict on watched auction:', event.id)
 					produceAppNotification({ kind: 'bid-update', createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(verdictFeedItem(event, verdictKey, nowSeconds()))
 				}
 
 				const handleOwnAuctionEvent = (event: NDKEvent) => {
@@ -1296,6 +1350,7 @@ export const useNotificationMonitor = () => {
 				if (isNewOrder(event)) {
 					console.log('[NotificationMonitor] New order received:', event.id)
 					produceAppNotification({ kind: 'order', createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(orderEventFeedItem(event, user.pubkey, nowSeconds()))
 				}
 			}
 		})
@@ -1320,6 +1375,7 @@ export const useNotificationMonitor = () => {
 			if (senderPubkey !== user.pubkey && isNewMessage(event, senderPubkey)) {
 				console.log('[NotificationMonitor] New message received from:', senderPubkey)
 				produceAppNotification({ kind: 'message', pubkey: senderPubkey, createdAt: event.created_at || nowSeconds() })
+				notificationFeedActions.upsert(messageFeedItem(event, user.pubkey, nowSeconds()))
 			}
 		})
 
@@ -1353,6 +1409,7 @@ export const useNotificationMonitor = () => {
 						if (isNewPurchaseUpdate(event)) {
 							console.log('[NotificationMonitor] Purchase update received:', typeTag[1], event.id)
 							produceAppNotification({ kind: 'order-update', createdAt: event.created_at || nowSeconds() })
+							notificationFeedActions.upsert(orderEventFeedItem(event, user.pubkey, nowSeconds()))
 						}
 						break
 					case ORDER_MESSAGE_TYPE.ORDER_CREATION:
@@ -1376,6 +1433,7 @@ export const useNotificationMonitor = () => {
 			})
 			subscriptionsRef.current = []
 			isMonitoringRef.current = false
+			notificationFeedActions.clear()
 		}
 	}, [user?.pubkey])
 }

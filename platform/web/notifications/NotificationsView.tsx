@@ -1,26 +1,56 @@
 /**
- * platform/web/notifications/NotificationsView.tsx — the notifications ledger, one view at two depths
- * (ADR-0049 §8: a glance is a panel, an engagement is a screen).
+ * platform/web/notifications/NotificationsView.tsx — the notification feed, one view at two depths
+ * (ADR-0049 §8: a glance is a panel, an engagement is a screen; ADR-0054: the feed and its actions).
  *
- * The account menu opens this as a panel; `/notifications` mounts the same component as a screen. The rows,
- * the counts and the clear behaviour are identical at both depths — `depth` only changes the density — so the
- * two surfaces cannot drift into two lists. Every count is the derived counter the sidebar badge already
- * reads (`appUnseenCounts`), and every Clear is the `readMarks` method that family already pairs with; this
- * view adds no counter of its own.
+ * The account menu mounts this as a panel; `/notifications` and `/dashboard/home/notifications` mount it as a
+ * screen. Both render the same `NotificationFeedView` (`ui/notifications`) over the same data, so the two
+ * cannot drift; `depth` only changes density. The panel is the cart drawer's size and lists every item,
+ * scrolling inside the account menu (ADR-0054 §5).
  *
- * It is data-bound (`platform/web/`): the ledger is read live through the shared binding, so a Clear updates
- * the sidebar's badge in the same tick. The row table and the `count` functions are pure data so they can be
- * unit-tested without React or a store.
- *
- * The row labels are the sidebar's own item titles, so the two surfaces name the same destination the same
- * way. The five auction counters share one destination ("Auctions"), so each carries a `description` naming
- * the family it clears.
+ * What it binds:
+ * - **Items** from the feed store (`feedStore.ts`) plus queued auction wins, projected live from the active
+ *   queue so the win modal and the feed cannot disagree.
+ * - **Read state** from the ledger's read marks (`lastSeenFor`); the component subscribes to the ledger so a
+ *   mark moving anywhere (a destination page, Mark read) re-renders it in the same tick.
+ * - **Counts** — the header total is the ledger's `unseenTotal`, never a count of the feed's own (ADR-0049 §8).
+ *   Chips count unread feed items per category.
+ * - **Mark read** — the `readMarks` methods of the active category, through `notificationRows`.
+ * - **Commands** — `confirm-order` / `mark-received`, which re-read the order before publishing
+ *   (`feedCommands.ts`). The order read and publish modules load on first use.
  */
-import { Link } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
+import { useMemo, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import type { AuctionWonPayload } from '@sdk/commerce/auctions/arena'
+import { orderKeys } from '@sdk/core/query/queryKeyFactory'
 import type { NavBadgeKey } from '@ui/nav/model'
-import { cn } from '@ui/utils/cn'
+import {
+	NotificationFeedView,
+	type NotificationFeedActionView,
+	type NotificationFeedRowView,
+} from '@ui/notifications/notification-feed-view'
+import { authStore } from '@platform/web/auth/authStore'
+import type { AppRouterContext } from '@platform/web/router-utils'
 import { appNotificationsBinding } from './binding'
+import {
+	auctionWonFeedItem,
+	categoryOf,
+	FEED_FILTERS,
+	formatRelativeTime,
+	isFeedItemUnread,
+	matchesFilter,
+	mergeFeedItems,
+	notificationActionsFor,
+	presentFeedItem,
+	unreadCountsByFilter,
+	type FeedCategory,
+	type FeedCommand,
+	type FeedFilter,
+	type NotificationFeedItem,
+} from './feed'
+import { FeedCommandRefused, runFeedCommand } from './feedCommands'
+import { notificationFeedStore } from './feedStore'
 import { readMarks } from './readMarks'
 import { appUnseenCounts, type AppUnseenCounts } from './selectors'
 
@@ -28,33 +58,34 @@ import { appUnseenCounts, type AppUnseenCounts } from './selectors'
 export type NotificationDepth = 'panel' | 'screen'
 
 /**
- * One ledger row: a badge key, the destination it leads to, the derived counter it reads and the read-mark
- * action that clears it. Pure data — `count` takes the derived counters so it never touches React or a store.
+ * One ledger family: its badge key, the destination it leads to, the derived counter it reads, the read-mark
+ * action that clears it and the feed categories it belongs to. Pure data — the rows are the mapping from a
+ * chip's "Mark read" to the read marks, and from a family to its screen; they are no longer rendered as a list.
  */
 export interface NotificationRow {
-	/** The sidebar's badge key this row surfaces. */
+	/** The sidebar's badge key this family feeds. */
 	key: NavBadgeKey
-	/** The sidebar's own label for the destination, so the two surfaces name it the same way. */
+	/** The sidebar's own label for the destination. */
 	label: string
 	/** Which family of the shared destination this row clears (the five auction counters). */
 	description?: string
 	/** The screen this counter belongs to. */
 	href: string
+	/** The feed categories this family's read mark covers. Purchases covers both orders and shipping (ADR-0054 §2). */
+	categories: readonly FeedCategory[]
 	/** Read the derived counter for this family from `appUnseenCounts`. */
 	count: (counts: AppUnseenCounts) => number
 	/** Zero this family's count and move its read mark — the corresponding `readMarks` method. */
 	clear: () => void
 }
 
-/**
- * The ten ledger rows, one per badge key feeding the sidebar. Exported so the mapping (counter → screen →
- * read mark) can be asserted directly, without rendering.
- */
+/** The ten ledger families, one per badge key feeding the sidebar. */
 export const notificationRows: readonly NotificationRow[] = [
 	{
 		key: 'unseenOrders',
 		label: 'Sales',
 		href: '/dashboard/home/sales',
+		categories: ['orders'],
 		count: (counts) => counts.unseenOrders,
 		clear: () => readMarks.markOrdersSeen(),
 	},
@@ -62,6 +93,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		key: 'unseenMessages',
 		label: 'Messages',
 		href: '/messages',
+		categories: ['messages'],
 		count: (counts) => counts.unseenMessages,
 		clear: () => readMarks.markMessagesSeen(),
 	},
@@ -69,6 +101,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		key: 'unseenPurchases',
 		label: 'Your Purchases',
 		href: '/purchases',
+		categories: ['orders', 'shipping'],
 		count: (counts) => counts.unseenPurchases,
 		clear: () => readMarks.markPurchasesSeen(),
 	},
@@ -76,6 +109,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		key: 'unseenProductThreadComments',
 		label: 'Products',
 		href: '/dashboard/catalog/products',
+		categories: ['products'],
 		count: (counts) => counts.unseenProductComments,
 		clear: () => readMarks.markProductCommentsSeen(),
 	},
@@ -83,6 +117,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		key: 'unseenBidUpdates',
 		label: 'Bids',
 		href: '/bids',
+		categories: ['bids'],
 		count: (counts) => counts.unseenBidUpdates,
 		clear: () => readMarks.markBidUpdatesSeen(),
 	},
@@ -91,6 +126,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		label: 'Auctions',
 		description: 'New bids',
 		href: '/dashboard/catalog/auctions',
+		categories: ['auctions'],
 		count: (counts) => counts.unseenAuctionBids,
 		clear: () => readMarks.markAuctionBidsSeen(),
 	},
@@ -99,6 +135,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		label: 'Auctions',
 		description: 'Live chat',
 		href: '/dashboard/catalog/auctions',
+		categories: ['auctions'],
 		count: (counts) => counts.unseenAuctionComments,
 		clear: () => readMarks.markAuctionCommentsSeen(),
 	},
@@ -107,6 +144,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		label: 'Auctions',
 		description: 'Comments',
 		href: '/dashboard/catalog/auctions',
+		categories: ['auctions'],
 		count: (counts) => counts.unseenAuctionEventComments,
 		clear: () => readMarks.markAuctionEventCommentsSeen(),
 	},
@@ -115,6 +153,7 @@ export const notificationRows: readonly NotificationRow[] = [
 		label: 'Auctions',
 		description: 'Now live',
 		href: '/dashboard/catalog/auctions',
+		categories: ['auctions'],
 		count: (counts) => counts.unseenAuctionLive,
 		clear: () => readMarks.markAuctionLiveSeen(),
 	},
@@ -123,78 +162,130 @@ export const notificationRows: readonly NotificationRow[] = [
 		label: 'Auctions',
 		description: 'Settlement begins',
 		href: '/dashboard/catalog/auctions',
+		categories: ['auctions'],
 		count: (counts) => counts.unseenAuctionSettlementBegins,
 		clear: () => readMarks.markAuctionSettlementBeginsSeen(),
 	},
 ]
+
+/** The ledger families a chip's "Mark read" clears. `all` clears every family. */
+export function rowsForFilter(filter: FeedFilter): readonly NotificationRow[] {
+	return filter === 'all' ? notificationRows : notificationRows.filter((row) => row.categories.includes(filter))
+}
+
+/** Render an in-app href through the router, carrying its query string as `search`. */
+function renderRouterLink(href: string, children: ReactNode, className: string): ReactNode {
+	const [path, query] = href.split('?')
+	const search = query ? Object.fromEntries(new URLSearchParams(query)) : undefined
+	return (
+		<Link to={path} search={search as never} className={className}>
+			{children}
+		</Link>
+	)
+}
 
 export interface NotificationsViewProps {
 	/** Which depth to render: the account-menu panel, or the `/notifications` screen. */
 	depth: NotificationDepth
 }
 
-/**
- * The ten ledger rows. Reads the shared ledger live; renders every row, dims a zero row and disables its
- * Clear. `unseenTotal` is the only aggregate shown, and only on the screen.
- */
 export function NotificationsView({ depth }: NotificationsViewProps) {
-	const ledgerCounts = useStore(appNotificationsBinding.store, (snapshot) => snapshot.ledger.counts)
-	const counts = appUnseenCounts(ledgerCounts)
 	const isPanel = depth === 'panel'
+	const router = useRouter()
+	const me = useStore(authStore, (state) => state.user?.pubkey ?? '')
+	const feedItems = useStore(notificationFeedStore, (state) => state.items)
+	const queue = useStore(appNotificationsBinding.store, (snapshot) => snapshot.active)
+	// Subscribing to the ledger is what re-renders the feed when a read mark moves; the getters below read it.
+	const ledger = useStore(appNotificationsBinding.store, (snapshot) => snapshot.ledger)
+	const [filter, setFilter] = useState<FeedFilter>('all')
+	const [pendingItemId, setPendingItemId] = useState<string | null>(null)
+
+	const items = useMemo(() => {
+		const wins: NotificationFeedItem[] = []
+		for (const notification of queue) {
+			if (notification.type !== 'auction-won') continue
+			const win = auctionWonFeedItem(notification.id, notification.payload as AuctionWonPayload, notification.createdAt)
+			if (win) wins.push(win)
+		}
+		return mergeFeedItems(feedItems, wins)
+	}, [feedItems, queue])
+
+	const ledgerCounts = appUnseenCounts(ledger.counts)
+	const chipCounts = unreadCountsByFilter(items, readMarks)
+	const visible = items.filter((item) => matchesFilter(item, filter))
+	const familyCount = rowsForFilter(filter).reduce((sum, row) => sum + row.count(ledgerCounts), 0)
+	const now = Math.floor(Date.now() / 1000)
+
+	const runCommand = async (itemId: string, command: FeedCommand, orderRef: string) => {
+		if (!me) {
+			toast.error('Sign in to act on this order.')
+			return
+		}
+		setPendingItemId(itemId)
+		try {
+			const [{ fetchOrderById }, { updateOrderStatus }] = await Promise.all([
+				import('@platform/web/orders/ordersQuery'),
+				import('@platform/web/orders/orderPublish'),
+			])
+			const result = await runFeedCommand(command, orderRef, {
+				me,
+				fetchOrder: (ref) => fetchOrderById(ref),
+				publishStatus: ({ orderEventId, status }) => updateOrderStatus({ orderEventId, status }),
+			})
+			toast.success(result.published === 'confirmed' ? 'Order confirmed' : 'Order marked received')
+			void (router.options.context as AppRouterContext | undefined)?.queryClient?.invalidateQueries({ queryKey: orderKeys.all })
+		} catch (error) {
+			if (error instanceof FeedCommandRefused) toast.error(error.message)
+			else toast.error(`Could not update the order: ${error instanceof Error ? error.message : String(error)}`)
+		} finally {
+			setPendingItemId(null)
+		}
+	}
+
+	const rows: NotificationFeedRowView[] = visible.map((item) => {
+		const { title, body } = presentFeedItem(item)
+		const actions: NotificationFeedActionView[] = notificationActionsFor(item).map((action) => {
+			if (action.kind === 'command') {
+				return {
+					id: action.id,
+					label: action.label,
+					primary: action.primary,
+					kind: 'button',
+					pending: pendingItemId === item.id,
+					disabled: pendingItemId !== null && pendingItemId !== item.id,
+					onSelect: () => void runCommand(item.id, action.command, action.orderRef),
+				}
+			}
+			return {
+				id: action.id,
+				label: action.label,
+				primary: action.primary,
+				kind: action.kind === 'external' ? 'external' : 'link',
+				href: action.href,
+			}
+		})
+		return {
+			id: item.id,
+			category: categoryOf(item),
+			title,
+			body: body || undefined,
+			timeLabel: formatRelativeTime(item.createdAt, now),
+			unread: isFeedItemUnread(item, readMarks),
+			actions,
+		}
+	})
 
 	return (
-		<div data-slot="notifications-view" data-depth={depth} className={cn('w-full', isPanel ? 'flex flex-col gap-0.5' : 'flex flex-col')}>
-			{!isPanel && (
-				<div className="flex items-center justify-between border-b border-border-default px-3 py-2 text-xs uppercase tracking-wide text-text-mid">
-					<span>Unseen</span>
-					<span className="tabular-nums" data-testid="notifications-total">
-						{counts.unseenTotal}
-					</span>
-				</div>
-			)}
-			{notificationRows.map((row) => {
-				const value = row.count(counts)
-				const empty = value <= 0
-				return (
-					<div
-						key={row.key}
-						data-testid={`notification-row-${row.key}`}
-						data-empty={empty ? 'true' : 'false'}
-						className={cn(
-							'flex items-center gap-2',
-							isPanel ? 'rounded-md px-2 py-1.5' : 'border-b border-border-default px-3 py-2.5 last:border-b-0',
-							empty && 'opacity-50',
-						)}
-					>
-						<Link
-							to={row.href}
-							data-testid={`notification-link-${row.key}`}
-							className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-						>
-							<span className={cn('block truncate text-text-high', isPanel ? 'text-xs' : 'text-sm')}>{row.label}</span>
-							{row.description && <span className="block truncate text-xs text-text-mid">{row.description}</span>}
-						</Link>
-						<span
-							className={cn('shrink-0 tabular-nums text-text-mid', isPanel ? 'text-xs' : 'text-sm')}
-							data-testid={`notification-count-${row.key}`}
-						>
-							{value}
-						</span>
-						<button
-							type="button"
-							disabled={empty}
-							onClick={row.clear}
-							data-testid={`notification-clear-${row.key}`}
-							className={cn(
-								'shrink-0 rounded-md border border-border-default px-2 py-0.5 text-xs text-text-mid transition-colors hover:bg-fill-ink hover:text-on-fill-ink disabled:cursor-not-allowed disabled:opacity-40',
-								isPanel && 'px-1.5 text-[10px]',
-							)}
-						>
-							Clear
-						</button>
-					</div>
-				)
-			})}
-		</div>
+		<NotificationFeedView
+			depth={depth}
+			filters={FEED_FILTERS.map(({ id, label }) => ({ id, label, count: chipCounts[id] }))}
+			activeFilter={filter}
+			onFilterChange={(id) => setFilter(id as FeedFilter)}
+			rows={rows}
+			totalUnseen={isPanel ? undefined : ledgerCounts.unseenTotal}
+			onMarkRead={() => rowsForFilter(filter).forEach((row) => row.clear())}
+			markReadDisabled={chipCounts[filter] === 0 && familyCount === 0}
+			renderLink={renderRouterLink}
+		/>
 	)
 }

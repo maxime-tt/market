@@ -136,6 +136,7 @@ afterAll(() => {
 const { act } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { AccountMenu } = await import('./AccountMenu')
+const { notificationFeedActions } = await import('@platform/web/notifications/feedStore')
 const { authStore } = await import('@platform/web/auth/authStore')
 // Loaded beside the menu's own module graph so the DOM globals are installed first.
 const { uiActions } = await import('@platform/web/app/uiStore')
@@ -160,6 +161,7 @@ async function renderMenu(): Promise<void> {
 		createRoute({ getParentRoute: () => rootRoute, path: '/dashboard/onboarding', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/purchases', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/messages', component: () => null }),
+		createRoute({ getParentRoute: () => rootRoute, path: '/messages/$pubkey', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/preferences', component: () => null }),
 		createRoute({ getParentRoute: () => rootRoute, path: '/profile/$profileId', component: () => null }),
@@ -355,10 +357,18 @@ describe('AccountMenu — the notifications panel', () => {
 		expect(element('notifications-panel')).not.toBeNull()
 		expect(content.contains(required('notifications-panel'))).toBe(true)
 
-		// The root rows left; the notifications rows arrived.
+		// The root rows left; the notification feed arrived (ADR-0054), filters first.
 		expect(element('profile-button')).toBeNull()
 		expect(element('notifications-button')).toBeNull()
-		expect(element('notification-row-unseenOrders')).not.toBeNull()
+		expect(element('notification-filter-all')).not.toBeNull()
+		expect(element('notification-filter-shipping')).not.toBeNull()
+
+		// The panel is the cart drawer's size (CartSheetContent's widths, full available height); the feed scrolls.
+		for (const size of ['w-[100vw]', 'sm:w-[85vw]', 'md:w-[55vw]', 'xl:w-[35vw]', 'h-(--radix-dropdown-menu-content-available-height)']) {
+			expect(content.className).toContain(size)
+		}
+		expect(content.className).not.toContain('w-64')
+		expect(required('notifications-panel-scroll').className).toContain('overflow-y-auto')
 		expect(element('notifications-see-all')).not.toBeNull()
 	})
 
@@ -374,6 +384,8 @@ describe('AccountMenu — the notifications panel', () => {
 		expect(element('profile-button')).not.toBeNull()
 		expect(element('notifications-button')).not.toBeNull()
 		expect(element('account-menu-content')).not.toBeNull()
+		// Back at the root, the menu returns to its own width.
+		expect(required('account-menu-content').className).toContain('w-64')
 	})
 
 	test('"See all" closes the menu and navigates to /notifications', async () => {
@@ -388,15 +400,22 @@ describe('AccountMenu — the notifications panel', () => {
 		expect(element('account-menu-content')).toBeNull()
 	})
 
-	test('following a row navigates and closes the menu', async () => {
-		await openNotificationsPanel()
+	test('following an item’s action link navigates and closes the menu', async () => {
+		const sender = 'c'.repeat(64)
+		notificationFeedActions.upsert({ type: 'message', id: 'msg-1', createdAt: 1, senderPubkey: sender, preview: 'hello' })
+		try {
+			await openNotificationsPanel()
+			expect(element('notification-item-msg-1')).not.toBeNull()
 
-		await act(async () => {
-			press(required('notification-link-unseenOrders'))
-		})
-		await flush()
+			await act(async () => {
+				press(required('notification-action-reply').querySelector('a') ?? required('notification-action-reply'))
+			})
+			await flush()
 
-		expect(currentRouter.state.location.pathname).toBe('/dashboard/home/sales')
-		expect(element('account-menu-content')).toBeNull()
+			expect(currentRouter.state.location.pathname).toBe(`/messages/${sender}`)
+			expect(element('account-menu-content')).toBeNull()
+		} finally {
+			notificationFeedActions.clear()
+		}
 	})
 })

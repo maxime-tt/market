@@ -103,6 +103,15 @@ const ARENA_SCOPE = 'arena-chrome'
 /** The menu surface, in widget tokens (the primitive's shadcn skin is merged before these). */
 const CONTENT_CLASS = cn(ARENA_SCOPE, 'w-64 min-w-0 border border-border-default bg-surface-raised p-1 text-text-high shadow-xl')
 
+/**
+ * The menu surface while the notifications panel is open: the cart drawer's widths (`CartSheetContent`:
+ * full width on phones, then 85vw / 55vw / 35vw), and every pixel of height Radix reports as available below
+ * the trigger. The content stops scrolling as a whole; the feed scrolls inside it, between the back row and
+ * "See all".
+ */
+const NOTIFICATIONS_CONTENT_CLASS =
+	'flex h-(--radix-dropdown-menu-content-available-height) w-[100vw] flex-col overflow-hidden sm:w-[85vw] md:w-[55vw] xl:w-[35vw]'
+
 /** One row: the token highlight instead of the primitive's `accent`. */
 const ITEM_CLASS =
 	'cursor-pointer rounded-md px-2 py-2 text-sm text-text-high focus:bg-fill-ink focus:text-on-fill-ink data-[highlighted]:bg-fill-ink data-[highlighted]:text-on-fill-ink'
@@ -288,7 +297,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 					data-testid="account-menu-content"
 					align="end"
 					sideOffset={8}
-					className={CONTENT_CLASS}
+					className={cn(CONTENT_CLASS, panel === 'notifications' && isAuthenticated && NOTIFICATIONS_CONTENT_CLASS)}
 					onCloseAutoFocus={(event) => {
 						if (!walletRequested.current) return
 						walletRequested.current = false
@@ -303,7 +312,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 						   the screen. */
 						<div
 							data-testid="notifications-panel"
-							className="flex flex-col"
+							className="flex min-h-0 flex-1 flex-col"
 							// A row is a real link; following one is an engagement, so the menu closes. The Clear
 							// buttons are not anchors, so clearing stays in place.
 							onClick={(event) => {
@@ -322,7 +331,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								<span>Notifications</span>
 								<RowCount count={unseenTotal} />
 							</DropdownMenuItem>
-							<div className="px-1 pb-1">
+							<div data-testid="notifications-panel-scroll" className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
 								<NotificationsView depth="panel" />
 							</div>
 							<DropdownMenuItem asChild className={cn(ITEM_CLASS, 'justify-center font-semibold')}>
