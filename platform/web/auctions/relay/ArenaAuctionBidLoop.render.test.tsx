@@ -330,10 +330,45 @@ mock.module('@platform/web/wallet/walletOps', () => ({
 	},
 }))
 
+// The escrow mint the funding pre-check reads its balance at. The balance is
+// large enough that the bid never detours into the Lightning top-up path: this
+// suite is about the render loop, not the invoice.
+const MINT = 'http://127.0.0.1:3338'
 const realCashuStore = await import('@platform/web/wallet/cashuStore')
 mock.module('@platform/web/wallet/cashuStore', () => ({
 	...realCashuStore,
-	cashuStore: { state: { manager: null } },
+	cashuStore: { state: { manager: null, balances: { [MINT]: 1_000_000 } } },
+}))
+
+// The funding pre-check reads the committed terms and resolves the escrow mint
+// before it decides whether a top-up is needed. Both are stubbed to answer at
+// once; the real reads are a relay round-trip and this suite has no relay.
+const realParamsRead = await import('@platform/web/auctions/relay/arenaParamsRead')
+mock.module('@platform/web/auctions/relay/arenaParamsRead', () => ({
+	...realParamsRead,
+	createWebArenaParamsRead: () => async () => ({
+		params: {
+			terms: {
+				mint_url: MINT,
+				keyset_id: 'keyset-1',
+				group_key: '02' + 'ab'.repeat(32),
+				keys: {},
+				settlement_safety_sec: 900,
+				bid_to_consensus_latency_sec: 15,
+				min_window_sec: 30,
+				max_window_sec: 3600,
+				min_duration_sec: 60,
+				max_duration_sec: 86400,
+				max_proofs: 64,
+				threshold: 3,
+			},
+		},
+	}),
+}))
+const realChainMint = await import('@platform/web/chainMint')
+mock.module('@platform/web/chainMint', () => ({
+	...realChainMint,
+	resolveEscrowMintUrl: async () => ({ ok: true, mintUrl: MINT, keysetId: 'keyset-1' }),
 }))
 
 // The escrow assembly is stubbed: this suite is about the render loop, not the

@@ -56,7 +56,7 @@ import {
 	toAuctionDetailModel,
 	toVerdictPanelModel,
 } from '@sdk/commerce/auctions/arena'
-import { collectArenaSurfacesRead } from './auctionSurfacesRead'
+import { collectArenaSurfacesRead, createArenaSurfacesReadAccumulator, type ArenaSurfacesReadState } from './auctionSurfacesRead'
 
 const SELLER_A = 'seller-alice'
 const BIDDER_ONE = 'bidder-one'
@@ -150,6 +150,11 @@ interface FakeRelayOptions {
 	 * what separates the read's **boundary** from its **deadline**.
 	 */
 	live?: boolean
+	/**
+	 * Events yielded **after** the caught-up marker — a live relay's late
+	 * delivery, the shape a page open on a lot must learn of without a reload.
+	 */
+	late?: NostrEventLike[]
 }
 
 function commitmentEvent(over: { height?: number; appHash?: string; validator?: string; time?: number | null } = {}): NostrEventLike {
@@ -281,6 +286,7 @@ function fakeRelay(url: string, options: FakeRelayOptions): ArenaRelayOpen {
 				return
 			}
 			yield { type: 'caught-up', info: { eose: [url], pending: [], complete: false } }
+			for (const event of options.late ?? []) yield { type: 'event', event }
 			if (options.live && !opts.signal?.aborted) {
 				const { promise, resolve } = Promise.withResolvers<void>()
 				opts.signal?.addEventListener('abort', () => resolve())
@@ -709,10 +715,18 @@ describe('divergenceFor', () => {
 	test('two relays reporting different outcomes produce a divergence on the real read', async () => {
 		const read = readFrom({
 			'wss://a': {
-				events: [createEvent({ id: 'create-1' }), makeCreateAdmitEvent(createEvent({ id: 'create-1' })), verdictEvent({ outcome: 'winner', validator: 'validator-one' })],
+				events: [
+					createEvent({ id: 'create-1' }),
+					makeCreateAdmitEvent(createEvent({ id: 'create-1' })),
+					verdictEvent({ outcome: 'winner', validator: 'validator-one' }),
+				],
 			},
 			'wss://b': {
-				events: [createEvent({ id: 'create-1' }), makeCreateAdmitEvent(createEvent({ id: 'create-1' })), verdictEvent({ outcome: 'cancelled', validator: 'validator-two' })],
+				events: [
+					createEvent({ id: 'create-1' }),
+					makeCreateAdmitEvent(createEvent({ id: 'create-1' })),
+					verdictEvent({ outcome: 'cancelled', validator: 'validator-two' }),
+				],
 			},
 		})
 		const snapshot = await read.snapshot()
@@ -974,8 +988,7 @@ describe('a refused lot: the panel and the lot page reach the chain’s own word
 					calls.push(filters)
 					const byD = filters.some((filter) => (filter['#d'] ?? []).includes(D))
 					const wantsRefusal =
-						held !== null &&
-						filters.some((filter) => (filter.kinds ?? []).includes(1450) && (filter['#e'] ?? []).includes(create.id))
+						held !== null && filters.some((filter) => (filter.kinds ?? []).includes(1450) && (filter['#e'] ?? []).includes(create.id))
 					const answer = byD ? [create] : wantsRefusal ? [held] : []
 					for (const event of answer) yield { type: 'event', event } as EventStreamItem<NostrEventLike>
 					yield { type: 'caught-up', info: { eose: [url], pending: [], complete: false } } as EventStreamItem<NostrEventLike>
@@ -1049,5 +1062,129 @@ describe('findAuction', () => {
 		const auction = snapshot.auctions[0]
 		expect(findAuction(snapshot, auction.coordinate)?.coordinate).toBe(auction.coordinate)
 		expect(findAuction(snapshot, `1440:${SELLER_A}:missing`)).toBeNull()
+	})
+})
+
+// =========================================================================
+// The live read — a lot page that stays subscribed
+// =========================================================================
+
+/**
+ * Await the **next progress report**, not a duration: the collector reports
+ * synchronously as items arrive, so a test that sleeps would be guessing at a
+ * race it can instead observe.
+ */
+function progressWatcher(): {
+	/** Wake every waiter: call from the collector's `onProgress`. */
+	report: () => void
+	/** Resolve once `predicate` holds — checked now, and again on every report. */
+	until: (predicate: () => boolean) => Promise<void>
+} {
+	const waiters: Array<() => void> = []
+	return {
+		report: () => {
+			for (const wake of waiters.splice(0)) wake()
+		},
+		until: async (predicate: () => boolean): Promise<void> => {
+			while (!predicate()) {
+				const { promise, resolve } = Promise.withResolvers<void>()
+				waiters.push(resolve)
+				await promise
+			}
+		},
+	}
+}
+
+describe('collectArenaSurfacesRead — live', () => {
+	test('an event delivered after the boundary is reported without a reopen', async () => {
+		const create = createEvent({ id: 'create-1' })
+		const lateBid = bidEvent({ amount: 250, pubkey: BIDDER_TWO })
+		const read = readFrom({ 'wss://a': { events: [create, makeCreateAdmitEvent(create)], late: [lateBid], live: true } }, 5000)
+		const controller = new AbortController()
+		const seen: ArenaSurfacesReadState[] = []
+		const reports = progressWatcher()
+		const collected = collectArenaSurfacesRead(read, {
+			signal: controller.signal,
+			live: true,
+			onProgress: (state) => {
+				seen.push(state)
+				reports.report()
+			},
+		})
+
+		await reports.until(() => seen.some((state) => state.snapshot?.auctions[0]?.bids.length === 1))
+		controller.abort()
+		const final = await collected
+
+		// The lot was reported first (the boundary), then the late bid — and the
+		// projection still holds both.
+		expect(final.snapshot?.auctions).toHaveLength(1)
+		expect(final.snapshot?.auctions[0].bids).toHaveLength(1)
+		expect(final.status).toBe('settled')
+		// The page is never sent back to "reading" once its boundary was crossed.
+		const firstSettled = seen.findIndex((state) => state.status === 'settled')
+		expect(firstSettled).toBeGreaterThanOrEqual(0)
+		expect(seen.slice(firstSettled).every((state) => state.status === 'settled')).toBe(true)
+		// ...and the statuses before it are the honest "still reading", never a verdict.
+		expect(seen.slice(0, firstSettled).every((state) => state.status === 'loading')).toBe(true)
+	})
+
+	test('a reopened read continues the page instead of restarting it', async () => {
+		const create = createEvent({ id: 'create-1' })
+		const accumulator = createArenaSurfacesReadAccumulator()
+
+		// The first read: the lot arrives and the boundary is crossed.
+		const firstSeen: ArenaSurfacesReadState[] = []
+		const firstReports = progressWatcher()
+		const firstController = new AbortController()
+		const firstRead = readFrom({ 'wss://a': { events: [create, makeCreateAdmitEvent(create)], live: true } }, 5000)
+		const first = collectArenaSurfacesRead(firstRead, {
+			signal: firstController.signal,
+			live: true,
+			accumulator,
+			onProgress: (state) => {
+				firstSeen.push(state)
+				firstReports.report()
+			},
+		})
+		await firstReports.until(() => firstSeen.at(-1)?.status === 'settled')
+		firstController.abort()
+		await first
+
+		// The reopen (a published bid, the settle poll, an identity transition): a
+		// fresh read that has not answered yet. The page must not blank.
+		const secondSeen: ArenaSurfacesReadState[] = []
+		const secondReports = progressWatcher()
+		const secondController = new AbortController()
+		const secondRead = readFrom({ 'wss://a': { events: [], live: true } }, 5000)
+		const second = collectArenaSurfacesRead(secondRead, {
+			signal: secondController.signal,
+			live: true,
+			accumulator,
+			onProgress: (state) => {
+				secondSeen.push(state)
+				secondReports.report()
+			},
+		})
+		await secondReports.until(() => secondSeen.length > 0)
+		secondController.abort()
+		const state = await second
+
+		expect(state.snapshot?.auctions).toHaveLength(1)
+		expect(state.status).toBe('settled')
+		// Every report of the reopened read still carries the lot: no report says
+		// "reading" for a boundary the page already crossed.
+		expect(secondSeen.length).toBeGreaterThan(0)
+		expect(secondSeen.every((report) => report.status === 'settled')).toBe(true)
+		expect(secondSeen.every((report) => report.snapshot?.auctions.length === 1)).toBe(true)
+	})
+
+	test('an aborted live read resolves instead of holding the surface open', async () => {
+		const read = readFrom({ 'wss://a': { events: [createEvent({ id: 'create-1' })], live: true } }, 5000)
+		const controller = new AbortController()
+		const collected = collectArenaSurfacesRead(read, { signal: controller.signal, live: true })
+		controller.abort()
+		const state = await collected
+		expect(state.snapshot).not.toBeNull()
 	})
 })

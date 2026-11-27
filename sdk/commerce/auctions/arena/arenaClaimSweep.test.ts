@@ -5,10 +5,10 @@
  * proven to be published through the injectable publisher the host wires.
  */
 import { describe, expect, test } from 'bun:test'
-import { Amount, createDLEQProof, getPubKeyFromPrivKey, hashToCurve, pointFromHex, type Proof } from '@cashu/cashu-ts'
+import { Amount, createDLEQProof, getPubKeyFromPrivKey, hashToCurve, pointFromHex, schnorrSignDigest, type Proof } from '@cashu/cashu-ts'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { finalizeEvent } from 'nostr-tools'
-import { arenaWalletPubkey } from './arenaBidFunding'
+import { arenaOutputBPoint, arenaSigAllDigest, arenaWalletPubkey } from './arenaBidFunding'
 import type { ArenaEscrowProof, ArenaOutcomeTemplate } from './arenaBidFunding'
 import type { ArenaReceiptClaimRecord } from './arenaReceiptClaims'
 import type { ParsedArenaReceipt } from './arenaReceiptsRead'
@@ -31,14 +31,36 @@ const KEYS = { '96': MINT_PUB }
 const R = '11'.repeat(32)
 const SECRET = JSON.stringify(['P2PK', { nonce: 'b'.repeat(64), data: W_PUB, tags: [['sigflag', 'SIG_INPUTS']] }])
 const B_POINT = hashToCurve(new TextEncoder().encode(SECRET)).add(pointFromHex(G).multiply(BigInt(`0x${R}`)))
-const ESCROW: ArenaEscrowProof[] = [{ id: KEYSET, amount: 96, secret: 'escrow-secret', C: '02' + 'cd'.repeat(32) }]
+const COMMITTEE_PRIV = bytesToHex(new Uint8Array(32).fill(3))
+const COMMITTEE_PUB = arenaWalletPubkey(COMMITTEE_PRIV)
+const NOW = 1_794_999_999
+const LOCKTIME = NOW + 600
+/** The one canonical 2-of-2 SIG_ALL escrow condition this bidder committed. */
+const ESCROW_SECRET = JSON.stringify([
+	'P2PK',
+	{
+		nonce: 'b'.repeat(64),
+		data: W_PUB,
+		tags: [
+			['locktime', String(LOCKTIME)],
+			['pubkeys', COMMITTEE_PUB],
+			['n_sigs', '2'],
+			['refund', W_PUB],
+			['sigflag', 'SIG_ALL'],
+		],
+	},
+])
+const ESCROW: ArenaEscrowProof[] = [{ id: KEYSET, amount: 96, secret: ESCROW_SECRET, C: '02' + 'cd'.repeat(32) }]
+const OUTPUT = { amount: 96, id: KEYSET, secret: SECRET, r: R }
+const DIGEST = arenaSigAllDigest(ESCROW, [{ amount: 96, B_: arenaOutputBPoint(OUTPUT) }])
+const COMMITTEE_SIG = schnorrSignDigest(DIGEST, COMMITTEE_PRIV)
 
 function template(): ArenaOutcomeTemplate {
 	return {
 		inputs: ESCROW,
-		outputs: [{ amount: 96, id: KEYSET, secret: SECRET, r: R }],
-		digest: 'd'.repeat(64),
-		bidder_signature: 'e'.repeat(128),
+		outputs: [OUTPUT],
+		digest: DIGEST,
+		bidder_signature: schnorrSignDigest(DIGEST, W_PRIV),
 	}
 }
 
@@ -92,6 +114,8 @@ function executeHost(mint: AuctionFundsMintAccess, published: ArenaSettlementCar
 		getExpectedMintUrl: () => MINT_URL,
 		getWalletMints: () => [MINT_URL],
 		getExpectedKeysetId: () => null,
+		getCommitteeGroupKey: () => COMMITTEE_PUB,
+		getChainTimeSec: () => NOW,
 		getCourierPubkey: () => W_PUB,
 		publishCarrier: async (draft) => {
 			published.push(
@@ -306,7 +330,7 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 				facts({
 					template: template(),
 					escrow: ESCROW,
-					committeeSignature: 'f'.repeat(128),
+					committeeSignature: COMMITTEE_SIG,
 					escrowUnspent: true,
 				}),
 			],
@@ -342,7 +366,7 @@ describe('runArenaClaimSweep — receipt → restore → swap', () => {
 				}),
 		})
 		const run = await runArenaClaimSweep(
-			[facts({ template: template(), escrow: ESCROW, committeeSignature: 'f'.repeat(128), escrowUnspent: true })],
+			[facts({ template: template(), escrow: ESCROW, committeeSignature: COMMITTEE_SIG, escrowUnspent: true })],
 			host,
 		)
 		expect(run.moves[0].strategy).toBe('restore')

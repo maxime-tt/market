@@ -34,6 +34,15 @@ interface DepositLightningModalHostProps {
 	 * The user pays the exact bid amount; no manual top-up mode.
 	 */
 	variant?: 'bid' | 'topup'
+	/**
+	 * Whether the invoice may be padded to cover the mint's Lightning fee.
+	 *
+	 * Defaults to the old rule (`allowedMints` present → pad), which exists for a
+	 * bid funded from scratch. A **top-up of a known shortfall** passes `false`:
+	 * the invoice must name exactly the sats the bid is missing, so the wallet
+	 * lands on the funding mint with the amount the escrow will demand.
+	 */
+	includeFeePadding?: boolean
 }
 
 type NwcDepositPaymentStatus = 'idle' | 'paying' | 'sent'
@@ -49,7 +58,11 @@ export function DepositLightningModalHost({
 	onPaymentAcknowledged,
 	onFundingFailed,
 	variant = 'topup',
+	includeFeePadding,
 }: DepositLightningModalHostProps) {
+	// The old rule is kept as the default: an allowlist means the deposit funds a
+	// bid from scratch, where a fee pad is wanted. An exact top-up overrides it.
+	const feePadding = includeFeePadding ?? !!allowedMints?.length
 	const { mints, defaultMint, depositInvoice, depositStatus, error: depositError } = useStore(cashuStore)
 	const { wallets, isInitialized: walletsInitialized, isLoading: walletsLoading, initialize: initializeWallets } = useWallets()
 	const [amount, setAmount] = useState('')
@@ -210,10 +223,8 @@ export function DepositLightningModalHost({
 
 		setIsGenerating(true)
 		resetNwcPaymentState()
-		void cashuActions
-			.startDeposit(amountNum, selectedMint, { includeFeePadding: !!allowedMints?.length })
-			.finally(() => setIsGenerating(false))
-	}, [isBidQuickView, open, selectedMint, depositInvoice, depositStatus, amount, allowedMints, resetNwcPaymentState])
+		void cashuActions.startDeposit(amountNum, selectedMint, { includeFeePadding: feePadding }).finally(() => setIsGenerating(false))
+	}, [isBidQuickView, open, selectedMint, depositInvoice, depositStatus, amount, feePadding, resetNwcPaymentState])
 
 	const handleConfirmCheckNow = async () => {
 		setIsCheckingDeposit(true)
@@ -239,9 +250,7 @@ export function DepositLightningModalHost({
 		setIsGenerating(true)
 		resetNwcPaymentState()
 		try {
-			await cashuActions.startDeposit(amountNum, selectedMint, {
-				includeFeePadding: !!allowedMints?.length,
-			})
+			await cashuActions.startDeposit(amountNum, selectedMint, { includeFeePadding: feePadding })
 		} finally {
 			setIsGenerating(false)
 		}

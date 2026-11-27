@@ -569,6 +569,10 @@ function ArenaLotDemo({ model, now, blocked }: { model: ArenaAuctionDetailModel;
 				},
 		blockedReason: blocked ? 'ended' : null,
 		amountInput: raw,
+		// The floor this demo offers as the placeholder, and the value as the bidder's own:
+		// `ArenaLotBidProps` distinguishes a typed value from a retained one.
+		prefill: String(minimum),
+		dirty: true,
 		onAmountChange: setAmount,
 		pending: false,
 		submission: { phase: 'idle' },

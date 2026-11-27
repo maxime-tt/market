@@ -53,6 +53,41 @@ export function isArenaBidSubmissionUnsuccessful(state: ArenaBidSubmissionState)
 	return state.phase === 'unpublished' || state.phase === 'failed'
 }
 
+/**
+ * Whether a submission has stopped moving — the one condition under which the
+ * amount field may be edited again and the floor copy may be judged.
+ *
+ * A bid that reached a relay but is not admitted yet is **not** terminal: the
+ * chain may still take it, so re-enabling the field (or re-judging its retained
+ * value against the floor the bid itself raised) would invite a second lock.
+ * `idle` is terminal because nothing is in flight. `not-accepted` and
+ * `infrastructure` are not: the panel keeps reading, and the admission fact may
+ * still arrive (`nextPublishedBidState`).
+ */
+export function isTerminalSubmission(phase: ArenaBidSubmissionState['phase']): boolean {
+	switch (phase) {
+		case 'idle':
+		case 'admitted':
+		case 'refused':
+		case 'unpublished':
+		case 'failed':
+			return true
+		default:
+			return false
+	}
+}
+
+/**
+ * The floor as a placeholder, in the words the surface already used
+ * (thousands separators). The **raw** `prefill` stays digit-only because it is
+ * fed to `checkArenaBid` as the effective input when the box is empty, so
+ * commas must never enter it; formatting happens at render only.
+ */
+export function formatPrefill(prefill: string): string {
+	const value = Number(prefill)
+	return prefill.trim() === '' || !Number.isFinite(value) ? '' : value.toLocaleString()
+}
+
 // =========================================================================
 // The submission stepper
 //
@@ -233,8 +268,20 @@ export interface ArenaBidPanelProps {
 	check: ArenaBidCheck | null
 	/** The check that blocks bidding regardless of the amount, e.g. `own-auction`; `null` when none does. */
 	blockedReason: ArenaBidBlockedReason | null
-	/** The typed bid, verbatim: the **position** the bidder means to hold, not the delta published. */
+	/**
+	 * The typed bid, verbatim: the **position** the bidder means to hold, not the
+	 * delta published. Empty when the bidder has not typed — the host no longer
+	 * folds the floor into this value, so an empty box means "use the floor".
+	 */
 	amountInput: string
+	/** The floor offered as the field's placeholder, in sats; `''` when unknown. */
+	prefill: string
+	/**
+	 * Whether the typed value differs from the value the last submission used.
+	 * Only a dirty value may be judged against the floor: the retained value of
+	 * an in-flight or admitted bid is the position that bid is raising.
+	 */
+	dirty: boolean
 	onAmountChange: (value: string) => void
 	/** True while a submission is in flight: the input and the button are both inert. */
 	pending: boolean
@@ -424,7 +471,11 @@ export function BidStepper({ stepper, className }: { stepper: ArenaBidStepper; c
 						)}
 					>
 						{step.status === 'active' ? (
-							<span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" role="progressbar" aria-label={`${step.label} in progress`} />
+							<span
+								className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+								role="progressbar"
+								aria-label={`${step.label} in progress`}
+							/>
 						) : step.status === 'done' ? (
 							'✓'
 						) : (
@@ -447,6 +498,8 @@ export function ArenaBidPanel({
 	check,
 	blockedReason,
 	amountInput,
+	prefill,
+	dirty,
 	onAmountChange,
 	pending,
 	submission,
@@ -455,12 +508,19 @@ export function ArenaBidPanel({
 	ref,
 }: ArenaBidPanelProps) {
 	const hardBlocked = blockedReason !== null
-	const invalid = check !== null && !check.allowed && !hardBlocked && amountInput.trim() !== ''
-	const disabled = hardBlocked || pending || check === null || !check.allowed
-	const floor = model !== null ? bidFloorLabel(model, check) : null
-	const invalidCopy = check !== null && !check.allowed && !hardBlocked ? bidBlockedCopy(check.reason, check) : null
+	const terminal = isTerminalSubmission(submission.phase)
+	// Judge the typed value only when the bidder changed it AND no submission is
+	// moving. The retained value of an in-flight bid is the position that bid is
+	// raising — re-judging it against the post-bid floor would claim a contradiction
+	// (at-or-below-own-position) about a bid the chain may be admitting.
+	const judge = dirty && terminal
+	const invalid = judge && check !== null && !check.allowed && !hardBlocked && amountInput.trim() !== ''
+	const disabled = hardBlocked || pending || !terminal || check === null || !check.allowed
+	const floor = model !== null && judge ? bidFloorLabel(model, check) : null
+	const invalidCopy = judge && check !== null && !check.allowed && !hardBlocked ? bidBlockedCopy(check.reason, check) : null
 	const line = submissionLine(submission)
 	const stepper = bidSubmissionStepper(submission)
+	const placeholder = formatPrefill(prefill)
 
 	return (
 		<section
@@ -497,10 +557,10 @@ export function ArenaBidPanel({
 						type="text"
 						inputMode="numeric"
 						autoComplete="off"
-						placeholder={check !== null && check.minimum !== null ? `${check.minimum.toLocaleString()}` : 'Amount'}
+						placeholder={placeholder !== '' ? placeholder : 'Amount'}
 						value={amountInput}
 						onChange={(event) => onAmountChange(event.target.value)}
-						disabled={hardBlocked || pending}
+						disabled={hardBlocked || pending || !terminal}
 						aria-invalid={invalid}
 						aria-describedby="arena-bid-floor"
 						className="pr-14"
@@ -518,9 +578,11 @@ export function ArenaBidPanel({
 				</Button>
 			</div>
 
-			<p id="arena-bid-floor" data-slot="arena-bid-floor" className="text-xs text-text-mid">
-				{floor ?? (readStatus === 'loading' ? 'Reading the auction’s terms from relays…' : 'No terms to state.')}
-			</p>
+			{(floor !== null || readStatus === 'loading') && (
+				<p id="arena-bid-floor" data-slot="arena-bid-floor" className="text-xs text-text-mid">
+					{floor ?? 'Reading the auction’s terms from relays…'}
+				</p>
+			)}
 
 			{invalidCopy !== null && (
 				<p role="alert" data-slot="arena-bid-invalid" className="text-xs text-error">

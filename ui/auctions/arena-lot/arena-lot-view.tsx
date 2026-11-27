@@ -31,8 +31,21 @@ import {
 	shortKey,
 } from '@ui/auction/arena/model'
 import type { ArenaAuctionDetailModel, ArenaLotMediaItem, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
-import { arenaRequiredRaise, bidBlockedCopy, type ArenaBidBlockedReason, type ArenaBidCheck, type ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
-import { bidButtonLabel, bidFloorLabel, bidSubmissionStepper, submissionLine } from '@ui/auction/arena/bid-panel'
+import {
+	arenaRequiredRaise,
+	bidBlockedCopy,
+	type ArenaBidBlockedReason,
+	type ArenaBidCheck,
+	type ArenaBidSubmissionState,
+} from '@sdk/commerce/auctions/arena'
+import {
+	bidButtonLabel,
+	bidFloorLabel,
+	bidSubmissionStepper,
+	formatPrefill,
+	isTerminalSubmission,
+	submissionLine,
+} from '@ui/auction/arena/bid-panel'
 
 // =========================================================================
 // Props
@@ -44,8 +57,12 @@ export interface ArenaLotBidProps {
 	viewer: string | null
 	check: ArenaBidCheck | null
 	blockedReason: ArenaBidBlockedReason | null
-	/** The typed bid — the **position** the bidder means to hold, not the delta published. */
+	/** The typed bid — the **position** the bidder means to hold, not the delta published. Empty when untouched. */
 	amountInput: string
+	/** The floor offered as the field's placeholder, in sats; `''` when unknown. */
+	prefill: string
+	/** Whether the typed value differs from the value the last submission used. */
+	dirty: boolean
 	onAmountChange: (value: string) => void
 	pending: boolean
 	submission: ArenaBidSubmissionState
@@ -53,6 +70,12 @@ export interface ArenaLotBidProps {
 	onSubmit: () => void
 	/** Publish this exact **position** at once (the swipe), through the same check and path. */
 	onSubmitAmount: (raw: string) => void
+	/**
+	 * The host-owned Lightning top-up dialog (the existing deposit host), or
+	 * `null`. It portals itself; rendering it here keeps the platform seam out
+	 * of this props-only view while the bid controller owns the invoice.
+	 */
+	depositModal?: ReactNode
 }
 
 export interface ArenaLotViewProps {
@@ -482,18 +505,21 @@ export function ArenaLotView({
 	// 5% fallback). It is a suggestion — the floor and every position-to-delta
 	// conversion are the check's.
 	const ladderStep =
-		model.topBidTotal !== null && model.minIncrementBps !== null
-			? arenaRequiredRaise(model.topBidTotal, model.minIncrementBps)
-			: null
+		model.topBidTotal !== null && model.minIncrementBps !== null ? arenaRequiredRaise(model.topBidTotal, model.minIncrementBps) : null
 	const ladder = bid === null ? [] : arenaLadder(bid.check, ladderStep)
 	const hardBlocked = bid !== null && bid.blockedReason !== null
 	// Closed for good: the controls would offer nothing, so only the reason shows.
 	// Other blocks (sign in, own lot) keep the controls visible but inert.
 	const closedForGood = bid !== null && (bid.blockedReason === 'ended' || bid.blockedReason === 'concluded')
-	const controlsDisabled = bid === null || hardBlocked || bid.pending
+	// A submission that is still moving owns the field: the value it retained is
+	// the position that bid is raising, so the controls stay inert and no floor or
+	// validation copy may be computed against it.
+	const terminal = bid === null || isTerminalSubmission(bid.submission.phase)
+	const judge = bid !== null && bid.dirty && terminal
+	const controlsDisabled = bid === null || hardBlocked || bid.pending || !terminal
 	const submitDisabled = controlsDisabled || bid.check === null || !bid.check.allowed
 	const invalidCopy =
-		bid !== null && bid.check !== null && !bid.check.allowed && !hardBlocked ? bidBlockedCopy(bid.check.reason, bid.check) : null
+		bid !== null && judge && bid.check !== null && !bid.check.allowed && !hardBlocked ? bidBlockedCopy(bid.check.reason, bid.check) : null
 	const line = bid === null ? null : submissionLine(bid.submission)
 	const stepper = bid === null ? null : bidSubmissionStepper(bid.submission)
 	const next = ladder[0] ?? null
@@ -689,6 +715,7 @@ export function ArenaLotView({
 									<label className="arn-amount" data-invalid={invalidCopy !== null && bid.amountInput.trim() !== ''}>
 										<input
 											value={bid.amountInput}
+											placeholder={formatPrefill(bid.prefill) !== '' ? formatPrefill(bid.prefill) : undefined}
 											onChange={(e) => bid.onAmountChange(e.target.value)}
 											inputMode="numeric"
 											autoComplete="off"
@@ -704,9 +731,11 @@ export function ArenaLotView({
 									</button>
 								</form>
 
-								<p className="arn-floor" id="arn-floor">
-									{bidFloorLabel(model, bid.check)}
-								</p>
+								{judge && (
+									<p className="arn-floor" id="arn-floor">
+										{bidFloorLabel(model, bid.check)}
+									</p>
+								)}
 								{invalidCopy !== null && (
 									<p className="arn-invalid" role="alert">
 										{invalidCopy}
@@ -963,11 +992,16 @@ export function ArenaLotView({
 						</a>
 					) : (
 						<button className="arn-btn" type="button" disabled>
-							{bid === null ? (unaccepted ? 'Not accepted by the chain' : 'Bidding closed') : bidButtonLabel(bid.blockedReason, bid.check, false)}
+							{bid === null
+								? unaccepted
+									? 'Not accepted by the chain'
+									: 'Bidding closed'
+								: bidButtonLabel(bid.blockedReason, bid.check, false)}
 						</button>
 					)}
 				</div>
 			</div>
+			{bid?.depositModal}
 		</div>
 	)
 }
