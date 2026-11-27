@@ -184,6 +184,15 @@ describe('arena lot helpers', () => {
 		expect(rows.find((r) => r.eventId === 'a2')!.value).toBe(321)
 	})
 
+	test('an unconfirmed pill waits for the read to end', () => {
+		const ghost = bidRow('a2', bob, 1_250, 500)
+		const pending = { ...model, bids: [ghost], admissions: {}, bidCount: 1 }
+		// A loading read has no evidence yet: claiming `unconfirmed` would be the
+		// false absence S1 removes.
+		expect(render({ model: pending, status: 'loading' })).not.toContain('unconfirmed')
+		expect(render({ model: pending, status: 'settled' })).toContain('unconfirmed')
+	})
+
 	test('a bidder with a refunded leg and a later live bid gets the pill on the refunded row only', () => {
 		const dead = bidRow('a1', alice, 1_200, 1_000)
 		const live = bidRow('a2', alice, 1_250, 200)

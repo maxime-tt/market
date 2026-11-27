@@ -514,6 +514,10 @@ export function ArenaLotView({
 
 	const rows = arenaBidRows(model)
 	const topRowId = leader === null ? null : (rows.find((r) => r.bidder === leader.bidder)?.eventId ?? null)
+	// Only a read that has ENDED can say a bid has no admission fact. While it is
+	// still loading, every row would flash `unconfirmed` for a bid the chain may
+	// already have admitted — the same false claim S1 removes from the panel.
+	const admissionFactsSettled = status === 'settled' || status === 'incomplete'
 	const viewer = bidProp?.viewer ?? null
 	const viewerPos = viewer === null ? null : (positions.find((p) => p.bidder === viewer) ?? null)
 
@@ -849,7 +853,7 @@ export function ArenaLotView({
 													refunded
 												</em>
 											)}
-											{r.state === 'unconfirmed' && (
+											{admissionFactsSettled && r.state === 'unconfirmed' && (
 												<em className="arn-pill" title="No chain admission fact (arena.bidadmit.v1) names this bid yet.">
 													unconfirmed
 												</em>
