@@ -1,6 +1,6 @@
 # Clanker Audit plugin
 
-An optional Plebeian plugin: a weekly, read-only security check-up whose findings each carry the answer and a prompt for your clanker. See [docs/clanker-audit.md](../../../docs/clanker-audit.md) to install and [ADR-0060](../../../docs/adr/ADR-0060-workshop-and-clanker-audit.md) for the design.
+An optional Plebeian plugin: a weekly, read-only security check-up whose findings each carry the answer and a prompt for your clanker. Admins add it from the Workshop; the outside check then runs with no install. See [docs/clanker-audit.md](../../../docs/clanker-audit.md) to install and [ADR-0060](../../../docs/adr/ADR-0060-workshop-and-clanker-audit.md) for the design.
 
 | File                    | What it is                                                                                   |
 | ----------------------- | -------------------------------------------------------------------------------------------- |

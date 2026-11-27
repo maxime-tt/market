@@ -1,25 +1,56 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { nip19 } from 'nostr-tools'
 import {
+	BUILT_IN_PLUGINS,
 	buildManifest,
 	findWorkshopItem,
-	INSTALLED_PLUGINS,
+	isAddable,
 	MANIFEST_FILE,
+	mergeWorkshopItems,
 	PLUGIN_CAPABILITIES,
 	searchWorkshop,
 	slugifyId,
 	validateManifestInput,
-	WORKSHOP_ITEMS,
 	type WorkshopItem,
 	type WorkshopKind,
+	type WorkshopManifest,
 	type WorkshopManifestInput,
 } from '@platform/extensions/workshop/catalog'
 import './workshop.css'
+
+/** This site's plugins, as the page needs them (`useSitePlugins` supplies it). */
+export interface WorkshopSite {
+	added: ReadonlySet<string>
+	canManage: boolean
+	signedIn: boolean
+	loading: boolean
+	busy: string | null
+	setAdded: (id: string, added: boolean, version?: string) => Promise<void>
+}
 
 export interface WorkshopPageProps {
 	item?: string
 	view?: 'mine'
 	onNavigate: (search: { item?: string; view?: 'mine' }) => void
+	site: WorkshopSite
+	/** Signed community listings read from relays. */
+	community?: readonly WorkshopItem[]
+	/** Signs and publishes a listing; absent when the visitor can't sign. */
+	onPublish?: (manifest: WorkshopManifest) => Promise<void>
+}
+
+function shortNpub(pubkey: string): string {
+	try {
+		const npub = nip19.npubEncode(pubkey)
+		return `${npub.slice(0, 12)}…${npub.slice(-4)}`
+	} catch {
+		return pubkey.slice(0, 10)
+	}
+}
+
+function makerOf(item: WorkshopItem): string | undefined {
+	return item.by ?? (item.pubkey ? shortNpub(item.pubkey) : undefined)
 }
 
 const SAVED_KEY = 'workshop:saved-apps'
@@ -65,12 +96,15 @@ function Icon({ item, size }: { item: WorkshopItem; size?: number }) {
 	)
 }
 
-function TrustLine({ item }: { item: WorkshopItem }) {
+function TrustLine({ item, added }: { item: WorkshopItem; added?: boolean }) {
 	if (item.status === 'wanted') return <span className="trust warn">◌ Wanted: build this</span>
+	if (added) return <span className="trust ok">✓ On this shop</span>
+	if (item.source === 'community') return <span className="trust warn">◌ Community · not reviewed</span>
+	if (isAddable(item)) return <span className="trust ok">✓ Ships with Plebeian</span>
 	return <span className="trust warn">◌ Not yet reproduced</span>
 }
 
-function Card({ item, onOpen }: { item: WorkshopItem; onOpen: () => void }) {
+function Card({ item, onOpen, added }: { item: WorkshopItem; onOpen: () => void; added?: boolean }) {
 	const wanted = item.status === 'wanted'
 	return (
 		<button className="card" data-wanted={wanted} onClick={onOpen}>
@@ -78,7 +112,7 @@ function Card({ item, onOpen }: { item: WorkshopItem; onOpen: () => void }) {
 				<Icon item={item} />
 				<div style={{ minWidth: 0 }}>
 					<h4>{item.name}</h4>
-					<div className="by">{item.by ?? 'Looking for a maker'}</div>
+					<div className="by">{makerOf(item) ?? 'Looking for a maker'}</div>
 				</div>
 			</div>
 			<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -89,8 +123,8 @@ function Card({ item, onOpen }: { item: WorkshopItem; onOpen: () => void }) {
 			</div>
 			<p>{item.tagline}</p>
 			<div className="card-foot">
-				<TrustLine item={item} />
-				<span>{item.price === 'free' ? 'Free' : 'Sats'}</span>
+				<TrustLine item={item} added={added} />
+				<span>{item.price === 'free' ? 'Free' : item.priceSats ? `${item.priceSats.toLocaleString()} sats` : 'Sats'}</span>
 			</div>
 		</button>
 	)
@@ -99,14 +133,18 @@ function Card({ item, onOpen }: { item: WorkshopItem; onOpen: () => void }) {
 /* ---------- home ---------- */
 
 function Home({
+	items,
+	added,
 	onOpen,
 	onInstall,
 	onShare,
 	onMine,
 	mineCount,
 }: {
+	items: readonly WorkshopItem[]
+	added: ReadonlySet<string>
 	onOpen: (id: string) => void
-	onInstall: () => void
+	onInstall: (item: WorkshopItem) => void
 	onShare: (item?: WorkshopItem) => void
 	onMine: () => void
 	mineCount: number
@@ -114,11 +152,12 @@ function Home({
 	const [kind, setKind] = useState<WorkshopKind>('plugin')
 	const [cat, setCat] = useState('All')
 	const [query, setQuery] = useState('')
-	const ofKind = WORKSHOP_ITEMS.filter((i) => i.kind === kind)
+	const ofKind = items.filter((i) => i.kind === kind)
 	const cats = ['All', ...new Set(ofKind.map((i) => i.category))]
 	const list = searchWorkshop(ofKind, query).filter((i) => cat === 'All' || i.category === cat)
-	const count = (k: WorkshopKind) => WORKSHOP_ITEMS.filter((i) => i.kind === k).length
+	const count = (k: WorkshopKind) => items.filter((i) => i.kind === k).length
 	const featured = findWorkshopItem('plebeian.clanker-audit')!
+	const featuredAdded = added.has(featured.id)
 	const ex = EXPLAIN[kind]
 
 	return (
@@ -187,14 +226,20 @@ function Home({
 						<b>{featured.name}</b>
 						<span>{featured.tagline}</span>
 					</div>
-					<span className="trust ok hide-s">✓ Built into this site</span>
+					<span className="trust ok hide-s">{featuredAdded ? '✓ On this shop' : '✓ Ships with Plebeian'}</span>
 					<div className="rec-a">
 						<button className="btn" onClick={() => onOpen(featured.id)}>
 							Details
 						</button>
-						<button className="btn pink" onClick={onInstall}>
-							Add to my shop
-						</button>
+						{featuredAdded ? (
+							<Link className="btn pink" to={featured.adminPath!} style={{ textDecoration: 'none' }}>
+								Open
+							</Link>
+						) : (
+							<button className="btn pink" onClick={() => onInstall(featured)}>
+								Add to my shop
+							</button>
+						)}
 					</div>
 				</div>
 			)}
@@ -213,7 +258,12 @@ function Home({
 			</div>
 			<div className="grid">
 				{list.map((item) => (
-					<Card key={item.id} item={item} onOpen={() => (item.status === 'wanted' ? onShare(item) : onOpen(item.id))} />
+					<Card
+						key={item.id}
+						item={item}
+						added={added.has(item.id)}
+						onOpen={() => (item.status === 'wanted' ? onShare(item) : onOpen(item.id))}
+					/>
 				))}
 				{list.length === 0 && <div className="note">Nothing matches yet. Could you build it?</div>}
 			</div>
@@ -255,18 +305,31 @@ function Home({
 
 function Detail({
 	item,
+	site,
 	onHome,
 	onInstall,
 	saved,
 	onSave,
 }: {
 	item: WorkshopItem
+	site: WorkshopSite
 	onHome: () => void
-	onInstall: () => void
+	onInstall: (item: WorkshopItem) => void
 	saved: boolean
 	onSave: () => void
 }) {
 	const isPlugin = item.kind === 'plugin'
+	const addable = isAddable(item)
+	const added = site.added.has(item.id)
+	const [error, setError] = useState<string | null>(null)
+	const remove = async () => {
+		setError(null)
+		try {
+			await site.setAdded(item.id, false)
+		} catch (e) {
+			setError(e instanceof Error ? e.message : 'Could not remove it')
+		}
+	}
 	return (
 		<main className="wrap">
 			<div className="crumbs">
@@ -317,13 +380,46 @@ function Detail({
 				<aside>
 					<div className="panel">
 						<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
-							<span style={{ font: '400 34px var(--serif)' }}>{item.price === 'free' ? 'Free' : 'Sats'}</span>
+							<span style={{ font: '400 34px var(--serif)' }}>
+								{item.price === 'free' ? 'Free' : item.priceSats ? `${item.priceSats.toLocaleString()} sats` : 'Sats'}
+							</span>
 							<span style={{ color: 'var(--faint)', fontSize: 13 }}>zaps welcome</span>
 						</div>
-						{isPlugin ? (
-							<button className="btn pink" style={{ width: '100%', justifyContent: 'center' }} onClick={onInstall}>
+						{isPlugin && addable && added ? (
+							<div style={{ display: 'grid', gap: 8 }}>
+								<Link className="btn pink" to={item.adminPath!} style={{ justifyContent: 'center', textDecoration: 'none' }}>
+									✓ Added · Open
+								</Link>
+								{site.canManage && (
+									<button
+										className="btn"
+										style={{ justifyContent: 'center' }}
+										onClick={() => void remove()}
+										disabled={site.busy === item.id}
+									>
+										{site.busy === item.id ? 'Removing…' : 'Remove from my shop'}
+									</button>
+								)}
+								{error && <div className="err">{error}</div>}
+							</div>
+						) : isPlugin && addable ? (
+							<button className="btn pink" style={{ width: '100%', justifyContent: 'center' }} onClick={() => onInstall(item)}>
 								Add to my shop
 							</button>
+						) : isPlugin ? (
+							<div style={{ display: 'grid', gap: 8 }}>
+								{item.code && (
+									<a
+										className="btn pink"
+										style={{ justifyContent: 'center', textDecoration: 'none' }}
+										href={item.code}
+										target="_blank"
+										rel="noreferrer noopener"
+									>
+										Get the code
+									</a>
+								)}
+							</div>
 						) : (
 							<div style={{ display: 'grid', gap: 8 }}>
 								{item.code && (
@@ -343,9 +439,14 @@ function Detail({
 							</div>
 						)}
 						<div className="note">
-							{isPlugin ? (
+							{isPlugin && !addable ? (
 								<>
-									Plugins run on your own shop. Find them under <b>Admin → Plugins</b>.
+									A community plugin: its code is its maker's, not reviewed by Plebeian. Read it before you run it. One-click Add is for
+									plugins that ship with Plebeian.
+								</>
+							) : isPlugin ? (
+								<>
+									Plugins run on your own shop. Once added, find it under <b>Admin → Plugins</b>.
 								</>
 							) : (
 								<>Apps stand on their own: they don't change your shop.</>
@@ -354,11 +455,14 @@ function Detail({
 					</div>
 					<div className="panel">
 						<h3 style={{ fontSize: 24 }}>Trust</h3>
-						{item.by && (
+						{makerOf(item) && (
 							<div className="check">
 								<i>✓</i>
 								<span>
-									Made by <b style={{ color: 'var(--text)' }}>{item.by}</b>
+									{item.source === 'community' ? 'Signed by ' : 'Made by '}
+									<b style={{ color: 'var(--text)' }} className={item.by ? undefined : 'mono'}>
+										{makerOf(item)}
+									</b>
 								</span>
 							</div>
 						)}
@@ -368,10 +472,16 @@ function Detail({
 								<span>Code published</span>
 							</div>
 						)}
-						{item.adminPath && (
+						{addable && (
 							<div className="check">
 								<i>✓</i>
-								<span>Code ships with this site</span>
+								<span>Code ships with Plebeian</span>
+							</div>
+						)}
+						{item.source === 'community' && (
+							<div className="check">
+								<i style={{ borderColor: 'var(--amber)', color: 'var(--amber)', background: 'transparent' }}>◌</i>
+								<span>Not reviewed by Plebeian</span>
 							</div>
 						)}
 						<div className="check">
@@ -402,7 +512,9 @@ function Detail({
 							{item.code && (
 								<>
 									<span>Code</span>
-									<b className="mono">{item.code.replace('https://', '')}</b>
+									<b className="mono" style={{ overflowWrap: 'anywhere' }}>
+										{item.code.replace('https://', '')}
+									</b>
 								</>
 							)}
 						</div>
@@ -415,8 +527,21 @@ function Detail({
 
 /* ---------- my installs ---------- */
 
-function Mine({ onHome, onOpen, saved }: { onHome: () => void; onOpen: (id: string) => void; saved: string[] }) {
-	const apps = saved.map((id) => findWorkshopItem(id)).filter((x): x is WorkshopItem => !!x)
+function Mine({
+	onHome,
+	onOpen,
+	saved,
+	site,
+	community,
+}: {
+	onHome: () => void
+	onOpen: (id: string) => void
+	saved: string[]
+	site: WorkshopSite
+	community: readonly WorkshopItem[]
+}) {
+	const apps = saved.map((id) => findWorkshopItem(id, community)).filter((x): x is WorkshopItem => !!x)
+	const plugins = BUILT_IN_PLUGINS.filter((p) => site.added.has(p.id))
 	return (
 		<main className="wrap">
 			<div className="crumbs">
@@ -432,12 +557,15 @@ function Mine({ onHome, onOpen, saved }: { onHome: () => void; onOpen: (id: stri
 			</section>
 			<div className="panel" style={{ marginBottom: 18 }}>
 				<h3>Plugins on this site</h3>
-				{INSTALLED_PLUGINS.map((p) => (
+				{plugins.length === 0 && (
+					<p style={{ color: 'var(--muted)', margin: 0 }}>None yet. Add one from its page; it shows up in your admin menu.</p>
+				)}
+				{plugins.map((p) => (
 					<div className="installed-row" key={p.id}>
 						<Icon item={p} />
 						<div>
 							<b>{p.name}</b>
-							<div style={{ color: 'var(--faint)', fontSize: 13 }}>Built in · admins see it under Admin → Security</div>
+							<div style={{ color: 'var(--faint)', fontSize: 13 }}>Added · admins open it from the admin menu</div>
 						</div>
 						<span className="tag">{p.version}</span>
 						{p.adminPath && (
@@ -489,39 +617,81 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 	)
 }
 
-function InstallSheet({ onClose }: { onClose: () => void }) {
-	const item = findWorkshopItem('plebeian.clanker-audit')!
+function AddSheet({ item, site, onClose }: { item: WorkshopItem; site: WorkshopSite; onClose: () => void }) {
 	const host = typeof window === 'undefined' ? 'this site' : window.location.host
+	const [error, setError] = useState<string | null>(null)
+	const added = site.added.has(item.id)
+	const busy = site.busy === item.id
+	const add = async () => {
+		setError(null)
+		try {
+			await site.setAdded(item.id, true, item.version)
+		} catch (e) {
+			setError(e instanceof Error ? e.message : 'Could not add it')
+		}
+	}
 	return (
 		<Sheet onClose={onClose}>
-			<span className="tag pink">Add plugin</span>
-			<h3 style={{ marginTop: 12 }}>Add {item.name}</h3>
-			<p style={{ color: 'var(--muted)', margin: '6px 0 16px' }}>
-				It will be able to do the following on <b style={{ color: 'var(--text)' }}>{host}</b>:
-			</p>
-			{item.permissions!.slice(0, 4).map((p) => (
-				<div className="check" key={p.label}>
-					<i>✓</i>
-					<span>{p.label}</span>
-				</div>
-			))}
-			<div className="note">
-				Its code already ships with this site. To switch it on, the server operator installs the weekly timer once (about two minutes, steps
-				on the Security page). Runs Mondays at 06:00. The clanker threat group comes later and stays off until you choose to join.
-			</div>
-			<div className="sheet-foot">
-				<button className="btn ghost" onClick={onClose}>
-					Cancel
-				</button>
-				<Link className="btn pink" to="/admin/security" style={{ textDecoration: 'none' }}>
-					Go to setup
-				</Link>
-			</div>
+			<span className="tag pink">{added ? 'Added' : 'Add plugin'}</span>
+			<h3 style={{ marginTop: 12 }}>{added ? `${item.name} is on your shop` : `Add ${item.name}`}</h3>
+			{added ? (
+				<>
+					<p style={{ color: 'var(--muted)', margin: '6px 0 16px' }}>
+						It's in your admin menu now. Its first check from the outside starts when you open it.
+					</p>
+					<div className="sheet-foot">
+						<button className="btn ghost" onClick={onClose}>
+							Close
+						</button>
+						<Link className="btn pink" to={item.adminPath!} style={{ textDecoration: 'none' }}>
+							Open {item.adminPath === '/admin/security' ? 'Security' : item.name}
+						</Link>
+					</div>
+				</>
+			) : (
+				<>
+					<p style={{ color: 'var(--muted)', margin: '6px 0 16px' }}>
+						It will be able to do the following on <b style={{ color: 'var(--text)' }}>{host}</b>:
+					</p>
+					{(item.permissions ?? []).slice(0, 4).map((p) => (
+						<div className="check" key={p.label}>
+							<i>✓</i>
+							<span>{p.label}</span>
+						</div>
+					))}
+					<div className="note">
+						{item.id === 'plebeian.clanker-audit'
+							? 'Adding it checks your shop from the outside straight away: TLS, security headers, leaked files, trackers and your Nostr relays. The deeper weekly server check needs your server operator to install a timer once; the steps are on the Security page. The clanker threat group comes later and stays off until you join.'
+							: 'Its code ships with Plebeian. You can remove it any time.'}
+					</div>
+					{!site.loading && !site.signedIn && <div className="err">Sign in as this shop's owner or an admin to add plugins.</div>}
+					{!site.loading && site.signedIn && !site.canManage && (
+						<div className="err">Only this shop's owner and admins can add plugins. Send them this page.</div>
+					)}
+					{error && <div className="err">{error}</div>}
+					<div className="sheet-foot">
+						<button className="btn ghost" onClick={onClose}>
+							Cancel
+						</button>
+						<button className="btn pink" onClick={() => void add()} disabled={!site.canManage || busy}>
+							{busy ? 'Adding…' : 'Add to my shop'}
+						</button>
+					</div>
+				</>
+			)}
 		</Sheet>
 	)
 }
 
-function ShareSheet({ onClose, idea }: { onClose: () => void; idea?: WorkshopItem }) {
+function ShareSheet({
+	onClose,
+	idea,
+	onPublish,
+}: {
+	onClose: () => void
+	idea?: WorkshopItem
+	onPublish?: (manifest: WorkshopManifest) => Promise<void>
+}) {
 	const [form, setForm] = useState<WorkshopManifestInput>({
 		kind: idea?.kind ?? 'plugin',
 		name: idea?.name ?? '',
@@ -534,6 +704,20 @@ function ShareSheet({ onClose, idea }: { onClose: () => void; idea?: WorkshopIte
 	})
 	const [idTouched, setIdTouched] = useState(!!idea)
 	const [copied, setCopied] = useState(false)
+	const [publishing, setPublishing] = useState<'idle' | 'busy' | 'done'>('idle')
+	const [publishError, setPublishError] = useState<string | null>(null)
+	const publish = async () => {
+		if (!onPublish) return
+		setPublishing('busy')
+		setPublishError(null)
+		try {
+			await onPublish(buildManifest(form))
+			setPublishing('done')
+		} catch (e) {
+			setPublishing('idle')
+			setPublishError(e instanceof Error ? e.message : 'Could not publish it')
+		}
+	}
 	const errors = useMemo(() => validateManifestInput(form), [form])
 	const ok = Object.keys(errors).length === 0
 	const json = JSON.stringify(buildManifest(form), null, 2)
@@ -648,9 +832,12 @@ function ShareSheet({ onClose, idea }: { onClose: () => void; idea?: WorkshopIte
 				<pre className="json">{json}</pre>
 			</div>
 			<div className="note">
-				Next, signed listings: you'll sign each release with your Nostr key, and other builders reproduce it to raise its trust. Until then,
-				share your manifest and code link with the Plebeian team.
+				{onPublish
+					? 'Publish signs this listing with your Nostr key and sends it to relays. It shows in the Workshop as a community listing that links to your code. Publishing the same id again replaces it.'
+					: 'Sign in to publish this listing with your Nostr key, or download the file and put it at the root of your code.'}
 			</div>
+			{publishing === 'done' && <div className="note">Published. It shows in the Workshop as soon as relays pass it on.</div>}
+			{publishError && <div className="err">{publishError}</div>}
 			<div className="sheet-foot">
 				<button
 					className="btn ghost"
@@ -663,9 +850,19 @@ function ShareSheet({ onClose, idea }: { onClose: () => void; idea?: WorkshopIte
 				>
 					{copied ? 'Copied' : 'Copy'}
 				</button>
-				<button className="btn pink" disabled={!ok} onClick={download} title={ok ? '' : 'Fix the fields above first'}>
-					Download {MANIFEST_FILE}
+				<button className="btn ghost" disabled={!ok} onClick={download} title={ok ? '' : 'Fix the fields above first'}>
+					Download
 				</button>
+				{onPublish && (
+					<button
+						className="btn pink"
+						disabled={!ok || publishing !== 'idle'}
+						onClick={() => void publish()}
+						title={ok ? '' : 'Fix the fields above first'}
+					>
+						{publishing === 'busy' ? 'Signing…' : publishing === 'done' ? 'Published' : 'Sign and publish'}
+					</button>
+				)}
 			</div>
 		</Sheet>
 	)
@@ -673,10 +870,11 @@ function ShareSheet({ onClose, idea }: { onClose: () => void; idea?: WorkshopIte
 
 /* ---------- page ---------- */
 
-export function WorkshopPage({ item: itemId, view, onNavigate }: WorkshopPageProps) {
-	const [sheet, setSheet] = useState<null | { type: 'install' } | { type: 'share'; idea?: WorkshopItem }>(null)
+export function WorkshopPage({ item: itemId, view, onNavigate, site, community = [], onPublish }: WorkshopPageProps) {
+	const [sheet, setSheet] = useState<null | { type: 'add'; item: WorkshopItem } | { type: 'share'; idea?: WorkshopItem }>(null)
 	const [saved, toggleSaved] = useSavedApps()
-	const item = findWorkshopItem(itemId)
+	const items = useMemo(() => mergeWorkshopItems(community), [community])
+	const item = findWorkshopItem(itemId, items)
 
 	useEffect(() => {
 		window.scrollTo(0, 0)
@@ -684,25 +882,28 @@ export function WorkshopPage({ item: itemId, view, onNavigate }: WorkshopPagePro
 
 	const home = () => onNavigate({})
 	const open = (id: string) => onNavigate({ item: id })
-	const install = () => setSheet({ type: 'install' })
+	const add = (target: WorkshopItem) => setSheet({ type: 'add', item: target })
+	const addedCount = BUILT_IN_PLUGINS.filter((p) => site.added.has(p.id)).length
 
 	return (
 		<div className="ws">
 			{view === 'mine' ? (
-				<Mine onHome={home} onOpen={open} saved={saved} />
+				<Mine onHome={home} onOpen={open} saved={saved} site={site} community={community} />
 			) : item ? (
-				<Detail item={item} onHome={home} onInstall={install} saved={saved.includes(item.id)} onSave={() => toggleSaved(item.id)} />
+				<Detail item={item} site={site} onHome={home} onInstall={add} saved={saved.includes(item.id)} onSave={() => toggleSaved(item.id)} />
 			) : (
 				<Home
+					items={items}
+					added={site.added}
 					onOpen={open}
-					onInstall={install}
+					onInstall={add}
 					onShare={(idea) => setSheet({ type: 'share', idea })}
 					onMine={() => onNavigate({ view: 'mine' })}
-					mineCount={INSTALLED_PLUGINS.length + saved.length}
+					mineCount={addedCount + saved.length}
 				/>
 			)}
-			{sheet?.type === 'install' && <InstallSheet onClose={() => setSheet(null)} />}
-			{sheet?.type === 'share' && <ShareSheet idea={sheet.idea} onClose={() => setSheet(null)} />}
+			{sheet?.type === 'add' && <AddSheet item={sheet.item} site={site} onClose={() => setSheet(null)} />}
+			{sheet?.type === 'share' && <ShareSheet idea={sheet.idea} onPublish={onPublish} onClose={() => setSheet(null)} />}
 		</div>
 	)
 }

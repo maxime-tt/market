@@ -49,6 +49,11 @@ export interface NavItem {
 	emoji: string
 	/** Restricts the item to admins. */
 	adminOnly?: boolean
+	/**
+	 * Shows the item only on a site that has added this Workshop plugin
+	 * (its id, e.g. `plebeian.clanker-audit`; ADR-0060).
+	 */
+	plugin?: string
 	/** Counters summed into the item's badge. */
 	badgeKeys?: readonly NavBadgeKey[]
 	/** Renders the route's content edge-to-edge instead of inside the padded panel. */
@@ -291,7 +296,12 @@ export const ADMIN_NAV: readonly NavSection[] = [
 		adminOnly: true,
 		items: [
 			item('/admin/plugins', '🧩', 'Plugins', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/admin/security', '🛡️', 'Security', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			item('/admin/security', '🛡️', 'Security', {
+				adminOnly: true,
+				fullBleed: true,
+				hidesPageTitle: true,
+				plugin: 'plebeian.clanker-audit',
+			}),
 		],
 	},
 ]
@@ -414,9 +424,11 @@ export function resolveNavView(
 	model: readonly NavSection[],
 	pathname: string,
 	counts: NavBadgeCounts,
-	options: { isAdmin: boolean; isAdminLoading?: boolean },
+	options: { isAdmin: boolean; isAdminLoading?: boolean; addedPlugins?: ReadonlySet<string> },
 ): NavSectionView[] {
-	const { isAdmin, isAdminLoading = false } = options
+	const { isAdmin, isAdminLoading = false, addedPlugins } = options
+	// A plugin's row appears once the site has added that plugin (ADR-0060).
+	const pluginOk = (entry: NavItem) => !entry.plugin || (addedPlugins?.has(entry.plugin) ?? false)
 
 	// Only the most specific match is active, so "Site homepage" and "Pages"
 	// are not both lit on the home page's editor.
@@ -426,7 +438,7 @@ export function resolveNavView(
 		if (!(isAdminLoading || !section.adminOnly || isAdmin)) continue
 		for (const entry of section.items) {
 			const reachable = isAdminLoading || isAdmin || !entry.adminOnly
-			if (entry.hiddenInSidebar || !reachable) continue
+			if (entry.hiddenInSidebar || !reachable || !pluginOk(entry)) continue
 			const length = navItemMatchLength(pathname, entry)
 			if (length > best) {
 				best = length
@@ -442,7 +454,7 @@ export function resolveNavView(
 			items: section.items
 				.filter((entry) => {
 					const reachable = isAdminLoading || isAdmin || !entry.adminOnly
-					return !entry.hiddenInSidebar && reachable
+					return !entry.hiddenInSidebar && reachable && pluginOk(entry)
 				})
 				.map((entry) => ({
 					...entry,

@@ -6,11 +6,26 @@ Clanker Audit is a weekly security check-up for the site and the server it runs 
 
 15 tests: open ports, firewall, outbound traffic, SSH, accounts and startup, security updates, app dependencies, app file integrity, secrets in plain text, key file permissions, Nostr identity, TLS certificates, web exposure, backups and disk space.
 
+## Add it to your shop
+
+Clanker Audit is a Workshop plugin. Nothing of it runs on a shop until an admin adds it.
+
+1. Open **/workshop**, pick **Clanker Audit** and click **Add to my shop** (or use **Admin › Plugins**).
+2. That signs a new app settings event with `plugins: [{ id: "plebeian.clanker-audit", enabled: true }]`. **Remove** signs it again with `enabled: false`.
+3. **Security** then appears in the admin menu, and its first check starts on its own.
+
+Until it is added, `/api/admin/security` answers 404 `plugin-not-added` and the admin menu hides Security.
+
 ## The admin page
 
-Open **Admin › Plugins › Security**. Only the owner and admins can see it. The page signs each request with your Nostr key (NIP-98), so the server knows an admin is asking.
+Open **Admin › Security**. Only the owner and admins can see it. The page signs each request with your Nostr key (NIP-98), so the server knows an admin is asking.
 
-- **Run audit now** asks the server for a run. It takes about a minute.
+There are two reports:
+
+- **From outside** runs straight away, with no install. The web server runs `clanker_audit.py --outside <your domain>` itself (it needs `python3` on the server, no root) and keeps the result in `outside.json`, with state in `outside-state/`, beside `CLANKER_AUDIT_FILE`. It covers TLS, web exposure and Nostr.
+- **Server audit** is the full 15-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
+
+- **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit.
 - **Download JSON** saves the report.
 - Each finding has three tabs: **What it means**, **Fix it yourself** and **Ask your clanker**, each with a Copy button.
 

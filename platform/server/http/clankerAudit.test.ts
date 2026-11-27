@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
-import { buildClankerAuditRoutes } from './clankerAudit'
+import { buildClankerAuditRoutes, clankerAuditPaths, outsideDomain } from './clankerAudit'
 import { verifyNip98, NIP98_KIND } from './nip98'
 
 type Handler = (req: Request) => Response | Promise<Response>
@@ -63,11 +63,27 @@ describe('verifyNip98', () => {
 describe('clanker audit routes', () => {
 	let dir: string
 	let routes: Record<string, Record<string, Handler>>
+	let added: boolean
+	let outsideRuns: string[]
+	let finishOutside: (code: number) => void
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), 'ca-'))
+		added = true
+		outsideRuns = []
 		routes = buildClankerAuditRoutes({
-			paths: () => ({ report: join(dir, 'latest.json'), flag: join(dir, 'run-requested') }),
+			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
 			isAdmin: (p) => p === pk,
+			isAdded: () => added,
+			siteUrl: () => 'https://shop.example.com',
+			runOutside: (domain, paths) => {
+				outsideRuns.push(domain)
+				return new Promise((resolve) => {
+					finishOutside = (code) => {
+						writeFileSync(paths.outside, JSON.stringify({ scope: 'outside', code }))
+						resolve(code)
+					}
+				})
+			},
 		}) as unknown as Record<string, Record<string, Handler>>
 	})
 	const get = (auth?: string) => routes['/api/admin/security'].GET(req('/api/admin/security', 'GET', auth))
@@ -95,5 +111,42 @@ describe('clanker audit routes', () => {
 	test('run is refused without admin', async () => {
 		expect((await run()).status).toBe(401)
 		expect(existsSync(join(dir, 'run-requested'))).toBe(false)
+	})
+
+	test('404 until the site adds the plugin, even for an admin', async () => {
+		added = false
+		const res = await get(sign(`${base}/api/admin/security`, 'GET'))
+		expect(res.status).toBe(404)
+		expect(await res.json()).toEqual({ error: 'plugin-not-added' })
+		expect((await run(sign(`${base}/api/admin/security/run`, 'POST'))).status).toBe(404)
+		expect(existsSync(join(dir, 'run-requested'))).toBe(false)
+	})
+	test('run starts one outside-in check and serves its result', async () => {
+		const first = await (await run(sign(`${base}/api/admin/security/run`, 'POST'))).json()
+		expect(first.outsideStarted).toBe(true)
+		const again = await (await run(sign(`${base}/api/admin/security/run`, 'POST'))).json()
+		expect(again.outsideStarted).toBe(false)
+		expect(outsideRuns).toEqual(['shop.example.com'])
+		let body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
+		expect(body.outsideRunning).toBe(true)
+		expect(body.outside).toBeNull()
+		finishOutside(1)
+		await new Promise((r) => setTimeout(r, 5))
+		body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
+		expect(body.outsideRunning).toBe(false)
+		expect(body.outside).toEqual({ scope: 'outside', code: 1 })
+	})
+})
+
+describe('outsideDomain', () => {
+	test('prefers the site URL, falls back to the Host header', () => {
+		expect(outsideDomain('https://Reckless.Plebeian.app/', 'other.example')).toBe('reckless.plebeian.app')
+		expect(outsideDomain(undefined, 'shop.example.com')).toBe('shop.example.com')
+	})
+	test('refuses ports, localhost, IPs-as-labels and junk', () => {
+		expect(outsideDomain(undefined, 'localhost:3000')).toBeNull()
+		expect(outsideDomain(undefined, 'localhost')).toBeNull()
+		expect(outsideDomain('not a url', '--help')).toBeNull()
+		expect(outsideDomain(undefined, null)).toBeNull()
 	})
 })

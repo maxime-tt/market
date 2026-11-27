@@ -40,6 +40,14 @@ export interface WorkshopItem {
 	permissions?: WorkshopPermission[]
 	essential?: boolean
 	price: 'free' | 'sats'
+	/** Where the listing came from: shipped with Plebeian, or a signed community listing on Nostr. */
+	source?: 'built-in' | 'community'
+	/** Hex pubkey that signed a community listing. */
+	pubkey?: string
+	/** When a community listing was signed (unix seconds). */
+	listedAt?: number
+	capabilities?: string[]
+	priceSats?: number
 }
 
 export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
@@ -168,11 +176,25 @@ export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 	},
 ]
 
-/** Plugins compiled into this build. */
-export const INSTALLED_PLUGINS = WORKSHOP_ITEMS.filter((item) => item.kind === 'plugin' && item.adminPath)
+/**
+ * Plugins whose code ships with Plebeian, so a site can add them with one
+ * click: Add switches them on in the site's settings (ADR-0060).
+ */
+export const BUILT_IN_PLUGINS = WORKSHOP_ITEMS.filter((item) => item.kind === 'plugin' && item.adminPath)
 
-export function findWorkshopItem(id: string | undefined): WorkshopItem | undefined {
-	return id ? WORKSHOP_ITEMS.find((item) => item.id === id) : undefined
+/** True when Add can switch this plugin on directly (its code ships here). */
+export function isAddable(item: WorkshopItem): boolean {
+	return item.kind === 'plugin' && item.source !== 'community' && !!item.adminPath
+}
+
+export function findWorkshopItem(id: string | undefined, extra: readonly WorkshopItem[] = []): WorkshopItem | undefined {
+	return id ? (WORKSHOP_ITEMS.find((item) => item.id === id) ?? extra.find((item) => item.id === id)) : undefined
+}
+
+/** Built-in items first, then community listings whose id is not already taken. */
+export function mergeWorkshopItems(community: readonly WorkshopItem[]): WorkshopItem[] {
+	const taken = new Set(WORKSHOP_ITEMS.filter((item) => item.status === 'available').map((item) => item.id))
+	return [...WORKSHOP_ITEMS, ...community.filter((item) => !taken.has(item.id))]
 }
 
 export function searchWorkshop(items: readonly WorkshopItem[], query: string): WorkshopItem[] {
@@ -259,4 +281,135 @@ export function buildManifest(input: WorkshopManifestInput): WorkshopManifest {
 		...(input.kind === 'plugin' ? { capabilities: [...new Set(input.capabilities)].sort() } : {}),
 		price: input.price === 'sats' ? { model: 'sats', amount: input.priceSats ?? 0 } : { model: 'free' },
 	}
+}
+
+/* ---------- signed community listings on Nostr ---------- */
+
+/**
+ * A maker lists a plugin or app by signing its manifest as a NIP-78
+ * addressable event: kind 30078, `d` = `plebeian.workshop/<id>`, tagged
+ * `t` = `plebeian-workshop`. Re-publishing the same id replaces the listing.
+ * The Workshop reads these from relays and shows them as community listings.
+ * They are not one-click installs: the code is the maker's, so the page links
+ * to it and says so.
+ */
+export const WORKSHOP_LISTING_KIND = 30078
+export const WORKSHOP_LISTING_TAG = 'plebeian-workshop'
+export const WORKSHOP_LISTING_D_PREFIX = 'plebeian.workshop/'
+
+export interface ListingEventTemplate {
+	kind: number
+	created_at: number
+	tags: string[][]
+	content: string
+}
+
+export interface ListingEventLike {
+	kind?: number
+	pubkey: string
+	created_at?: number
+	tags: string[][]
+	content: string
+}
+
+export function buildListingEvent(manifest: WorkshopManifest, now = Math.floor(Date.now() / 1000)): ListingEventTemplate {
+	return {
+		kind: WORKSHOP_LISTING_KIND,
+		created_at: now,
+		tags: [
+			['d', `${WORKSHOP_LISTING_D_PREFIX}${manifest.id}`],
+			['t', WORKSHOP_LISTING_TAG],
+			['k', manifest.kind],
+			['name', manifest.name],
+			['version', manifest.version],
+			['alt', `Plebeian Workshop listing: ${manifest.name} (${manifest.kind})`],
+		],
+		content: JSON.stringify(manifest),
+	}
+}
+
+const COLOURS = [
+	'linear-gradient(135deg,#b69cff,#4fd1ff)',
+	'linear-gradient(135deg,#ffb020,#ff3fa4)',
+	'linear-gradient(135deg,#4fd1ff,#a6ff4f)',
+	'linear-gradient(135deg,#a6ff4f,#b69cff)',
+]
+
+function colourFor(text: string): string {
+	let h = 0
+	for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+	return COLOURS[h % COLOURS.length]
+}
+
+/** A community listing as a Workshop item, or null if the event isn't a valid listing. */
+export function parseListingEvent(event: ListingEventLike): WorkshopItem | null {
+	if (event.kind !== WORKSHOP_LISTING_KIND || !/^[0-9a-f]{64}$/.test(event.pubkey)) return null
+	if (!event.tags.some((t) => t[0] === 't' && t[1] === WORKSHOP_LISTING_TAG)) return null
+	const d = event.tags.find((t) => t[0] === 'd')?.[1] ?? ''
+	let raw: unknown
+	try {
+		raw = JSON.parse(event.content)
+	} catch {
+		return null
+	}
+	if (!raw || typeof raw !== 'object') return null
+	const m = raw as Partial<WorkshopManifest>
+	if (m.$schema !== MANIFEST_SCHEMA || (m.kind !== 'plugin' && m.kind !== 'app')) return null
+	const price = m.price && typeof m.price === 'object' && 'model' in m.price ? m.price : null
+	const input: WorkshopManifestInput = {
+		kind: m.kind,
+		name: String(m.name ?? '').slice(0, 80),
+		id: String(m.id ?? ''),
+		version: String(m.version ?? ''),
+		description: String(m.description ?? '').slice(0, 600),
+		code: String(m.code ?? ''),
+		capabilities: Array.isArray(m.capabilities) ? m.capabilities.map(String) : [],
+		price: price?.model === 'sats' ? 'sats' : 'free',
+		priceSats: price?.model === 'sats' ? Number(price.amount) : undefined,
+	}
+	if (Object.keys(validateManifestInput(input)).length > 0) return null
+	if (d !== `${WORKSHOP_LISTING_D_PREFIX}${input.id}`) return null
+	const caps = new Map<string, string>(PLUGIN_CAPABILITIES.map((c) => [c.id, c.label]))
+	return {
+		id: input.id,
+		kind: input.kind,
+		status: 'available',
+		name: input.name.trim(),
+		category: 'Community',
+		tagline: input.description.trim(),
+		colour: colourFor(input.id),
+		version: input.version,
+		code: input.code.trim(),
+		price: input.price,
+		priceSats: input.priceSats,
+		capabilities: input.kind === 'plugin' ? input.capabilities : undefined,
+		permissions:
+			input.kind === 'plugin' && input.capabilities.length > 0
+				? input.capabilities.map((c) => ({
+						label: caps.get(c) ?? c,
+						detail: c,
+						scope: 'Asked for',
+						risk: (c.startsWith('server') || c.startsWith('files') ? 'medium' : 'low') as WorkshopPermission['risk'],
+					}))
+				: undefined,
+		source: 'community',
+		pubkey: event.pubkey,
+		listedAt: event.created_at,
+	}
+}
+
+/** Newest listing per maker and id, parsed; invalid events are dropped. */
+export function parseListingEvents(events: readonly ListingEventLike[]): WorkshopItem[] {
+	const latest = new Map<string, ListingEventLike>()
+	for (const event of events) {
+		const d = event.tags.find((t) => t[0] === 'd')?.[1] ?? ''
+		const key = `${event.pubkey}:${d}`
+		const prev = latest.get(key)
+		if (!prev || (event.created_at ?? 0) > (prev.created_at ?? 0)) latest.set(key, event)
+	}
+	const items = [...latest.values()].map(parseListingEvent).filter((item): item is WorkshopItem => item !== null)
+	// One listing per id: the first signer to claim it wins, so a copycat cannot replace it.
+	const byId = new Map<string, WorkshopItem>()
+	for (const item of items.sort((a, b) => (a.listedAt ?? 0) - (b.listedAt ?? 0))) if (!byId.has(item.id)) byId.set(item.id, item)
+	return [...byId.values()].sort((a, b) => (b.listedAt ?? 0) - (a.listedAt ?? 0))
 }

@@ -31,17 +31,20 @@ The first real plugin is Clanker Audit: a weekly, read-only security check-up of
 
 ## Decision
 
-1. **The Workshop at `/workshop`.** Plugins and Apps tabs, search, categories, a detail page, an install sheet and a Share-yours sheet. `workshop` is a reserved, compiled-in route name.
-2. **An honest catalogue.** Until listings are signed Nostr events, `catalog.ts` is the catalogue. Clanker Audit is the only plugin marked available; other plugins are listed as ideas ("Wanted") with no maker. Apps link to their public code. No install counts, reviews or reproductions are shown that have not happened.
-3. **`plebeian.plugin.json`.** Share-yours builds and validates this manifest (`$schema: plebeian.workshop/1`: kind, id, version, description, code link, capabilities for plugins, price free or in sats) for the maker to put in their repository. Publishing it on Nostr is a later decision, with its own event kind, code, tests and docs. This ADR adds no event kind.
+1. **The Workshop at `/workshop`.** Plugins and Apps tabs, search, categories, a detail page, an Add sheet and a Share-yours sheet. `workshop` is a reserved, compiled-in route name.
+2. **An honest catalogue.** `catalog.ts` holds the built-in entries. Clanker Audit is the only plugin marked available; other plugins are listed as ideas ("Wanted") with no maker. Apps link to their public code. No install counts, reviews or reproductions are shown that have not happened.
+3. **`plebeian.plugin.json` and signed listings.** Share-yours builds and validates this manifest (`$schema: plebeian.workshop/1`: kind, id, version, description, code link, capabilities for plugins, price free or in sats). **Sign and publish** puts it on Nostr as a kind 30078 event with `d=plebeian.workshop/<id>` and `t=plebeian-workshop`; the Workshop reads these and shows them as Community, with the maker's npub. A community listing is not a one-click install: it links to the code. When two signers claim one id, the oldest current listing wins, and built-in ids are reserved. Listings are replaceable, so an update resets that clock; this is a soft rule until listings carry a first-published tag.
 4. **Clanker Audit runs outside the web process.** A systemd timer runs the Python script as root (it has to read the firewall, SSH and other accounts), weekly on Monday at 06:00. It writes `CLANKER_AUDIT_FILE`. "Run audit now" writes a `run-requested` flag file beside it, and a systemd path unit starts the run. The web process never runs the audit or gains root.
 5. **The report is admin-only, by NIP-98.** `GET /api/admin/security` and `POST /api/admin/security/run` need an `Authorization: Nostr <base64 event>` header: kind 27235, `created_at` within 60 s, a `u` tag whose path matches the request, a `method` tag that matches, and a valid signature from an admin or the owner. Only the path is compared, because the reverse proxy changes scheme and host. This is the first HTTP endpoint that needs to know who is asking; client-side route guards alone are not enough for a report that lists the server's weak spots.
 6. **One renderer, two places.** `report/render.js` is plain JavaScript with no dependencies. The admin page imports it; the script inlines it into a standalone HTML report. Both use the admin theme tokens (ADR-0022).
 7. **Outside-in mode.** `--outside DOMAIN` runs only the TLS, web and Nostr checks against a public site, reading its relays from `/api/config`. It detects TLS interception (a certificate valid for under two days) and skips TLS instead of reporting a false expiry.
+8. **Plugins are added per shop.** App settings (the kind 31990 setup event) gain an optional `plugins` list of `{ id, enabled, addedAt?, version? }`. Adding or removing a plugin signs a new setup event, as the owner or an admin. A plugin's admin menu item (`NavItem.plugin`), console tile and server routes stay hidden or answer 404 until it is added. Built-in plugin code is compiled in; adding switches it on.
+9. **An outside check needs no root.** Once Clanker Audit is added, the web server can spawn `clanker_audit.py --outside` against its own public domain (180 s timeout, one run at a time) and store `outside.json`. It shows on the Security page before any operator install.
 
 ## Consequences
 
-- An instance without the timer installed shows setup steps on the Security page and loses nothing else.
-- Each report fetch is a fresh signature, so the page does not poll; a remote signer would prompt each time.
+- A shop that has not added Clanker Audit has no Security page and no audit endpoint.
+- A shop that has added it without the timer gets the outside check and setup steps for the full audit.
+- Each report fetch is a fresh signature, so the page polls only while an outside check runs (every 15 s); a remote signer would prompt each time.
 - The threat-sharing clanker group is shown as "Coming next" and shares nothing.
-- The catalogue is hand-kept until signed listings exist.
+- Built-in plugins are hand-kept in `catalog.ts`; community listings come from relays.

@@ -17,6 +17,7 @@ import { describe, expect, test } from 'bun:test'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ADMIN_NAV } from '@ui/nav/model'
 import { routeTree } from '../routeTree.gen'
 
@@ -30,6 +31,8 @@ const AdminIndexRoute = createRouter({ routeTree }).routesById['/_admin-layout/a
 
 /** Every destination the console index must offer, in `ADMIN_NAV`'s order. */
 const DESTINATIONS = ADMIN_NAV.flatMap((section) => section.items.map((entry) => entry))
+/** The tiles on a site with no Workshop plugins added: a plugin's page waits for its plugin (ADR-0060). */
+const TILES = DESTINATIONS.filter((entry) => !entry.plugin)
 
 /** The route ids a path matches, as the app's own router resolves them. */
 async function matchIds(path: string): Promise<string[]> {
@@ -73,16 +76,18 @@ describe('the admin console index page', () => {
 		)
 		const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
 		await router.load()
-		return renderToStaticMarkup(createElement(RouterProvider, { router }))
+		const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
+		return renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router })))
 	}
 
-	test('lists one tile per destination, in ADMIN_NAV order, each with its title', async () => {
+	test('lists one tile per destination, in ADMIN_NAV order, each with its title; plugin pages wait for their plugin', async () => {
 		const markup = await renderPage()
 
-		expect(markup.split('data-testid="admin-index-tile"').length - 1).toBe(DESTINATIONS.length)
+		expect(markup.split('data-testid="admin-index-tile"').length - 1).toBe(TILES.length)
 		// The tiles are the only links in the card, so their hrefs are the order.
-		expect([...markup.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(DESTINATIONS.map((entry) => entry.path))
-		for (const entry of DESTINATIONS) expect(markup).toContain(entry.title)
+		expect([...markup.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(TILES.map((entry) => entry.path))
+		for (const entry of TILES) expect(markup).toContain(entry.title)
+		expect(markup).not.toContain('href="/admin/security"')
 	})
 
 	test('carries the page heading and a description on the destinations that need explaining', async () => {
