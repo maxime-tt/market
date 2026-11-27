@@ -13,7 +13,7 @@ import { finalizeEvent, getPublicKey, verifyEvent } from 'nostr-tools/pure'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { Event } from '@sdk/core/nostr-io'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
-import type { ArenaCreatePublisher, ArenaCreateSigner } from './arenaAuctionCreate'
+import type { ArenaCreatePublisher, ArenaCreateSigner, ArenaCreateWireContent } from './arenaAuctionCreate'
 import { republishArenaCreate, selectArenaRepublishRoot, type StoredArenaCreate } from './arenaRepublish'
 
 const SELLER_SK = hexToBytes('11'.repeat(32))
@@ -116,6 +116,34 @@ describe('republishArenaCreate', () => {
 		])
 		const result = await republishArenaCreate(stored(), { signer, publisher: pub, relays: [RELAY_A, RELAY_B], now: NOW })
 		expect(result.rejected).toEqual([{ url: RELAY_B, message: 'blocked: duplicate' }])
+	})
+
+	test('a stored announcement the chain refuses is normalised; a valid one stays verbatim', async () => {
+		// A draft signed and stored before the app mirrored `MaxCreateRelays` carries
+		// a list the chain refuses, and re-offering it verbatim would fail forever.
+		const relay = (n: number) => `wss://relay-${String(n).padStart(2, '0')}.test`
+		const oversized = {
+			auction_id: D,
+			title: 'A handmade mug',
+			description: 'Wheel-thrown stoneware.',
+			sellerWallet: '02' + 'ab'.repeat(32),
+			relays: Array.from({ length: 11 }, (_, i) => relay(i)),
+		}
+		const source = stored({ content: JSON.stringify(oversized) })
+		const pub = publisher([{ url: RELAY_A, accepted: true }])
+		const result = await republishArenaCreate(source, { signer, publisher: pub, relays: [RELAY_A], now: NOW })
+
+		const sent = pub.sent[0]!
+		expect(sent.content).not.toBe(source.content)
+		const parsed = JSON.parse(sent.content) as ArenaCreateWireContent
+		const relays = parsed.relays ?? []
+		expect(relays).toHaveLength(8)
+		expect(relays[0]).toBe(relay(0))
+		expect(verifyEvent(sent)).toBe(true)
+		// Everything but the announcement is untouched.
+		expect(parsed.title).toBe(oversized.title)
+		expect(parsed.sellerWallet).toBe(oversized.sellerWallet)
+		expect(result.content).toEqual(parsed)
 	})
 
 	// ---------- Refusals ------------------------------------------------------

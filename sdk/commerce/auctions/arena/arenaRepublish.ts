@@ -38,6 +38,7 @@
 import { getEventHash } from 'nostr-tools/pure'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import { arenaAuctionCoordinate } from './arenaCreate'
+import { announcedRelays } from './arenaAuctionCreate'
 import type {
 	ArenaCreatePublisher,
 	ArenaCreatePublishResult,
@@ -119,6 +120,14 @@ function parseArenaCreateContent(content: string): ArenaCreateWireContent {
 	return parsed as ArenaCreateWireContent
 }
 
+/** The stored content with its announced relay list replaced, or dropped when empty. */
+function withAnnouncedRelays(content: ArenaCreateWireContent, relays: readonly string[]): ArenaCreateWireContent {
+	const next: ArenaCreateWireContent = { ...content }
+	if (relays.length > 0) next.relays = [...relays]
+	else delete next.relays
+	return next
+}
+
 /**
  * Re-sign and re-offer one stored create with a fresh `created_at`. `tags` and
  * `content` are copied verbatim; only `created_at`, `id` and `sig` differ from
@@ -140,13 +149,24 @@ export async function republishArenaCreate(source: StoredArenaCreate, options: A
 	if (d === null) {
 		throw new Error('The stored auction create has no d tag, so it cannot be republished.')
 	}
-	const content = parseArenaCreateContent(source.content)
+	const stored = parseArenaCreateContent(source.content)
+	// A republish exists to get a lot the chain has not accepted accepted, and the
+	// chain refuses a create whose announcement breaks its rule (`MaxCreateRelays`,
+	// no duplicates, ws/wss only). A stored draft written before the app mirrored
+	// that rule can carry such a list, and re-offering it verbatim would be refused
+	// every time — so normalise exactly that case. A stored draft already inside
+	// the rule is copied byte for byte, unchanged.
+	const announced = announcedRelays(stored.relays)
+	const storedAnnounced = stored.relays ?? []
+	const relaysChanged = announced.length !== storedAnnounced.length || announced.some((relay, index) => relay !== storedAnnounced[index])
+	const content = relaysChanged ? withAnnouncedRelays(stored, announced) : stored
+	const contentJson = relaysChanged ? JSON.stringify(content) : source.content
 
 	const template: ArenaCreateTemplate = {
 		kind: ARENA_AUCTION_CREATE_KIND,
 		created_at: options.now,
 		tags: source.tags,
-		content: source.content,
+		content: contentJson,
 	}
 
 	// The id of the event that WILL be signed, from the template: a signer that returns a
