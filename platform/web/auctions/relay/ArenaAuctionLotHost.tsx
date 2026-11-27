@@ -65,6 +65,7 @@ import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBid
 import { arenaChainAdvancing } from '@sdk/commerce/auctions/arena'
 import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { AuctionFulfilmentHost } from '@platform/web/dashboard/AuctionFulfilmentHost'
+import { setWatchedLot } from '@platform/web/auctions/watchedLot'
 import { arenaAuctionCoordinate, lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
 import { LiveChatPanel } from '@platform/web/messaging/LiveChatPanel'
 import { AddToListButton } from '@platform/web/lists/AddToListButton'
@@ -254,6 +255,15 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 	const lookup: ArenaLotLookup = read.snapshot === null ? { kind: 'missing' } : resolveArenaLot(read.snapshot, d, seller)
 
 	const view = lookup.kind === 'found' ? lookup.view : null
+	// Publish the lot this page is showing to the app-wide win monitor
+	// (`useAuctionWinMonitor`), so it can subscribe to this coordinate's kind-1445
+	// verdict and surface the win here the moment the chain publishes it — not
+	// 20–40 s later via its reconciliation. Cleared on unmount/navigation.
+	useEffect(() => {
+		if (view === null) return
+		setWatchedLot({ coordinate: view.coordinate, seller: view.seller, d: view.d, rootEventId: view.rootEventId })
+		return () => setWatchedLot(null)
+	}, [view?.coordinate, view?.rootEventId, view?.seller, view?.d])
 	// `now` is projection input, so it is read once here and handed to every
 	// projection and to the panel below — one instant, one page.
 	//

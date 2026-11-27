@@ -33,9 +33,9 @@ import { useEffect, useRef } from 'react'
 import { useStore } from '@tanstack/react-store'
 import type { EventStorePort } from '@sdk/core'
 import type { Event, Subscription } from '@sdk/core/nostr-io'
-import { ARENA_AUCTION_BID_KIND, ARENA_VERDICT_KIND } from '@sdk/commerce/auctions/constants'
+import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
 import { authStore } from '@platform/web/auth/authStore'
-import { getReadContext } from '@platform/web/readContext'
+import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { createWebNostrIo, createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { appNotifications, enqueueAuctionWin, removeAuctionWinsForAuction, retainAuctionWinsForBidder } from '@platform/web/notifications'
 import { arenaBidBinding } from '@platform/web/notifications/arenaMonitorRules'
@@ -43,7 +43,16 @@ import { arenaLotFilters, arenaLotFollowUpFilters, type ArenaAuctionView } from 
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { collectArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { resolveArenaLot } from '@sdk/commerce/auctions/arena'
-import { checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from '@sdk/commerce/auctions/arena'
+import {
+	checkAuctionWins,
+	checkWatchedLotWin,
+	readWatchedLotView,
+	type AuctionWinWatchPorts,
+	type AuctionWonPayload,
+	type WatchableLot,
+	type WatchedLotWatchPorts,
+} from '@sdk/commerce/auctions/arena'
+import { watchedLotStore, watchedLotVerdictFilter } from '@platform/web/auctions/watchedLot'
 import {
 	forgetAuctionWinPromptsForAuction,
 	isAuctionWinSuppressed,
@@ -56,16 +65,39 @@ const POLL_INTERVAL_MS = 20_000
 const CHECK_DEBOUNCE_MS = 750
 const BID_DISCOVERY_LIMIT = 500
 const DISCOVERY_TIMEOUT_MS = 8000
+/**
+ * The bound on a read over the **app relay alone**. It answers a targeted REQ in
+ * tens of milliseconds, so this bound only ever bites when our own relay is
+ * silent — and then the wide read is the fallback. A lane that waited out the
+ * full 8 s deadline for relays that never answer is the latency this seam exists
+ * to remove.
+ */
+const NARROW_READ_DEADLINE_MS = 3000
+/** The bound on the wide (whole query set) read: today's default, kept for the fallback. */
+const WIDE_READ_DEADLINE_MS = 8000
+
+/** Our own relay alone, or `[]` before the host config has loaded one. */
+function narrowRelays(): string[] {
+	const appRelay = getAppRelayUrl()
+	return appRelay ? [appRelay] : []
+}
+
+/** One bounded read of the user's own 1441 bids over exactly `relays`. */
+async function readBidEvents(relays: readonly string[], pubkey: string, deadlineMs: number): Promise<Event[]> {
+	if (relays.length === 0) return []
+	// Discovery is a bounded one-off lookup, so it uses the seam's `fetch` over the
+	// named relays — the same `createWebRelayReadContext` route the lot read
+	// (`readAuctionLot`) takes — never a second relay client.
+	const read = createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, [...relays], { deadlineMs })
+	return read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], authors: [pubkey], limit: BID_DISCOVERY_LIMIT }])
+}
 
 /** Read the user's own 1441 bids and reduce them to the lots the watch list reads. */
 async function discoverBidLots(pubkey: string): Promise<WatchableLot[]> {
-	// Discovery is a bounded one-off lookup, so it uses the seam's `fetch` over the
-	// app's own query relays — the same `createWebRelayReadContext` route the lot read
-	// (`readAuctionLot`) takes — never a second relay client.
-	const read = createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, [...webRelayPolicy('query')], {
-		deadlineMs: DISCOVERY_TIMEOUT_MS,
-	})
-	const events = await read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], authors: [pubkey], limit: BID_DISCOVERY_LIMIT }])
+	// The app relay first; the wider query set only when it delivers no bids. A
+	// deployment whose arena data lives elsewhere still discovers.
+	const narrow = await readBidEvents(narrowRelays(), pubkey, NARROW_READ_DEADLINE_MS)
+	const events = narrow.length > 0 ? narrow : await readBidEvents([...webRelayPolicy('query')], pubkey, DISCOVERY_TIMEOUT_MS)
 	const byCoordinate = new Map<string, WatchableLot>()
 	for (const event of events) {
 		const binding = arenaBidBinding(event)
@@ -82,13 +114,15 @@ async function discoverBidLots(pubkey: string): Promise<WatchableLot[]> {
 	return [...byCoordinate.values()]
 }
 
-/** Read one lot with the arena read, to its caught-up marker, and resolve it. */
-async function readAuctionLot(lot: WatchableLot): Promise<ArenaAuctionView | null> {
+/** Read one lot with the arena read over exactly `relays`, to its caught-up marker, and resolve it. */
+async function readLotOverRelays(relays: readonly string[], lot: WatchableLot, deadlineMs: number): Promise<ArenaAuctionView | null> {
+	if (relays.length === 0) return null
 	const read = createWebArenaAuctionRead({
-		relays: [...webRelayPolicy('query')],
+		relays: [...relays],
 		store: getReadContext().store as unknown as EventStorePort<Event>,
 		filters: arenaLotFilters(lot.seller || null, lot.d),
 		followUpFilters: arenaLotFollowUpFilters(lot.seller || null, lot.d),
+		deadlineMs,
 	})
 	try {
 		const state = await collectArenaSurfacesRead(read)
@@ -101,16 +135,61 @@ async function readAuctionLot(lot: WatchableLot): Promise<ArenaAuctionView | nul
 }
 
 /**
+ * One lot's view with the app relay on the critical path: the wide query set is
+ * asked only when the app relay's read delivered no verdict
+ * ({@link readWatchedLotView}), so a win is never held for relays that never
+ * answer.
+ */
+async function readAuctionLot(lot: WatchableLot): Promise<ArenaAuctionView | null> {
+	return readWatchedLotView(
+		{
+			narrow: (l) => readLotOverRelays(narrowRelays(), l, NARROW_READ_DEADLINE_MS),
+			wide: (l) => readLotOverRelays([...webRelayPolicy('query')], l, WIDE_READ_DEADLINE_MS),
+		},
+		lot,
+	)
+}
+
+/**
+ * The queue ports both lanes use. Suppression/dedupe live in the queue; the auth
+ * gate lives here, so a lane that finishes after a logout queues nothing.
+ */
+function winQueuePorts(pubkey: string, isCancelled: () => boolean): Pick<AuctionWinWatchPorts, 'enqueueWin' | 'removeWinForAuction'> {
+	return {
+		enqueueWin: (payload: AuctionWonPayload) => {
+			if (isCancelled() || !authStore.state.isAuthenticated || authStore.state.user?.pubkey !== pubkey) return
+			// Dismissed or claimed wins are recorded locally; a poll must not resurrect the modal.
+			// The reminder still needs the read's latest amount/verdict, so refresh it.
+			if (isAuctionWinSuppressed(payload)) {
+				refreshAuctionWinPromptPayload(payload)
+				return
+			}
+			enqueueAuctionWin(appNotifications, payload, Math.floor(Date.now() / 1000))
+		},
+		removeWinForAuction: (auctionRootEventId: string) => {
+			removeAuctionWinsForAuction(appNotifications, auctionRootEventId)
+			// The read no longer names this bidder the winner: the reminder is stale too.
+			forgetAuctionWinPromptsForAuction(auctionRootEventId, pubkey)
+		},
+	}
+}
+
+/**
  * Globally watches the arena lots the current user has bid on and queues the
  * active "you won" notification once the read delivers a winner verdict for one
  * of their own bids.
  *
- * Reliability is two-layered: a 20s poll reconciles the whole watch list, and
- * live subscriptions through the SDK seam (`createWebNostrIo`) make a win or a
- * new bid surface without waiting for the next tick. Both paths call the same
+ * Reliability is three-layered: the lot the winner is **looking at** (published by
+ * the lot page through `watchedLot.ts`) gets its own verdict subscription and is
+ * evaluated directly — app relay first — so the win lands the moment the chain
+ * publishes the 1445; a 20s poll reconciles the whole watch list; and live
+ * subscriptions through the SDK seam (`createWebNostrIo`) make a win or a new bid
+ * surface without waiting for the next tick. The live paths call the same
  * debounced check, and a live event during an in-flight check schedules exactly
  * one follow-up run rather than being dropped. Focus, tab visibility and coming
  * back online also ask for a check, so a sleeping tab catches up immediately.
+ * The watched lane runs in its own effect, so it never queues behind the full
+ * reconciliation's read.
  *
  * Dismissed/claimed wins never return: the `enqueueWin` port asks
  * `isAuctionWinSuppressed` before queueing, so the modal is one-showing-per-win.
@@ -119,6 +198,10 @@ export function useAuctionWinMonitor() {
 	const { isAuthenticated, user } = useStore(authStore)
 	const pubkey = user?.pubkey
 	const announcedRoots = useRef<Set<string>>(new Set())
+	// The lot the page is showing, published by `ArenaAuctionLotHost` through the
+	// seam in `watchedLot.ts`. Reactivity matters: the watched lane opens as soon
+	// as the page resolves a lot, and closes when it navigates away.
+	const watchedLot = useStore(watchedLotStore)
 
 	// The queue and the prompt view are per-bidder: keep the signed-in bidder's
 	// entries and drop the rest, so switching accounts never surfaces another
@@ -188,7 +271,7 @@ export function useAuctionWinMonitor() {
 			for (const lot of lots) {
 				if (lotSubscriptions.has(lot.coordinate)) continue
 				// A 1445 names its lot with the `auction` tag (never `a`); see `arenaLotFilters`.
-				const subscription = io.subscribe({ kinds: [ARENA_VERDICT_KIND], '#auction': [lot.coordinate] })
+				const subscription = io.subscribe(watchedLotVerdictFilter(lot.coordinate))
 				track(subscription)
 				channelSubscriptions.push(subscription.events.subscribe({ next: () => scheduleCheck() }))
 				lotSubscriptions.set(lot.coordinate, subscription)
@@ -221,21 +304,7 @@ export function useAuctionWinMonitor() {
 						return lots
 					},
 					readAuctionLot,
-					enqueueWin: (payload) => {
-						if (cancelled || !authStore.state.isAuthenticated || authStore.state.user?.pubkey !== pubkey) return
-						// Dismissed or claimed wins are recorded locally; a poll must not resurrect the modal.
-						// The reminder still needs the read's latest amount/verdict, so refresh it.
-						if (isAuctionWinSuppressed(payload)) {
-							refreshAuctionWinPromptPayload(payload)
-							return
-						}
-						enqueueAuctionWin(appNotifications, payload, Math.floor(Date.now() / 1000))
-					},
-					removeWinForAuction: (auctionRootEventId) => {
-						removeAuctionWinsForAuction(appNotifications, auctionRootEventId)
-						// The read no longer names this bidder the winner: the reminder is stale too.
-						forgetAuctionWinPromptsForAuction(auctionRootEventId, pubkey)
-					},
+					...winQueuePorts(pubkey, () => cancelled),
 				}
 				await checkAuctionWins(pubkey, ports, announcedRoots.current)
 			} catch (error) {
@@ -286,4 +355,80 @@ export function useAuctionWinMonitor() {
 			closeAllSubscriptions()
 		}
 	}, [isAuthenticated, pubkey])
+
+	// THE WATCHED LOT. When the lot page publishes the coordinate it is showing,
+	// subscribe to that lot's verdict and evaluate that one lot directly — no
+	// `discoverBidLots`, and its own in-flight guard, so a verdict is never queued
+	// behind the full reconciliation's read. This is the lane that puts the win on
+	// the page the winner is watching the moment the chain publishes the 1445; the
+	// full check's live triggers and 20 s poll remain the backstops.
+	useEffect(() => {
+		if (!isAuthenticated || !pubkey || watchedLot === null) return
+
+		let cancelled = false
+		let checking = false
+		let rerun = false
+		let checkTimer: ReturnType<typeof setTimeout> | null = null
+		const channelSubscriptions: Array<{ unsubscribe(): void }> = []
+
+		// The seam shares the app's pool; it must not be closed here.
+		const io = createWebNostrIo()
+		// A 1445 for any other coordinate is never delivered to this subscription
+		// (`watchedLotVerdictFilter`), so this lane only ever wakes for its own lot.
+		const subscription = io.subscribe(watchedLotVerdictFilter(watchedLot.coordinate))
+		channelSubscriptions.push(
+			subscription.errors.subscribe({
+				next: (error) => console.warn('[AuctionWinMonitor] Watched-lot subscription error:', error.message),
+			}),
+		)
+
+		const runWatchedCheck = async (): Promise<void> => {
+			if (cancelled) return
+			if (checking) {
+				rerun = true
+				return
+			}
+			checking = true
+			try {
+				const ports: WatchedLotWatchPorts = { readWatchedLot: readAuctionLot, ...winQueuePorts(pubkey, () => cancelled) }
+				await checkWatchedLotWin(watchedLot, pubkey, ports, announcedRoots.current)
+			} catch (error) {
+				console.error('[AuctionWinMonitor] Failed to check the watched lot for a win:', error)
+			} finally {
+				checking = false
+				if (rerun && !cancelled) {
+					rerun = false
+					void runWatchedCheck()
+				}
+			}
+		}
+
+		const scheduleWatchedCheck = (): void => {
+			if (cancelled || typeof window === 'undefined') return
+			if (checkTimer !== null) clearTimeout(checkTimer)
+			checkTimer = setTimeout(() => {
+				checkTimer = null
+				void runWatchedCheck()
+			}, CHECK_DEBOUNCE_MS)
+		}
+
+		channelSubscriptions.push(subscription.events.subscribe({ next: () => scheduleWatchedCheck() }))
+
+		// The verdict may already be on the app relay when the page opens (the page's
+		// own read is how the lot was resolved): evaluate once immediately, rather
+		// than only on the next live event.
+		void runWatchedCheck()
+
+		return () => {
+			cancelled = true
+			if (checkTimer !== null) clearTimeout(checkTimer)
+			try {
+				subscription.unsubscribe()
+			} catch (error) {
+				// A second close, or a pool that already dropped the socket, is not a win-check failure.
+				console.error('[AuctionWinMonitor] Failed to close the watched-lot subscription:', error)
+			}
+			for (const channel of channelSubscriptions) channel.unsubscribe()
+		}
+	}, [isAuthenticated, pubkey, watchedLot])
 }
