@@ -105,6 +105,7 @@ function detail(over: Partial<ArenaAuctionDetailModel> = {}): ArenaAuctionDetail
 		positions: [],
 		receipts: [],
 		refundsByBidder: {},
+		refundsByBid: {},
 		settleReceipt: null,
 		createRefusal: null,
 		acceptance: { accepted: true, acceptedHeight: 4210, admitEventId: 'admit-event-1' },
@@ -571,7 +572,14 @@ describe('round-trip: a published 1441 is what the read adapter binds', () => {
 		// presumed however the calls below would eventually land.
 		const before = toAuctionDetailModel(projectArenaEvents([gated(createEvent())]).auctions[0], { now: NOW, status: 'settled' })
 		expect(
-			nextPublishedBidState({ previous: result.state, model: before, readStatus: 'loading', chainAdvancing: null, escrowLocktime: null, now: NOW }),
+			nextPublishedBidState({
+				previous: result.state,
+				model: before,
+				readStatus: 'loading',
+				chainAdvancing: null,
+				escrowLocktime: null,
+				now: NOW,
+			}),
 		).toMatchObject({ phase: 'presumed' })
 
 		// After the read: the model carries the bid → seen, from the ACKs the
@@ -611,9 +619,16 @@ describe('round-trip: a published 1441 is what the read adapter binds', () => {
 		// turn a failed publish into a placed bid: the state is `unpublished`, and
 		// `nextPublishedBidState` only moves a published bid.
 		const before = toAuctionDetailModel(projectArenaEvents([gated(createEvent())]).auctions[0], { now: NOW, status: 'settled' })
-		expect(nextPublishedBidState({ previous: state!, model: before, readStatus: 'settled', chainAdvancing: true, escrowLocktime: null, now: NOW }).phase).toBe(
-			'unpublished',
-		)
+		expect(
+			nextPublishedBidState({
+				previous: state!,
+				model: before,
+				readStatus: 'settled',
+				chainAdvancing: true,
+				escrowLocktime: null,
+				now: NOW,
+			}).phase,
+		).toBe('unpublished')
 	})
 })
 
@@ -905,7 +920,9 @@ describe('nextPublishedBidState — what one read says about a published bid', (
 	})
 
 	test('a refusal the read delivers is stated in the chain’s own words, from any waiting state', () => {
-		const model = detail({ bidRefusals: { 'bid-1': { reason: 'locktime below the floor for this lot', height: 900, refusalEventId: 'ev-refusal' } } })
+		const model = detail({
+			bidRefusals: { 'bid-1': { reason: 'locktime below the floor for this lot', height: 900, refusalEventId: 'ev-refusal' } },
+		})
 		const refused = read({ previous: read(), model, chainAdvancing: true })
 		expect(refused).toMatchObject({ phase: 'refused', reason: 'locktime below the floor for this lot', locktime: 5_000, reclaimable: true })
 	})
@@ -981,7 +998,9 @@ describe('nextPublishedBidState — an admission fact advances the panel', () =>
 	test('a read naming the bid in its admissions turns presumed into admitted, not seen', () => {
 		const next = nextPublishedBidState({
 			previous: presumed,
-			model: detail({ admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } } }),
+			model: detail({
+				admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } },
+			}),
 			readStatus: 'settled',
 			chainAdvancing: true,
 			escrowLocktime: 2_000,
@@ -1036,7 +1055,9 @@ describe('nextPublishedBidState — an admission fact advances the panel', () =>
 		expect(without).toBe(notAccepted) // the same object: no flap, no re-render
 		const withFact = nextPublishedBidState({
 			previous: notAccepted,
-			model: detail({ admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } } }),
+			model: detail({
+				admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } },
+			}),
 			readStatus: 'settled',
 			chainAdvancing: true,
 			escrowLocktime: 2_000,

@@ -53,6 +53,7 @@ const model: ArenaAuctionDetailModel = {
 	positions: [{ bidder, total: 1_200 }],
 	receipts: [],
 	refundsByBidder: {},
+	refundsByBid: {},
 	settleReceipt: null,
 	createRefusal: null,
 	acceptance: { accepted: true, acceptedHeight: 4210, admitEventId: 'admit-event-1' },

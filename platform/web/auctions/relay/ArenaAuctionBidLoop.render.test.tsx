@@ -263,6 +263,7 @@ function detail(over: Partial<ArenaAuctionDetailModel> = {}): ArenaAuctionDetail
 		positions: [],
 		receipts: [],
 		refundsByBidder: {},
+		refundsByBid: {},
 		settleReceipt: null,
 		createRefusal: null,
 		acceptance: { accepted: true, acceptedHeight: 4210, admitEventId: 'admit-event-1' },

@@ -545,6 +545,7 @@ const arenaLotModel: ArenaAuctionDetailModel = {
 	],
 	receipts: [],
 	refundsByBidder: {},
+	refundsByBid: {},
 	settleReceipt: null,
 }
 const arenaNames: Record<string, string> = { c1: 'satsjoy', d2: 'hodlqueen', e3: 'lostwithiel' }
@@ -630,7 +631,7 @@ export const auction: WidgetLibrary = {
 			name: 'ArenaLotViewEnded',
 			render: () => (
 				<ArenaLotDemo
-					model={{ ...arenaLotModel, phase: 'ended', refundsByBidder: { [arenaKey('e3')]: 4_820 } }}
+					model={{ ...arenaLotModel, phase: 'ended', refundsByBidder: { [arenaKey('e3')]: 4_820 }, refundsByBid: { b3: 4_820 } }}
 					now={ARENA_NOW + 600}
 					blocked
 				/>
