@@ -58,10 +58,11 @@
  * app assumed it.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '@tanstack/react-store'
 import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
+import { normalizeMintUrl } from '@sdk/commerce/payments/display'
 import { authStore, getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { createWebNostrIo, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
@@ -70,9 +71,11 @@ import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
 import type { ArenaBidFunding, ArenaBidFundingTerms, ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 import { arenaEscrowSendOverCoco } from '@sdk/commerce/auctions/arena'
-import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
-import { cashuStore } from '@platform/web/wallet/cashuStore'
+import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundConfig, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
+import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
 import { walletOps } from '@platform/web/wallet/walletOps'
+import { DepositLightningModalHost } from '@platform/web/wallet/DepositLightningModalHost'
+import type { AuctionBidFundingFailureReason } from '@platform/web/auctions/useAuctionBidFunding'
 import { ArenaBidPanel } from '@ui/auction/arena/bid-panel'
 import {
 	ARENA_BID_SETTLE_POLL_MS,
@@ -103,6 +106,66 @@ function withEscrowLockedNote(state: ArenaBidSubmissionState): ArenaBidSubmissio
 		escrowLocked: true,
 		reason: `${state.reason} This bid's escrow is locked at the mint but the bid was not published, so those funds come back only through the lock's refund path after its locktime — do not bid the same amount again from this wallet.`,
 	}
+}
+
+/**
+ * What the bid's funding step needs before it can lock: a Lightning top-up for
+ * the exact shortfall at the escrow mint.
+ *
+ * The mint is the one the escrow locks at (`readConfig` resolves it), never a
+ * mint of the user's choosing: ecash on another mint cannot pay this escrow.
+ */
+export interface ArenaBidDepositRequest {
+	/** The exact shortfall, in sats — the invoice amount. */
+	amount: number
+	/** The escrow mint the deposit must land at. */
+	mint: string
+	/** The raw position the bidder submitted; resubmitted when the top-up is paid. */
+	raw: string
+	/** The delta that shortfall belongs to, for the failure line. */
+	delta: number
+}
+
+/**
+ * The honest words for a top-up that ended without a bid. The same
+ * classification the wallet's own deposit host uses
+ * (`AuctionBidFundingFailureReason`); none of these claims the bid was placed.
+ */
+const ARENA_DEPOSIT_FAILURE_REASON: Record<AuctionBidFundingFailureReason, string> = {
+	invoice_unpaid_or_expired_reclaimable:
+		'The Lightning invoice was not paid before it expired, so no sats were minted and the bid was not published. Nothing was locked — you can try again.',
+	invoice_paid_mint_failed_reclaimable:
+		'The Lightning invoice was paid, but the mint did not issue the ecash, so the bid was not published. The payment is reconcilable from the wallet; retry once the mint answers.',
+	deposit_outcome_uncertain:
+		'The Lightning payment could not be confirmed either way, so this app will not claim the bid or the payment. No bid was published; the deposit stays reconcilable from the wallet.',
+}
+
+/** The sats this wallet can spend at `mintUrl`, matching mint URLs past their trailing slash. */
+function spendableAtMint(mintUrl: string): number {
+	const target = normalizeMintUrl(mintUrl)
+	for (const [url, sats] of Object.entries(cashuStore.state.balances)) {
+		if (normalizeMintUrl(url) === target) return sats
+	}
+	return 0
+}
+
+/**
+ * The top-up a bid needs, or `null` when the escrow mint can already cover the
+ * delta. `null` also when the terms cannot be read: the assembly then states
+ * that refusal in its own words, and no invoice is built from terms that were
+ * never committed.
+ */
+async function arenaBidTopUpFor(delta: number): Promise<Pick<ArenaBidDepositRequest, 'amount' | 'mint'> | null> {
+	let config: ArenaBidFundConfig
+	try {
+		config = await arenaBidFundPorts.readConfig()
+	} catch {
+		return null
+	}
+	const mint = typeof config.mint_url === 'string' ? config.mint_url : null
+	if (mint === null) return null
+	const shortfall = delta - spendableAtMint(mint)
+	return shortfall > 0 ? { amount: shortfall, mint } : null
 }
 
 /**
@@ -213,13 +276,24 @@ export interface AuctionBidController {
 	viewer: string | null
 	check: ReturnType<typeof checkArenaBid> | null
 	blockedReason: ReturnType<typeof arenaBidBlock>
+	/** The typed text, raw: empty means "use the floor", which the field shows as placeholder. */
 	amountInput: string
+	/** The floor offered as the placeholder, in sats; `''` when unknown. */
+	prefill: string
+	/** Whether the typed text differs from the value the last submission used. */
+	dirty: boolean
 	onAmountChange: (value: string) => void
 	pending: boolean
 	submission: ArenaBidSubmissionState
 	onSubmit: () => void
 	/** Submit a specific typed position at once (the Arena swipe), through the same publish path. */
 	onSubmitAmount: (raw: string) => void
+	/**
+	 * The Lightning top-up dialog, host-owned. A surface renders this node; it
+	 * stays mounted (closed) so the existing deposit host's open→closed reset
+	 * runs, and it portals itself, so it renders nothing until it is opened.
+	 */
+	depositModal: ReactNode
 }
 
 /**
@@ -237,31 +311,49 @@ export function useAuctionBidController({
 	onRefresh,
 }: Omit<AuctionBidHostProps, 'className'>): AuctionBidController {
 	const bidder = useArenaBidder()
+	// The field is **raw**: an empty box means "use the floor", which is shown as
+	// the placeholder. Folding the floor into this value made the box always
+	// non-empty, so the panel could not tell a typed value from a retained one.
 	const [amountInput, setAmountInput] = useState('')
+	// The raw value the last submission used. The value only counts as dirty when
+	// the bidder has typed something different — a retained, already-submitted
+	// number is the position that bid is raising, not a fresh intent to judge.
+	const [lastSubmittedRaw, setLastSubmittedRaw] = useState<string | null>(null)
 	const [pending, setPending] = useState(false)
 	const [submission, setSubmission] = useState<ArenaBidSubmissionState>({ phase: 'idle' })
 	// The escrow locktime this host funded the last bid against, held so the
 	// diagnosis can state it when the chain does not accept the bid.
 	// `null` until a bid is funded; never invented.
 	const [escrowLocktime, setEscrowLocktime] = useState<number | null>(null)
+	// The top-up the bid needs before it can lock, or `null` when none does.
+	const [depositRequest, setDepositRequest] = useState<ArenaBidDepositRequest | null>(null)
+	const depositRequestRef = useRef<ArenaBidDepositRequest | null>(null)
+
+	useEffect(() => {
+		depositRequestRef.current = depositRequest
+	}, [depositRequest])
 
 	useEffect(() => {
 		setSubmission({ phase: 'idle' })
 		setAmountInput('')
+		setLastSubmittedRaw(null)
 		setEscrowLocktime(null)
+		setDepositRequest(null)
 	}, [resetKey, model?.coordinate])
 
-	// Pre-fill with the floor, the retired panel's behaviour: a bidder who types
-	// is editing the minimum, not starting from a blank box.
 	const blockedReason = arenaBidBlock(model, readStatus, now, bidder)
+	// The floor is the **prefill**: the placeholder, never the value. A bidder who
+	// types is editing the minimum, not starting from a blank box — and a box the
+	// app filled in itself can never be mistaken for a typed bid.
 	const prefill = useMemo(() => {
 		if (model === null) return ''
 		const check = checkArenaBid({ model, status: readStatus, now, bidder, raw: '1' })
 		return check.minimum !== null ? String(check.minimum) : ''
 	}, [model, readStatus, now, bidder])
 
-	const check =
-		model !== null ? checkArenaBid({ model, status: readStatus, now, bidder, raw: amountInput === '' ? prefill : amountInput }) : null
+	const effectiveInput = amountInput === '' ? prefill : amountInput
+	const dirty = amountInput !== (lastSubmittedRaw ?? '')
+	const check = model !== null ? checkArenaBid({ model, status: readStatus, now, bidder, raw: effectiveInput }) : null
 
 	// A bid acknowledged by a relay becomes "seen" only when the read serves it.
 	// Until a read has settled the question — the read serves the bid (seen), the
@@ -270,25 +362,32 @@ export function useAuctionBidController({
 	// stood still (infrastructure) — the panel stays in `unconfirmed` and says so.
 	// A partial read may simply not have arrived yet: it is never diagnosed from.
 	useEffect(() => {
-		setSubmission((previous) =>
-			nextPublishedBidState({ previous, model, readStatus, chainAdvancing, escrowLocktime, now }),
-		)
+		setSubmission((previous) => nextPublishedBidState({ previous, model, readStatus, chainAdvancing, escrowLocktime, now }))
 	}, [model, readStatus, chainAdvancing, escrowLocktime, now])
 
 	// Once the chain has admitted the bid, the escrow locktime has done its job:
 	// it exists only to state a lock the chain did NOT take. Keeping it past
 	// admission would let a later `not-accepted` (or a refusal) state a lock the
 	// chain's own fact has already discharged.
+	//
+	// The input is cleared here too: the value the admitted bid used is now the
+	// bidder's **position**, and the floor has moved above it. Replacing the box
+	// with the new prefill (an empty raw value, whose placeholder is the floor)
+	// means the retained number is never re-judged against the floor it just
+	// raised — the post-bid floor becomes the next bid's starting point.
 	useEffect(() => {
-		if (submission.phase === 'admitted') setEscrowLocktime(null)
+		if (submission.phase !== 'admitted') return
+		setEscrowLocktime(null)
+		setAmountInput('')
 	}, [submission.phase])
 
-	// **Polling is what makes the chain's admission fact land.** The read is
-	// one-shot (`auctionSurfacesRead.ts`: "Consume one live read to its caught-up
-	// marker"), so a snapshot's freshness decays with the wall clock while the
+	// **Polling is what makes the chain's admission fact land.** A lot page's
+	// read is live while the page is open (`auctionSurfacesRead.ts`, `live`), but
+	// the arena index read is deliberately one-shot and every read ends at its own
+	// deadline, so a snapshot's freshness decays with the wall clock while the
 	// page stays open: without a reopen, a missed freshness window would become a
-	// permanent claim about the chain, and an admission fact published after the
-	// first read would never be seen. While the chain has not settled the bid —
+	// permanent claim about the chain, and an admission fact published after a read
+	// would never be seen. While the chain has not settled the bid —
 	// not admitted, not refused — the panel therefore asks its host for a fresh
 	// read on a timer, and every read re-runs the state machine above. `seen` is
 	// included (the relays holding the bid is not the end of the story, the
@@ -319,6 +418,9 @@ export function useAuctionBidController({
 	const submitRaw = useCallback(
 		async (raw: string) => {
 			if (pending) return
+			// The raw this submission uses: from now on the field is only "dirty"
+			// when the bidder types something different.
+			setLastSubmittedRaw(raw)
 			// The check is re-run on the exact raw being published, so an amount
 			// handed in by the swipe is held to the same rules as a typed one.
 			const check = model !== null ? checkArenaBid({ model, status: readStatus, now, bidder, raw }) : null
@@ -364,6 +466,17 @@ export function useAuctionBidController({
 						await walletOps.ensureAuctionWalletKey()
 					} catch (keyErr) {
 						console.warn('[wallet] Auction spend key is not available:', keyErr)
+					}
+					// A bid the escrow mint cannot cover is not locked at all: locking
+					// would fail with the mint's own error and say nothing about the sats
+					// the bidder is missing. The shortfall is stated as the Lightning
+					// invoice it is, at the escrow mint (`arenaBidTopUpFor`), and the same
+					// raw position is submitted again once that invoice is paid.
+					const topUp = await arenaBidTopUpFor(check.amount)
+					if (topUp !== null) {
+						setSubmission({ phase: 'idle' })
+						setDepositRequest({ ...topUp, raw, delta: check.amount })
+						return
 					}
 					const assembled = await assembleArenaBidFunding({ model, amount: check.amount, now: nowSec }, arenaBidFundPorts)
 					funding = assembled.funding
@@ -413,12 +526,65 @@ export function useAuctionBidController({
 		[pending, model, readStatus, now, bidder, onPublished],
 	)
 
-	const effectiveInput = amountInput === '' ? prefill : amountInput
+	// Paying the invoice resumes the exact submission it was raised for. The
+	// balances are refreshed first: the escrow's own pre-check reads them, and a
+	// stale read would raise a second invoice for sats the mint already issued.
+	const submitRawRef = useRef<(raw: string) => void>(() => {})
+	useEffect(() => {
+		submitRawRef.current = (raw) => void submitRaw(raw)
+	}, [submitRaw])
+
+	const handleDepositClose = useCallback(() => {
+		setDepositRequest(null)
+	}, [])
+
+	const handleDepositSuccess = useCallback(() => {
+		const request = depositRequestRef.current
+		setDepositRequest(null)
+		if (request === null) return
+		void (async () => {
+			try {
+				await cashuActions.refreshBalances()
+			} catch {
+				// Best effort: the resume's own pre-check states a remaining shortfall
+				// with a fresh invoice rather than locking against a stale balance.
+			}
+			submitRawRef.current(request.raw)
+		})()
+	}, [])
+
+	const handleDepositFailed = useCallback((reason: AuctionBidFundingFailureReason) => {
+		const request = depositRequestRef.current
+		setDepositRequest(null)
+		setSubmission({ phase: 'failed', amount: request?.delta ?? 0, reason: ARENA_DEPOSIT_FAILURE_REASON[reason] })
+	}, [])
+
+	// The existing deposit host, not a second invoice UI. It stays mounted while
+	// closed so its open→closed reset (and the deposit classification that goes
+	// with it) always runs; `variant="bid"` auto-generates the invoice for the
+	// fixed amount, and `includeFeePadding={false}` keeps that amount **exactly**
+	// the shortfall — the escrow will demand those sats, not a padded sum.
+	const depositModal = (
+		<DepositLightningModalHost
+			open={depositRequest !== null}
+			onClose={handleDepositClose}
+			initialAmount={depositRequest?.amount}
+			preferredMint={depositRequest?.mint}
+			allowedMints={depositRequest === null ? undefined : [depositRequest.mint]}
+			includeFeePadding={false}
+			onSuccess={handleDepositSuccess}
+			onFundingFailed={handleDepositFailed}
+			variant="bid"
+		/>
+	)
+
 	return {
 		viewer: bidder.pubkey,
 		check,
 		blockedReason,
-		amountInput: effectiveInput,
+		amountInput,
+		prefill,
+		dirty,
 		onAmountChange: setAmountInput,
 		pending,
 		submission,
@@ -427,23 +593,29 @@ export function useAuctionBidController({
 			setAmountInput(raw)
 			void submitRaw(raw)
 		},
+		depositModal,
 	}
 }
 
 export function AuctionBidHost({ className, ...props }: AuctionBidHostProps) {
 	const bid = useAuctionBidController(props)
 	return (
-		<ArenaBidPanel
-			model={props.model}
-			readStatus={props.readStatus}
-			check={bid.check}
-			blockedReason={bid.blockedReason}
-			amountInput={bid.amountInput}
-			onAmountChange={bid.onAmountChange}
-			pending={bid.pending}
-			submission={bid.submission}
-			onSubmit={bid.onSubmit}
-			className={className}
-		/>
+		<>
+			<ArenaBidPanel
+				model={props.model}
+				readStatus={props.readStatus}
+				check={bid.check}
+				blockedReason={bid.blockedReason}
+				amountInput={bid.amountInput}
+				prefill={bid.prefill}
+				dirty={bid.dirty}
+				onAmountChange={bid.onAmountChange}
+				pending={bid.pending}
+				submission={bid.submission}
+				onSubmit={bid.onSubmit}
+				className={className}
+			/>
+			{bid.depositModal}
+		</>
 	)
 }

@@ -47,11 +47,14 @@ mock.module('@platform/web/auctions/relay/AuctionBidHost', () => ({
 			check: null,
 			blockedReason: 'no-wallet',
 			amountInput: '',
+			prefill: '',
+			dirty: false,
 			onAmountChange: () => {},
 			pending: false,
 			submission: { phase: 'idle' },
 			onSubmit: () => {},
 			onSubmitAmount: () => {},
+			depositModal: null,
 		}
 	},
 }))
@@ -137,7 +140,9 @@ function bidEvent(over: { auctionId?: string; amount?: unknown; pubkey?: string;
 	}
 }
 
-function verdictEvent(over: { auctionId?: string; outcome?: string; height?: number; validator?: string; bidId?: string } = {}): NostrEventLike {
+function verdictEvent(
+	over: { auctionId?: string; outcome?: string; height?: number; validator?: string; bidId?: string } = {},
+): NostrEventLike {
 	const auctionId = over.auctionId ?? 'lot-1'
 	const height = over.height ?? 10
 	const validator = over.validator ?? 'validator-one'

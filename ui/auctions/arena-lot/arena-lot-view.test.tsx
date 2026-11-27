@@ -73,7 +73,9 @@ function bid(over: Partial<ArenaLotBidProps> = {}): ArenaLotBidProps {
 		viewer: bob,
 		check: { allowed: true, reason: 'ok', amount: 500, minimum: 1_600, ownPosition: 1_100 },
 		blockedReason: null,
-		amountInput: '1600',
+		amountInput: '',
+		prefill: '1600',
+		dirty: true,
 		onAmountChange: () => {},
 		pending: false,
 		submission: { phase: 'idle' },
@@ -274,6 +276,72 @@ describe('ArenaLotView', () => {
 		expect(html).not.toContain('Sign in to bid')
 		// Not "not found", and never a re-worded reason.
 		expect(html).not.toContain('no create-admission fact')
+	})
+
+	test('the floor is the placeholder, not a value the app typed in', () => {
+		const html = render()
+		expect(html).toContain('placeholder="1,600"')
+		expect(html).toContain('value=""')
+	})
+
+	test('a moving submission keeps the field inert and withholds the floor and validation copy', () => {
+		const modelWithOwn: typeof model = { ...model, bidCount: 1, topBidTotal: 1_500, positions: [{ bidder: bob, total: 1_500 }] }
+		const html = render({
+			model: modelWithOwn,
+			bid: bid({
+				amountInput: '1500',
+				dirty: false,
+				check: { allowed: false, reason: 'at-or-below-own-position', amount: null, minimum: 1_530, ownPosition: 1_500 },
+				submission: { phase: 'presumed', amount: 500, eventId: 'ev-1', acceptedBy: ['wss://a'], totalRelays: 1 },
+			}),
+		})
+		expect(html).not.toContain('arn-invalid')
+		expect(html).not.toContain('class="arn-floor"')
+		expect(html).toContain('disabled')
+	})
+
+	test('after admission the value is cleared so the post-bid floor becomes the placeholder', () => {
+		const html = render({
+			bid: bid({
+				amountInput: '',
+				prefill: '1632',
+				dirty: true,
+				submission: {
+					phase: 'admitted',
+					amount: 500,
+					eventId: 'ev-1',
+					admission: {
+						position: 1_600,
+						highBid: 'h',
+						height: 3490,
+						blockHash: 'ab'.repeat(32),
+					},
+					acceptedBy: ['wss://a'],
+					totalRelays: 1,
+				},
+			}),
+		})
+		expect(html).toContain('placeholder="1,632"')
+		expect(html).toContain('value=""')
+		expect(html).not.toContain('arn-invalid')
+	})
+
+	test('a genuinely dirty, too-low value still shows the floor message', () => {
+		const html = render({
+			bid: bid({
+				amountInput: '1500',
+				dirty: true,
+				check: { allowed: false, reason: 'below-minimum', amount: null, minimum: 1_600, ownPosition: 1_100 },
+			}),
+		})
+		expect(html).toContain('arn-floor')
+		expect(html).toContain('arn-invalid')
+		expect(html).toContain('Bids add to your position. Yours is 1,100 sats')
+	})
+
+	test('the host-owned Lightning top-up dialog is rendered where the host puts it', () => {
+		const html = render({ bid: bid({ depositModal: createElement('span', { 'data-testid': 'deposit-modal' }) }) })
+		expect(html).toContain('data-testid="deposit-modal"')
 	})
 
 	test('no third-party hosts or Google in the view', () => {
