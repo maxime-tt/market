@@ -50,6 +50,7 @@ import {
 	type NotificationFeedItem,
 } from './feed'
 import { FeedCommandRefused, runFeedCommand } from './feedCommands'
+import { isMockFeedEnabled, mockFeedItems } from './devMockFeed'
 import { notificationFeedStore } from './feedStore'
 import { readMarks } from './readMarks'
 import { appUnseenCounts, type AppUnseenCounts } from './selectors'
@@ -187,9 +188,11 @@ function renderRouterLink(href: string, children: ReactNode, className: string):
 export interface NotificationsViewProps {
 	/** Which depth to render: the account-menu panel, or the `/notifications` screen. */
 	depth: NotificationDepth
+	/** Layout classes from the mount point (the account menu stretches the feed to fill its scroll area). */
+	className?: string
 }
 
-export function NotificationsView({ depth }: NotificationsViewProps) {
+export function NotificationsView({ depth, className }: NotificationsViewProps) {
 	const isPanel = depth === 'panel'
 	const router = useRouter()
 	const me = useStore(authStore, (state) => state.user?.pubkey ?? '')
@@ -199,16 +202,18 @@ export function NotificationsView({ depth }: NotificationsViewProps) {
 	const ledger = useStore(appNotificationsBinding.store, (snapshot) => snapshot.ledger)
 	const [filter, setFilter] = useState<FeedFilter>('all')
 	const [pendingItemId, setPendingItemId] = useState<string | null>(null)
+	const [mockFeed] = useState(isMockFeedEnabled)
 
 	const items = useMemo(() => {
-		const wins: NotificationFeedItem[] = []
+		const extra: NotificationFeedItem[] = []
 		for (const notification of queue) {
 			if (notification.type !== 'auction-won') continue
 			const win = auctionWonFeedItem(notification.id, notification.payload as AuctionWonPayload, notification.createdAt)
-			if (win) wins.push(win)
+			if (win) extra.push(win)
 		}
-		return mergeFeedItems(feedItems, wins)
-	}, [feedItems, queue])
+		if (mockFeed) extra.push(...mockFeedItems(Math.floor(Date.now() / 1000)))
+		return mergeFeedItems(feedItems, extra)
+	}, [feedItems, queue, mockFeed])
 
 	const ledgerCounts = appUnseenCounts(ledger.counts)
 	const chipCounts = unreadCountsByFilter(items, readMarks)
@@ -286,6 +291,7 @@ export function NotificationsView({ depth }: NotificationsViewProps) {
 			onMarkRead={() => rowsForFilter(filter).forEach((row) => row.clear())}
 			markReadDisabled={chipCounts[filter] === 0 && familyCount === 0}
 			renderLink={renderRouterLink}
+			className={className}
 		/>
 	)
 }

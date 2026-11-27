@@ -48,6 +48,7 @@ import {
 	SlidersHorizontal,
 	User,
 	Wallet,
+	X,
 } from 'lucide-react'
 import { nip19 } from 'nostr-tools'
 import { lazy, Suspense, useRef, useState, type FC, type ReactNode } from 'react'
@@ -130,6 +131,10 @@ const SEPARATOR_CLASS = 'bg-border-strong'
 
 /** Icon size inside a row (the primitive sizes bare `<svg>` to 4, the token colour is set here). */
 const ICON_CLASS = 'size-4 shrink-0 text-text-mid'
+
+/** The panel's close control, matching the cart drawer's X (`SheetContent`): faded until hovered or focused. */
+const CLOSE_CLASS =
+	'mr-1 shrink-0 cursor-pointer rounded-xs p-2 text-text-high opacity-70 transition-opacity hover:opacity-100 focus:opacity-100 data-[highlighted]:bg-transparent data-[highlighted]:opacity-100 focus:ring-2 focus:ring-focus'
 
 /** How each lane reads in the identity header. The machine reports the lane; the copy is the UI's. */
 const SIGNER_TYPE_LABELS: Record<AuthSignerType, string> = {
@@ -319,20 +324,27 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 								if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false)
 							}}
 						>
-							<DropdownMenuItem
-								data-testid="notifications-back"
-								className={ITEM_CLASS}
-								onSelect={(event) => {
-									event.preventDefault()
-									setPanel('root')
-								}}
-							>
-								<ArrowLeft className={ICON_CLASS} aria-hidden />
-								<span>Notifications</span>
-								<RowCount count={unseenTotal} />
-							</DropdownMenuItem>
-							<div data-testid="notifications-panel-scroll" className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-								<NotificationsView depth="panel" />
+							<div className="flex shrink-0 items-center gap-1">
+								<DropdownMenuItem
+									data-testid="notifications-back"
+									className={cn(ITEM_CLASS, 'min-w-0 flex-1')}
+									onSelect={(event) => {
+										event.preventDefault()
+										setPanel('root')
+									}}
+								>
+									<ArrowLeft className={ICON_CLASS} aria-hidden />
+									<span>Notifications</span>
+									<RowCount count={unseenTotal} />
+								</DropdownMenuItem>
+								{/* The cart drawer's close control: a faded X at the top right. Selecting a menu item
+								    closes the menu through `onOpenChange`, which also resets the panel to the root. */}
+								<DropdownMenuItem data-testid="notifications-close" aria-label="Close" className={CLOSE_CLASS}>
+									<X className="size-4" aria-hidden />
+								</DropdownMenuItem>
+							</div>
+							<div data-testid="notifications-panel-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-1">
+								<NotificationsView depth="panel" className="flex-1" />
 							</div>
 							<DropdownMenuItem asChild className={cn(ITEM_CLASS, 'justify-center font-semibold')}>
 								<Link to="/notifications" data-testid="notifications-see-all">

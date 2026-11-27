@@ -207,15 +207,13 @@ export function NotificationFeedView({
 			</div>
 
 			{rows.length === 0 ? (
-				<div
-					data-testid="notifications-empty"
-					className={cn('flex flex-col items-center gap-1 text-center text-text-mid', isPanel ? 'px-2 py-6' : 'px-4 py-12')}
-				>
-					<Bell className={isPanel ? 'size-5' : 'size-8'} aria-hidden />
-					<p className={cn('font-medium text-text-high', isPanel ? 'text-xs' : 'text-sm')}>
+				/* The cart drawer's empty state (`EmptyCartScreen`): centred both ways in whatever height the feed
+				   is given, heading then muted copy. */
+				<div data-testid="notifications-empty" className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+					<h2 className="mb-2 text-xl font-semibold text-text-high">
 						{activeFilter === 'all' ? 'Nothing new' : `No ${activeLabel.toLowerCase()} notifications`}
-					</p>
-					<p className="text-xs">New orders, messages, bids and auction activity appear here.</p>
+					</h2>
+					<p className="text-text-mid">New orders, messages, bids and auction activity appear here.</p>
 				</div>
 			) : (
 				<ul className={cn('flex flex-col', !isPanel && 'border-t border-border-default')}>

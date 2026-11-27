@@ -12,7 +12,7 @@ import { PageHeader } from '@ui/layout/page-header'
 
 export function NotificationsScreen() {
 	return (
-		<div>
+		<div className="flex flex-1 flex-col">
 			<PageHeader className="gap-4">
 				<div>
 					<h1 className="text-2xl font-bold">Notifications</h1>
@@ -21,8 +21,9 @@ export function NotificationsScreen() {
 					</p>
 				</div>
 			</PageHeader>
-			<div className="p-4 lg:p-8">
-				<NotificationsView depth="screen" />
+			{/* Stretched to the page's remaining height so the feed's empty state centres in it. */}
+			<div className="flex flex-1 flex-col p-4 lg:p-8">
+				<NotificationsView depth="screen" className="flex-1" />
 			</div>
 		</div>
 	)

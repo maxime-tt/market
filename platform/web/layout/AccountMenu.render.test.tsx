@@ -388,6 +388,25 @@ describe('AccountMenu — the notifications panel', () => {
 		expect(required('account-menu-content').className).toContain('w-64')
 	})
 
+	test('the X at the top right closes the menu, as the cart drawer’s does, and the next open starts at the root', async () => {
+		await openNotificationsPanel()
+		const close = required('notifications-close')
+		expect(close.getAttribute('aria-label')).toBe('Close')
+
+		await act(async () => {
+			press(close)
+		})
+		await flush()
+		expect(element('account-menu-content')).toBeNull()
+
+		await act(async () => {
+			press(required('account-menu-trigger'))
+		})
+		await flush()
+		expect(element('notifications-panel')).toBeNull()
+		expect(element('notifications-button')).not.toBeNull()
+	})
+
 	test('"See all" closes the menu and navigates to /notifications', async () => {
 		await openNotificationsPanel()
 

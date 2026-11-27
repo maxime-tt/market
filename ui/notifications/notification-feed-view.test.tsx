@@ -73,6 +73,11 @@ describe('NotificationFeedView', () => {
 		expect(markup).toContain('&lt;img')
 	})
 
+	test('empty state is centred both ways, as the cart’s is', () => {
+		const markup = render({})
+		expect(markup).toMatch(/data-testid="notifications-empty" class="[^"]*flex-1[^"]*items-center[^"]*justify-center/)
+	})
+
 	test('empty state names the active filter', () => {
 		expect(render({ activeFilter: 'orders' })).toContain('No orders notifications')
 		expect(render({})).toContain('Nothing new')
