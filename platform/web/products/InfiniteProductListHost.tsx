@@ -3,7 +3,7 @@
  * retired `src/components/InfiniteProductList.tsx` moved verbatim onto its
  * platform homes: the chunked product query (`useSimpleInfiniteScroll`), scroll
  * persistence (`useScrollRestoration`), the NSFW preference from the ui store,
- * and the platform `ProductCardHost` as the grid's card renderer. The
+ * and the platform `ProductBrowseCardHost` as the grid's card renderer. The
  * window-reload retry policy stays here because reloading the app is host
  * wiring, not presentation.
  */
@@ -13,7 +13,7 @@ import { useScrollRestoration } from '@platform/web/app/useScrollRestoration'
 import { uiStore } from '@platform/web/app/uiStore'
 import { InfiniteProductListView } from '@ui/products/infinite-product-list-view'
 import type { SortOption } from '@ui/products/product-filters'
-import { ProductCardHost } from './ProductCardHost'
+import { ProductBrowseCardHost } from './ProductBrowseCardHost'
 import { filterNSFWProducts } from './productQuery'
 import { useSimpleInfiniteScroll } from './useSimpleInfiniteScroll'
 
@@ -130,7 +130,7 @@ export function InfiniteProductListHost({
 			totalProducts={totalProducts}
 			onLoadMore={loadMore}
 			onRetry={() => window.location.reload()}
-			renderProduct={(product) => <ProductCardHost key={product.id} product={product} />}
+			renderProduct={(product) => <ProductBrowseCardHost key={product.id} product={product} />}
 			ref={containerRef}
 		/>
 	)

@@ -14,6 +14,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { Store } from '@tanstack/store'
 import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Root } from 'react-dom/client'
@@ -64,6 +65,18 @@ mock.module('@platform/web/products/PriceDisplayHost', () => ({
 		isLoading: false,
 		selectedCurrency: 'USD',
 	}),
+	// The card's single-figure read: the viewer's currency is stubbed to USD, so
+	// a listing's own amount renders in it.
+	useSelectedPriceLabel: (priceValue?: number) =>
+		typeof priceValue === 'number'
+			? { label: priceValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: 'USD' }
+			: undefined,
+}))
+
+// The card's NIP-05 badge is a host read of its own; this test is about the
+// grid wiring, not the badge, and a real badge would need a QueryClient.
+mock.module('@platform/web/profiles/userCardHosts', () => ({
+	Nip05BadgeHost: () => null,
 }))
 
 // The idle index feed is a read of its own; it is stubbed here for the same
@@ -98,9 +111,15 @@ mock.module('@platform/web/browse/browseIndexFeed', () => ({
 		})),
 }))
 
-mock.module('@platform/web/auth/authStore', () => ({
-	useAuth: () => ({ user: null, isAuthenticated: false }),
-}))
+mock.module('@platform/web/auth/authStore', () => {
+	const authState = new Store<{ user: { pubkey: string } | null }>({ user: null })
+	return {
+		useAuth: () => ({ user: null, isAuthenticated: false }),
+		authStore: authState,
+		getCurrentPubkey: () => null,
+		getActiveSignerCapability: () => null,
+	}
+})
 
 mock.module('@platform/web/utils/clipboard', () => ({
 	copyToClipboard: async () => {},

@@ -56,9 +56,16 @@ describe('VerifiedBadge', () => {
 		expect(html).not.toMatch(/(?<!text-)fill-accent(?![a-z])/)
 	})
 
-	test('showAddress=false hides the address even when nip05 is present', () => {
+	test('showAddress=false keeps the address out of the row but on hover', () => {
 		const html = render({ state: 'verified', nip05: '_@domain.com', showAddress: false })
-		expect(html).not.toContain('domain.com')
+		expect(html).not.toContain('text-text-mid')
+		expect(html).toContain('title="NIP-05 verified — domain.com"')
+	})
+
+	test('size=sm paints the compact icon', () => {
+		const html = render({ state: 'verified', nip05: '_@domain.com', size: 'sm' })
+		expect(html).toContain('size-3.5')
+		expect(html).not.toContain('size-6')
 	})
 
 	test('omits the address when nip05 is null', () => {

@@ -213,6 +213,50 @@ describe('ProductContextMenu', () => {
 		expect(markup).toContain('widget-context-menu-report')
 	})
 
+	test('renders open in new tab as a real anchor when a href is supplied', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ProductContextMenu, {
+				open: true,
+				openHref: '/products/pottery/mug-abc',
+				onCopyLink: () => {},
+				onReport: () => {},
+				onClose: () => {},
+			}),
+		)
+		expect(markup).toContain('widget-context-menu-open-new-tab')
+		expect(markup).toContain('href="/products/pottery/mug-abc"')
+		expect(markup).toContain('target="_blank"')
+		expect(markup).toContain('rel="noopener noreferrer"')
+		expect(markup).toContain('Open in new tab')
+	})
+
+	test('exposes a host-supplied add-to-list row in place of the callback button', () => {
+		const markup = renderToStaticMarkup(
+			createElement(ProductContextMenu, {
+				open: true,
+				onAddToList: () => {},
+				addToListSlot: createElement('button', { 'data-testid': 'test-add-to-list-slot' }, 'Add to list'),
+				onClose: () => {},
+			}),
+		)
+		expect(markup).toContain('data-testid="test-add-to-list-slot"')
+		expect(markup).not.toContain('widget-context-menu-add-to-list')
+	})
+
+	test('renders the card NIP-05 badge in the seller row', () => {
+		const markup = renderToStaticMarkup(
+			createElement(
+				ProductCard,
+				makeCard({
+					id: 'nip05',
+					nip05Badge: createElement('span', { 'data-testid': 'test-nip05-badge' }, 'verified'),
+				}),
+			),
+		)
+		expect(markup).toContain('data-slot="seller-nip05"')
+		expect(markup).toContain('data-testid="test-nip05-badge"')
+	})
+
 	test('renders custom className', () => {
 		const markup = renderToStaticMarkup(
 			createElement(ProductContextMenu, {
@@ -297,9 +341,7 @@ describe('ProductCard has no card-level action', () => {
 	})
 
 	test('a simple listing renders no purchase control either — one rule, not two', () => {
-		const markup = renderToStaticMarkup(
-			createElement(ProductCard, makeCard({ id: 'simple', href: '/?p=simple', onSelect: () => {} })),
-		)
+		const markup = renderToStaticMarkup(createElement(ProductCard, makeCard({ id: 'simple', href: '/?p=simple', onSelect: () => {} })))
 		for (const forbidden of FORBIDDEN) expect(markup).not.toContain(forbidden)
 	})
 
@@ -348,9 +390,7 @@ describe('ProductCard family presentation', () => {
 	})
 
 	test('renders the option count and its axes', () => {
-		const markup = renderToStaticMarkup(
-			createElement(ProductCard, makeCard({ id: 'f3', variantCount: 12, specKeys: ['size', 'color'] })),
-		)
+		const markup = renderToStaticMarkup(createElement(ProductCard, makeCard({ id: 'f3', variantCount: 12, specKeys: ['size', 'color'] })))
 		expect(markup).toContain('widget-product-card-options-f3')
 		expect(markup).toContain('12 options')
 		expect(markup).toContain('size')

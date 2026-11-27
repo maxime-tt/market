@@ -17,6 +17,7 @@ import {
 	type MouseEvent,
 	type MouseEventHandler,
 	type PointerEventHandler,
+	type ReactNode,
 	type Ref,
 	type TouchEventHandler,
 } from 'react'
@@ -50,8 +51,18 @@ export interface ProductContextMenuProps {
 	open: boolean
 	/** Callback when "Add to list" is selected. */
 	onAddToList?: () => void
+	/**
+	 * A host-supplied “Add to list” row. When present it replaces the plain
+	 * `onAddToList` button, so the card carries no list-opening machinery.
+	 */
+	addToListSlot?: ReactNode
 	/** Callback when "Copy link" is selected. */
 	onCopyLink?: () => void
+	/**
+	 * The listing's canonical path. When present the menu also offers
+	 * “Open in new tab” as a real anchor, so the browser opens it.
+	 */
+	openHref?: string
 	/** Callback when "Report" is selected. */
 	onReport?: () => void
 	/** Click handler for the product card (fires when clicking outside the menu). */
@@ -64,7 +75,16 @@ export interface ProductContextMenuProps {
  * Context menu — "Add to list ›" / "Copy link" / "Report".
  * Driven by props (open/onAdd/onCopy/onReport); same menu for right-click and long-press.
  */
-export const ProductContextMenu: FC<ProductContextMenuProps> = ({ open, onAddToList, onCopyLink, onReport, onClose, className }) => {
+export const ProductContextMenu: FC<ProductContextMenuProps> = ({
+	open,
+	onAddToList,
+	addToListSlot,
+	onCopyLink,
+	openHref,
+	onReport,
+	onClose,
+	className,
+}) => {
 	if (!open) return null
 
 	return (
@@ -87,41 +107,42 @@ export const ProductContextMenu: FC<ProductContextMenuProps> = ({ open, onAddToL
 			)}
 			onClick={(e) => e.stopPropagation()}
 		>
-			{onAddToList && (
-				<button
-					type="button"
-					data-slot="menu-add-to-list"
-					data-testid="widget-context-menu-add-to-list"
-					className={cn(
-						'flex',
-						'items-center',
-						'justify-between',
-						'gap-2.5',
-						'h-8.5',
-						'px-2.5',
-						'rounded',
-						'text-sm',
-						'text-text-high',
-						'hover:bg-surface-sunken',
-						'cursor-pointer',
-						'transition-colors',
-					)}
-					onClick={onAddToList}
-				>
-					Add to list
-					<svg
-						className="size-3 text-text-mid"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-						strokeLinecap="round"
-						aria-hidden="true"
+			{addToListSlot ??
+				(onAddToList && (
+					<button
+						type="button"
+						data-slot="menu-add-to-list"
+						data-testid="widget-context-menu-add-to-list"
+						className={cn(
+							'flex',
+							'items-center',
+							'justify-between',
+							'gap-2.5',
+							'h-8.5',
+							'px-2.5',
+							'rounded',
+							'text-sm',
+							'text-text-high',
+							'hover:bg-surface-sunken',
+							'cursor-pointer',
+							'transition-colors',
+						)}
+						onClick={onAddToList}
 					>
-						<path d="M9 6l6 6-6 6" />
-					</svg>
-				</button>
-			)}
+						Add to list
+						<svg
+							className="size-3 text-text-mid"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="2"
+							strokeLinecap="round"
+							aria-hidden="true"
+						>
+							<path d="M9 6l6 6-6 6" />
+						</svg>
+					</button>
+				))}
 			<div data-slot="menu-separator" className="h-px my-[5px] mx-2 bg-border-default" />
 			{onCopyLink && (
 				<button
@@ -143,6 +164,29 @@ export const ProductContextMenu: FC<ProductContextMenuProps> = ({ open, onAddToL
 				>
 					Copy link
 				</button>
+			)}
+			{openHref && (
+				<a
+					data-slot="menu-open-new-tab"
+					data-testid="widget-context-menu-open-new-tab"
+					href={openHref}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(
+						'block',
+						'px-2.5',
+						'h-8.5',
+						'rounded',
+						'text-sm',
+						'text-text-high',
+						'hover:bg-surface-sunken',
+						'cursor-pointer',
+						'transition-colors',
+					)}
+					onClick={(e) => e.stopPropagation()}
+				>
+					Open in new tab
+				</a>
 			)}
 			{onReport && (
 				<button
@@ -242,6 +286,11 @@ export interface ProductCardProps {
 	/** The seller's resolved profile picture; the tinted disc is the fallback. */
 	sellerPicture?: string
 	/**
+	 * A host-resolved NIP-05 badge shown after the seller name. The card does not
+	 * read profiles, so this arrives as a node (icon-only, address on hover).
+	 */
+	nip05Badge?: ReactNode
+	/**
 	 * The listing's first `image` tag, when it carries one — rendered as the
 	 * shot, with the deterministic art as the fallback.
 	 */
@@ -312,6 +361,11 @@ export interface ProductCardProps {
 	onThreeDots?: () => void
 	/** Callback when "Add to list" is selected from context menu. */
 	onAddToList?: () => void
+	/**
+	 * A host-resolved “Add to list” menu row. Forwarded to the context menu in
+	 * place of the plain `onAddToList` button.
+	 */
+	addToListSlot?: ReactNode
 	/** Callback when "Copy link" is selected from context menu. */
 	onCopyLink?: () => void
 	/** Callback when "Report" is selected from context menu. */
@@ -397,6 +451,7 @@ export const ProductCard: FC<ProductCardProps> = ({
 	sellerPubkey,
 	sellerName,
 	sellerPicture,
+	nip05Badge,
 	image,
 	price,
 	priceCurrency,
@@ -420,6 +475,7 @@ export const ProductCard: FC<ProductCardProps> = ({
 	onHeart,
 	onThreeDots,
 	onAddToList,
+	addToListSlot,
 	onCopyLink,
 	onReport,
 	onSelect,
@@ -531,7 +587,9 @@ export const ProductCard: FC<ProductCardProps> = ({
 				<ProductContextMenu
 					open={menuOpen}
 					onAddToList={onAddToList}
+					addToListSlot={addToListSlot}
 					onCopyLink={onCopyLink}
+					openHref={href}
 					onReport={onReport}
 					onClose={() => onThreeDots?.()}
 					className="right-0"
@@ -601,6 +659,11 @@ export const ProductCard: FC<ProductCardProps> = ({
 					)}
 					{selected && <span data-slot="card-open-note"> · open</span>}
 				</span>
+				{nip05Badge && (
+					<div data-slot="seller-nip05" className="relative z-10 shrink-0">
+						{nip05Badge}
+					</div>
+				)}
 				{/* Actions — icon-first ghost buttons, no outline; above the stretched
 				    card link so their activation never opens the product. */}
 				<div data-slot="tools" data-testid={`widget-product-card-tools-${id}`} className="relative z-10 flex gap-0.5 shrink-0">

@@ -64,7 +64,13 @@ import {
 import { formatPriceUnit, formatSats } from '@ui/utils/format'
 import { useBrowseSearch, useSampleImage } from '@platform/web/browse/browseQuery'
 import { browseResultClickPayload, recordBrowseResultClick } from '@platform/web/browse/browseClickBeacon'
-import { browseProductHref, materialForPubkey, type BrowseSearchRow, type BrowseProduct, type UnavailableListing } from '@platform/web/browse/browseProductMap'
+import {
+	browseProductHref,
+	materialForPubkey,
+	type BrowseSearchRow,
+	type BrowseProduct,
+	type UnavailableListing,
+} from '@platform/web/browse/browseProductMap'
 import { spaceScopeRows } from '@platform/web/browse/rabbitholeClient'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
 import {
@@ -73,7 +79,10 @@ import {
 	useProfile,
 	useProfileNames,
 } from '@platform/web/profiles/profileQuery'
-import { usePriceDisplay } from '@platform/web/products/PriceDisplayHost'
+import { useSelectedPriceLabel } from '@platform/web/products/PriceDisplayHost'
+import { Nip05BadgeHost } from '@platform/web/profiles/userCardHosts'
+import { AddToListMenuItem } from '@platform/web/lists/AddToListMenuItem'
+import { productAddress } from '@sdk/commerce/products/productUrls'
 import { copyToClipboard } from '@platform/web/utils/clipboard'
 
 /** The Browse URL state the host asks the route to write back. */
@@ -197,32 +206,6 @@ function useResultsGridColumns(): { gridRef: (node: HTMLDivElement | null) => vo
 // Helpers
 // ---------------------------------------------------------------------------
 
-/**
- * A listing's price as the app's existing display path resolves it
- * (`usePriceDisplay` — the same resolution `PriceDisplayHost` renders) for an
- * amount that is NOT in sats. A sats- (or absent-) currency listing gets
- * `undefined`: the card renders its own sats line exactly as before, so a sats
- * listing is untouched by this path.
- *
- * A fiat amount renders the path's own figure in the listing's currency (never
- * the "sats" label, which the amount never carried); a BTC amount renders in
- * BTC. No rate is invented, and no unit is assumed.
- */
-function useListingPriceDisplay(price?: number, currency?: string): { label: string; unit: string } | undefined {
-	const unit = formatPriceUnit(currency)
-	const needsDisplay = typeof price === 'number' && unit !== 'sats'
-	// The hook itself is unconditional; a zero amount keeps its conversion query
-	// off for the listings that do not need one.
-	const { price: resolution } = usePriceDisplay(needsDisplay ? (price as number) : 0, currency || 'SATS')
-	if (!needsDisplay) return undefined
-	if (unit === 'BTC') return { label: (price as number).toLocaleString(undefined, { maximumFractionDigits: 8 }), unit }
-	const fiat = resolution.fiatValue
-	return {
-		label: (fiat?.value ?? (price as number)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-		unit: fiat?.currency ?? unit,
-	}
-}
-
 interface BrowseResultCardProps {
 	product: BrowseProduct
 	menuOpen?: boolean
@@ -249,7 +232,11 @@ function BrowseResultCard({ product, menuOpen, href, sellerHref, onSelect, onThr
 	const { data: profileData } = useProfile(product.pubkey)
 	const sellerName = getNormalizedProfileDisplayName(profileData?.profile) ?? undefined
 	const sellerPicture = getNormalizedProfilePicture(profileData?.profile) || undefined
-	const price = useListingPriceDisplay(product.price, product.currency)
+	const price = useSelectedPriceLabel(product.price, product.currency)
+	// The `id !== eventId` test means the listing carries a real `d` tag; an
+	// id-fallback product has no address to add to a list.
+	const addToListSlot =
+		product.id !== product.eventId ? <AddToListMenuItem coordinate={productAddress(product.pubkey, product.id)} /> : undefined
 
 	return (
 		<ProductCard
@@ -259,6 +246,8 @@ function BrowseResultCard({ product, menuOpen, href, sellerHref, onSelect, onThr
 			sellerPubkey={product.pubkey}
 			sellerName={sellerName}
 			sellerPicture={sellerPicture}
+			nip05Badge={<Nip05BadgeHost pubkey={product.pubkey} showAddress={false} size="sm" />}
+			addToListSlot={addToListSlot}
 			href={href}
 			sellerHref={sellerHref}
 			image={product.image}
@@ -312,12 +301,12 @@ interface BrowseScopePreviewProps {
  * image and the price as the app's display path resolves it.
  *
  * A component of its own because the price read is a hook and the scope card
- * maps over its products — the same reason `BrowseResultCard` exists. A sats
- * listing (which `useListingPriceDisplay` deliberately leaves alone) falls back
- * to the app's own sats formatting, so a preview states the price the card would.
+ * maps over its products — the same reason `BrowseResultCard` exists. A listing
+ * whose amount the price resolution cannot state falls back to the app's own
+ * sats formatting, so a preview states the price the card would.
  */
 function BrowseScopePreview({ product }: BrowseScopePreviewProps) {
-	const price = useListingPriceDisplay(product.price, product.currency)
+	const price = useSelectedPriceLabel(product.price, product.currency)
 	// The `id !== eventId` test means the listing carries a real `d` tag; an
 	// id-fallback product has no address to resolve.
 	const coordinate = !product.image && product.id !== product.eventId ? `30402:${product.pubkey}:${product.id}` : null
@@ -367,7 +356,9 @@ function BrowseScopeRow({ row }: BrowseScopeRowProps) {
 			count={row.count}
 			productCount={row.productCount}
 			href={row.href}
-			previews={row.products.map((product) => <BrowseScopePreview key={cardKey(product)} product={product} />)}
+			previews={row.products.map((product) => (
+				<BrowseScopePreview key={cardKey(product)} product={product} />
+			))}
 		/>
 	)
 }

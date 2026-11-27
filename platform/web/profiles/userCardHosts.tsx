@@ -39,6 +39,8 @@ interface Nip05BadgeHostProps {
 	pubkey?: string
 	className?: string
 	showAddress?: boolean
+	/** Icon size, forwarded to the presentational badge. */
+	size?: 'sm' | 'md'
 }
 
 /**
@@ -48,7 +50,7 @@ interface Nip05BadgeHostProps {
  * depends on query results, not on presentation. Reproduces the retiring
  * `src/components/Nip05Badge.tsx`.
  */
-export function Nip05BadgeHost({ pubkey, className = '', showAddress = true }: Nip05BadgeHostProps) {
+export function Nip05BadgeHost({ pubkey, className = '', showAddress = true, size }: Nip05BadgeHostProps) {
 	const safePubkey = pubkey ?? ''
 	const { data: profile } = useProfile(safePubkey)
 	const nip05 = profile?.profile?.nip05
@@ -68,6 +70,7 @@ export function Nip05BadgeHost({ pubkey, className = '', showAddress = true }: N
 			state={isLoading ? 'loading' : isVerified ? 'verified' : 'invalid'}
 			nip05={nip05}
 			showAddress={showAddress}
+			size={size}
 			className={className}
 		/>
 	)

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useProductSearch } from '@platform/web/products/productQuery'
-import { ProductCardHost as ProductCard } from '@platform/web/products/ProductCardHost'
+import { ProductBrowseCardHost as ProductCard } from '@platform/web/products/ProductBrowseCardHost'
 import { useEffect, useState, useMemo } from 'react'
 import { Input } from '@ui/primitives/input'
 import { EmptyState } from '@ui/shared/empty-state'
