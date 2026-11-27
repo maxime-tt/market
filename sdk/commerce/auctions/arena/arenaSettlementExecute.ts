@@ -26,7 +26,7 @@
  * carrier envelope.
  */
 
-import { Amount, getEncodedToken, pointFromHex, verifyDLEQProof } from '@cashu/cashu-ts'
+import { Amount, getEncodedToken, pointFromHex, schnorrVerifyDigest, verifyDLEQProof } from '@cashu/cashu-ts'
 import type { Proof, SerializedBlindedMessage, SerializedBlindedSignature } from '@cashu/cashu-ts'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { getAuctionP2pkLockPubkeyFromSecret, auctionP2pkPubkeysMatch } from '@sdk/commerce/auctions/auctionP2pk'
@@ -39,7 +39,13 @@ import {
 	type RestoreSignature,
 } from '@sdk/commerce/payments/wallet/restore'
 import { receiveTokenWithPrivkey, type AuctionFundsMintAccess, type AuctionFundsWallet } from '@sdk/commerce/payments/wallet/auctionFunds'
-import { arenaOutputBPoint, arenaSigAllDigest, type ArenaEscrowProof, type ArenaOutcomeTemplate } from './arenaBidFunding'
+import {
+	arenaOutputBPoint,
+	arenaSigAllDigest,
+	validateArenaEscrowLock,
+	type ArenaEscrowProof,
+	type ArenaOutcomeTemplate,
+} from './arenaBidFunding'
 import type { ArenaSettlementProof } from './arenaSettlementCarrierRead'
 
 // =========================================================================
@@ -49,11 +55,14 @@ import type { ArenaSettlementProof } from './arenaSettlementCarrierRead'
 export const ARENA_EXECUTE_REFUSAL_BAD_INPUT = 'execute.bad_input' as const
 export const ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE = 'execute.mint_unreachable' as const
 export const ARENA_EXECUTE_REFUSAL_ESCROW_SPENT = 'execute.escrow_spent' as const
+/** The swap cannot finish before the escrow's `locktime`; acting is the one outcome the design avoids. */
+export const ARENA_EXECUTE_REFUSAL_DEADLINE = 'execute.deadline' as const
 
 export type ArenaSettlementExecuteRefusalName =
 	| typeof ARENA_EXECUTE_REFUSAL_BAD_INPUT
 	| typeof ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE
 	| typeof ARENA_EXECUTE_REFUSAL_ESCROW_SPENT
+	| typeof ARENA_EXECUTE_REFUSAL_DEADLINE
 
 export class ArenaSettlementExecuteError extends Error {
 	readonly refusal: ArenaSettlementExecuteRefusalName
@@ -68,6 +77,21 @@ export class ArenaSettlementExecuteError extends Error {
 const refuse: (refusal: ArenaSettlementExecuteRefusalName, message: string) => never = (refusal, message) => {
 	throw new ArenaSettlementExecuteError(refusal, message)
 }
+
+// =========================================================================
+// The deadline rule (the facilitator's deployed values)
+// =========================================================================
+
+/**
+ * The deployed facilitator's `clockToleranceSec` / `fallbackMarginSec` /
+ * `estimatedSwapSeconds` (`facilitator.config.json`). The app courier runs the
+ * same policy: a swap that cannot finish before `locktime` is declined, because
+ * after `locktime` the bidder's refund branch is live too and starting late is
+ * the one outcome the design must avoid when the funds were signed to the seller.
+ */
+export const ARENA_SETTLEMENT_CLOCK_TOLERANCE_SEC = 30
+export const ARENA_SETTLEMENT_FALLBACK_MARGIN_SEC = 60
+export const ARENA_SETTLEMENT_ESTIMATED_SWAP_SEC = 10
 
 // =========================================================================
 // The swap body
@@ -121,6 +145,148 @@ export function buildArenaSettlementSwapBody(input: {
 		outputs.map((output) => ({ amount: output.amount.toNumber(), B_: output.B_ })),
 	)
 	return { inputs, outputs, digest }
+}
+
+// =========================================================================
+// Verification — the facilitator's plan checks, before any body is built
+// =========================================================================
+
+/** The x-only form of a secp256k1 key: drop a 02/03 compressed prefix when present. */
+const xOnly = (pubkey: string): string => {
+	const lower = pubkey.toLowerCase()
+	return lower.length === 66 && (lower.startsWith('02') || lower.startsWith('03')) ? lower.slice(2) : lower
+}
+
+export interface ArenaSettlementCommitmentInput {
+	escrow: readonly ArenaEscrowProof[]
+	template: ArenaOutcomeTemplate
+	/** The 64-byte FROST aggregate from the verified kind-1451. */
+	committeeSignature: string
+	/** The committed FROST group key (kind-1448 `terms.group_key`). */
+	committeeGroupPubkey: string
+	/** The effective time the deadline is judged at (unix seconds). */
+	nowSec: number
+	clockToleranceSec?: number
+	estimatedSwapSeconds?: number
+}
+
+export interface ArenaSettlementCommitment {
+	/** The recomputed layout-B digest both signatures cover. */
+	digest: string
+	/** The escrow's own locktime, from the shared canonical P2PK condition. */
+	locktime: number
+	/** The bidder's wallet spend key, from the escrow lock's `data`. */
+	bidderWallet: string
+}
+
+/**
+ * Verify a committed template + its kind-1451 aggregate **the way the
+ * facilitator does**, before building a swap body:
+ *
+ *  1. the escrow lock is the one 2-of-2 `SIG_ALL` shape locked to the committed
+ *     committee group key, `refund` the bidder, and every proof shares it;
+ *  2. the template's digest recomputes byte-for-byte from the escrow inputs and
+ *     the template outputs' `B_`;
+ *  3. the bidder's pre-signature verifies over that digest against the lock's
+ *     `data` key, and the committee aggregate against the committed group key;
+ *  4. the swap can still finish before `locktime` (tolerance + estimated swap).
+ *
+ * Throws {@link ArenaSettlementExecuteError}; never improvises an output.
+ */
+export function verifyArenaSettlementCommitment(input: ArenaSettlementCommitmentInput): ArenaSettlementCommitment {
+	if (input.escrow.length === 0) refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the escrow has no proofs to swap')
+	if (input.template.outputs.length === 0) refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the template has no outputs')
+	if (input.template.inputs.length !== input.escrow.length) {
+		refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the template inputs and the committed escrow differ in count')
+	}
+	if (!/^[0-9a-f]{128}$/.test(input.template.bidder_signature)) {
+		refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the bidder signature is not 64-byte hex')
+	}
+	if (!/^[0-9a-f]{128}$/.test(input.committeeSignature)) {
+		refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the committee signature is not 64-byte hex')
+	}
+
+	// Every template input must be the same committed escrow proof, in order.
+	for (let index = 0; index < input.escrow.length; index += 1) {
+		const proof = input.escrow[index]
+		const funded = input.template.inputs[index]
+		if (proof.secret !== funded.secret || proof.C !== funded.C || proof.amount !== funded.amount || proof.id !== funded.id) {
+			refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, `template input ${index} is not the committed escrow proof`)
+		}
+	}
+
+	let bidderWallet: string
+	try {
+		bidderWallet = getAuctionP2pkLockPubkeyFromSecret(input.escrow[0].secret)
+	} catch {
+		refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the escrow secret is not a readable P2PK condition')
+	}
+
+	// The facilitator's `checkEscrowLock`: exactly 2 signatures, SIG_ALL, the
+	// committee group key in `pubkeys`, the bidder in `data` and `refund`, and one
+	// identical canonical condition across every proof.
+	let locktime: number
+	try {
+		locktime = validateArenaEscrowLock(input.escrow, {
+			bidderWallet,
+			committeeKey: input.committeeGroupPubkey,
+			minLocktime: 0,
+		})
+	} catch (error) {
+		refuse(
+			ARENA_EXECUTE_REFUSAL_BAD_INPUT,
+			`the escrow lock is not the committed 2-of-2 SIG_ALL shape: ${error instanceof Error ? error.message : String(error)}`,
+		)
+	}
+
+	let digest: string
+	try {
+		digest = arenaSigAllDigest(
+			input.escrow.map((proof) => ({ secret: proof.secret, C: proof.C })),
+			input.template.outputs.map((output) => ({ amount: output.amount, B_: arenaOutputBPoint(output) })),
+		)
+	} catch (error) {
+		refuse(
+			ARENA_EXECUTE_REFUSAL_BAD_INPUT,
+			`the template outputs are not recomputable: ${error instanceof Error ? error.message : String(error)}`,
+		)
+	}
+	if (digest !== input.template.digest) {
+		refuse(
+			ARENA_EXECUTE_REFUSAL_BAD_INPUT,
+			`the template digest ${input.template.digest} does not recompute from its committed inputs and outputs (${digest})`,
+		)
+	}
+
+	let bidderValid = false
+	try {
+		bidderValid = schnorrVerifyDigest(input.template.bidder_signature, digest, bidderWallet)
+	} catch {
+		bidderValid = false
+	}
+	if (!bidderValid) refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the bidder signature does not verify over the recomputed digest')
+
+	let committeeValid = false
+	try {
+		committeeValid = schnorrVerifyDigest(input.committeeSignature, digest, xOnly(input.committeeGroupPubkey))
+	} catch {
+		committeeValid = false
+	}
+	if (!committeeValid) {
+		refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the committee aggregate does not verify over the recomputed digest against the group key')
+	}
+
+	const toleranceSec = input.clockToleranceSec ?? ARENA_SETTLEMENT_CLOCK_TOLERANCE_SEC
+	const swapSec = input.estimatedSwapSeconds ?? ARENA_SETTLEMENT_ESTIMATED_SWAP_SEC
+	const remaining = locktime - input.nowSec
+	if (remaining <= toleranceSec + swapSec) {
+		refuse(
+			ARENA_EXECUTE_REFUSAL_DEADLINE,
+			`deadline: ${remaining}s before locktime ${locktime}, tolerance ${toleranceSec}s + swap ${swapSec}s`,
+		)
+	}
+
+	return { digest, locktime, bidderWallet }
 }
 
 // =========================================================================
@@ -179,10 +345,22 @@ export interface ArenaSettlementExecuteHost {
 	getExpectedMintUrl(): string | null
 	getWalletMints(): string[]
 	getExpectedKeysetId(): string | null
+	/**
+	 * The committed FROST group key from the chain's params (kind 1448). Required
+	 * to verify the escrow lock and the committee aggregate before swapping.
+	 */
+	getCommitteeGroupKey?(): string | null
+	/**
+	 * The chain's committed time from the latest anchored kind-1447 (unix
+	 * seconds), when the host observed one. The deadline is judged against it;
+	 * with none, the local wall clock minus the fallback margin.
+	 */
+	getChainTimeSec?(): number | null
 	/** The key that carries the 1452 event (any key; defaults to the wallet key). */
 	getCourierPubkey?(): string | null
 	/** Publish the signed carrier, when the host has a relay/signer. */
 	publishCarrier?(draft: ArenaSettlementCarrierDraft): Promise<void>
+	/** The clock for the carrier's `created_at`: unix **seconds**, like every event. */
 	now?(): number
 }
 
@@ -241,6 +419,27 @@ export async function executeArenaSettlement(
 	const mintUrl = resolveExecuteMint(host)
 	if (mintUrl === null) refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'the app holds no mint to execute the swap against')
 
+	// Verify the committed template and its committee aggregate before a body is
+	// built — the same checks the facilitator's `planSwap` makes, so the app is
+	// never a weaker courier than the always-on one.
+	const groupKey = host.getCommitteeGroupKey?.() ?? null
+	if (groupKey === null || groupKey === '') {
+		refuse(ARENA_EXECUTE_REFUSAL_BAD_INPUT, 'no committed FROST group key to verify the escrow lock and committee signature against')
+	}
+	const chainTime = host.getChainTimeSec?.() ?? null
+	const wallNow = Math.floor((host.now?.() ?? Date.now()) / 1000)
+	// Chain time is the facilitator's clock; a reading older than the arena clock's
+	// own staleness bound is not "now", so fall back to wall clock minus the margin.
+	const chainTimeFresh = chainTime !== null && Math.abs(wallNow - chainTime) <= 900
+	const nowSec = chainTimeFresh ? chainTime : wallNow - ARENA_SETTLEMENT_FALLBACK_MARGIN_SEC
+	verifyArenaSettlementCommitment({
+		escrow: input.escrow,
+		template: input.template,
+		committeeSignature: input.committeeSignature,
+		committeeGroupPubkey: groupKey,
+		nowSec,
+	})
+
 	const body = buildArenaSettlementSwapBody({
 		escrow: input.escrow,
 		template: input.template,
@@ -266,10 +465,15 @@ export async function executeArenaSettlement(
 		const response = await cashuWallet.mint.swap({ inputs: body.inputs, outputs: body.outputs })
 		signatures = response.signatures
 	} catch (error) {
-		refuse(
-			ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE,
-			`the swap at ${mintUrl} failed: ${error instanceof Error ? error.message : String(error)}`,
-		)
+		const message = error instanceof Error ? error.message : String(error)
+		// A spent input is the race the design allows: the facilitator (or another
+		// device) executed the same committed swap first. Money did not move twice,
+		// and the chain's receipt is still the claim source — name it, do not call
+		// it a mint failure.
+		if (/already spent|token already spent|proofs? (?:are )?already spent/i.test(message)) {
+			refuse(ARENA_EXECUTE_REFUSAL_ESCROW_SPENT, `the mint reports the escrow already spent: ${message}`)
+		}
+		refuse(ARENA_EXECUTE_REFUSAL_MINT_UNREACHABLE, `the swap at ${mintUrl} failed: ${message}`)
 	}
 
 	// Pair every returned signature with its template output by (amount, id) — the

@@ -118,6 +118,15 @@ describe('parseArenaCommitteeSignatureEvent', () => {
 		expect(refusalOf(signed({ kind: 1445 }))).toBe(ARENA_COMMITTEE_SIG_REFUSAL_BAD_KIND)
 	})
 
+	test('a 1451 anchored above the highest committed height is not yet provable', () => {
+		expect(refusalOf(signed(), { groupKey: GROUP_X, highestCommittedHeight: 12_344 })).toBe(ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED)
+		const atTip = parseArenaCommitteeSignatureEvent(signed(), { groupKey: GROUP_X, highestCommittedHeight: 12_345 })
+		expect(atTip.height).toBe(12_345)
+		// No observed commitment is "unknown", not "unanchored": the signature stands on its own.
+		const noTip = parseArenaCommitteeSignatureEvent(signed(), { groupKey: GROUP_X, highestCommittedHeight: null })
+		expect(noTip.height).toBe(12_345)
+	})
+
 	test('a wrong schema is refused', () => {
 		expect(refusalOf(signed({ content: content({ schema: 'arena.settle.v1' }) }))).toBe(ARENA_COMMITTEE_SIG_REFUSAL_BAD_SCHEMA)
 	})

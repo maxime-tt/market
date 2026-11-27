@@ -53,6 +53,7 @@ import {
 	ARENA_AUCTION_REFUND_KIND,
 	ARENA_AUCTION_SETTLE_KIND,
 	ARENA_COMMITTEE_SIGNATURE_KIND,
+	ARENA_STATE_COMMITMENT_KIND,
 	AUCTION_SETTLEMENT_GRACE_DEFAULT_SECONDS,
 } from '@sdk/commerce/auctions/constants'
 import { getActiveSignerCapability } from '@platform/web/auth/authStore'
@@ -67,6 +68,7 @@ import {
 	loadArenaReceiptClaimRecord,
 	parseArenaBidFundingContent,
 	parseArenaCommitteeSignatureEvent,
+	parseArenaStateCommitment,
 	receiptMoveKey,
 	runArenaClaimSweep,
 	saveArenaReceiptClaimRecord,
@@ -468,7 +470,7 @@ const publishArenaCarrier = async (draft: ArenaSettlementCarrierDraft): Promise<
  * signed-in identity — the same one `publishArenaCarrier` signs with, so the `p` tag and the
  * event's author cannot disagree.
  */
-function buildArenaExecuteHost(params: ParsedArenaParams | null): ArenaSettlementExecuteHost {
+function buildArenaExecuteHost(params: ParsedArenaParams | null, chainTimeSec: number | null): ArenaSettlementExecuteHost {
 	return {
 		mint: auctionFundsMintAccess,
 		getWallet: () => cashuStore.state.walletSource,
@@ -478,9 +480,17 @@ function buildArenaExecuteHost(params: ParsedArenaParams | null): ArenaSettlemen
 		getExpectedMintUrl: () => resolveArenaChainMint(params),
 		getWalletMints: () => cashuStore.state.mints ?? [],
 		getExpectedKeysetId: () => params?.terms.keyset_id ?? null,
+		// The app courier verifies the escrow lock and the committee aggregate the
+		// way the facilitator does; without the chain's committed params it refuses
+		// rather than swapping on an unverified commitment.
+		getCommitteeGroupKey: () => params?.terms.group_key ?? null,
+		getChainTimeSec: () => chainTimeSec,
 		getCourierPubkey: () => getCurrentPubkey(),
 		publishCarrier: publishArenaCarrier,
-		now: () => Date.now(),
+		// The carrier's `created_at`, in unix SECONDS: a millisecond value here is
+		// rejected by the relay (`created_at is too big`) and the chain never
+		// records the settlement.
+		now: () => Math.floor(Date.now() / 1000),
 	}
 }
 
@@ -556,7 +566,7 @@ const readArenaEscrowState = async (escrow: readonly ArenaEscrowProof[], params:
  */
 async function readArenaClaimFacts(
 	hints: readonly ArenaClaimMoveHint[],
-): Promise<{ facts: ArenaClaimMoveFacts[]; params: ParsedArenaParams | null }> {
+): Promise<{ facts: ArenaClaimMoveFacts[]; params: ParsedArenaParams | null; chainTimeSec: number | null }> {
 	const read = createArenaClaimReadContext()
 	const receiptEvents = (await read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }])).map(
 		toArenaRelayEventLike,
@@ -572,6 +582,23 @@ async function readArenaClaimFacts(
 	})()
 	const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
 	const groupKey = params?.terms.group_key ?? null
+
+	// The chain's own clock and anchor bound, from its latest kind-1447. The 1451 parse
+	// refuses an outcome the chain has not committed yet, and the swap's deadline is judged
+	// against committed time rather than the device clock alone.
+	const commitmentEvents = await read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 1 }])
+	let chainTimeSec: number | null = null
+	let highestCommittedHeight: number | null = null
+	for (const event of commitmentEvents) {
+		try {
+			const commitment = parseArenaStateCommitment(toArenaRelayEventLike(event))
+			highestCommittedHeight = commitment.height
+			chainTimeSec = commitment.time
+			break
+		} catch {
+			// An unanchored commitment is not the chain's clock; the next one (if any) answers.
+		}
+	}
 
 	// A receipt whose signer is not on the committed roster is not a receipt. The parser
 	// offers the gate; the money path must actually pass the roster, or it is worthless.
@@ -592,7 +619,7 @@ async function readArenaClaimFacts(
 			escrowUnspent: null,
 		})
 	}
-	if (hints.length === 0) return { facts: [...byKey.values()], params }
+	if (hints.length === 0) return { facts: [...byKey.values()], params, chainTimeSec }
 
 	for (const hint of hints) {
 		const moveKey = arenaClaimMoveKey(hint.bidEventId, hint.outcome)
@@ -636,7 +663,13 @@ async function readArenaClaimFacts(
 			const parsed = []
 			for (const event of signatureEvents) {
 				try {
-					parsed.push(parseArenaCommitteeSignatureEvent(toArenaRelayEventLike(event), { roster, groupKey }))
+					parsed.push(
+						parseArenaCommitteeSignatureEvent(toArenaRelayEventLike(event), {
+							roster,
+							groupKey,
+							highestCommittedHeight,
+						}),
+					)
 				} catch {
 					// A refused 1451 is not a committee signature; it simply does not reach the move.
 				}
@@ -650,7 +683,7 @@ async function readArenaClaimFacts(
 		byKey.set(moveKey, move)
 	}
 
-	return { facts: [...byKey.values()], params }
+	return { facts: [...byKey.values()], params, chainTimeSec }
 }
 
 /**
@@ -1352,11 +1385,11 @@ export const walletOps = {
 		// The facts are read even when the wallet's own key is not resolved yet: the
 		// claim services then refuse by name (`arena.restore.wallet_unavailable`), which
 		// the surface can show — never a silent no-op.
-		const { facts, params } = await readArenaClaimFacts(options?.moves ?? [])
+		const { facts, params, chainTimeSec } = await readArenaClaimFacts(options?.moves ?? [])
 		if (facts.length === 0) return null
 
 		const { claims, restore } = buildArenaClaimHosts(params)
-		const executeHost = buildArenaExecuteHost(params)
+		const executeHost = buildArenaExecuteHost(params, chainTimeSec)
 		return runArenaClaimSweep(facts, {
 			claims,
 			restore,
