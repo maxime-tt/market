@@ -148,3 +148,70 @@ export function myPagesQueryOptions(pubkey: string) {
 export function useMyPages(pubkey: string | undefined) {
 	return useQuery(myPagesQueryOptions(pubkey ?? ''))
 }
+
+/** One page in the team list: an `AuthorPage` plus whose key signed it. */
+export interface TeamPage extends AuthorPage {
+	author: string
+}
+
+/**
+ * Every page the site's team has: the app key's, the owner's and each admin's
+ * (ADR-0061). The Pages screen lists the site, not just the signed-in admin,
+ * so a page another admin made is no longer invisible.
+ *
+ * Same rules as `fetchMyPages` — a relay read that rejects on failure, newest
+ * version per page, capped with a count — except a page is one author's `d`,
+ * so two admins' `about` pages are two rows.
+ */
+export async function fetchTeamPages(authors: readonly string[]): Promise<{ pages: TeamPage[]; dropped: number }> {
+	const keys = [...new Set(authors.filter((key) => isValidHexKey(key)))]
+	if (keys.length === 0) return { pages: [], dropped: 0 }
+
+	// Read-seam justification as `fetchMyPages`: a bounded single-shot list of
+	// the site's own documents, no live tail.
+	const events = await getReadContext().fetch([{ kinds: [STOREFRONT_PAGE_KIND], authors: keys }])
+	const allowed = new Set(keys)
+	const byAddress = new Map<string, NostrEventLike[]>()
+	for (const event of events) {
+		if (event.kind !== STOREFRONT_PAGE_KIND || !allowed.has(event.pubkey)) continue
+		const d = pageD(event)
+		if (!d) continue
+		const key = `${event.pubkey}:${d}`
+		const bucket = byAddress.get(key)
+		if (bucket) bucket.push(event)
+		else byAddress.set(key, [event])
+	}
+
+	const pages: TeamPage[] = []
+	for (const bucket of byAddress.values()) {
+		const winner = selectReplaceable(bucket)
+		if (!winner) continue
+		const document = parseStorefrontPage(winner.content).page
+		pages.push({
+			author: winner.pubkey,
+			d: pageD(winner) ?? '',
+			title: winner.tags.find((tag) => tag[0] === 'title')?.[1] ?? null,
+			enabled: document?.enabled ?? false,
+			chrome: document?.chrome ?? 'app',
+			updatedAt: winner.created_at ?? 0,
+			eventId: winner.id,
+		})
+	}
+	pages.sort((a, b) => b.updatedAt - a.updatedAt || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0))
+	const dropped = Math.max(0, pages.length - PAGE_LIST_CAP)
+	return { pages: pages.slice(0, PAGE_LIST_CAP), dropped }
+}
+
+export function teamPagesQueryOptions(authors: readonly string[]) {
+	const keys = [...new Set(authors)].sort()
+	return queryOptions({
+		queryKey: [...storefrontKeys.all, 'team-pages', keys.join(',')] as const,
+		queryFn: () => fetchTeamPages(keys),
+		enabled: keys.some((key) => isValidHexKey(key)),
+		staleTime: 30 * 1000,
+	})
+}
+
+export function useTeamPages(authors: readonly string[]) {
+	return useQuery(teamPagesQueryOptions(authors))
+}

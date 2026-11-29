@@ -13,7 +13,8 @@ useWebSocketImplementation(WebSocket)
 
 /**
  * ADR-0046: an admin puts a page on the site from Pages, with two switches,
- * and never opens the Routes table.
+ * and never opens the Routes table. ADR-0061: Pages is one list of every
+ * page, and the Routes table is retired.
  *
  * The page is seeded as the logged-in admin (devUser1), on the relay (the
  * Pages list reads it there) and through the ingest (the server serves from
@@ -79,19 +80,25 @@ test.describe('page addresses on Pages (ADR-0046)', () => {
 		const sidebar = page.locator('nav, aside').filter({ hasText: 'Site homepage' }).first()
 		await expect(sidebar.getByRole('link', { name: /^🧭?\s*Routes$/ })).toHaveCount(0)
 
-		const row = page.locator(`[data-page-d="${PATH}"]`)
+		// ADR-0061: one list of every page. Built-in pages are rows too.
+		const list = page.getByTestId('site-pages')
+		await expect(list).toBeVisible({ timeout: 25_000 })
+		await expect(list.locator('[data-row-key="built-in:products"]')).toBeVisible()
+
+		const row = page.getByTestId('site-page-row').filter({ hasText: TITLE })
 		await expect(row).toBeVisible({ timeout: 25_000 })
-		const show = row.getByTestId('page-show-toggle')
-		const menu = row.getByTestId('page-menu-toggle')
-		await expect(show).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 })
+		const show = row.getByTestId('site-page-show')
+		const menu = row.getByTestId('site-page-menu')
+		await expect(show).toHaveText('Show', { timeout: 15_000 })
 		await expect(menu).toBeDisabled()
 
 		await show.click()
-		await expect(show).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+		await expect(show).toHaveText('Hide', { timeout: 20_000 })
 
 		await menu.click()
 		await expect(menu).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
-		await expect(row.getByTestId('page-menu-label')).toHaveValue(TITLE)
+		await expect(row.getByTestId('site-page-menu-label')).toHaveValue(TITLE)
+		await expect(page.getByTestId('site-menu-preview')).toContainText(TITLE)
 		await page.waitForTimeout(1000)
 		await row.scrollIntoViewIfNeeded()
 		await page.screenshot({ path: test.info().outputPath('pages-switches-on.png') })
@@ -106,14 +113,13 @@ test.describe('page addresses on Pages (ADR-0046)', () => {
 		await visitor.screenshot({ path: test.info().outputPath('visitor-view.png') })
 		await visitor.close()
 
-		// And the switch takes it back off again.
+		// And the button takes it back off again.
 		await show.click()
-		await expect(show).toHaveAttribute('aria-checked', 'false', { timeout: 20_000 })
+		await expect(show).toHaveText('Show', { timeout: 20_000 })
 		await expect(menu).toBeDisabled()
 
-		// The full table is still one link away for unusual cases.
-		await page.getByTestId('pages-all-addresses').click()
-		// The table lives in the admin console (ADR-0049).
-		await expect(page).toHaveURL(/\/admin\/routes$/, { timeout: 15_000 })
+		// The old Routes table is retired: its address lands on Pages.
+		await page.goto('/admin/routes')
+		await expect(page).toHaveURL(/\/admin\/pages$/, { timeout: 15_000 })
 	})
 })

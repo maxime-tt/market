@@ -31,8 +31,7 @@ export const Route = createFileRoute('/_admin-layout/admin/')({
  */
 const ADMIN_TILE_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'/admin/pages/home': "Edit the site's home page",
-	'/admin/pages': 'Write and edit custom pages',
-	'/admin/routes': 'Manage every address and binding',
+	'/admin/pages': 'Every page on your site',
 	'/admin/app-miscelleneous': 'Miscellaneous app settings',
 	'/admin/team': 'Manage administrators and editors',
 	'/admin/relays': 'Review relay health and selection',

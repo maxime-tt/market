@@ -32,8 +32,10 @@
 // Types
 // ---------------------------------------------------------------------------
 
+import { builtInMenuNames, type MenuBuiltInName } from '@sdk/config/siteMenu'
+
 /** A destination the app itself compiles in. */
-export type NavRoute = '/products' | '/auctions' | '/community' | '/nostr'
+export type NavRoute = '/products' | '/auctions' | '/community' | '/nostr' | '/faqs' | '/posts' | '/lists' | '/workshop'
 
 /**
  * One nav entry, in the shape its renderer needs. `kind` is what tells a
@@ -60,12 +62,20 @@ interface PinnedBinding extends NavBinding {
 // The list
 // ---------------------------------------------------------------------------
 
-/** The unconditioned destinations — every instance shows these. */
-const BASE_NAV_ITEMS: readonly { label: string; to: NavRoute }[] = [
-	{ label: 'Products', to: '/products' },
-	{ label: 'Auctions', to: '/auctions' },
-	{ label: 'Community', to: '/community' },
-]
+/**
+ * Every built-in page the menu may hold, and its label (ADR-0061). Which of
+ * them show, and in what order, is the site's `menuBuiltIns` setting; a site
+ * that never set it shows Products, Auctions and Community, as before.
+ */
+export const BUILT_IN_NAV_ITEMS: Readonly<Record<MenuBuiltInName, { label: string; to: NavRoute }>> = {
+	products: { label: 'Products', to: '/products' },
+	auctions: { label: 'Auctions', to: '/auctions' },
+	community: { label: 'Community', to: '/community' },
+	faqs: { label: 'FAQs', to: '/faqs' },
+	posts: { label: 'Posts', to: '/posts' },
+	lists: { label: 'Lists', to: '/lists' },
+	workshop: { label: 'Workshop', to: '/workshop' },
+}
 
 /**
  * `Nostr` is instance-gated (`config.appSettings.showNostrLink`): an instance
@@ -88,16 +98,23 @@ const isPinned = (binding: NavBinding): binding is PinnedBinding =>
 // ---------------------------------------------------------------------------
 
 /**
- * The nav for one instance: the built-in destinations, then the operator's
+ * The nav for one instance: the built-in destinations the site keeps in its
+ * menu (`menuBuiltIns`, ADR-0061; absent means the default three), then the operator's
  * pinned pages in `nav.order`, ties broken by path so the order is total (two
  * pins may share an `order`).
  *
  * `showNostrLink` comes from `/api/config`; before it resolves — and on an
- * instance that turned the link off — the bar shows the three unconditioned
- * destinations only.
+ * instance that turned the link off — the bar shows the site's built-in menu
+ * entries without Nostr.
  */
-export function navItems(showNostrLink: boolean | undefined, bindings?: readonly NavBinding[]): NavEntry[] {
-	const builtIn: NavEntry[] = BASE_NAV_ITEMS.map((item): NavEntry => ({ kind: 'route', label: item.label, to: item.to }))
+export function navItems(
+	showNostrLink: boolean | undefined,
+	bindings?: readonly NavBinding[],
+	menuBuiltIns?: readonly string[],
+): NavEntry[] {
+	const builtIn: NavEntry[] = builtInMenuNames({ menuBuiltIns: menuBuiltIns ? [...menuBuiltIns] : undefined }).map(
+		(name): NavEntry => ({ kind: 'route', label: BUILT_IN_NAV_ITEMS[name].label, to: BUILT_IN_NAV_ITEMS[name].to }),
+	)
 	if (showNostrLink) builtIn.push({ kind: 'route', label: NOSTR_NAV_ITEM.label, to: NOSTR_NAV_ITEM.to })
 
 	// `filter` copies before `sort`, so the caller's `bindings` array is never

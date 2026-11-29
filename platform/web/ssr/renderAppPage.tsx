@@ -39,7 +39,7 @@ export interface RenderedAppPage {
 export function appBarFitFor(config: SsrPayload['config']): SsrAppBarFit {
 	const brand = resolveInstanceName(config)
 	const hasLogo = Boolean(config.picture)
-	const labels = navItems(config.appSettings?.showNostrLink, undefined).map((entry) => entry.label)
+	const labels = navItems(config.appSettings?.showNostrLink, undefined, config.appSettings?.menuBuiltIns).map((entry) => entry.label)
 	return { brand, hasLogo, labels, minWidth: estimateNavFitMinWidth({ brand, hasLogo, labels }) }
 }
 

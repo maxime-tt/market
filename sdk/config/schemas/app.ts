@@ -77,6 +77,15 @@ export const AppSettingsSchema = z.object({
 	supportContact: z.string().min(1).optional(),
 	relaySelection: RelaySelectionSchema.optional(),
 	plugins: z.array(PluginSettingSchema).max(50).optional(),
+	/**
+	 * Built-in pages in the top menu, in order (ADR-0061, `sdk/config/siteMenu.ts`).
+	 * Plain names rather than an enum, so a name a newer build adds never makes
+	 * an older build reject the whole settings event; unknown names are skipped.
+	 */
+	menuBuiltIns: z
+		.array(z.string().regex(/^[a-z0-9-]{1,30}$/))
+		.max(20)
+		.optional(),
 })
 
 export const ExtendedSettingsSchema = z.object({

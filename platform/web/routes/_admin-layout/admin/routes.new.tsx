@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { RouteCreatePage } from '@platform/web/routes-authoring/routeAuthoringPage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-/** `/admin/routes/new` — bind a path to a page. */
+/** `/admin/routes/new` → `/admin/pages`: every address is managed on Pages now (ADR-0061). */
 export const Route = createFileRoute('/_admin-layout/admin/routes/new')({
-	component: RouteCreatePage,
+	beforeLoad: () => {
+		throw redirect({ to: '/admin/pages', replace: true })
+	},
 })
