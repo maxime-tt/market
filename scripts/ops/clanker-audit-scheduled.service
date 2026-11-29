@@ -1,0 +1,24 @@
+# Clanker Audit (ADR-0060): the automatic check. Install with docs/clanker-audit.md.
+# clanker-audit.timer starts this every hour; --when-due makes the script exit
+# at once unless the owner's schedule (daily, weekly or monthly, picked on the
+# Security page) says a check is due. Same run as clanker-audit.service, except
+# it leaves the run-requested flag alone, so a skipped hour never swallows a
+# "Run checks now" click.
+# Runs as root because it reads the firewall, SSH settings and other accounts.
+# It only reads: it never changes the server.
+[Unit]
+Description=Clanker Audit automatic security check-up (when due)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/deployer/reckless/platform/extensions/clanker-audit/clanker_audit.py --state /var/lib/clanker-audit --publish /home/deployer/reckless-data/clanker-audit/latest.json --publish-owner deployer --when-due /home/deployer/reckless-data/clanker-audit/schedule.json --quiet
+# Exit code 2 means "findings to fix", not a failed run.
+SuccessExitStatus=1 2
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+ProtectHome=read-only
+ReadWritePaths=/var/lib/clanker-audit /home/deployer/reckless-data/clanker-audit
+PrivateTmp=true

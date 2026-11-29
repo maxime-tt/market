@@ -816,3 +816,87 @@ class ProgressFile(unittest.TestCase):
                 ("beta", lambda ctx: ([], {}), "Beta", "Host", "x", 1, 1, 90, 0.1, "")]):
             _, writes = self._main(["--state", d, "--quiet"])
             self.assertEqual(writes, [])
+
+
+# --------------------------------------------------------------------------- 1.3.3 --when-due schedule
+DAY = 86400
+
+
+class WhenDue(unittest.TestCase):
+    def _schedule(self, d, content):
+        path = os.path.join(d, "schedule.json")
+        with open(path, "w") as f:
+            f.write(content if isinstance(content, str) else json.dumps(content))
+        return path
+
+    def test_frequency_reads_the_file_and_defaults_to_weekly(self):
+        with tempfile.TemporaryDirectory() as d:
+            for freq in ("daily", "weekly", "monthly"):
+                self.assertEqual(ca.schedule_frequency(self._schedule(d, {"frequency": freq})), freq)
+            self.assertEqual(ca.schedule_frequency(os.path.join(d, "missing.json")), "weekly")
+            self.assertEqual(ca.schedule_frequency(self._schedule(d, "{not json")), "weekly")
+            self.assertEqual(ca.schedule_frequency(self._schedule(d, {"frequency": "hourly"})), "weekly")
+            self.assertEqual(ca.schedule_frequency(self._schedule(d, ["daily"])), "weekly")
+
+    def test_due_by_interval_with_an_hour_of_slack(self):
+        now = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            daily = self._schedule(d, {"frequency": "daily"})
+            self.assertFalse(ca.is_due(daily, [{"ts": now - 20 * 3600}], now))
+            self.assertTrue(ca.is_due(daily, [{"ts": now - 23.5 * 3600}], now))  # within the slack
+            weekly = self._schedule(d, {"frequency": "weekly"})
+            self.assertFalse(ca.is_due(weekly, [{"ts": now - 6 * DAY}], now))
+            self.assertTrue(ca.is_due(weekly, [{"ts": now - 7 * DAY + 1800}], now))
+            monthly = self._schedule(d, {"frequency": "monthly"})
+            self.assertFalse(ca.is_due(monthly, [{"ts": now - 20 * DAY}], now))
+            self.assertTrue(ca.is_due(monthly, [{"ts": now - 30 * DAY}], now))
+
+    def test_missing_schedule_means_weekly(self):
+        now = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            missing = os.path.join(d, "nope.json")
+            self.assertFalse(ca.is_due(missing, [{"ts": now - 3 * DAY}], now))
+            self.assertTrue(ca.is_due(missing, [{"ts": now - 7 * DAY}], now))
+
+    def test_no_history_is_due_and_only_runs_dont_count(self):
+        now = 1_800_000_000
+        with tempfile.TemporaryDirectory() as d:
+            daily = self._schedule(d, {"frequency": "daily"})
+            self.assertTrue(ca.is_due(daily, [], now))
+            self.assertTrue(ca.is_due(daily, [{"ts": now - 60, "only": True}, {"ts": now - 2 * DAY}], now))
+            self.assertTrue(ca.is_due(daily, [{"ts": "soon"}, {"overall": 80}], now))
+            # The newest full run wins, whatever the order (a manual run counts).
+            self.assertFalse(ca.is_due(daily, [{"ts": now - 60}, {"ts": now - 5 * DAY}], now))
+
+    def _main(self, argv):
+        with mock.patch.object(sys, "argv", ["clanker_audit.py"] + argv), \
+                mock.patch.object(ca, "STATE_DIR", ca.STATE_DIR), mock.patch.object(ca.signal, "signal"), \
+                mock.patch.object(ca, "TESTS", [("beta", lambda ctx: ([], {}), "Beta", "Host", "x", 1, 1, 90, 0.1, "")]):
+            return ca.main()
+
+    def test_not_due_exits_quietly_without_touching_anything(self):
+        with tempfile.TemporaryDirectory() as d:
+            state, pub = os.path.join(d, "state"), os.path.join(d, "pub", "latest.json")
+            os.makedirs(state)
+            ca.save_json(os.path.join(state, "history.json"), [{"ts": time.time() - 3600}])
+            sched = self._schedule(d, {"frequency": "weekly"})
+            with mock.patch.object(ca, "run_audit", side_effect=AssertionError("must not run")), \
+                    mock.patch("sys.stdout") as out:
+                self.assertEqual(self._main(["--state", state, "--publish", pub, "--when-due", sched]), 0)
+            out.write.assert_not_called()
+            self.assertFalse(os.path.exists(pub))
+            self.assertFalse(os.path.exists(os.path.join(d, "pub", "progress.json")))
+            self.assertEqual(len(ca.load_json(os.path.join(state, "history.json"), [])), 1)
+
+    def test_due_runs_and_records_a_full_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            state, pub = os.path.join(d, "state"), os.path.join(d, "pub", "latest.json")
+            os.makedirs(state)
+            ca.save_json(os.path.join(state, "history.json"), [{"ts": time.time() - 2 * DAY, "overall": 80, "categories": {}, "tests": {}, "sev": {}, "fkeys": []}])
+            sched = self._schedule(d, {"frequency": "daily"})
+            self._main(["--state", state, "--publish", pub, "--when-due", sched, "--quiet"])
+            self.assertTrue(os.path.exists(pub))
+            history = ca.load_json(os.path.join(state, "history.json"), [])
+            self.assertEqual(len(history), 2)
+            self.assertFalse(history[-1]["only"])
+            self.assertFalse(ca.is_due(sched, history, time.time()))

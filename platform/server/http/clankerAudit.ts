@@ -26,11 +26,17 @@
  * 30-minute session cookie (adminSession.ts), so the page's polls and "Run
  * now" don't ask the signer again; the admin and plugin checks still run on
  * every request.
+ *
+ * The owner also picks how often the full audit runs on its own (daily,
+ * weekly or monthly). The web process can't touch systemd, so it only writes
+ * `schedule.json` next to the report; the root timer fires hourly and the
+ * script's `--when-due` reads that file to decide whether a check is due.
  */
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isPluginAdded } from '@sdk/config/plugins'
+import { isFrequency, nextDueAt, scheduleFrequency, type ScheduleFrequency } from '../../extensions/clanker-audit/schedule'
 import { getEventHandler } from '../EventHandler'
 import { getAppSettings, isEventHandlerReady } from '../runtime'
 import { verifyNip98 } from './nip98'
@@ -48,6 +54,8 @@ export interface ClankerAuditPaths {
 	/** The full audit's live progress (the script writes it next to `report`). */
 	progress: string
 	outsideProgress: string
+	/** The owner's choice of daily, weekly or monthly; the root timer's `--when-due` reads it. */
+	schedule: string
 }
 
 export function clankerAuditPaths(file = process.env.CLANKER_AUDIT_FILE || './data/clanker-audit/latest.json'): ClankerAuditPaths {
@@ -59,6 +67,7 @@ export function clankerAuditPaths(file = process.env.CLANKER_AUDIT_FILE || './da
 		outsideState: join(dir, 'outside-state'),
 		progress: join(dir, 'progress.json'),
 		outsideProgress: join(dir, 'outside-progress.json'),
+		schedule: join(dir, 'schedule.json'),
 	}
 }
 
@@ -196,6 +205,79 @@ export function readProgress(path: string, now = Math.floor(Date.now() / 1000)):
 	}
 }
 
+export interface ClankerAuditSchedule {
+	frequency: ScheduleFrequency
+	/** When and by whom it was last changed; null while it's still the default. */
+	updatedAt: number | null
+	updatedBy: string | null
+	/** The full audit's last run (from the report), or null before the first one. */
+	lastRunAt: number | null
+	/** Roughly when the timer will run the next check. */
+	nextDueAt: number
+	/** Whether the server audit is installed (it has written a report or progress). */
+	installed: boolean
+	now: number
+}
+
+const PUBKEY = /^[0-9a-f]{64}$/
+
+/** A report's run time in unix seconds (the script writes ISO strings), or null. */
+export function reportSeconds(report: unknown): number | null {
+	const time = report && typeof report === 'object' ? (report as Record<string, unknown>).time : undefined
+	const t = typeof time === 'number' ? time : typeof time === 'string' ? Date.parse(time) / 1000 : NaN
+	return Number.isFinite(t) && t > 0 ? Math.floor(t) : null
+}
+
+export function readSchedule(paths: ClankerAuditPaths, now = Math.floor(Date.now() / 1000)): ClankerAuditSchedule {
+	const raw = readJson(paths.schedule)
+	const valid = raw && typeof raw === 'object' && isFrequency((raw as Record<string, unknown>).frequency)
+	const r = (valid ? raw : {}) as Record<string, unknown>
+	const frequency = scheduleFrequency(raw)
+	const report = readJson(paths.report)
+	const lastRunAt = reportSeconds(report)
+	return {
+		frequency,
+		updatedAt: int(r.updated_at),
+		updatedBy: str(r.updated_by, PUBKEY),
+		lastRunAt,
+		nextDueAt: nextDueAt(lastRunAt, frequency, now),
+		installed: report != null || existsSync(paths.progress),
+		now,
+	}
+}
+
+/** Writes schedule.json atomically (temp file, then rename), readable by the owner and group only. */
+export function writeSchedule(path: string, frequency: ScheduleFrequency, pubkey: string, now = Math.floor(Date.now() / 1000)): void {
+	if (!isFrequency(frequency) || !PUBKEY.test(pubkey)) throw new Error('invalid-schedule')
+	mkdirSync(dirname(path), { recursive: true })
+	const tmp = `${path}.${process.pid}.tmp`
+	try {
+		writeFileSync(tmp, `${JSON.stringify({ frequency, updated_at: now, updated_by: pubkey })}\n`, { mode: 0o640 })
+		chmodSync(tmp, 0o640)
+		renameSync(tmp, path)
+	} catch (error) {
+		rmSync(tmp, { force: true })
+		throw error
+	}
+}
+
+/** The PUT body: exactly `{"frequency": "daily" | "weekly" | "monthly"}`, small, as JSON. */
+export async function parseScheduleBody(request: Request): Promise<ScheduleFrequency | null> {
+	if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return null
+	const text = await request.text()
+	if (text.length > 256) return null
+	let body: unknown
+	try {
+		body = JSON.parse(text)
+	} catch {
+		return null
+	}
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+	const keys = Object.keys(body)
+	const frequency = (body as Record<string, unknown>).frequency
+	return keys.length === 1 && keys[0] === 'frequency' && isFrequency(frequency) ? frequency : null
+}
+
 export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes {
 	const paths = deps.paths ?? (() => clankerAuditPaths())
 	const isAdmin = deps.isAdmin ?? defaultIsAdmin
@@ -279,6 +361,26 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 					{ headers: { 'cache-control': 'no-store' } },
 				)
 				return withCookie(response, auth.setCookie)
+			},
+		},
+		'/api/admin/security/schedule': {
+			GET: (request) => {
+				const auth = guard(request)
+				if (!auth.ok) return auth.response
+				return withCookie(Response.json(readSchedule(paths()), { headers: { 'cache-control': 'no-store' } }), auth.setCookie)
+			},
+			PUT: async (request) => {
+				const auth = guard(request)
+				if (!auth.ok) return auth.response
+				const frequency = await parseScheduleBody(request)
+				if (!frequency) return withCookie(Response.json({ error: 'invalid-frequency' }, { status: 400 }), auth.setCookie)
+				const p = paths()
+				try {
+					writeSchedule(p.schedule, frequency, auth.pubkey)
+				} catch {
+					return withCookie(Response.json({ error: 'cannot-save' }, { status: 500 }), auth.setCookie)
+				}
+				return withCookie(Response.json(readSchedule(p), { headers: { 'cache-control': 'no-store' } }), auth.setCookie)
 			},
 		},
 		'/api/admin/security/run': {
