@@ -35,9 +35,11 @@ heartbeat rather than a start/stop pair.**
 1. **The `1440` auction event is not extended.** No `live` field, no `status` tag, no new immutable or
    mutable term. Liveness is not a term of sale and must not be able to perturb one.
 2. **Presence is a NIP-53 live activity, kind `30311`**, authored by the **seller**, with
-   `a` = the auction coordinate and a `d` tag derived deterministically from that coordinate. The
-   announcement ("this lot will be streamed"), the live state, and the end are the *same* event at
-   successive values of `status`.
+   `a` = the auction coordinate and a `d` tag derived deterministically from that coordinate — in its
+   **own prefix namespace** (`presence:<sha12>`), so it can never collide with the CVM room activity,
+   which keeps `auction:<sha12>`. The announcement ("this lot will be streamed"), the live state and
+   the end are the *same* event at successive states, carried by `streaming` rather than by `status`
+   (whose meaning is already taken by the lot's window — see the interaction section below).
 3. **`30311` is addressable** (NIP-01 reserves `30000`–`39999` and replaces by
    `(kind, pubkey, d)`), so a status change is an ordinary publish — the relay keeps the newest. This
    is why presence gets its own kind: a regular kind would accumulate one version per toggle, and an
@@ -53,29 +55,99 @@ heartbeat rather than a start/stop pair.**
 6. **The app's status route stays, demoted.** It remains the fast path and the ops/e2e probe, but the
    protocol event is the authority for "should a viewer see a live surface at all".
 
+## How this interacts with the live-activity worker already in place
+
+There is an existing live-event architecture for auctions and it must not be disturbed. It was read
+before this ADR was written (worker `contextvm/tools/live-activity-worker.ts`, decision
+`notes/DECISION-arena-live-activity-and-chat-2026-11-20.md`).
+
+**What exists today.** A ContextVM worker polls `1440` creates on an interval (default 60 s) and
+publishes **one `30311` live activity per open lot**, authored by the **CVM server pubkey** —
+`30311:<cvmPubkey>:auction:<sha256("1440:<seller>:<d>")[:12]>`. Its `starts` is the root create's
+`created_at`, its `ends` the committed end (kind `1449`) or the create-derived end, and its `status`
+is derived from that window — so today `status` means *"the lot is inside its window"*, **not** "the
+seller is streaming". It also carries `current_participants` / `total_participants` counted from
+`1311` chat traffic in a 300 s window, and it is the anchor every `1311` chat message carries in its
+`a` tag. Every consumer of `30311` — `sdk/commerce/messaging/liveChatRead.ts`,
+`platform/web/messaging/liveChatQuery.ts`, `platform/web/notifications/monitor.ts` — filters to that
+one author, and the decision records that **every open lot gets an activity, with no opt-in tag**.
+
+**They compose, as two author-separated series of the same kind.** The seller's presence is a second
+`30311` at the *same* lot with the *seller* as author. Addressability is per `(kind, pubkey, d)`, so
+the two series never replace each other, and the author is what separates them.
+
+- **Reused as-is:** the kind (`30311`, no new kind number), the derivation helper
+  (`buildLiveActivityDTag` / `buildLiveActivityCoord`), `a` = the lot coordinate, `relays`, and the
+  NIP-53 vocabulary — including **`streaming`** (the URL of the live stream) and **`recording`**
+  (which is the natural home for "the stream was kept"). No code reads either tag today, so adding a
+  reader is additive.
+- **Presence is one predicate:** a seller-authored activity that is **fresh** and **carries
+  `streaming`**. No new tag names are invented.
+- **The window is not re-derived.** Whether a lot is open comes from the existing CVM series; the
+  front end **and**s window × presence rather than recomputing ends from the create.
+- **The chat anchor does not move.** `1311` messages stay anchored to the CVM's activity coordinate;
+  the seller's series carries no chat anchor.
+- **The CVM series is untouched.** Its author lock, its `status` meaning and its participant counts
+  stay exactly as decided.
+
+**Three findings that changed this ADR.**
+
+1. **The CVM event is not a heartbeat, and must not be read as one.** The worker dedups on
+   `(status, currentParticipants, totalParticipants)` and *skips* the publish when nothing changed, so
+   a lot that is live and quiet for an hour has an hour-old `created_at`. Freshness can therefore be
+   computed **only on the seller's series**; reading the existing event's recency would make every
+   live lot look stale.
+2. **Almost nothing needs changing for safety, because the read paths are already author-locked.**
+   All three `30311` consumers filter to the CVM pubkey, so a seller-authored activity is invisible to
+   them — live chat, notifications and the lot surfaces keep working untouched.
+3. **But one guard fails open, which is why presence takes its own `d` namespace.** `liveChatRead` and
+   `liveChatQuery` fail closed when `cvmServerPubkey` is unset (the query skips with a warning);
+   `monitor.ts`'s `getTrustedAuthorsForKind` returns `undefined`, which *drops* the author clause. On
+   an instance with no `cvmServerPubkey` configured, a seller-authored activity at the same `d` would
+   be consumed as the lot's activity and the chat anchor would resolve to a coordinate no `1311`
+   message uses — chat would silently vanish for that lot. So presence uses a distinct prefix:
+   `presence:<sha12>` via a new `buildLivePresenceDTag`, still derived from the auction coordinate and
+   still inside the relay's 29-character `d` budget (`presence:` + 12 = 21). With that, the two layers
+   are provably non-interfering on every instance, whatever its config.
+
+**What "optional" means here.** Because every open lot already gets an activity, optionality cannot be
+expressed by the activity's absence. It is expressed by the *seller's* series: published with
+`streaming` absent means announced/offline, `streaming` present and fresh means live, and no seller
+series at all means this lot has never had a stream. No change to the `1440` event and no change to
+the CVM worker is required for that.
+
+**One thing the existing architecture does not cover.** The worker only polls — it will not stop a
+stream when a lot closes. Closing a live stream at the lot's end stays the app's job (stop Egress),
+and the front end must never show a player once the CVM series says the window has ended.
+
 ## Wire contract
 
 The exact tags, the deterministic `d`, the cadence and the tolerance must be written into one contract
 document (`notes/` in the market repo, alongside the verdict contract) **before** code, and pointed at
 rather than restated. Shape being proposed:
 
-- kind `30311`; `d` = derived from the auction coordinate; `a` = `1440:<seller>:<d>`; `status` =
-  `planned | live | ended`; `starts`; `ends`; `title`; `summary`; `image`; `p` seller with `Host`;
-  `relays`. Content empty.
+- kind `30311`; `d` = `presence:<sha12>` derived from the auction coordinate; `a` =
+  `1440:<seller>:<d>`; `status` = `planned | live | ended` (the lot's window, derived exactly as the
+  CVM series derives it, so the two series never disagree); `starts`; `ends`; `title`; `summary`;
+  `image`; `p` seller with `Host`; `relays`; and the presence carrier itself, **`streaming`** = the
+  HLS URL while the seller is publishing and **absent** otherwise, with `recording` for a stream that
+  was kept. Content empty.
 - **Author check is mandatory:** the event's `pubkey` must equal the seller segment of the `a` tag's
   coordinate, or the client ignores it. Without this, anyone can announce a stranger's lot live.
 - Client constants: heartbeat ~30 s, freshness ~90 s (three missed beats), clock tolerance ~30 s.
 
 ## Front-end states
 
-| Presence | Media | Surface |
-| --- | --- | --- |
-| none / foreign author | — | no live slot at all |
-| `planned` | — | "Live stream announced", optional starts-at; no player |
-| `live` (fresh) | not ready, inside ~15 s grace | "Connecting to the seller's stream" |
-| `live` (fresh) | ready | the player |
-| `live` but **stale**, or media missing after grace | — | "The seller's stream dropped"; **no dead player** |
-| `ended` | — | "Stream ended"; no player |
+| Window (CVM series) | Seller series | Media | Surface |
+| --- | --- | --- | --- |
+| ended | any | any | no live slot; a stream is never shown on a closed lot |
+| open | none | — | no live slot (this lot has no stream) |
+| open | fresh, no `streaming` | — | "Live stream announced", optional starts-at; no player |
+| open | fresh, `streaming` | not ready, inside ~15 s grace | "Connecting to the seller's stream" |
+| open | fresh, `streaming` | ready | the player |
+| open | fresh, `streaming` | missing after grace | "The seller's stream dropped"; no dead player |
+| open | **stale** (heartbeat missed) | any | "The seller is offline"; no dead player |
+| open | `recording` set, no `streaming` | — | "Stream ended" (+ watch the recording) |
 
 ## Failure modes the design must answer
 
@@ -120,6 +192,9 @@ rather than restated. Shape being proposed:
   extra read fan-out acceptable?
 - **Q3** — when a viewer is already watching and the stream drops: stop the player, or hold the last
   frame behind a banner?
-- **Q4** — when the seller stops, is the HLS output kept as a recording, and does the protocol then say
-  so (a `recording` pointer) rather than leaving viewers with a dead URL?
-- **Q5** — is a viewer count or a chat in scope? Kind `1442` chat already exists for auctions.
+- **Q4** — when the seller stops, is the HLS output kept as a recording? *NIP-53 already answers the
+  vocabulary*: publish `recording` and drop `streaming`. The decision left is only whether we keep the
+  media, not how to say it.
+- **Q5** — a viewer count already exists in part: the CVM series publishes `current_participants` /
+  `total_participants` counted from `1311` chat traffic in a 300 s window. A *stream* viewer count is a
+  different number and would belong on the seller's series, since the app is the party that knows.
