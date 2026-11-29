@@ -44,9 +44,6 @@ import {
 	type TeaserStrip,
 } from '@platform/web/workshop/securityChecks'
 
-/** A new key (the list used to open by default): everyone starts on the teaser, and expanding is remembered. */
-const OPEN_KEY = 'plebeian_security_checks_expanded'
-
 const KIND_ICON: Record<CheckKind, LucideIcon> = {
 	exposure: Radar,
 	config: SlidersHorizontal,
@@ -174,14 +171,6 @@ function Row({ row, onShow, peek = false }: { row: CheckRow; onShow: (id: string
 	)
 }
 
-function readOpen(): boolean {
-	try {
-		return localStorage.getItem(OPEN_KEY) === '1'
-	} catch {
-		return false
-	}
-}
-
 const prefersReducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /** A dot: the same icon as the row (shape and colour), small. */
@@ -279,7 +268,7 @@ export function ChecksSection({
 	outsideRunning: boolean
 	onShow: (id: string, source: CheckSource) => void
 }) {
-	const [open, setOpen] = useState(readOpen)
+	const [open, setOpen] = useState(false)
 	const summary = checksSummary(groups)
 	const fullMessage = useAnnouncement('Server audit', fullRunning, summary.fullStatuses)
 	const outsideMessage = useAnnouncement('Outside check', outsideRunning, summary.outsideStatuses)
@@ -288,12 +277,8 @@ export function ChecksSection({
 	const [target, setTarget] = useState<string | null>(null)
 	const strips = teaserStrips(groups)
 	const toggle = (next: boolean) => {
+		// Always starts on the teaser; opening is not remembered (owner's choice).
 		setOpen(next)
-		try {
-			localStorage.setItem(OPEN_KEY, next ? '1' : '0')
-		} catch {
-			// private mode: just don't remember
-		}
 		// "Show less" from the bottom of the long list: bring the card's top back into view.
 		if (!next)
 			requestAnimationFrame(() => card.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }))
