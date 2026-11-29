@@ -20,6 +20,7 @@
  */
 import tailwind from 'bun-plugin-tailwind'
 import { tseepNoEvalPlugin } from './tseepNoEvalPlugin'
+import { zodJitlessPlugin } from './zodJitlessPlugin'
 import { basename } from 'node:path'
 import { isServableAssetName } from '../platform/server/http/prebuilt'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -49,8 +50,9 @@ const result = await Bun.build({
 	minify: true,
 	sourcemap: process.env.SMAP ? 'external' : 'none',
 	metafile: true,
-	// tseepNoEvalPlugin: no `eval` in the bundle, so the CSP needs no 'unsafe-eval'.
-	plugins: routeSplit ? [routeSplit, tseepNoEvalPlugin, tailwind] : [tseepNoEvalPlugin, tailwind],
+	// tseepNoEvalPlugin and zodJitlessPlugin: no `eval` / `new Function` at run time, so
+	// an enforced CSP needs no 'unsafe-eval' and reports nothing.
+	plugins: routeSplit ? [routeSplit, tseepNoEvalPlugin, zodJitlessPlugin, tailwind] : [tseepNoEvalPlugin, zodJitlessPlugin, tailwind],
 	// Runtime bundling leaves unset `process.env.X` reads as undefined; match it so
 	// browser code that probes optional env vars doesn't hit a missing `process`.
 	define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
