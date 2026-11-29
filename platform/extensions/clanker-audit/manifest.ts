@@ -10,7 +10,7 @@
 import { z } from 'zod'
 import { defineExtension } from '@sdk/core/extensions'
 
-export const CLANKER_AUDIT_VERSION = '1.1.0'
+export const CLANKER_AUDIT_VERSION = '1.2.0'
 
 export const ClankerAuditPublicConfigSchema = z
 	.object({

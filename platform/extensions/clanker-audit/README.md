@@ -7,8 +7,10 @@ An optional Plebeian plugin: a weekly, read-only security check-up whose finding
 | `clanker_audit.py`      | The audit. Standard-library Python 3.8+, no installs. `--demo` draws a sample report.        |
 | `clanker_guide.py`      | Turns each finding into What it means, Fix it yourself and an Ask-your-clanker prompt.       |
 | `report/render.js`      | Draws the report. Plain JS with no dependencies, used by the admin page and the HTML report. |
+| `report/markdown.js`    | Turns a report into one Markdown checklist for a clanker, with secrets redacted.             |
 | `report/report.css`     | The report's styles, on the admin theme tokens.                                              |
 | `report/standalone.css` | Page frame and theme tokens for the standalone HTML report.                                  |
+| `test_clanker_audit.py` | Unit tests for the secrets scan: `python3 -m unittest test_clanker_audit` in this folder.    |
 | `manifest.ts`           | The extension manifest (`plebeian.clanker-audit`).                                           |
 
 Everything the plugin needs lives in this folder, apart from the two admin routes (`platform/server/http/clankerAudit.ts`) and the page (`platform/web/routes/_admin-layout/admin/security.tsx`), so it can move into a napplet later.

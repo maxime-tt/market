@@ -48,3 +48,17 @@ The first real plugin is Clanker Audit: a weekly, read-only security check-up of
 - Each report fetch is a fresh signature, so the page polls only while an outside check runs (every 15 s); a remote signer would prompt each time.
 - The threat-sharing clanker group is shown as "Coming next" and shares nothing.
 - Built-in plugins are hand-kept in `catalog.ts`; community listings come from relays.
+
+## Amendment (2026-11-29): Secrets triage and the Markdown export
+
+The first server audit of reckless.plebeian.app reported 42 secrets (5 critical, 37 high). All were public test vectors or placeholders: the scan walked `/home/deployer`, which holds Go's module cache, the app's own tests and fixtures, built bundles and two release checkouts. A test that cries wolf teaches the operator to ignore it, so plugin version 1.2.0 changes what the secrets test reports:
+
+1. **Skip dependency caches by path.** A new `secret_skip` config list (default `go/pkg/mod`, `.cargo/registry`, `.rustup`, `site-packages`, `dist-packages`, `.gradle`, `.m2`, `vendor`) is not entered.
+2. **Test and example files are test data, never critical or high.** Matches in test-named files and test, fixture, e2e, example and widget-book folders roll into one info finding with up to 10 paths.
+3. **A match must be plausible before it counts.** nsecs need a valid bech32 checksum; NWC strings need a 64-hex `secret=` that isn't a repeated pattern; Cashu tokens are decoded (base64url JSON or CBOR, with a small built-in decoder, no new dependencies) and tokens for local or test mints, or an all-zero keyset, are test data; the generic key rule needs a quoted literal. Matches that fail these checks are counted as placeholders, not reported.
+4. **Readable-by-others no longer raises severity.** It is noted in the detail.
+5. **One finding per file across release checkouts**, plus one low finding listing old release folders. The audit stays read-only; it never deletes them.
+
+The trade-off: a real key committed inside a test file, or a real token for a mint on a `.test` domain, now shows only as an info line. The info finding still lists the paths, so an operator can check them.
+
+The Security page also gains **Download for clanker (.md)**: `report/markdown.js`, plain JavaScript like `render.js`, turns a report into one Markdown checklist for an AI agent. Its output passes through a redaction step for nsecs, Cashu tokens, NWC and lndconnect URIs, private key blocks and 64-hex strings, so the file cannot carry a secret even if the report was not masked.
