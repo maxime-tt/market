@@ -30,18 +30,23 @@ export function HlsVideo({ src, className, ariaLabel, muted = true, controls = t
 		let hls: { destroy: () => void } | null = null
 
 		const native = video.canPlayType('application/vnd.apple.mpegurl') !== ''
-		if (native) {
+		const playNative = (): void => {
 			video.src = src
 			void video.play().catch(() => {})
-			return () => {
-				video.removeAttribute('src')
-				video.load()
-			}
 		}
 
+		// Prefer hls.js wherever Media Source Extensions exist. Some Chromium
+		// builds answer "maybe" to canPlayType('application/vnd.apple.mpegurl')
+		// but cannot actually decode an HLS playlist, which leaves a dead
+		// spinner. Safari cannot run hls.js and does play HLS natively, so the
+		// native branch stays as the fallback.
 		void import('hls.js')
 			.then(({ default: Hls }) => {
-				if (destroyed || !Hls.isSupported()) return
+				if (destroyed) return
+				if (!Hls.isSupported()) {
+					if (native) playNative()
+					return
+				}
 				const instance = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 3 })
 				hls = instance
 				instance.loadSource(src)
@@ -50,7 +55,9 @@ export function HlsVideo({ src, className, ariaLabel, muted = true, controls = t
 					void video.play().catch(() => {})
 				})
 			})
-			.catch(() => {})
+			.catch(() => {
+				if (native) playNative()
+			})
 
 		return () => {
 			destroyed = true
