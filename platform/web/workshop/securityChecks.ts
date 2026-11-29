@@ -229,3 +229,47 @@ export function liveAnnouncement(
 	}
 	return null
 }
+
+/** A dot's look in the teaser: a result, a live state, or nothing yet. */
+export type DotTone = ResultStatus | 'none' | 'done' | 'running' | 'waiting'
+
+export interface TeaserDot {
+	id: string
+	source: CheckSource
+	tone: DotTone
+	/** "SSH hardening: Warn, 77" for the dot's label and tooltip. */
+	label: string
+}
+
+export interface TeaserStrip {
+	title: string
+	source: CheckSource
+	dots: TeaserDot[]
+}
+
+/** The tone a row's state shows as a dot. */
+export function dotTone(state: RowState): DotTone {
+	if (state.kind === 'none') return 'none'
+	if (state.kind === 'live') return state.live
+	return state.status
+}
+
+/** The element id of a check's row in the full list, so a dot can jump to it. */
+export function checkRowId(source: CheckSource, id: string): string {
+	return `security-check-${source}-${id}`
+}
+
+/**
+ * The collapsed view: one line per group ("Host ● ● ▲"), a dot per check in
+ * the list's order, live while a run is going (the same states as the rows).
+ */
+export function teaserStrips(groups: CheckGroup[]): TeaserStrip[] {
+	return groups.map((g) => ({
+		title: g.title,
+		source: g.source,
+		dots: g.rows.map(({ check, source, state }) => {
+			const score = state.kind === 'result' && state.score != null ? `, ${state.score}` : ''
+			return { id: check.id, source, tone: dotTone(state), label: `${check.name}: ${stateLabel(state)}${score}` }
+		}),
+	}))
+}
