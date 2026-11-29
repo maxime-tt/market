@@ -13,10 +13,11 @@ import { signNostrEvent } from '@platform/web/ndkPublishContext'
 import { useSitePlugins } from '@platform/web/workshop/useSitePlugins'
 import { findWorkshopItem } from '@platform/extensions/workshop/catalog'
 import { renderReport, type ClankerAuditReport } from '@platform/extensions/clanker-audit/report/render.js'
+import { markdownFilename, reportToMarkdown } from '@platform/extensions/clanker-audit/report/markdown.js'
 import '@platform/extensions/clanker-audit/report/report.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Download, Play, ShieldCheck } from 'lucide-react'
+import { Download, FileText, Play, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -80,13 +81,22 @@ function ReportView({ report }: { report: ClankerAuditReport }) {
 	return <div ref={ref} />
 }
 
-function download(report: ClankerAuditReport) {
-	const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
+function save(text: string, type: string, filename: string) {
+	const blob = new Blob([text], { type })
 	const a = document.createElement('a')
 	a.href = URL.createObjectURL(blob)
-	a.download = `clanker-audit-${new Date().toISOString().slice(0, 10)}.json`
+	a.download = filename
 	a.click()
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+function downloadJson(report: ClankerAuditReport) {
+	save(JSON.stringify(report, null, 2), 'application/json', `clanker-audit-${new Date().toISOString().slice(0, 10)}.json`)
+}
+
+/** One Markdown file a clanker can work through, with secrets redacted (report/markdown.js). */
+function downloadMarkdown(report: ClankerAuditReport) {
+	save(reportToMarkdown(report), 'text/markdown', markdownFilename(report))
 }
 
 function NotAdded() {
@@ -225,10 +235,16 @@ export function SecurityScreen() {
 								</div>
 							)}
 							{shown && (
-								<Button variant="outline" onClick={() => download(shown)}>
-									<Download className="mr-2 h-4 w-4" />
-									Download JSON
-								</Button>
+								<>
+									<Button variant="secondary" onClick={() => downloadMarkdown(shown)}>
+										<FileText className="mr-2 h-4 w-4" />
+										Download for clanker (.md)
+									</Button>
+									<Button variant="outline" onClick={() => downloadJson(shown)}>
+										<Download className="mr-2 h-4 w-4" />
+										Download data (.json)
+									</Button>
+								</>
 							)}
 							<span className="text-sm text-text-mid">
 								{full
