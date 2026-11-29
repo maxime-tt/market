@@ -90,6 +90,7 @@
   "patchedDependencies": {
     "@puckeditor/core@0.24.0": "patches/@puckeditor%2Fcore@0.24.0.patch",
     "@cashu/coco-indexeddb@2.0.0": "patches/@cashu%2Fcoco-indexeddb@2.0.0.patch",
+    "@tanstack/router-core@1.171.39": "patches/@tanstack%2Frouter-core@1.171.39.patch",
   },
   "overrides": {
     "@babel/core": "^7.29.16",
