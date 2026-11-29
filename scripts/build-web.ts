@@ -19,6 +19,7 @@
  * `AR_BROTLI=0` (no `.br` copies).
  */
 import tailwind from 'bun-plugin-tailwind'
+import { tseepNoEvalPlugin } from './tseepNoEvalPlugin'
 import { basename } from 'node:path'
 import { isServableAssetName } from '../platform/server/http/prebuilt'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -48,7 +49,8 @@ const result = await Bun.build({
 	minify: true,
 	sourcemap: process.env.SMAP ? 'external' : 'none',
 	metafile: true,
-	plugins: routeSplit ? [routeSplit, tailwind] : [tailwind],
+	// tseepNoEvalPlugin: no `eval` in the bundle, so the CSP needs no 'unsafe-eval'.
+	plugins: routeSplit ? [routeSplit, tseepNoEvalPlugin, tailwind] : [tseepNoEvalPlugin, tailwind],
 	// Runtime bundling leaves unset `process.env.X` reads as undefined; match it so
 	// browser code that probes optional env vars doesn't hit a missing `process`.
 	define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },

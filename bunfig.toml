@@ -1,5 +1,7 @@
 [serve.static]
-plugins = ["bun-plugin-tailwind"]
+# No eval in the browser bundle, so the CSP can be enforced without 'unsafe-eval':
+# scripts/tseepNoEvalPlugin.ts.
+plugins = ["bun-plugin-tailwind", "./scripts/tseepNoEvalPlugin.ts"]
 env = "BUN_PUBLIC_*"
 
 [test]
