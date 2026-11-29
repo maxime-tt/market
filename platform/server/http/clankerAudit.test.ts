@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach } from 'bun:test'
-import { mkdtempSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
@@ -9,8 +9,11 @@ import {
 	outsideArgs,
 	outsideDomain,
 	readProgress,
+	readSchedule,
 	PROGRESS_STALE_SECONDS,
+	writeSchedule,
 } from './clankerAudit'
+import { nextDueAt, SCHEDULE_INTERVAL_SECONDS, SCHEDULE_SLACK_SECONDS } from '../../extensions/clanker-audit/schedule'
 import { verifyNip98, NIP98_KIND } from './nip98'
 import { createAdminSessions, MAX_SESSIONS, sessionCookie, sessionToken, SESSION_TTL_SECONDS } from './adminSession'
 
@@ -383,5 +386,147 @@ describe('outsideDomain', () => {
 		expect(outsideDomain(undefined, 'localhost')).toBeNull()
 		expect(outsideDomain('not a url', '--help')).toBeNull()
 		expect(outsideDomain(undefined, null)).toBeNull()
+	})
+})
+
+describe('automatic check schedule', () => {
+	let dir: string
+	let routes: Record<string, Record<string, Handler>>
+	let admins: Set<string>
+	let added: boolean
+	const path = '/api/admin/security/schedule'
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'ca-schedule-'))
+		admins = new Set([pk])
+		added = true
+		routes = buildClankerAuditRoutes({
+			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+			isAdmin: (p) => admins.has(p),
+			isAdded: () => added,
+			siteUrl: () => undefined,
+			runOutside: () => new Promise(() => {}),
+			sessions: createAdminSessions(),
+		}) as unknown as Record<string, Record<string, Handler>>
+	})
+	const call = (method: string, headers: Record<string, string> = {}, body?: string) =>
+		routes[path][method](new Request(`${base}${path}`, { method, headers, body }))
+	const json = { 'content-type': 'application/json' }
+	async function login() {
+		const res = await call('GET', { authorization: sign(`${base}${path}`, 'GET') })
+		expect(res.status).toBe(200)
+		return /ca_session=([^;]*)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? ''
+	}
+	const put = (token: string, body: unknown, headers: Record<string, string> = {}) =>
+		call('PUT', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1', ...json, ...headers }, JSON.stringify(body))
+	const file = () => join(dir, 'schedule.json')
+
+	test('GET defaults to weekly, with no last run, and says whether the server audit is installed', async () => {
+		const res = await call('GET', { authorization: sign(`${base}${path}`, 'GET') })
+		const body = await res.json()
+		expect(body).toMatchObject({ frequency: 'weekly', updatedAt: null, updatedBy: null, lastRunAt: null, installed: false })
+		expect(body.nextDueAt).toBeGreaterThan(body.now)
+		writeFileSync(join(dir, 'latest.json'), JSON.stringify({ time: '2026-11-23T06:02:00+00:00' }))
+		const after = await (await call('GET', { authorization: sign(`${base}${path}`, 'GET') })).json()
+		expect(after.installed).toBe(true)
+		expect(after.lastRunAt).toBe(Date.parse('2026-11-23T06:02:00Z') / 1000)
+	})
+	test('GET falls back to weekly for a broken or unknown file', async () => {
+		const token = await login()
+		for (const content of ['{nope', JSON.stringify({ frequency: 'hourly' }), JSON.stringify(['daily'])]) {
+			writeFileSync(file(), content)
+			const body = await (await call('GET', { cookie: `ca_session=${token}` })).json()
+			expect(body.frequency).toBe('weekly')
+			expect(body.updatedBy).toBeNull()
+		}
+	})
+	test('PUT with the session and header saves atomically, mode 640, and answers with the new schedule', async () => {
+		const token = await login()
+		const res = await put(token, { frequency: 'daily' })
+		expect(res.status).toBe(200)
+		expect(res.headers.get('set-cookie')).toBeNull()
+		const body = await res.json()
+		expect(body.frequency).toBe('daily')
+		expect(body.updatedBy).toBe(pk)
+		const saved = JSON.parse(readFileSync(file(), 'utf8'))
+		expect(Object.keys(saved).sort()).toEqual(['frequency', 'updated_at', 'updated_by'])
+		expect(saved).toMatchObject({ frequency: 'daily', updated_by: pk })
+		expect(Math.abs(saved.updated_at - Date.now() / 1000)).toBeLessThan(5)
+		expect(statSync(file()).mode & 0o777).toBe(0o640)
+		expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([])
+		expect((await (await call('GET', { cookie: `ca_session=${token}` })).json()).frequency).toBe('daily')
+	})
+	test('PUT also works with a NIP-98 signature', async () => {
+		const res = await call('PUT', { authorization: sign(`${base}${path}`, 'PUT'), ...json }, JSON.stringify({ frequency: 'monthly' }))
+		expect(res.status).toBe(200)
+		expect(JSON.parse(readFileSync(file(), 'utf8')).frequency).toBe('monthly')
+	})
+	test.each([
+		['an unknown frequency', { frequency: 'hourly' }],
+		['extra keys', { frequency: 'daily', updated_by: 'f'.repeat(64) }],
+		['a number', { frequency: 1 }],
+		['an array', ['daily']],
+		['no frequency', {}],
+	])('PUT rejects %s', async (_name, body) => {
+		const token = await login()
+		const res = await put(token, body)
+		expect(res.status).toBe(400)
+		expect(existsSync(file())).toBe(false)
+	})
+	test('PUT rejects a body that is not JSON, or is too big', async () => {
+		const token = await login()
+		expect((await put(token, { frequency: 'daily' }, { 'content-type': 'text/plain' })).status).toBe(400)
+		expect((await put(token, { frequency: 'daily', pad: 'x'.repeat(300) })).status).toBe(400)
+		const raw = await call('PUT', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1', ...json }, '{"frequency":')
+		expect(raw.status).toBe(400)
+		expect(existsSync(file())).toBe(false)
+	})
+	test('PUT with the cookie but without the custom header is refused', async () => {
+		const token = await login()
+		const res = await call('PUT', { cookie: `ca_session=${token}`, ...json }, JSON.stringify({ frequency: 'daily' }))
+		expect(res.status).toBe(401)
+		expect(existsSync(file())).toBe(false)
+	})
+	test('an admin removed after login can no longer read or change it', async () => {
+		const token = await login()
+		admins.clear()
+		expect((await put(token, { frequency: 'daily' })).status).toBe(403)
+		// …and that session is gone, so a signature is needed again (which fails the admin check too).
+		expect((await call('GET', { cookie: `ca_session=${token}` })).status).toBe(401)
+		expect((await call('GET', { authorization: sign(`${base}${path}`, 'GET') })).status).toBe(403)
+		expect(existsSync(file())).toBe(false)
+	})
+	test('nothing without a login, and 404 once the plugin is removed', async () => {
+		expect((await call('GET')).status).toBe(401)
+		const token = await login()
+		added = false
+		expect((await put(token, { frequency: 'daily' })).status).toBe(404)
+		expect((await call('GET', { cookie: `ca_session=${token}` })).status).toBe(404)
+	})
+	test('writeSchedule refuses anything but a known frequency and a hex pubkey', () => {
+		expect(() => writeSchedule(file(), 'hourly' as never, pk)).toThrow()
+		expect(() => writeSchedule(file(), 'daily', 'npub1nope')).toThrow()
+		expect(existsSync(file())).toBe(false)
+		writeSchedule(file(), 'weekly', pk, 1_800_000_000)
+		expect(readSchedule(clankerAuditPaths(join(dir, 'latest.json')), 1_800_000_000).updatedAt).toBe(1_800_000_000)
+	})
+})
+
+describe('nextDueAt', () => {
+	const hour = 3600
+	const now = 1_800_000_000 - (1_800_000_000 % hour) + 600 // ten past an hour
+	test('no run yet: the next hourly tick', () => {
+		expect(nextDueAt(null, 'weekly', now)).toBe(now - 600 + hour)
+	})
+	test('interval less the slack, on the tick at or after it', () => {
+		const last = now - 3 * 86400 - 120 // three days ago, two minutes earlier in the hour
+		expect(nextDueAt(last, 'weekly', now)).toBe(Math.ceil((last + SCHEDULE_INTERVAL_SECONDS.weekly - SCHEDULE_SLACK_SECONDS) / hour) * hour)
+		expect(nextDueAt(last, 'monthly', now) - nextDueAt(last, 'weekly', now)).toBe(23 * 86400)
+	})
+	test('overdue: the next tick from now', () => {
+		expect(nextDueAt(now - 2 * 86400, 'daily', now)).toBe(now - 600 + hour)
+	})
+	test('a daily check stays at the same hour of the day', () => {
+		const last = now - 600 + 180 // ran three minutes past the hour
+		expect(nextDueAt(last, 'daily', now)).toBe(now - 600 + 86400)
 	})
 })

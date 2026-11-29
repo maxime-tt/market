@@ -1,6 +1,6 @@
 # Clanker Audit
 
-Clanker Audit is a weekly security check-up for the site and the server it runs on. Every finding comes with the answer: what it means, how to fix it yourself, and a prompt you can hand to your clanker. It only reads. It never changes the server. The design is in [ADR-0060](adr/ADR-0060-workshop-and-clanker-audit.md).
+Clanker Audit is a regular (daily, weekly or monthly) security check-up for the site and the server it runs on. Every finding comes with the answer: what it means, how to fix it yourself, and a prompt you can hand to your clanker. It only reads. It never changes the server. The design is in [ADR-0060](adr/ADR-0060-workshop-and-clanker-audit.md).
 
 ## What it checks
 
@@ -26,6 +26,7 @@ There are two reports:
 - **Server audit** is the full 16-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
 
 - **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit. A progress bar then shows each run: "Waiting for the server to start the check…" until the timer picks up the request, then "Checking <test>… (n of N)" with the time so far. The page asks for news every 2 seconds while a check runs and shows the new report as soon as it's done. See [Progress while a check runs](#progress-while-a-check-runs).
+- **Automatic check** (shown once the server audit is installed) picks how often the server audit runs on its own: Daily, Weekly (the default) or Monthly. It saves straight away, and the line beside it says roughly when the next check runs. See [Automatic check schedule](#automatic-check-schedule).
 - **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `clanker-audit-<instance>-<yyyy-mm-dd>.md`, after the day the report ran, with `-outside` before `.md` for the outside check.
 - **Download data (.json)** saves the raw report, named the same way with `.json`.
 - Each finding has three tabs: **What it means**, **Fix it yourself** and **Ask your clanker**, each with a Copy button.
@@ -70,12 +71,14 @@ These steps assume the Reckless layout: the app in `/home/deployer/reckless`, se
    grep -q '^CLANKER_AUDIT_FILE=' /home/deployer/reckless.env || echo 'CLANKER_AUDIT_FILE=/home/deployer/reckless-data/clanker-audit/latest.json' | sudo tee -a /home/deployer/reckless.env
    ```
 
-2. Install the timer and the run-now trigger, and run it once:
+2. Install the units (the run-now service and trigger, the hourly timer and its scheduled service), and run it once:
 
    ```
-   sudo cp /home/deployer/reckless/scripts/ops/clanker-audit.service /home/deployer/reckless/scripts/ops/clanker-audit.timer /home/deployer/reckless/scripts/ops/clanker-audit.path /etc/systemd/system/
+   cd /home/deployer/reckless/scripts/ops && sudo cp clanker-audit.service clanker-audit-scheduled.service clanker-audit.timer clanker-audit.path /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now clanker-audit.timer clanker-audit.path && sudo systemctl start clanker-audit.service
    ```
+
+   Upgrading from 1.3.2 or earlier: copy the same four files and run `sudo systemctl daemon-reload && sudo systemctl restart clanker-audit.timer`. Nothing else changes.
 
 3. Restart the app so it reads the new setting, then check:
 
@@ -136,6 +139,19 @@ MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 - **Progress file.** Runs with `--publish` write `progress.json` beside the report (see above). `--progress FILE` puts it elsewhere.
 - **Download names.** The .json download is named after the report's run date, like the .md, and both add `-outside` for the outside check.
 
+## Automatic check schedule
+
+The owner or an admin picks **Daily**, **Weekly** or **Monthly** on the Security page. The app runs as `deployer` and never touches systemd, so it only writes the choice to `schedule.json` beside the report (`{"frequency", "updated_at", "updated_by"}`, mode 640, replaced atomically). `GET /api/admin/security/schedule` returns it with the last run and the next check; `PUT` with `{"frequency": "daily"}` changes it. Both need the same admin login as the report, and `PUT` also needs the page's `x-clanker-audit: 1` header.
+
+`clanker-audit.timer` fires every hour (`Persistent=true`, up to 5 minutes' random delay) and starts `clanker-audit-scheduled.service`, which runs the audit with `--when-due <data>/schedule.json`. The script then checks its history: if the last full run (manual ones count; `--only` runs don't) is newer than 24 hours, 7 days or 30 days, less an hour of slack, it exits 0 straight away, without touching the report or the progress file. A missing or broken `schedule.json` means weekly. So a daily check keeps roughly the hour of the day it last ran, and a "Run checks now" pushes the next automatic one back.
+
+`clanker-audit.path` still starts `clanker-audit.service` for "Run checks now". The scheduled service leaves the run-requested flag alone, so a skipped hour never cancels a click.
+
+## Changes in 1.3.3
+
+- **`--when-due FILE`.** Run only when the schedule in `FILE` says a check is due (above). History entries now record `only` for `--only` runs, which don't count as a full run.
+- **Hourly timer.** `clanker-audit.timer` is hourly and starts the new `clanker-audit-scheduled.service`, instead of every Monday at 06:00.
+
 ## Check a site from outside
 
 Without server access, the TLS, web and Nostr checks can run against any public site:
@@ -149,5 +165,5 @@ It writes an HTML report you can open in a browser. If your network re-signs HTT
 ## Remove it
 
 ```
-sudo systemctl disable --now clanker-audit.timer clanker-audit.path && sudo rm /etc/systemd/system/clanker-audit.{service,timer,path} && sudo systemctl daemon-reload
+sudo systemctl disable --now clanker-audit.timer clanker-audit.path && sudo rm /etc/systemd/system/clanker-audit{,-scheduled}.service /etc/systemd/system/clanker-audit.{timer,path} && sudo systemctl daemon-reload
 ```

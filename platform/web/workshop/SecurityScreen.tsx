@@ -1,6 +1,7 @@
 import { Button } from '@ui/wrappers/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ui/primitives/card'
 import { Progress } from '@ui/primitives/progress'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/primitives/select'
 import {
 	SettingsAccessDenied,
 	SettingsLoadingSkeleton,
@@ -31,6 +32,13 @@ import {
 	type Phase,
 	type RunProgress,
 } from '@platform/web/workshop/securityProgress'
+import {
+	nextCheckText,
+	savedText,
+	SCHEDULE_OPTIONS,
+	type ScheduleFrequency,
+	type ScheduleResponse,
+} from '@platform/web/workshop/securitySchedule'
 import { toast } from 'sonner'
 
 /** What `GET /api/admin/security` returns (platform/server/http/clankerAudit.ts). */
@@ -62,6 +70,7 @@ const header = {
 }
 
 const securityKey = ['clanker-audit'] as const
+const scheduleKey = ['clanker-audit', 'schedule'] as const
 
 /** NIP-98: sign the exact URL and method so the server knows an admin is asking (ADR-0060). */
 async function signNip98(url: string, method: AdminMethod): Promise<string> {
@@ -158,6 +167,45 @@ function useServerNow(serverNow: number | undefined, fetchedAt: number, active: 
 	return serverNow + Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000))
 }
 
+/**
+ * "Automatic check": the owner picks daily, weekly or monthly for the server
+ * audit. Saving rides the session cookie, so it never asks the signer.
+ */
+function ScheduleControl({ schedule }: { schedule: ScheduleResponse }) {
+	const queryClient = useQueryClient()
+	const save = useMutation({
+		mutationFn: async (frequency: ScheduleFrequency) => {
+			const response = await adminFetch('/api/admin/security/schedule', 'PUT', { frequency })
+			if (!response.ok) throw new Error(`Could not save: ${response.status}`)
+			return (await response.json()) as ScheduleResponse
+		},
+		onSuccess: (next) => {
+			queryClient.setQueryData(scheduleKey, next)
+			toast.success(savedText(next.frequency))
+		},
+		onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not save'),
+	})
+	const value = save.isPending && save.variables ? save.variables : schedule.frequency
+	return (
+		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+			<span id="security-schedule-label">Automatic check</span>
+			<Select value={value} onValueChange={(v) => save.mutate(v as ScheduleFrequency)} disabled={save.isPending}>
+				<SelectTrigger size="sm" className="min-w-28" aria-labelledby="security-schedule-label">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{SCHEDULE_OPTIONS.map((o) => (
+						<SelectItem key={o.value} value={o.value}>
+							{o.label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			<span className="text-text-mid">{nextCheckText(schedule.nextDueAt)}</span>
+		</div>
+	)
+}
+
 function NotAdded() {
 	const site = useSitePlugins()
 	const item = findWorkshopItem(PLUGIN_ID)!
@@ -195,14 +243,14 @@ function InstallSteps() {
 			<CardHeader>
 				<CardTitle>Want the full server check too?</CardTitle>
 				<CardDescription>
-					The check above looks at your shop from the outside. The weekly server check also reads ports, firewall, SSH, updates, secrets and
-					backups. It needs root, so your server operator installs it once.
+					The check above looks at your shop from the outside. The automatic server check also reads ports, firewall, SSH, updates, secrets
+					and backups. It needs root, so your server operator installs it once.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2 text-sm">
 				<p>
-					Follow <code>docs/clanker-audit.md</code> in the repository: copy the three systemd units, set <code>CLANKER_AUDIT_FILE</code>,
-					and start the timer. The full report then shows here, and Run now asks for it too.
+					Follow <code>docs/clanker-audit.md</code> in the repository: copy the systemd units, set <code>CLANKER_AUDIT_FILE</code>, and
+					start the timer. The full report then shows here, and Run now asks for it too.
 				</p>
 				<p className="text-text-mid">Reports stay on the server and only admins can read them.</p>
 			</CardContent>
@@ -252,6 +300,24 @@ export function SecurityScreen() {
 			return (await response.json()) as SecurityResponse
 		},
 	})
+
+	const installed = !!(data?.report || data?.progress)
+	const lastReport = reportSeconds(data?.report ?? null)
+	const schedule = useQuery({
+		queryKey: scheduleKey,
+		// Only after the report has loaded, so it rides the session that request started (no second prompt).
+		enabled: allowed && added && installed,
+		refetchOnWindowFocus: false,
+		queryFn: async (): Promise<ScheduleResponse> => {
+			const response = await adminFetch('/api/admin/security/schedule', 'GET')
+			if (!response.ok) throw new Error(`Schedule: ${response.status}`)
+			return (await response.json()) as ScheduleResponse
+		},
+	})
+	// A new report moves the next check.
+	useEffect(() => {
+		if (lastReport != null) void queryClient.invalidateQueries({ queryKey: scheduleKey })
+	}, [lastReport, queryClient])
 
 	const run = useMutation({
 		mutationFn: async () => {
@@ -337,10 +403,11 @@ export function SecurityScreen() {
 										: full
 											? fullPending
 												? 'Server audit requested; it appears after the timer runs.'
-												: 'Server audit runs weekly on Monday at 06:00.'
+												: null
 											: 'Nothing on your server is changed.'}
 							</span>
 						</div>
+						{schedule.data?.installed && <ScheduleControl schedule={schedule.data} />}
 
 						{(phase.full || phase.outside) && (
 							<Card>

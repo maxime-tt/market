@@ -9,7 +9,7 @@
  * signature. A page visit costs at most one prompt.
  */
 
-export type AdminMethod = 'GET' | 'POST'
+export type AdminMethod = 'GET' | 'POST' | 'PUT'
 
 /** Signs a NIP-98 event for this exact URL and method; returns the `Authorization` value. */
 export type Nip98Signer = (url: string, method: AdminMethod) => Promise<string>
@@ -18,12 +18,15 @@ export type Nip98Signer = (url: string, method: AdminMethod) => Promise<string>
 export const ADMIN_HEADER = 'x-clanker-audit'
 
 export function createAdminFetch(sign: Nip98Signer, fetchImpl: typeof fetch = fetch, origin = () => window.location.origin) {
-	return async function adminFetch(path: string, method: AdminMethod): Promise<Response> {
+	/** `json`, if given, is sent as the JSON body (both tries). */
+	return async function adminFetch(path: string, method: AdminMethod, json?: unknown): Promise<Response> {
 		const url = new URL(path, origin()).toString()
 		const headers: Record<string, string> = { [ADMIN_HEADER]: '1' }
-		const first = await fetchImpl(url, { method, credentials: 'same-origin', headers })
+		const body = json === undefined ? undefined : JSON.stringify(json)
+		if (body !== undefined) headers['content-type'] = 'application/json'
+		const first = await fetchImpl(url, { method, credentials: 'same-origin', headers, body })
 		if (first.status !== 401) return first
 		const authorization = await sign(url, method)
-		return fetchImpl(url, { method, credentials: 'same-origin', headers: { ...headers, authorization } })
+		return fetchImpl(url, { method, credentials: 'same-origin', headers: { ...headers, authorization }, body })
 	}
 }

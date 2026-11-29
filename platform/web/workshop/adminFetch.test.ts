@@ -59,4 +59,18 @@ describe('adminFetch', () => {
 		expect((await adminFetch('/api/admin/security', 'GET')).status).toBe(403)
 		expect(signs).toEqual([])
 	})
+	test('a PUT with a JSON body rides the session too, and keeps its body on the signed retry', async () => {
+		const { adminFetch, signs, calls, expire } = setup()
+		await adminFetch('/api/admin/security', 'GET')
+		signs.length = 0
+		expect((await adminFetch('/api/admin/security/schedule', 'PUT', { frequency: 'daily' })).status).toBe(200)
+		expect(signs).toEqual([])
+		const put = calls.at(-1)!
+		expect(put.init.body).toBe('{"frequency":"daily"}')
+		expect((put.init.headers as Record<string, string>)['content-type']).toBe('application/json')
+		expire()
+		await adminFetch('/api/admin/security/schedule', 'PUT', { frequency: 'monthly' })
+		expect(signs).toEqual([['https://shop.example/api/admin/security/schedule', 'PUT']])
+		expect(calls.at(-1)!.init.body).toBe('{"frequency":"monthly"}')
+	})
 })

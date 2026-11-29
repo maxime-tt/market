@@ -61,7 +61,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 STATE_DIR = os.path.expanduser(os.environ.get("CLANKER_AUDIT_HOME", "~/.clanker-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -2557,6 +2557,35 @@ def write_private(path, data, owner=None):
 
 PROGRESS_STALE_SECONDS = 600
 
+# --when-due: how often the owner wants the automatic check (schedule.json, written by the Security page).
+SCHEDULE_INTERVALS = {"daily": 86400, "weekly": 7 * 86400, "monthly": 30 * 86400}
+SCHEDULE_DEFAULT = "weekly"
+# The timer fires hourly with a few minutes' random delay; an hour of slack keeps
+# a daily check at roughly the same time of day instead of drifting an hour later.
+SCHEDULE_SLACK_SECONDS = 3600
+
+
+def schedule_frequency(path):
+    """The owner's chosen frequency from schedule.json; weekly when it's missing or not valid."""
+    data = load_json(path, None) if path else None
+    freq = data.get("frequency") if isinstance(data, dict) else None
+    return freq if freq in SCHEDULE_INTERVALS else SCHEDULE_DEFAULT
+
+
+def last_full_run(history):
+    """Time of the newest completed run that wasn't limited with --only (manual runs count), or None."""
+    times = [h["ts"] for h in history if isinstance(h, dict) and not h.get("only")
+             and isinstance(h.get("ts"), (int, float)) and not isinstance(h.get("ts"), bool)]
+    return max(times) if times else None
+
+
+def is_due(schedule_file, history, now):
+    """Whether a scheduled run should go ahead now."""
+    last = last_full_run(history)
+    if last is None:
+        return True
+    return now - last >= SCHEDULE_INTERVALS[schedule_frequency(schedule_file)] - SCHEDULE_SLACK_SECONDS
+
 
 def progress_path(publish, progress=None):
     """Where the live progress goes: --progress, or progress.json next to --publish (None without either)."""
@@ -2617,6 +2646,8 @@ def main():
     ap.add_argument("--publish", metavar="FILE", help="also write the report JSON (with history) here, e.g. for a dashboard")
     ap.add_argument("--publish-owner", metavar="USER", help="chown the published file to USER (when run as root)")
     ap.add_argument("--progress", metavar="FILE", help="write live progress here (default progress.json next to --publish)")
+    ap.add_argument("--when-due", metavar="FILE",
+                    help="run only if the schedule in FILE (schedule.json: daily, weekly or monthly) says a check is due")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
 
@@ -2648,6 +2679,9 @@ def main():
         STATE_DIR = os.path.join(STATE_DIR, "outside", domain) if not a.state else STATE_DIR
     hist_path = os.path.join(STATE_DIR, "history.json")
     now = dt.datetime.now().astimezone()
+    # Not due yet: leave quietly, without touching the progress file or the report.
+    if a.when_due and not a.demo and not is_due(a.when_due, load_json(hist_path, []), time.time()):
+        return 0
 
     if a.demo:
         results, history = demo_results()
@@ -2705,7 +2739,7 @@ def finish_run(a, cfg, scope, hist_path, now, history, results, ctx, progress=No
 
     if not a.demo:
         history.append({"ts": time.time(), "overall": summ["overall"], "categories": summ["categories"],
-                        "sev": {k: v for k, v in summ["severities"].items() if k != "info"}, "fkeys": finding_keys(results),
+                        "sev": {k: v for k, v in summ["severities"].items() if k != "info"}, "fkeys": finding_keys(results), "only": bool(a.only),
                         "tests": {r["id"]: {"score": r["score"], "duration": r["duration"], "status": r["status"]} for r in results}})
         save_json(hist_path, history[-52:])
         bpath = os.path.join(STATE_DIR, "baseline.json")
