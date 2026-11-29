@@ -112,6 +112,12 @@ Findings carry the MITRE ATT&CK technique or mitigation IDs they relate to (for 
 
 MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 
+## Fixes in 1.3.1
+
+- **Outbound traffic** counts a connection as outbound only when its local port isn't one this server listens on. Visitors on :443 and SSH logins on :22 are no longer reported as "new outbound".
+- **App dependencies** runs npm with its cache in `<state>/npm-cache` (or a temp folder if the state folder isn't writable), so it works under systemd with a read-only `/root`. It also turns off npm's update check, so it makes no more requests than before.
+- **Web exposure** treats a `Content-Security-Policy-Report-Only` header as partial: a low finding asking you to switch to enforcing once nothing legitimate is blocked. Hosts that only serve a Nostr relay (named `relay.*`, or answering `Accept: application/nostr+json` with NIP-11) aren't asked for CSP or Referrer-Policy, because they serve no HTML app.
+
 ## Check a site from outside
 
 Without server access, the TLS, web and Nostr checks can run against any public site:

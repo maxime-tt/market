@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Clanker Audit v1.3: a weekly local security audit for a sovereign AI host.
+Clanker Audit v1.3.1: a weekly local security audit for a sovereign AI host.
 
 Part of the Clanker Audit plugin for Plebeian (platform/extensions/clanker-audit).
 
@@ -39,6 +39,7 @@ import platform
 import random
 import re
 import shutil
+import tempfile
 import socket
 import ssl
 import stat
@@ -59,7 +60,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 STATE_DIR = os.path.expanduser(os.environ.get("CLANKER_AUDIT_HOME", "~/.clanker-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -90,12 +91,13 @@ CATEGORIES = ["Host", "Network", "Software", "Keys & money", "Nostr", "Web", "Re
 
 # --------------------------------------------------------------------------- helpers
 
-def run(cmd, timeout=60):
-    """Run a command; return (rc, stdout+stderr) or (None, reason) if unavailable."""
+def run(cmd, timeout=60, env=None):
+    """Run a command; return (rc, stdout+stderr) or (None, reason) if unavailable. `env` adds to os.environ."""
     if shutil.which(cmd[0]) is None:
         return None, f"{cmd[0]} not installed"
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, **env} if env else None)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except subprocess.TimeoutExpired:
         return None, f"{cmd[0]} timed out after {timeout}s"
@@ -572,6 +574,33 @@ def t_updates(ctx):
     return findings, metrics
 
 
+def npm_cache_dir(state_dir=None):
+    """A writable npm cache: <state>/npm-cache, or a temp folder. Under systemd /root (and so ~/.npm) is read-only."""
+    for base in (state_dir or STATE_DIR, tempfile.gettempdir()):
+        d = os.path.join(base, "npm-cache" if base != tempfile.gettempdir() else "clanker-audit-npm-cache")
+        try:
+            os.makedirs(d, mode=0o700, exist_ok=True)
+            probe = tempfile.NamedTemporaryFile(dir=d)
+            probe.close()
+            return d
+        except OSError:
+            continue
+    return None
+
+
+def npm_audit_cmd(project, cache):
+    cmd = ["npm", "audit", "--json", "--omit=dev", "--prefix", project]
+    return cmd + ["--cache", cache] if cache else cmd
+
+
+def npm_env(cache):
+    """Keep npm's cache and logs out of $HOME and skip its update check (one fewer request, not one more)."""
+    env = {"npm_config_update_notifier": "false", "npm_config_fund": "false"}
+    if cache:
+        env.update(npm_config_cache=cache, npm_config_logs_dir=os.path.join(cache, "_logs"))
+    return env
+
+
 def t_deps(ctx):
     dirs = [os.path.expanduser(d) for d in ctx.cfg["app_dirs"]]
     projects = [d for d in dirs if os.path.exists(os.path.join(d, "package-lock.json"))]
@@ -582,8 +611,9 @@ def t_deps(ctx):
     if not shutil.which("npm"):
         raise Skip("npm not installed")
     findings, totals = [], {"critical": 0, "high": 0, "moderate": 0, "low": 0}
+    cache = npm_cache_dir()
     for d in projects:
-        rc, out = run(["npm", "audit", "--json", "--omit=dev", "--prefix", d], timeout=120)
+        rc, out = run(npm_audit_cmd(d, cache), timeout=120, env=npm_env(cache))
         try:
             data = json.loads(out[out.index("{"):])
         except ValueError:
@@ -1059,8 +1089,11 @@ TRACKERS = ("googleapis", "gstatic", "google-analytics", "googletagmanager", "do
             "hotjar", "segment.", "mixpanel", "cloudflareinsights", "fonts.google")
 
 
-def _get(url, timeout=8):
-    req = urllib.request.Request(url, headers={"User-Agent": "clanker-audit"})
+def _get(url, timeout=8, accept=None):
+    headers = {"User-Agent": "clanker-audit"}
+    if accept:
+        headers["Accept"] = accept
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
             return r.status, dict(r.headers), r.read(400_000).decode("utf-8", "ignore")
@@ -1071,7 +1104,7 @@ def _get(url, timeout=8):
 def t_web(ctx):
     if not ctx.cfg["domains"]:
         raise Skip("no domains configured")
-    findings, probes = [], 0
+    findings, probes, relays = [], 0, 0
     for d in ctx.cfg["domains"]:
         base = f"https://{d}"
         for path, looks in ((".env", r"^[A-Z_]+=", ), (".git/HEAD", r"^ref: "), (".git/config", r"\[core\]"),
@@ -1091,13 +1124,9 @@ def t_web(ctx):
         except Exception as e:  # noqa: BLE001
             findings.append(F("medium", f"{d} home page didn't load", str(e)[:120]))
             continue
-        h = {k.lower(): v for k, v in hdrs.items()}
-        for name, sev, why in (("content-security-policy", "medium", "limits what scripts can run"),
-                               ("strict-transport-security", "medium", "forces HTTPS"),
-                               ("x-content-type-options", "low", "stops type sniffing"),
-                               ("referrer-policy", "low", "keeps URLs private")):
-            if name not in h:
-                findings.append(F(sev, f"{d}: no {name} header", f"This header {why}.", "Add it in your reverse proxy."))
+        relay = is_relay_host(d)
+        relays += relay
+        findings += header_findings(d, hdrs, relay)
         hosts = set(re.findall(r"""(?:src|href)=["']https?://([^/"':]+)""", body))
         third = sorted(x for x in hosts if not (x == d or x.endswith("." + d)))
         bad = [x for x in third if any(t in x for t in TRACKERS)]
@@ -1107,7 +1136,50 @@ def t_web(ctx):
         if third and not bad:
             findings.append(F("low", f"{d} loads from {len(third)} other hosts", ", ".join(third[:6]),
                               "Self-host where practical."))
-    return findings, {"domains": len(ctx.cfg["domains"]), "probes": probes}
+    return findings, {"domains": len(ctx.cfg["domains"]), "probes": probes, "relay-only hosts": relays}
+
+
+def is_relay_host(domain, get=None):
+    """True for a host that only serves a Nostr relay: named relay.* or answering NIP-11 on its root."""
+    if domain.lower().startswith("relay."):
+        return True
+    try:
+        code, hdrs, body = (get or _get)(f"https://{domain}", accept="application/nostr+json")
+    except Exception:  # noqa: BLE001
+        return False
+    ctype = {k.lower(): v for k, v in hdrs.items()}.get("content-type", "")
+    if code != 200 or "html" in ctype:
+        return False
+    try:
+        info = json.loads(body)
+    except ValueError:
+        return False
+    return isinstance(info, dict) and any(k in info for k in ("supported_nips", "software", "limitation"))
+
+
+# (header, severity, why, needed on a relay-only host)
+WEB_HEADERS = (("content-security-policy", "medium", "limits what scripts can run", False),
+               ("strict-transport-security", "medium", "forces HTTPS", True),
+               ("x-content-type-options", "low", "stops type sniffing", True),
+               ("referrer-policy", "low", "keeps URLs private", False))
+
+
+def header_findings(domain, headers, relay=False):
+    """Missing security headers. A report-only CSP is partial (low); relay-only hosts serve no HTML app,
+    so they don't need CSP or referrer-policy."""
+    h = {k.lower(): v for k, v in headers.items()}
+    out = []
+    for name, sev, why, on_relay in WEB_HEADERS:
+        if name in h or (relay and not on_relay):
+            continue
+        if name == "content-security-policy" and "content-security-policy-report-only" in h:
+            out.append(F("low", f"{domain}: content-security-policy header is in report-only mode",
+                         "The policy is only reported, not enforced, so it doesn't block anything yet.",
+                         "Once the reports show nothing legitimate is blocked, switch the header to "
+                         "Content-Security-Policy so it is enforced."))
+            continue
+        out.append(F(sev, f"{domain}: no {name} header", f"This header {why}.", "Add it in your reverse proxy."))
+    return out
 
 
 def t_backups(ctx):
@@ -1142,10 +1214,51 @@ def t_backups(ctx):
     return findings, {"files": count, "newest (hours)": round(age_h, 1)}
 
 
+def listening_ports(ss_listen_out):
+    """Local TCP ports this host listens on, from `ss -H -tln`."""
+    ports = set()
+    for l in ss_listen_out.splitlines():
+        parts = l.split()
+        if len(parts) >= 4:
+            port = parts[3].rpartition(":")[2]
+            if port.isdigit():
+                ports.add(int(port))
+    return ports
+
+
+def outbound_connections(ss_est_out, listen_ports):
+    """{"ip:port": process} for established connections this host opened to a public address.
+    A connection whose local port is one we listen on is inbound (a visitor on :443, an SSH login on :22)."""
+    dests = {}
+    for l in ss_est_out.splitlines():
+        parts = l.split()
+        if len(parts) < 4:
+            continue
+        local_port = parts[2].rpartition(":")[2]
+        if local_port.isdigit() and int(local_port) in listen_ports:
+            continue
+        ip, _, port = parts[3].rpartition(":")
+        ip = ip.strip("[]").split("%")[0]
+        try:
+            a = ipaddress.ip_address(ip)
+            if getattr(a, "ipv4_mapped", None):
+                a = a.ipv4_mapped
+                ip = str(a)
+            if a.is_private or a.is_loopback or a.is_link_local:
+                continue
+        except ValueError:
+            continue
+        proc = re.search(r'users:\(\("([^"]+)"', l)
+        dests[f"{ip}:{port}"] = proc.group(1) if proc else "?"
+    return dests
+
+
 def t_egress(ctx):
     rc, out = run(["ss", "-H", "-tnp", "state", "established"])
     if rc is None:
         raise Skip(out)
+    lrc, lout = run(["ss", "-H", "-tln"])
+    listen = listening_ports(lout) if lrc == 0 else set()
     allow_ips = set()
     for h in ctx.cfg["egress_allow_hosts"]:
         try:
@@ -1153,22 +1266,8 @@ def t_egress(ctx):
                 allow_ips.add(ai[4][0])
         except OSError:
             pass
-    dests, findings = {}, []
-    for l in out.splitlines():
-        parts = l.split()
-        if len(parts) < 4:
-            continue
-        peer = parts[3]
-        ip, _, port = peer.rpartition(":")
-        ip = ip.strip("[]").split("%")[0]
-        try:
-            a = ipaddress.ip_address(ip)
-            if a.is_private or a.is_loopback or a.is_link_local:
-                continue
-        except ValueError:
-            continue
-        proc = re.search(r'users:\(\("([^"]+)"', l)
-        dests[f"{ip}:{port}"] = proc.group(1) if proc else "?"
+    findings = []
+    dests = outbound_connections(out, listen)
     base = set(ctx.baseline.get("egress", []))
     unknown = {k: v for k, v in dests.items() if k.rpartition(":")[0] not in allow_ips}
     new = {k: v for k, v in unknown.items() if k not in base}
@@ -1177,7 +1276,8 @@ def t_egress(ctx):
             findings.append(F("low", f"New outbound connection to {k}", f"Process: {v}.",
                               "If you don't recognise it, look it up and add trusted hosts to egress_allow_hosts."))
     ctx.new_baseline["egress"] = sorted(base | set(unknown))
-    return findings, {"external connections": len(dests), "not on allowlist": len(unknown), "new this run": len(new)}
+    return findings, {"external connections": len(dests), "listening ports skipped": len(listen),
+                      "not on allowlist": len(unknown), "new this run": len(new)}
 
 
 def t_disk(ctx):
