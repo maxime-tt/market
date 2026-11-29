@@ -25,10 +25,23 @@ There are two reports:
 - **From outside** runs straight away, with no install. The web server runs `clanker_audit.py --outside <your domain>` itself (it needs `python3` on the server, no root) and keeps the result in `outside.json`, with state in `outside-state/`, beside `CLANKER_AUDIT_FILE`. It covers TLS, web exposure and Nostr.
 - **Server audit** is the full 16-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
 
-- **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit.
-- **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `clanker-audit-<instance>-<yyyy-mm-dd>.md`.
-- **Download data (.json)** saves the raw report.
+- **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit. A progress bar then shows each run: "Waiting for the server to start the check…" until the timer picks up the request, then "Checking <test>… (n of N)" with the time so far. The page asks for news every 2 seconds while a check runs and shows the new report as soon as it's done. See [Progress while a check runs](#progress-while-a-check-runs).
+- **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `clanker-audit-<instance>-<yyyy-mm-dd>.md`, after the day the report ran, with `-outside` before `.md` for the outside check.
+- **Download data (.json)** saves the raw report, named the same way with `.json`.
 - Each finding has three tabs: **What it means**, **Fix it yourself** and **Ask your clanker**, each with a Copy button.
+
+## Progress while a check runs
+
+With `--publish FILE`, the script also keeps a small `progress.json` next to `FILE` (or wherever `--progress FILE` says). It writes it when the run starts and before each test, atomically and owned like the report (`--publish-owner`). It holds only:
+
+```
+{"run_id": "20261129-060000", "scope": "full", "state": "running", "started_at": 1795910400, "updated_at": 1795910475,
+ "total": 16, "done": 9, "current_id": "secrets", "current_name": "Secrets in plain text"}
+```
+
+`state` is `running`, then `done` once the report is written, or `failed` if the run crashed or was stopped (systemd's SIGTERM included). It never holds findings, paths or secrets. A file still `running` with no update for over 10 minutes is treated as stale: the run died, and the page says the last server audit stopped before it finished. The outside check writes its own `outside-progress.json`, so the two never mix.
+
+`GET /api/admin/security` passes both on as `progress` and `outsideProgress` (known fields only, with a `stale` flag), behind the same admin check as the report.
 
 ## Install on a server
 
@@ -117,6 +130,11 @@ MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 - **Outbound traffic** counts a connection as outbound only when its local port isn't one this server listens on. Visitors on :443 and SSH logins on :22 are no longer reported as "new outbound".
 - **App dependencies** runs npm with its cache in `<state>/npm-cache` (or a temp folder if the state folder isn't writable), so it works under systemd with a read-only `/root`. It also turns off npm's update check, so it makes no more requests than before.
 - **Web exposure** treats a `Content-Security-Policy-Report-Only` header as partial: a low finding asking you to switch to enforcing once nothing legitimate is blocked. Hosts that only serve a Nostr relay (named `relay.*`, or answering `Accept: application/nostr+json` with NIP-11) aren't asked for CSP or Referrer-Policy, because they serve no HTML app.
+
+## Changes in 1.3.2
+
+- **Progress file.** Runs with `--publish` write `progress.json` beside the report (see above). `--progress FILE` puts it elsewhere.
+- **Download names.** The .json download is named after the report's run date, like the .md, and both add `-outside` for the outside check.
 
 ## Check a site from outside
 

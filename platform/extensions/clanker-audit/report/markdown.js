@@ -246,8 +246,11 @@ export function reportToMarkdown(report) {
 	return redact(out.join('\n')) + '\n'
 }
 
-/** `clanker-audit-<instance>-<yyyy-mm-dd>.md` */
-export function markdownFilename(report) {
+/**
+ * `clanker-audit-<instance>-<yyyy-mm-dd>[-outside].<ext>`, dated by the report's run (not the download day),
+ * with `-outside` for an outside-in report so it never shares a name with the server audit.
+ */
+export function reportFilename(report, ext) {
 	const t = typeof report.time === 'number' ? new Date(report.time * 1000) : new Date(report.time ?? Date.now())
 	const day = (Number.isNaN(t.getTime()) ? new Date() : t).toISOString().slice(0, 10)
 	const name =
@@ -255,5 +258,15 @@ export function markdownFilename(report) {
 			.toLowerCase()
 			.replace(/[^a-z0-9.-]+/g, '-')
 			.replace(/^-+|-+$/g, '') || 'report'
-	return `clanker-audit-${name}-${day}.md`
+	return `clanker-audit-${name}-${day}${report.scope === 'outside' ? '-outside' : ''}.${ext}`
+}
+
+/** `clanker-audit-<instance>-<yyyy-mm-dd>[-outside].md` */
+export function markdownFilename(report) {
+	return reportFilename(report, 'md')
+}
+
+/** `clanker-audit-<instance>-<yyyy-mm-dd>[-outside].json`, matching the .md name. */
+export function jsonFilename(report) {
+	return reportFilename(report, 'json')
 }

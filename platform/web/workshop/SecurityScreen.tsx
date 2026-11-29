@@ -1,5 +1,6 @@
 import { Button } from '@ui/wrappers/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ui/primitives/card'
+import { Progress } from '@ui/primitives/progress'
 import {
 	SettingsAccessDenied,
 	SettingsLoadingSkeleton,
@@ -13,12 +14,22 @@ import { signNostrEvent } from '@platform/web/ndkPublishContext'
 import { useSitePlugins } from '@platform/web/workshop/useSitePlugins'
 import { findWorkshopItem } from '@platform/extensions/workshop/catalog'
 import { renderReport, type ClankerAuditReport } from '@platform/extensions/clanker-audit/report/render.js'
-import { markdownFilename, reportToMarkdown } from '@platform/extensions/clanker-audit/report/markdown.js'
+import { jsonFilename, markdownFilename, reportToMarkdown } from '@platform/extensions/clanker-audit/report/markdown.js'
 import '@platform/extensions/clanker-audit/report/report.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Download, FileText, Play, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import {
+	formatElapsed,
+	fullPhase,
+	fullStopped,
+	outsidePhase,
+	phasePercent,
+	phaseText,
+	type Phase,
+	type RunProgress,
+} from '@platform/web/workshop/securityProgress'
 import { toast } from 'sonner'
 
 /** What `GET /api/admin/security` returns (platform/server/http/clankerAudit.ts). */
@@ -32,8 +43,14 @@ interface SecurityResponse {
 	outsideRunning: boolean
 	outsideStartedAt: number | null
 	outsideError: string | null
+	/** Live progress of the full audit and of the outside check (null when there is none). */
+	progress: RunProgress | null
+	outsideProgress: RunProgress | null
 	now: number
 }
+
+/** How often to ask while a check runs; each ask is a fresh NIP-98 signature. */
+const POLL_MS = 2_000
 
 const PLUGIN_ID = 'plebeian.clanker-audit'
 
@@ -91,12 +108,51 @@ function save(text: string, type: string, filename: string) {
 }
 
 function downloadJson(report: ClankerAuditReport) {
-	save(JSON.stringify(report, null, 2), 'application/json', `clanker-audit-${new Date().toISOString().slice(0, 10)}.json`)
+	save(JSON.stringify(report, null, 2), 'application/json', jsonFilename(report))
 }
 
 /** One Markdown file a clanker can work through, with secrets redacted (report/markdown.js). */
 function downloadMarkdown(report: ClankerAuditReport) {
 	save(reportToMarkdown(report), 'text/markdown', markdownFilename(report))
+}
+
+/** One running check: what it's doing, a bar and the time so far. */
+function RunProgressRow({ label, phase, now }: { label: string; phase: NonNullable<Phase>; now: number }) {
+	const text = phaseText(phase)
+	const percent = phasePercent(phase)
+	return (
+		<div className="space-y-2">
+			<div className="flex items-baseline justify-between gap-3 text-sm">
+				<span className="min-w-0">
+					<span className="text-text-mid">{label}: </span>
+					<span aria-live="polite">{text}</span>
+				</span>
+				<span className="shrink-0 tabular-nums text-text-mid" aria-label="Time so far">
+					{formatElapsed(now - phase.since)}
+				</span>
+			</div>
+			<Progress
+				value={percent}
+				aria-label={`${label} progress`}
+				// The shadcn wrapper keeps `value` for the fill only, so set the ARIA values here.
+				aria-valuenow={percent ?? undefined}
+				aria-valuetext={text}
+				className={percent == null ? 'animate-pulse' : undefined}
+			/>
+		</div>
+	)
+}
+
+/** The server's clock, ticking once a second between polls. */
+function useServerNow(serverNow: number | undefined, fetchedAt: number, active: boolean): number {
+	const [, setTick] = useState(0)
+	useEffect(() => {
+		if (!active) return
+		const id = setInterval(() => setTick((t) => t + 1), 1000)
+		return () => clearInterval(id)
+	}, [active])
+	if (serverNow == null) return Math.floor(Date.now() / 1000)
+	return serverNow + Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000))
 }
 
 function NotAdded() {
@@ -161,13 +217,32 @@ export function SecurityScreen() {
 	const queryClient = useQueryClient()
 	const [view, setView] = useState<'full' | 'outside'>('full')
 	const autoRan = useRef(false)
+	/** Server time of this page's last "Run checks now" that reached the flag; bridges the gap before the script's first progress write. */
+	const clickedAt = useRef<number | null>(null)
 
-	const { data, isLoading, error } = useQuery({
+	const phases = (d: SecurityResponse | undefined) => {
+		if (!d) return { full: null, outside: null }
+		return {
+			full: fullPhase({
+				progress: d.progress,
+				requestedAt: d.requestedAt ?? clickedAt.current,
+				now: d.now,
+				installed: !!d.report || !!d.progress,
+			}),
+			outside: outsidePhase({ running: d.outsideRunning, startedAt: d.outsideStartedAt, progress: d.outsideProgress, now: d.now }),
+		}
+	}
+
+	const { data, isLoading, error, dataUpdatedAt } = useQuery({
 		queryKey: securityKey,
 		enabled: allowed && added,
-		// Each fetch is a fresh signature, so poll only while a check is running.
+		// Each fetch is a fresh signature, so poll only while a check is running or about to.
+		// The report comes in the same answer, so it reloads as soon as a run is done.
 		refetchOnWindowFocus: false,
-		refetchInterval: (query) => (query.state.data?.outsideRunning ? 15_000 : false),
+		refetchInterval: (query) => {
+			const p = phases(query.state.data)
+			return p.full || p.outside ? POLL_MS : false
+		},
 		queryFn: async (): Promise<SecurityResponse> => {
 			const response = await signedFetch('/api/admin/security', 'GET')
 			if (!response.ok) throw new Error(`Security report: ${response.status}`)
@@ -179,9 +254,10 @@ export function SecurityScreen() {
 		mutationFn: async () => {
 			const response = await signedFetch('/api/admin/security/run', 'POST')
 			if (!response.ok) throw new Error(`Run request: ${response.status}`)
+			return (await response.json()) as { requested: boolean; requestedAt: number | null }
 		},
-		onSuccess: () => {
-			toast.success('Checking now. The outside check takes about a minute.')
+		onSuccess: (result) => {
+			clickedAt.current = result.requested ? result.requestedAt : null
 			void queryClient.invalidateQueries({ queryKey: securityKey })
 		},
 		onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not start a check'),
@@ -195,6 +271,9 @@ export function SecurityScreen() {
 		}
 	}, [data, run])
 
+	const phase = phases(data)
+	const now = useServerNow(data?.now, dataUpdatedAt, !!(phase.full || phase.outside))
+
 	if (isRoleLoading || site.loading) return <SettingsLoadingSkeleton />
 	if (!allowed) return <SettingsAccessDenied header={header} message="Only the owner and admins can see the security report." />
 
@@ -202,7 +281,8 @@ export function SecurityScreen() {
 	const outside = data?.outside ?? null
 	const shown = view === 'outside' || !full ? outside : full
 	const fullPending = data?.requestedAt != null && full != null && data.requestedAt > (reportSeconds(full) ?? 0)
-	const running = !!data?.outsideRunning || run.isPending
+	const running = !!data?.outsideRunning || run.isPending || !!phase.full
+	const stopped = !phase.full && fullStopped(data?.progress)
 
 	return (
 		<div>
@@ -247,13 +327,26 @@ export function SecurityScreen() {
 								</>
 							)}
 							<span className="text-sm text-text-mid">
-								{full
-									? fullPending
-										? 'Server audit requested; it appears after the timer runs.'
-										: 'Server audit runs weekly on Monday at 06:00.'
-									: 'Nothing on your server is changed.'}
+								{phase.full
+									? null
+									: stopped
+										? 'The last server audit stopped before it finished.'
+										: full
+											? fullPending
+												? 'Server audit requested; it appears after the timer runs.'
+												: 'Server audit runs weekly on Monday at 06:00.'
+											: 'Nothing on your server is changed.'}
 							</span>
 						</div>
+
+						{(phase.full || phase.outside) && (
+							<Card>
+								<CardContent className="space-y-4">
+									{phase.full && <RunProgressRow label="Server audit" phase={phase.full} now={now} />}
+									{phase.outside && <RunProgressRow label="From outside" phase={phase.outside} now={now} />}
+								</CardContent>
+							</Card>
+						)}
 
 						{isLoading && <SettingsLoadingSkeleton />}
 						{error && (
