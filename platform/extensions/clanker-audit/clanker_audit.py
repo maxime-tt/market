@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Clanker Audit v1.1: a weekly local security audit for a sovereign AI host.
+Clanker Audit v1.2: a weekly local security audit for a sovereign AI host.
 
 Part of the Clanker Audit plugin for Plebeian (platform/extensions/clanker-audit).
 
@@ -59,7 +59,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 STATE_DIR = os.path.expanduser(os.environ.get("CLANKER_AUDIT_HOME", "~/.clanker-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -79,6 +79,7 @@ DEFAULT_CONFIG = {
     "backup_max_age_hours": 36,
     "disk_warn_percent": 85,
     "expected_scores": {},
+    "secret_skip": ["go/pkg/mod", ".cargo/registry", ".rustup", "site-packages", "dist-packages", ".gradle", ".m2", "vendor"],
 }
 
 SEV_PENALTY = {"critical": 45, "high": 20, "medium": 8, "low": 3, "info": 0}
@@ -143,7 +144,11 @@ def sha256_file(path, limit=50 * 1024 * 1024):
 
 
 def walk_files(roots, max_files=20000, max_size=2 * 1024 * 1024,
-               skip_dirs=("node_modules", ".git", ".cache", "__pycache__", ".venv", "venv", ".npm", ".bun")):
+               skip_dirs=("node_modules", ".git", ".cache", "__pycache__", ".venv", "venv", ".npm", ".bun"),
+               skip_paths=(), pruned=None):
+    """Yield regular files under roots. skip_paths are path fragments such as "go/pkg/mod";
+    a folder whose path contains one is not entered and is added to `pruned` if given."""
+    frags = ["/" + f.strip("/") + "/" for f in skip_paths if f.strip("/")]
     n = 0
     for root in roots:
         root = os.path.expanduser(root)
@@ -151,7 +156,17 @@ def walk_files(roots, max_files=20000, max_size=2 * 1024 * 1024,
             yield root
             continue
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+            keep = []
+            for d in dirnames:
+                if d in skip_dirs:
+                    continue
+                full = os.path.join(dirpath, d) + "/"
+                if frags and any(f in full for f in frags):
+                    if pruned is not None:
+                        pruned.append(full.rstrip("/"))
+                    continue
+                keep.append(d)
+            dirnames[:] = keep
             for fn in filenames:
                 p = os.path.join(dirpath, fn)
                 try:
@@ -530,48 +545,312 @@ def t_deps(ctx):
 
 
 SECRET_PATTERNS = [
-    ("critical", "Nostr private key (nsec)", re.compile(r"\bnsec1[02-9ac-hj-np-z]{58}\b")),
-    ("critical", "Cashu token (spendable sats)", re.compile(r"\bcashu[AB][A-Za-z0-9_\-+/=]{40,}")),
-    ("high", "Private key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
-    ("high", "Lightning connection secret", re.compile(r"\b(?:nostr\+walletconnect|lndconnect)://\S{20,}")),
-    ("high", "AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("medium", "API key or token in config", re.compile(
-        r"(?i)\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*['\"]?[A-Za-z0-9_\-\.]{24,}")),
+    ("critical", "nsec", "Nostr private key (nsec)", re.compile(r"\bnsec1[02-9ac-hj-np-z]{58}\b")),
+    ("critical", "cashu", "Cashu token", re.compile(r"\bcashu[AB][A-Za-z0-9_\-+/=]{40,}")),
+    ("high", "pem", "Private key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
+    ("high", "nwc", "Lightning connection secret", re.compile(r"\b(?:nostr\+walletconnect|lndconnect)://[^\s'\"`<>]{20,}")),
+    ("high", "aws", "AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    # A quoted literal only: `token = user.token` or `token: entry.id` is code, not a secret.
+    ("medium", "generic", "API key or token in config", re.compile(
+        r"(?i)\b(?:api[_-]?key|secret|token|password|passwd)\b['\"]?\s*[:=]\s*(['\"])([A-Za-z0-9_\-\.]{24,})\1")),
 ]
+
+# Test vectors, fixtures and examples ship with libraries and with the app itself. Their keys are public.
+_TEST_DIRS = re.compile(r"/(?:test|tests|testdata|__tests__|fixtures|e2e|examples|widget-book)/")
+_TEST_FILE = re.compile(r"(?:_test\.go|\.(?:test|spec)\.[A-Za-z0-9]+|^fixtures?\.[A-Za-z0-9]+)$")
+# A release checkout such as /home/deployer/src/market-8b9d6d64/
+_RELEASE = re.compile(r"^(.*?/)([A-Za-z0-9_.-]+?)-((?=[0-9a-f]*[0-9])[0-9a-f]{7,40})(?=/)")
+_TEST_HOST = re.compile(r"^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|::1|\[::1\]|testnut\..*|.*\.(?:example|test|invalid|localhost|local)"
+                        r"|(?:.*\.)?example\.(?:com|org|net))$")
+
+
+def is_test_path(p):
+    base = os.path.basename(p)
+    return bool(_TEST_DIRS.search(p) or _TEST_FILE.search(base) or "snakeoil" in base.lower())
+
+
+def is_placeholder_hex(h):
+    """True for 'aaaa…', '0000…', 'abab…', '0123456789abcdef' repeated and other filler."""
+    h = h.lower()
+    if len(set(h)) <= 4:
+        return True
+    return any(len(h) % k == 0 and h == h[:k] * (len(h) // k) for k in range(1, 17))
+
+
+def _bech32_polymod(values):
+    gen = [0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3]
+    chk = 1
+    for v in values:
+        top = chk >> 25
+        chk = (chk & 0x1FFFFFF) << 5 ^ v
+        for i in range(5):
+            chk ^= gen[i] if (top >> i) & 1 else 0
+    return chk
+
+
+def bech32_decode(s):
+    """Return (hrp, 8-bit data bytes) for a valid bech32 string, or None. Checksum is verified."""
+    s = s.strip()
+    if s.lower() != s and s.upper() != s:
+        return None
+    s = s.lower()
+    pos = s.rfind("1")
+    if pos < 1 or pos + 7 > len(s):
+        return None
+    hrp, data = s[:pos], [_B32.find(c) for c in s[pos + 1:]]
+    if any(v < 0 for v in data):
+        return None
+    if _bech32_polymod([ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + data) != 1:
+        return None
+    acc, bits, out = 0, 0, bytearray()
+    for v in data[:-6]:
+        acc = (acc << 5) | v
+        bits += 5
+        while bits >= 8:
+            bits -= 8
+            out.append((acc >> bits) & 0xFF)
+    return hrp, bytes(out)
+
+
+def cbor_decode(b):
+    """A tiny CBOR decoder: unsigned/negative ints, bytes, text, arrays, maps, tags, true/false/null.
+    Enough for a NUT-00 V4 (cashuB) token. Raises ValueError on anything else."""
+    def item(i):
+        if i >= len(b):
+            raise ValueError("truncated")
+        major, ai = b[i] >> 5, b[i] & 31
+        i += 1
+        if ai < 24:
+            n = ai
+        elif ai in (24, 25, 26, 27):
+            size = 1 << (ai - 24)
+            if i + size > len(b):
+                raise ValueError("truncated")
+            n = int.from_bytes(b[i:i + size], "big")
+            i += size
+        else:
+            raise ValueError("indefinite or reserved length")
+        if major == 0:
+            return n, i
+        if major == 1:
+            return -1 - n, i
+        if major in (2, 3):
+            if i + n > len(b):
+                raise ValueError("truncated")
+            raw = b[i:i + n]
+            return (bytes(raw) if major == 2 else raw.decode("utf-8")), i + n
+        if major == 4:
+            out = []
+            for _ in range(n):
+                v, i = item(i)
+                out.append(v)
+            return out, i
+        if major == 5:
+            out = {}
+            for _ in range(n):
+                k, i = item(i)
+                v, i = item(i)
+                out[k if not isinstance(k, (list, dict)) else str(k)] = v
+            return out, i
+        if major == 6:
+            return item(i)
+        if major == 7 and ai in (20, 21, 22):
+            return {20: False, 21: True, 22: None}[ai], i
+        raise ValueError("unsupported CBOR item")
+    return item(0)[0]
+
+
+def _b64url(s):
+    s = s.replace("+", "-").replace("/", "_").rstrip("=")
+    if len(s) % 4 == 1:
+        s = s[:-1]
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def decode_cashu(token):
+    """Read a cashuA (base64url JSON) or cashuB (base64url CBOR) token.
+    Returns {"mint", "amount", "unit", "keysets"} or None if it doesn't decode."""
+    try:
+        raw = _b64url(token[6:])
+        if token.startswith("cashuA"):
+            d = json.loads(raw.decode("utf-8"))
+            entries = d.get("token") or []
+            mint = entries[0].get("mint", "") if entries else ""
+            proofs = [p for e in entries for p in (e.get("proofs") or [])]
+            amount = sum(int(p.get("amount", 0)) for p in proofs)
+            keysets = {str(p.get("id", "")) for p in proofs}
+            unit = d.get("unit") or "sat"
+        else:
+            d = cbor_decode(raw)
+            mint = d.get("m", "")
+            groups = d.get("t") or []
+            amount = sum(int(p.get("a", 0)) for g in groups for p in (g.get("p") or []))
+            keysets = {g.get("i").hex() if isinstance(g.get("i"), bytes) else str(g.get("i", "")) for g in groups}
+            unit = d.get("u") or "sat"
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(mint, str) or not mint:
+        return None
+    return {"mint": mint, "amount": amount, "unit": unit, "keysets": sorted(keysets)}
+
+
+def cashu_is_test(info):
+    host = (urlparse(info["mint"]).hostname or "").lower()
+    zero_keyset = any(k and set(k.lower()) <= {"0"} for k in info["keysets"])
+    return bool(_TEST_HOST.match(host)) or zero_keyset
+
+
+def classify_secret(kind, m):
+    """Decide what a pattern match is: ("real", extra_title) / ("test", "") / ("placeholder", "")."""
+    text = m.group(0)
+    if kind == "nsec":
+        dec = bech32_decode(text)
+        if not dec or dec[0] != "nsec" or len(dec[1]) != 32 or is_placeholder_hex(dec[1].hex()):
+            return "placeholder", ""
+        return "real", ""
+    if kind == "cashu":
+        info = decode_cashu(text)
+        if not info:
+            return "placeholder", ""
+        if cashu_is_test(info):
+            return "test", ""
+        return "real", f" (may hold {info['amount']} {info['unit'] if info['unit'] != 'sat' else 'sats'} at {info['mint']})"
+    if kind == "nwc":
+        if text.startswith("nostr+walletconnect://"):
+            s = re.search(r"[?&]secret=([0-9a-fA-F]{64})(?![0-9a-fA-F])", text)
+            return ("real", "") if s and not is_placeholder_hex(s.group(1)) else ("placeholder", "")
+        mac = re.search(r"[?&]macaroon=([A-Za-z0-9_\-]{40,})", text)
+        return ("real", "") if mac else ("placeholder", "")
+    if kind == "aws":
+        return ("placeholder", "") if text.endswith("EXAMPLE") else ("real", "")
+    if kind == "generic":
+        v = m.group(2)
+        if re.search(r"(?i)example|changeme|placeholder|dummy|xxxx|your[_-]|redacted", v) or len(set(v.lower())) <= 4:
+            return "placeholder", ""
+        return "real", ""
+    return "real", ""
+
+
+def _release_split(p):
+    """('/home/deployer/src/market', 'scripts/x.ts', '/home/deployer/src/market-8b9d6d64') or None."""
+    m = _RELEASE.match(p)
+    if not m:
+        return None
+    root = m.group(1) + m.group(2) + "-" + m.group(3)
+    return m.group(1) + m.group(2), p[len(root) + 1:], root
+
+
+def _mtime(p):
+    try:
+        return os.stat(p).st_mtime
+    except OSError:
+        return 0
 
 
 def t_secrets(ctx):
     roots = ctx.cfg["scan_paths"] or ctx.cfg["app_dirs"]
     if not roots:
         raise Skip("no scan_paths or app_dirs configured")
-    findings, scanned, hits = [], 0, 0
-    for p in walk_files(roots):
+    skip = ctx.cfg.get("secret_skip")
+    skip = DEFAULT_CONFIG["secret_skip"] if skip is None else skip
+    pruned, raw, tests = [], [], []
+    scanned = placeholders = 0
+    releases = {}  # "/home/deployer/src/market" -> {release roots}
+    for p in walk_files(roots, skip_paths=skip, pruned=pruned):
         if p.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2", ".zip", ".gz", ".mp4", ".pdf")):
             continue
         if "/.ssh/" in p:
             continue
+        rel = _release_split(p)
+        if rel:
+            releases.setdefault(rel[0], set()).add(rel[2])
         try:
-            text = open(p, "r", errors="ignore").read()
+            with open(p, "r", errors="ignore") as fh:
+                text = fh.read()
         except OSError:
             continue
         scanned += 1
-        for sev, label, rx in SECRET_PATTERNS:
-            m = rx.search(text)
-            if not m:
+        test_file = is_test_path(p)
+        for sev, kind, label, rx in SECRET_PATTERNS:
+            hit = None
+            for i, m in enumerate(rx.finditer(text)):
+                if i >= 50:
+                    break
+                verdict, extra = classify_secret(kind, m)
+                if verdict == "placeholder":
+                    placeholders += 1
+                    continue
+                hit = (verdict, extra, m)
+                break
+            if not hit:
                 continue
-            hits += 1
+            verdict, extra, m = hit
+            if test_file or verdict == "test":
+                tests.append(p)
+                break
             line = text.count("\n", 0, m.start()) + 1
-            shown = m.group(0)[:10] + "…" + "•" * 6
-            mode = os.stat(p).st_mode
-            if sev != "critical" and mode & stat.S_IROTH:
-                sev = "high"
-            findings.append(F(sev, f"{label} in plain text", f"{p}:{line}  ({shown})",
-                              "Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared.",
-                              f"chmod 600 '{p}'"))
+            shown = (m.group(0)[:6] if kind == "cashu" else m.group(0)[:10]) + "…" + "•" * 6
+            title = (label + extra) if kind == "cashu" else f"{label} in plain text"
+            note = ""
+            try:
+                if sev != "critical" and os.stat(p).st_mode & stat.S_IROTH:
+                    note = " Any user on this machine can read this file."
+            except OSError:
+                pass
+            raw.append(dict(sev=sev, title=title, path=p, line=line, shown=shown, note=note, rel=rel))
             break
-        if len(findings) > 60:
+        if len(raw) > 60:
             break
-    return findings, {"files scanned": scanned, "secrets found": hits}
+
+    # One finding per relative path across release checkouts: report the newest copy.
+    def newest(roots_):
+        return max(roots_, key=_mtime)
+    groups = {}
+    for h in raw:
+        key = (h["rel"][0], h["rel"][1], h["title"]) if h["rel"] else (h["path"], "", h["title"])
+        groups.setdefault(key, []).append(h)
+    findings, test_keys = [], 0
+    for hs in groups.values():
+        h = max(hs, key=lambda x: _mtime(x["rel"][2])) if hs[0]["rel"] else hs[0]
+        older = len(hs) - 1
+        also = f" Also in {older} older {'copy' if older == 1 else 'copies'}." if older else ""
+        findings.append(F(h["sev"], h["title"], f"{h['path']}:{h['line']}  ({h['shown']}){also}{h['note']}",
+                          "Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared.",
+                          f"chmod 600 '{h['path']}'"))
+
+    if tests:
+        seen, shown_paths = {}, []
+        for p in tests:
+            rel = _release_split(p)
+            key = (rel[0], rel[1]) if rel else (p, "")
+            seen[key] = seen.get(key, 0) + 1
+        for (a, b), n in seen.items():
+            name = (a + "-*/" + b) if b else a
+            shown_paths.append(name + (f" (×{n})" if n > 1 else ""))
+        more = f", and {len(shown_paths) - 10} more" if len(shown_paths) > 10 else ""
+        n = test_keys = len(seen)
+        findings.append(F("info", f"{n} test {'key' if n == 1 else 'keys'} in example/test files (not secrets)",
+                          ", ".join(shown_paths[:10]) + more,
+                          "Nothing to do: these are public test vectors and placeholders from libraries and the app's own tests."))
+
+    apps = [os.path.realpath(os.path.expanduser(d)) for d in ctx.cfg.get("app_dirs") or []]
+    old = []
+    for base, rs in releases.items():
+        if len(rs) < 2:
+            continue
+        current = [r for r in rs if any(a == os.path.realpath(r) or a.startswith(os.path.realpath(r) + "/") for a in apps)]
+        keep = current[0] if current else newest(rs)
+        old += sorted(r for r in rs if r != keep)
+    if old:
+        listed = " ".join(f"'{r}'" for r in old[:10])
+        findings.append(F("low", f"{len(old)} old release {'folder' if len(old) == 1 else 'folders'} kept on disk",
+                          ", ".join(old[:10]) + (" …" if len(old) > 10 else ""),
+                          "Old checkouts keep old code and any secrets they held. Remove the ones you no longer need; "
+                          "keep the one the app runs from and one for rollback.",
+                          f"du -sh {listed}"))
+
+    return findings, {"files scanned": scanned, "secrets found": len(groups), "test keys (not secrets)": test_keys,
+                      "placeholders ignored": placeholders, "dependency folders skipped": len(pruned)}
 
 
 def t_keyperms(ctx):
@@ -1481,7 +1760,13 @@ def demo_results():
                          "sudo python3 clanker_audit.py --accept")], {"files": 4821, "modified": 14, "added": 0, "removed": 0}, 8.9),
         "secrets": ([F("critical", "Nostr private key (nsec) in plain text", "/srv/continuum/.env.backup:3  (nsec1qy8z…••••••)",
                        "Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared.",
-                       "chmod 600 '/srv/continuum/.env.backup'")], {"files scanned": 6214, "secrets found": 1}, 13.6),
+                       "chmod 600 '/srv/continuum/.env.backup'"),
+                     F("info", "4 test keys in example/test files (not secrets)",
+                       "/srv/reckless/scripts/fixtures.ts, /srv/reckless/e2e/tests/payments.spec.ts, "
+                       "/srv/reckless/widget-book/libraries/wallet.tsx, /srv/reckless/sdk/core/nwc-wrapper/ts/wrapper.test.ts",
+                       "Nothing to do: these are public test vectors and placeholders from libraries and the app's own tests.")],
+                    {"files scanned": 6214, "secrets found": 1, "test keys (not secrets)": 4, "placeholders ignored": 9,
+                     "dependency folders skipped": 2}, 13.6),
         "keyperms": ([], {"key files checked": 5}, 0.18),
         "nostr": ([], {"relays reached": "3/3", "identity events": 3}, 3.7),
         "tls": ([F("medium", "reckless.example certificate expires in 19 days", "Auto-renew may be failing.",

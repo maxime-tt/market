@@ -96,6 +96,11 @@ RULES = [
      "Clanker Audit found a secret in plain text on {host}: {title} at {detail}. Please don't print or copy the secret. Set the file to 600, "
      "find every place that uses it, and propose how to move it into a signer or a 600-permission env file outside the app folder. "
      "Then list the steps to rotate it, including any backups or git history that contain it."),
+    ("secrets", r"old release",
+     ["Earlier copies of the app are still on disk: {detail}.", "They hold old code and any secrets those releases had, and nothing keeps them patched."],
+     ["Check which folder the app runs from.", "Keep that one and one for rollback.", "Remove the rest once you're sure."],
+     "Clanker Audit on {host} found {title}: {detail}. Please work out which release folder the running app uses (service file, symlinks), "
+     "show me the size of each old one, and propose which to remove. Don't delete anything yet."),
     ("secrets", r".",
      ["A secret is sitting in a readable file: {detail}. Anyone who can read the file can use it."],
      ["Restrict the file.", "Move the secret to a 600-permission env file.", "Rotate it if it was ever shared or committed."],

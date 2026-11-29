@@ -1,0 +1,314 @@
+{
+	"version": "1.1.0",
+	"time": "2026-11-27T12:12:06.775811+00:00",
+	"instance": "reckless.plebeian.app",
+	"summary": {
+		"overall": 59,
+		"expected": 94,
+		"grade": "Poor",
+		"tone": "poor",
+		"capped": true,
+		"previous": null,
+		"average": null,
+		"trend": [59],
+		"categories": {
+			"Host": 96,
+			"Network": 78,
+			"Software": 99,
+			"Keys & money": 50,
+			"Nostr": 97,
+			"Web": 82,
+			"Resilience": 100
+		},
+		"prev_categories": null,
+		"counts": {
+			"pass": 10,
+			"warn": 2,
+			"fail": 2,
+			"skip": 1
+		},
+		"severities": {
+			"critical": 6,
+			"high": 38,
+			"medium": 4,
+			"low": 6,
+			"info": 4
+		},
+		"total_duration": 21.54
+	},
+	"results": [
+		{
+			"id": "ssh",
+			"name": "SSH hardening",
+			"category": "Host",
+			"type": "Configuration check",
+			"intensity": 2,
+			"weight": 3,
+			"expected_score": 95,
+			"expected_duration": 0.6,
+			"purpose": "Checks remote login is key-only, root is locked out, and no new keys have appeared.",
+			"duration": 0.006,
+			"score": 91,
+			"status": "pass",
+			"skip_reason": null,
+			"findings": [
+				{
+					"severity": "low",
+					"title": "Root can log in with a key",
+					"detail": "PermitRootLogin is prohibit-password.",
+					"fix": "Use a normal user with sudo and set PermitRootLogin no.",
+					"cmd": "",
+					"explain": [
+						"Logging in straight as root skips a layer of defence: one stolen key gives full control, and logs can't show which person it was."
+					],
+					"steps": [
+						"Make sure your normal user can use sudo.",
+						"Set PermitRootLogin no and reload SSH.",
+						"Use a normal user with sudo and set PermitRootLogin no."
+					],
+					"prompt": "On reckless.plebeian.app, root can log in over SSH (PermitRootLogin is prohibit-password.). Please check my normal admin user has sudo and a working key, then set PermitRootLogin no, test with `sshd -t` and reload ssh.\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only ssh` and tell me the result.",
+					"facts": {
+						"Detail": "PermitRootLogin is prohibit-password."
+					}
+				},
+				{
+					"severity": "low",
+					"title": "X11 forwarding is on",
+					"detail": "Rarely needed on a server and widens the attack surface.",
+					"fix": "Set X11Forwarding no in /etc/ssh/sshd_config, then reload ssh.",
+					"cmd": "sudo sshd -t && sudo systemctl reload ssh",
+					"explain": ["This SSH setting makes remote login less strict than it should be."],
+					"steps": ["Set X11Forwarding no in /etc/ssh/sshd_config, then reload ssh.", "Run sshd -t, then reload SSH."],
+					"prompt": "On reckless.plebeian.app, Clanker Audit flagged an SSH setting: X11 forwarding is on (Rarely needed on a server and widens the attack surface.). Please explain the risk in one line and propose the sshd_config change: Set X11Forwarding no in /etc/ssh/sshd_config, then reload ssh..\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only ssh` and tell me the result.",
+					"facts": {
+						"Detail": "Rarely needed on a server and widens the attack surface."
+					}
+				},
+				{
+					"severity": "low",
+					"title": "MaxAuthTries is 6",
+					"detail": "Each connection may try many keys or passwords.",
+					"fix": "Set MaxAuthTries 3.",
+					"cmd": "",
+					"explain": ["This SSH setting makes remote login less strict than it should be."],
+					"steps": ["Set MaxAuthTries 3.", "Run sshd -t, then reload SSH."],
+					"prompt": "On reckless.plebeian.app, Clanker Audit flagged an SSH setting: MaxAuthTries is 6 (Each connection may try many keys or passwords.). Please explain the risk in one line and propose the sshd_config change: Set MaxAuthTries 3..\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only ssh` and tell me the result.",
+					"facts": {
+						"Detail": "Each connection may try many keys or passwords."
+					}
+				},
+				{
+					"severity": "info",
+					"title": "SSH key baseline recorded",
+					"detail": "7 authorised keys remembered for next time.",
+					"fix": "",
+					"cmd": ""
+				}
+			],
+			"metrics": {
+				"settings read": 97,
+				"authorised keys": 7
+			},
+			"average": null,
+			"previous": null,
+			"grade": "Excellent",
+			"tone": "excellent",
+			"vs_expected": "As expected",
+			"vs_average": "First run",
+			"speed": "Faster than expected"
+		},
+		{
+			"id": "secrets",
+			"name": "Secrets in plain text",
+			"category": "Keys & money",
+			"type": "Content scan",
+			"intensity": 5,
+			"weight": 3,
+			"expected_score": 95,
+			"expected_duration": 12,
+			"purpose": "Searches files for nsecs, Cashu tokens, wallet connection strings, private keys and API keys.",
+			"duration": 18.495,
+			"score": 0,
+			"status": "fail",
+			"skip_reason": null,
+			"findings": [
+				{
+					"severity": "critical",
+					"title": "Nostr private key (nsec) in plain text",
+					"detail": "/home/deployer/go/pkg/mod/fiatjaf.com/nostr@v0.0.0-20260314085316-2cec1c943486/nip19/nip19_test.go:22  (nsec180cvv…••••••)",
+					"fix": "Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared.",
+					"cmd": "chmod 600 '/home/deployer/go/pkg/mod/fiatjaf.com/nostr@v0.0.0-20260314085316-2cec1c943486/nip19/nip19_test.go'",
+					"explain": [
+						"A key that controls money or identity is sitting in a readable file: /home/deployer/go/pkg/mod/fiatjaf.com/nostr@v0.0.0-20260314085316-2cec1c943486/nip19/nip19_test.go:22 (nsec180cvv…••••••).",
+						"Anyone who can read that file can spend your sats or sign as you. Copies in backups and old commits count too."
+					],
+					"steps": [
+						"Lock the file down now so only its owner can read it.",
+						"Move the key into a signer or secrets store.",
+						"Rotate it: make a new key, move funds or identity over, and retire the old one.",
+						"Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared."
+					],
+					"prompt": "Clanker Audit found a secret in plain text on reckless.plebeian.app: Nostr private key (nsec) in plain text at /home/deployer/go/pkg/mod/fiatjaf.com/nostr@v0.0.0-20260314085316-2cec1c943486/nip19/nip19_test.go:22 (nsec180cvv…••••••). Please don't print or copy the secret. Set the file to 600, find every place that uses it, and propose how to move it into a signer or a 600-permission env file outside the app folder. Then list the steps to rotate it, including any backups or git history that contain it.\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only secrets` and tell me the result.",
+					"facts": {}
+				},
+				{
+					"severity": "high",
+					"title": "API key or token in config in plain text",
+					"detail": "/home/deployer/go/pkg/mod/golang.org/x/net@v0.41.0/quic/packet_codec_test.go:489  (Token=0102…••••••)",
+					"fix": "Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared.",
+					"cmd": "chmod 600 '/home/deployer/go/pkg/mod/golang.org/x/net@v0.41.0/quic/packet_codec_test.go'",
+					"explain": [
+						"A secret is sitting in a readable file: /home/deployer/go/pkg/mod/golang.org/x/net@v0.41.0/quic/packet_codec_test.go:489 (Token=0102…••••••). Anyone who can read the file can use it."
+					],
+					"steps": [
+						"Restrict the file.",
+						"Move the secret to a 600-permission env file.",
+						"Rotate it if it was ever shared or committed.",
+						"Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared."
+					],
+					"prompt": "Clanker Audit found API key or token in config in plain text at /home/deployer/go/pkg/mod/golang.org/x/net@v0.41.0/quic/packet_codec_test.go:489 (Token=0102…••••••) on reckless.plebeian.app. Please don't print the secret. Restrict the file, tell me what uses it, and propose moving it to a 600-permission env file outside the app folder. List what needs rotating.\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only secrets` and tell me the result.",
+					"facts": {
+						"Detail": "/home/deployer/go/pkg/mod/golang.org/x/net@v0.41.0/quic/packet_codec_test.go:489  (Token=0102…••••••)"
+					}
+				}
+			],
+			"metrics": {
+				"files scanned": 19775,
+				"secrets found": 42
+			},
+			"average": null,
+			"previous": null,
+			"grade": "Bad",
+			"tone": "bad",
+			"vs_expected": "Below expected",
+			"vs_average": "First run",
+			"speed": "Slower than expected"
+		},
+		{
+			"id": "web",
+			"name": "Web exposure",
+			"category": "Web",
+			"type": "Network probe",
+			"intensity": 3,
+			"weight": 2,
+			"expected_score": 90,
+			"expected_duration": 2.5,
+			"purpose": "Probes for leaked .env, .git and backups, missing security headers, trackers and third-party fonts.",
+			"duration": 0.208,
+			"score": 65,
+			"status": "warn",
+			"skip_reason": null,
+			"findings": [
+				{
+					"severity": "medium",
+					"title": "reckless.plebeian.app: no content-security-policy header",
+					"detail": "This header limits what scripts can run.",
+					"fix": "Add it in your reverse proxy.",
+					"cmd": "",
+					"explain": [
+						"This header tells browsers which scripts may run on your pages. Without it, one injected script could run with a visitor's signed-in session."
+					],
+					"steps": [
+						"Start in report-only mode so nothing breaks.",
+						"Watch the browser console for a few days.",
+						"Switch to enforcing once it's clean.",
+						"Add it in your reverse proxy."
+					],
+					"prompt": "The site sends no Content-Security-Policy header (reckless.plebeian.app: no content-security-policy header). Please list every origin the app loads scripts, styles, images, fonts and websockets from (built assets, relays, Blossom, mints), write a policy allowing only those, and add it as Content-Security-Policy-Report-Only in the reverse proxy. No third-party fonts or analytics.\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only web` and tell me the result.",
+					"facts": {
+						"Detail": "This header limits what scripts can run."
+					}
+				},
+				{
+					"severity": "medium",
+					"title": "reckless.plebeian.app: no strict-transport-security header",
+					"detail": "This header forces HTTPS.",
+					"fix": "Add it in your reverse proxy.",
+					"cmd": "",
+					"explain": [
+						"Without HSTS, a visitor's first request can be downgraded to plain HTTP on a hostile network, such as public Wi-Fi."
+					],
+					"steps": [
+						"Add the header with a short max-age first.",
+						"Raise it to a year once you're sure HTTPS always works.",
+						"Add it in your reverse proxy."
+					],
+					"prompt": "Add Strict-Transport-Security to the reverse proxy for this site (reckless.plebeian.app: no strict-transport-security header): start with max-age=86400, show me the diff, and tell me when it's safe to raise to 31536000.\n\nBefore changing anything, show me exactly what you will run or edit and wait for my approval. Back up any file before you edit it. Afterwards, re-run `python3 clanker_audit.py --only web` and tell me the result.",
+					"facts": {
+						"Detail": "This header forces HTTPS."
+					}
+				}
+			],
+			"metrics": {
+				"domains": 2,
+				"probes": 12
+			},
+			"average": null,
+			"previous": null,
+			"grade": "Fair",
+			"tone": "fair",
+			"vs_expected": "Below expected",
+			"vs_average": "First run",
+			"speed": "Faster than expected"
+		},
+		{
+			"id": "backups",
+			"name": "Backups",
+			"category": "Resilience",
+			"type": "Freshness check",
+			"intensity": 2,
+			"weight": 2,
+			"expected_score": 95,
+			"expected_duration": 0.4,
+			"purpose": "Confirms recent, encrypted backups exist so you can recover from the worst day.",
+			"duration": 0,
+			"score": null,
+			"status": "skip",
+			"skip_reason": "no backup_dirs configured",
+			"findings": [],
+			"metrics": {},
+			"average": null,
+			"previous": null,
+			"grade": "Skipped",
+			"tone": "skip",
+			"vs_expected": "n/a",
+			"vs_average": "n/a",
+			"speed": "Faster than expected"
+		},
+		{
+			"id": "disk",
+			"name": "Disk space",
+			"category": "Resilience",
+			"type": "Configuration check",
+			"intensity": 1,
+			"weight": 1,
+			"expected_score": 95,
+			"expected_duration": 0.1,
+			"purpose": "Warns before a full disk stops logs, databases and relays from writing.",
+			"duration": 0,
+			"score": 100,
+			"status": "pass",
+			"skip_reason": null,
+			"findings": [],
+			"metrics": {
+				"root used": "41%",
+				"free": "23.0 GB"
+			},
+			"average": null,
+			"previous": null,
+			"grade": "Excellent",
+			"tone": "excellent",
+			"vs_expected": "Above expected",
+			"vs_average": "First run",
+			"speed": "Faster than expected"
+		}
+	],
+	"digest": "0000000000000000",
+	"run_id": "20261127-121206",
+	"scope": "full",
+	"root": true,
+	"host": "localhost",
+	"os": "Linux 6.12.118+deb13-amd64",
+	"time_display": "Fri 27 Nov 2026 · 12:12",
+	"history": []
+}

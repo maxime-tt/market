@@ -26,7 +26,8 @@ There are two reports:
 - **Server audit** is the full 15-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
 
 - **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit.
-- **Download JSON** saves the report.
+- **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `clanker-audit-<instance>-<yyyy-mm-dd>.md`.
+- **Download data (.json)** saves the raw report.
 - Each finding has three tabs: **What it means**, **Fix it yourself** and **Ask your clanker**, each with a Copy button.
 
 ## Install on a server
@@ -76,6 +77,18 @@ Edit `/var/lib/clanker-audit/config.json` to match a different server: empty lis
 ```
 sudo python3 /home/deployer/reckless/platform/extensions/clanker-audit/clanker_audit.py --state /var/lib/clanker-audit --accept --quiet
 ```
+
+## What the secrets test reports
+
+The secrets test reads every file under `scan_paths` (or `app_dirs`) and looks for nsecs, Cashu tokens, wallet connection strings, private key blocks, AWS keys and quoted API keys. A home folder also holds other people's test data, so it sorts what it finds:
+
+- **Dependency caches are skipped.** Folders whose path contains an entry of `secret_skip` aren't read. The default is `go/pkg/mod`, `.cargo/registry`, `.rustup`, `site-packages`, `dist-packages`, `.gradle`, `.m2` and `vendor`. Set `"secret_skip": []` in the config to scan them too.
+- **Test files are test data.** Files named `*_test.go`, `*.test.*`, `*.spec.*` or `fixtures.*`, files with `snakeoil` in the name, and anything under `test/`, `tests/`, `testdata/`, `__tests__/`, `fixtures/`, `e2e/`, `examples/` or `widget-book/` are never reported as critical or high. They roll into one info finding, "N test keys in example/test files (not secrets)", that lists up to 10 paths.
+- **Each match is checked.** An nsec counts only if its bech32 checksum is valid and it isn't filler. A Nostr Wallet Connect string counts only if it has `secret=` with 64 hex characters that aren't a repeated pattern, and an `lndconnect://` string only with a macaroon. Cashu tokens are decoded (`cashuA` JSON, `cashuB` CBOR) to show the mint and amount, as "Cashu token (may hold N sats at <mint>)"; tokens for `localhost`, `127.*`, `testnut.*` or `*.example` mints, or with an all-zero keyset, are test data, and ones that don't decode are ignored. The generic API key rule needs a quoted value, so `token = user.token` in code isn't a hit. AWS's documented example key is ignored.
+- **World-readable stays the same severity.** A world-readable file is noted in the finding's detail instead of raising it from medium to high.
+- **Release copies are reported once.** The same file in several checkouts such as `src/market-<sha>/` is reported for the newest copy, with "Also in N older copies". A low finding lists the old release folders (all but the one an `app_dirs` entry points into, or else the newest) so you can remove them. The audit never deletes them.
+
+The finding only ever shows the first few characters of a match.
 
 ## Check a site from outside
 
