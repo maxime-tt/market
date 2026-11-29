@@ -228,6 +228,14 @@ RULES = [
      ["Block dotfiles and backups in the web server now.", "Rotate anything that file contained.", "Check access logs to see who downloaded it."],
      "Clanker Audit found {title}. This is urgent. Please add a web server rule that blocks dotfiles and backup files, verify the URL now "
      "returns 404, list every secret the file contained so I can rotate them, and search the access log for downloads of it."),
+    ("web", r"report-only",
+     ["The site sends a Content-Security-Policy-Report-Only header. Browsers report what the policy would block but still run everything, "
+      "so an injected script would not be stopped yet."],
+     ["Check the CSP reports or the browser console for blocked origins.", "Fix or allow anything legitimate.",
+      "Rename the header to Content-Security-Policy so it's enforced."],
+     "The site's Content-Security-Policy is in report-only mode ({title}). Please collect what it would currently block (browser console or "
+     "report endpoint), tell me whether any of it is legitimate, and once nothing legitimate is blocked, propose the reverse proxy diff that "
+     "switches it to an enforcing Content-Security-Policy header. Don't apply it yet."),
     ("web", r"content-security-policy",
      ["This header tells browsers which scripts may run on your pages. Without it, one injected script could run with a visitor's signed-in session."],
      ["Start in report-only mode so nothing breaks.", "Watch the browser console for a few days.", "Switch to enforcing once it's clean."],

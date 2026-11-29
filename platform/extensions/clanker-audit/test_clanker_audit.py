@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clanker_audit as ca  # noqa: E402
@@ -542,6 +543,150 @@ class Mask(unittest.TestCase):
         self.assertNotIn("hunter2", s)
         self.assertIn("API_KEY=••••••", s)
         self.assertLessEqual(len(s), 120)
+
+
+# --------------------------------------------------------------------------- 1.3.1 fixes
+
+SS_LISTEN = """LISTEN 0      4096   0.0.0.0:22   0.0.0.0:*
+LISTEN 0      4096   0.0.0.0:443  0.0.0.0:*
+LISTEN 0      511    127.0.0.1:3001 0.0.0.0:*
+LISTEN 0      4096      [::]:443     [::]:*
+"""
+SS_EST = """0 0 203.0.113.5:443 185.220.101.4:51234 users:(("caddy",pid=811,fd=12))
+0 0 [::ffff:203.0.113.5]:443 [::ffff:185.220.101.9]:40022 users:(("caddy",pid=811,fd=14))
+0 36 203.0.113.5:22 198.51.100.7:60122 users:(("sshd-session",pid=9001,fd=4))
+0 0 203.0.113.5:41822 140.82.112.3:443 users:(("git-remote-http",pid=77,fd=3))
+0 0 203.0.113.5:52010 [2606:4700::6810:84e5]:443 users:(("bun",pid=55,fd=20))
+0 0 127.0.0.1:3001 127.0.0.1:49152 users:(("bun",pid=55,fd=21))
+0 0 10.0.0.2:41000 10.0.0.9:5432 users:(("bun",pid=55,fd=22))
+"""
+
+
+class Egress(unittest.TestCase):
+    def test_listening_ports(self):
+        self.assertEqual(ca.listening_ports(SS_LISTEN), {22, 443, 3001})
+
+    def test_inbound_connections_are_not_outbound(self):
+        out = ca.outbound_connections(SS_EST, ca.listening_ports(SS_LISTEN))
+        self.assertEqual(out, {"140.82.112.3:443": "git-remote-http", "2606:4700::6810:84e5:443": "bun"})
+        self.assertFalse(any(v in ("caddy", "sshd-session") for v in out.values()))
+
+    def test_without_listener_list_everything_public_counts(self):
+        out = ca.outbound_connections(SS_EST, set())
+        self.assertIn("185.220.101.4:51234", out)
+        self.assertIn("185.220.101.9:40022", out)  # IPv4-mapped peers are unwrapped
+        self.assertNotIn("10.0.0.9:5432", out)
+
+    def test_t_egress_reports_only_new_outbound(self):
+        def fake_run(cmd, timeout=60, env=None):
+            return 0, SS_LISTEN if "-tln" in cmd else SS_EST
+        ctx = ca.Ctx({"egress_allow_hosts": []}, {"egress": ["140.82.112.3:443"]})
+        with mock.patch.object(ca, "run", fake_run):
+            f, m = ca.t_egress(ctx)
+        self.assertEqual([x["title"] for x in f], ["New outbound connection to 2606:4700::6810:84e5:443"])
+        self.assertEqual(m["external connections"], 2)
+
+
+class NpmCache(unittest.TestCase):
+    def test_cache_in_state_dir(self):
+        with tempfile.TemporaryDirectory() as state:
+            d = ca.npm_cache_dir(state)
+            self.assertEqual(d, os.path.join(state, "npm-cache"))
+            cmd = ca.npm_audit_cmd("/srv/app", d)
+            self.assertEqual(cmd[-2:], ["--cache", d])
+            self.assertIn("--omit=dev", cmd)
+            env = ca.npm_env(d)
+            self.assertEqual(env["npm_config_cache"], d)
+            self.assertEqual(env["npm_config_update_notifier"], "false")
+            self.assertTrue(env["npm_config_logs_dir"].startswith(d))
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write anywhere")
+    def test_falls_back_to_temp_when_state_is_read_only(self):
+        with tempfile.TemporaryDirectory() as state:
+            os.chmod(state, 0o500)
+            try:
+                d = ca.npm_cache_dir(state)
+            finally:
+                os.chmod(state, 0o700)
+            self.assertTrue(d.startswith(tempfile.gettempdir()))
+            self.assertTrue(os.access(d, os.W_OK))
+
+    def test_t_deps_passes_cache_to_npm(self):
+        calls = []
+        def fake_run(cmd, timeout=60, env=None):
+            calls.append((cmd, env))
+            return 1, json.dumps({"metadata": {"vulnerabilities": {"high": 1}}, "vulnerabilities": {
+                "zod": {"severity": "high", "via": [{"title": "Zod can exhaust memory"}], "range": "<3.22.3"}}})
+        with tempfile.TemporaryDirectory() as app, tempfile.TemporaryDirectory() as state:
+            with open(os.path.join(app, "package-lock.json"), "w") as fh:
+                fh.write("{}")
+            with mock.patch.object(ca, "run", fake_run), mock.patch.object(ca, "STATE_DIR", state), \
+                    mock.patch.object(ca.shutil, "which", lambda x: "/usr/bin/npm"):
+                f, m = ca.t_deps(ca.Ctx({"app_dirs": [app]}, {}))
+            (cmd, env), = calls
+            self.assertIn(os.path.join(state, "npm-cache"), cmd)
+            self.assertEqual(env["npm_config_cache"], os.path.join(state, "npm-cache"))
+            self.assertEqual(f[0]["title"], "zod: Zod can exhaust memory")
+
+
+class WebHeaders(unittest.TestCase):
+    FULL = {"Content-Security-Policy": "default-src 'self'", "Strict-Transport-Security": "max-age=31536000",
+            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+
+    def titles(self, hdrs, relay=False):
+        return {f["title"]: f["severity"] for f in ca.header_findings("shop.example", hdrs, relay)}
+
+    def test_all_headers_present(self):
+        self.assertEqual(self.titles(self.FULL), {})
+
+    def test_report_only_csp_is_partial(self):
+        h = dict(self.FULL)
+        h["Content-Security-Policy-Report-Only"] = h.pop("Content-Security-Policy")
+        t = self.titles(h)
+        self.assertEqual(t, {"shop.example: content-security-policy header is in report-only mode": "low"})
+        f = ca.header_findings("shop.example", h)[0]
+        self.assertIn("enforced", f["fix"])
+        self.assertEqual(ca.tag(f, "web")["owasp"], ["A02:2025"])
+
+    def test_missing_csp_is_still_medium(self):
+        h = dict(self.FULL)
+        del h["Content-Security-Policy"]
+        self.assertEqual(self.titles(h), {"shop.example: no content-security-policy header": "medium"})
+
+    def test_relay_host_needs_no_csp_or_referrer(self):
+        h = {"Strict-Transport-Security": "max-age=31536000"}
+        self.assertEqual(self.titles(h, relay=True), {"shop.example: no x-content-type-options header": "low"})
+
+    def test_relay_detection(self):
+        nip11 = json.dumps({"name": "r", "supported_nips": [1, 11], "software": "strfry"})
+        self.assertTrue(ca.is_relay_host("relay.shop.example", get=lambda *a, **k: 1 / 0))
+        self.assertTrue(ca.is_relay_host("r.example", get=lambda u, accept=None: (200, {"Content-Type": "application/nostr+json"}, nip11)))
+        self.assertFalse(ca.is_relay_host("shop.example", get=lambda u, accept=None: (200, {"Content-Type": "text/html"}, "<html>")))
+        self.assertFalse(ca.is_relay_host("shop.example", get=lambda u, accept=None: (200, {}, '{"name": "shop"}')))
+        def boom(u, accept=None):
+            raise OSError("down")
+        self.assertFalse(ca.is_relay_host("shop.example", get=boom))
+
+    def test_t_web_skips_csp_on_relay_and_sends_nip11_accept(self):
+        seen = []
+        def fake_get(url, timeout=8, accept=None):
+            seen.append((url, accept))
+            if url.rstrip("/").endswith(("relay.example", "shop.example")) and accept == "application/nostr+json":
+                if "relay" in url:
+                    return 200, {"Content-Type": "application/nostr+json"}, '{"supported_nips": [1]}'
+                return 200, {"Content-Type": "text/html"}, "<html></html>"
+            if url in ("https://shop.example", "https://nostr-relay.example"):
+                return 200, {"Strict-Transport-Security": "max-age=1", "X-Content-Type-Options": "nosniff",
+                             "Content-Security-Policy-Report-Only": "default-src 'self'", "Content-Type": "text/html"}, ""
+            return 404, {}, ""
+        with mock.patch.object(ca, "_get", fake_get):
+            f, m = ca.t_web(ca.Ctx({"domains": ["shop.example", "nostr-relay.example"]}, {}))
+        titles = {x["title"]: x["severity"] for x in f}
+        self.assertEqual(titles["shop.example: content-security-policy header is in report-only mode"], "low")
+        self.assertEqual(titles["shop.example: no referrer-policy header"], "low")
+        self.assertFalse(any(t.startswith("nostr-relay.example") for t in titles), titles)
+        self.assertEqual(m["relay-only hosts"], 1)
+        self.assertIn(("https://shop.example", "application/nostr+json"), seen)
 
 
 if __name__ == "__main__":

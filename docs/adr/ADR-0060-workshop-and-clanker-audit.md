@@ -79,3 +79,9 @@ Choices made:
 - **PAM package checks need dpkg.** Elsewhere they are skipped and the metric says so.
 
 MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
+
+## Amendment (2026-11-29): Fixes from the first live run (1.3.1)
+
+- **Egress direction.** `ss` shows both ends of a connection, not who opened it. The test now reads the host's listening ports (`ss -tln`) and treats a connection whose local port is one of them as inbound. An outbound connection that happens to use a listening port as its source port would be missed, which in practice doesn't happen.
+- **npm cache.** `npm audit` needs a writable cache. The test passes `--cache <state>/npm-cache` (falling back to a temp folder) and sets `npm_config_update_notifier=false`. The registry requests stay the same: the advisory POST plus the same package metadata lookups.
+- **Report-only CSP and relay hosts.** A report-only policy is a step towards enforcement, so it is low, not medium. A relay-only host serves JSON and WebSockets, not an HTML app, so CSP and Referrer-Policy don't apply; HSTS and nosniff still do. Detection uses the host name (`relay.*`) or one NIP-11 request per domain.
