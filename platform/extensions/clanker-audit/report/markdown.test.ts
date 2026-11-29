@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { markdownFilename, redact, reportToMarkdown } from './markdown.js'
+import { attackUrl, markdownFilename, redact, reportToMarkdown } from './markdown.js'
 
 /** A trimmed copy of a real server report (reckless.plebeian.app, 27 Nov 2026); its secrets were already masked. */
 const sample = () => JSON.parse(readFileSync(join(import.meta.dir, '__fixtures__', 'clanker-audit-sample.json'), 'utf8'))
@@ -69,6 +69,42 @@ describe('reportToMarkdown', () => {
 	test('keeps already-masked previews and ordinary text', () => {
 		expect(redact('nsec180cvv…•••••• at /a/b.go:22')).toBe('nsec180cvv…•••••• at /a/b.go:22')
 		expect(redact('chmod 600 /home/deployer/reckless.env')).toBe('chmod 600 /home/deployer/reckless.env')
+	})
+
+	test('shows ATT&CK, D3FEND and OWASP tags as plain text with attack.mitre.org links', () => {
+		const r = sample()
+		const f = r.results.find((x: { id: string }) => x.id === 'secrets').findings[0]
+		f.attack = ['T1552.004', 'T1552.001', 'M1037', 'T9999']
+		f.d3fend = ['D3-FE', 'D3-CRO']
+		f.owasp = ['A02:2025']
+		const md = reportToMarkdown(r)
+		expect(md).toContain(
+			'  - MITRE ATT&CK: [T1552.004](https://attack.mitre.org/techniques/T1552/004/) private keys · ' +
+				'[T1552.001](https://attack.mitre.org/techniques/T1552/001/) credentials in files · ' +
+				'[M1037](https://attack.mitre.org/mitigations/M1037/) filter network traffic · ' +
+				'[T9999](https://attack.mitre.org/techniques/T9999/)',
+		)
+		expect(md).toContain('  - D3FEND: D3-FE, D3-CRO')
+		expect(md).toContain('  - OWASP Top 10: A02:2025 security misconfiguration')
+		expect(md).toContain('MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.')
+		// Only links: no scripts, images or other hosts.
+		const hosts = [...md.matchAll(/\]\((https?:\/\/[^/)]+)/g)].map((m) => m[1])
+		expect(new Set(hosts)).toEqual(new Set(['https://attack.mitre.org']))
+		expect(md).not.toContain('<img')
+	})
+
+	test('leaves the tag lines and trademark out when a report has no tags', () => {
+		const md = reportToMarkdown(sample())
+		expect(md).not.toContain('MITRE ATT&CK')
+		expect(md).not.toContain('D3FEND')
+	})
+
+	test('builds attack.mitre.org URLs only for technique and mitigation IDs', () => {
+		expect(attackUrl('T1190')).toBe('https://attack.mitre.org/techniques/T1190/')
+		expect(attackUrl('t1098.004')).toBe('https://attack.mitre.org/techniques/T1098/004/')
+		expect(attackUrl('M1042')).toBe('https://attack.mitre.org/mitigations/M1042/')
+		expect(attackUrl('D3-FE')).toBe('')
+		expect(attackUrl('T1190/../x')).toBe('')
 	})
 
 	test('names the file after the instance and run date', () => {

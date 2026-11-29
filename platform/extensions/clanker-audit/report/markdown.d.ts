@@ -10,3 +10,5 @@ export function sortedFindings(
 ): Array<Record<string, unknown> & { severity: string; title: string; test: string; testId: string }>
 /** `clanker-audit-<instance>-<yyyy-mm-dd>.md` */
 export function markdownFilename(report: ClankerAuditReport): string
+/** The attack.mitre.org page for a technique or mitigation ID, or '' for anything else. */
+export function attackUrl(id: string): string

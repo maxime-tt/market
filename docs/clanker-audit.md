@@ -4,7 +4,7 @@ Clanker Audit is a weekly security check-up for the site and the server it runs 
 
 ## What it checks
 
-15 tests: open ports, firewall, outbound traffic, SSH, accounts and startup, security updates, app dependencies, app file integrity, secrets in plain text, key file permissions, Nostr identity, TLS certificates, web exposure, backups and disk space.
+16 tests: open ports, firewall, outbound traffic, SSH, accounts and startup, hidden footholds, security updates, app dependencies, app file integrity, secrets in plain text, key file permissions, Nostr identity, TLS certificates, web exposure, backups and disk space.
 
 ## Add it to your shop
 
@@ -23,7 +23,7 @@ Open **Admin › Security**. Only the owner and admins can see it. The page sign
 There are two reports:
 
 - **From outside** runs straight away, with no install. The web server runs `clanker_audit.py --outside <your domain>` itself (it needs `python3` on the server, no root) and keeps the result in `outside.json`, with state in `outside-state/`, beside `CLANKER_AUDIT_FILE`. It covers TLS, web exposure and Nostr.
-- **Server audit** is the full 15-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
+- **Server audit** is the full 16-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
 
 - **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit.
 - **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `clanker-audit-<instance>-<yyyy-mm-dd>.md`.
@@ -89,6 +89,28 @@ The secrets test reads every file under `scan_paths` (or `app_dirs`) and looks f
 - **Release copies are reported once.** The same file in several checkouts such as `src/market-<sha>/` is reported for the newest copy, with "Also in N older copies". A low finding lists the old release folders (all but the one an `app_dirs` entry points into, or else the newest) so you can remove them. The audit never deletes them.
 
 The finding only ever shows the first few characters of a match.
+
+## What the hidden-footholds test looks for
+
+The persistence test ("Hidden footholds") is read-only and local. It looks where an attacker leaves a way back in:
+
+- `/etc/ld.so.preload` with any entry (high).
+- Cron jobs in `/etc/crontab`, `/etc/cron.*` and `/var/spool/cron` that run from `/tmp`, `/dev/shm` or `/var/tmp`, or pipe `curl`/`wget` into a shell.
+- systemd services and timers in `/etc/systemd/system` and `~/.config/systemd/user` whose `ExecStart` is in a temp folder, pipes a download into a shell, or sits in a hidden folder. Toolchain folders such as `~/.bun`, `~/.nvm`, `~/.local` and `~/.cargo` are allowed.
+- `authorized_keys` for root and every `/home` user: the number of keys and their SHA256 fingerprints, `command=` (medium) and `from=` (info) options, and files that changed since the last accepted baseline.
+- Shell startup files (`/etc/profile.d`, `~/.bashrc`, `~/.profile`) that pipe a download or `base64 -d` into a shell, or set `LD_PRELOAD`.
+- PAM: `pam_exec` lines, and modules in `/etc/pam.d` that no package owns (`dpkg -S`; skipped when dpkg isn't there).
+- A second UID 0 account, and new accounts with a login shell.
+- `.php` and `.jsp` files under `/var/www`, `/srv/www`, `/srv/http` and `/usr/share/nginx/html`.
+- Wiped logs: `auth.log` or `wtmp` missing or empty, and `.bash_history` linked to `/dev/null`.
+
+Without root it checks what it can read and adds an info finding listing what it skipped. It shows at most the matching line, cut to 120 characters with secrets masked, and never key material. The first run records a baseline in the state folder; `--accept` refreshes it.
+
+## ATT&CK, D3FEND and OWASP tags
+
+Findings carry the MITRE ATT&CK technique or mitigation IDs they relate to (for example T1552.004 for a private key in a file, T1190 and M1037 for an open port), plus MITRE D3FEND and OWASP Top 10:2025 IDs where they fit. The .md export shows them as plain text, with ATT&CK IDs linked to their page on attack.mitre.org. The audit makes no network calls to MITRE and holds only the IDs and short names we wrote.
+
+MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 
 ## Check a site from outside
 
