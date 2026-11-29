@@ -691,3 +691,128 @@ class WebHeaders(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- 1.3.2 progress file
+
+def read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+PROGRESS_KEYS = {"run_id", "scope", "state", "started_at", "updated_at", "total", "done", "current_id", "current_name"}
+
+
+class ProgressFile(unittest.TestCase):
+    def test_path_defaults_next_to_publish(self):
+        self.assertEqual(ca.progress_path("/srv/data/ca/latest.json"), "/srv/data/ca/progress.json")
+        self.assertEqual(ca.progress_path("/srv/data/ca/outside.json", "/srv/data/ca/outside-progress.json"),
+                         "/srv/data/ca/outside-progress.json")
+        self.assertIsNone(ca.progress_path(None))
+
+    def test_steps_and_finish(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "progress.json")
+            t = [1000.0]
+            p = ca.Progress(path, "20261129-060000", 3, "full", clock=lambda: t[0])
+            p.start()
+            first = read_json(path)
+            self.assertEqual(first, {"run_id": "20261129-060000", "scope": "full", "state": "running", "started_at": 1000,
+                                     "updated_at": 1000, "total": 3, "done": 0, "current_id": None, "current_name": None})
+            t[0] = 1042.0
+            p.step(1, "deps", "App dependencies")
+            mid = read_json(path)
+            self.assertEqual((mid["done"], mid["current_id"], mid["current_name"], mid["updated_at"]),
+                             (1, "deps", "App dependencies", 1042))
+            p.finish()
+            end = read_json(path)
+            self.assertEqual((end["state"], end["done"], end["current_id"]), ("done", 3, None))
+            self.assertEqual(os.listdir(d), ["progress.json"])  # atomic: no .tmp left behind
+            self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o640")
+
+    def test_failed_keeps_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "progress.json")
+            p = ca.Progress(path, "r", 5, "full")
+            p.step(2, "secrets", "Secrets in plain text")
+            p.finish("failed")
+            data = read_json(path)
+            self.assertEqual((data["state"], data["done"]), ("failed", 2))
+
+    def test_write_errors_never_stop_the_audit(self):
+        with tempfile.TemporaryDirectory() as d:
+            blocker = os.path.join(d, "file")
+            open(blocker, "w").close()
+            p = ca.Progress(os.path.join(blocker, "progress.json"), "r", 1, "full")  # parent is a file
+            p.start()
+            p.finish()
+
+    def _main(self, argv, run_audit=None):
+        writes = []
+        real = ca.write_private
+
+        def spy(path, data, owner=None):
+            if path.endswith("progress.json"):
+                writes.append(json.loads(data))
+            real(path, data, owner)
+        patches = [mock.patch.object(ca, "write_private", spy), mock.patch.object(sys, "argv", ["clanker_audit.py"] + argv),
+                   mock.patch.object(ca, "STATE_DIR", ca.STATE_DIR), mock.patch.object(ca.signal, "signal")]
+        if run_audit:
+            patches.append(mock.patch.object(ca, "run_audit", run_audit))
+        for p in patches:
+            p.start()
+        try:
+            code = ca.main()
+        finally:
+            for p in reversed(patches):
+                p.stop()
+        return code, writes
+
+    def test_main_writes_progress_before_each_test_and_done_last(self):
+        fake = [("alpha", lambda ctx: ([ca.F("high", "Leaked " + "nsec1" + "q" * 58, "secret detail")], {}), "Alpha", "Host",
+                 "x", 1, 1, 90, 0.1, ""),
+                ("beta", lambda ctx: ([], {}), "Beta check", "Host", "x", 1, 1, 90, 0.1, "")]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ca, "TESTS", fake):
+            pub = os.path.join(d, "pub", "latest.json")
+            code, writes = self._main(["--state", os.path.join(d, "state"), "--publish", pub, "--quiet"])
+            self.assertIn(code, (0, 1, 2))
+            self.assertEqual([(w["state"], w["done"], w["current_id"]) for w in writes],
+                             [("running", 0, None), ("running", 0, "alpha"), ("running", 1, "beta"), ("done", 2, None)])
+            for w in writes:
+                self.assertEqual(set(w), PROGRESS_KEYS)
+            with open(os.path.join(d, "pub", "progress.json")) as f:
+                text = f.read()
+            self.assertNotIn("nsec1", text)
+            self.assertNotIn("Leaked", text)
+            report = read_json(pub)
+            self.assertEqual(writes[-1]["run_id"], report["run_id"])
+            self.assertEqual(writes[-1]["total"], 2)
+
+    def test_main_marks_a_crash_failed(self):
+        def boom(cfg, only=None, quiet=False, progress=None):
+            progress(0, "ports", "Open ports")
+            raise RuntimeError("disk on fire")
+        with tempfile.TemporaryDirectory() as d:
+            pub = os.path.join(d, "latest.json")
+            with self.assertRaises(RuntimeError):
+                self._main(["--state", d, "--publish", pub, "--only", "ports", "--quiet"], run_audit=boom)
+            data = read_json(os.path.join(d, "progress.json"))
+            self.assertEqual((data["state"], data["done"], data["total"]), ("failed", 0, 1))
+            self.assertFalse(os.path.exists(pub))
+
+    def test_custom_progress_path_for_outside(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ca, "TESTS", [
+                ("tls", lambda ctx: ([], {}), "TLS certificates", "Web", "x", 1, 1, 90, 0.1, "")]):
+            pub = os.path.join(d, "outside.json")
+            prog = os.path.join(d, "outside-progress.json")
+            with mock.patch.object(ca, "reckless_outside_config", lambda domain, cfg: None):
+                self._main(["--outside", "shop.example", "--state", d, "--publish", pub, "--progress", prog, "--quiet"])
+            data = read_json(prog)
+            self.assertEqual((data["scope"], data["state"], data["total"]), ("outside", "done", 1))
+            self.assertFalse(os.path.exists(os.path.join(d, "progress.json")))
+
+    def test_no_progress_without_publish(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ca, "TESTS", [
+                ("beta", lambda ctx: ([], {}), "Beta", "Host", "x", 1, 1, 90, 0.1, "")]):
+            _, writes = self._main(["--state", d, "--quiet"])
+            self.assertEqual(writes, [])

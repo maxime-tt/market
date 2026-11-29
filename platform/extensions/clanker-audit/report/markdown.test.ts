@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attackUrl, markdownFilename, redact, reportToMarkdown } from './markdown.js'
+import { attackUrl, jsonFilename, markdownFilename, redact, reportToMarkdown } from './markdown.js'
 
 /** A trimmed copy of a real server report (reckless.plebeian.app, 27 Nov 2026); its secrets were already masked. */
 const sample = () => JSON.parse(readFileSync(join(import.meta.dir, '__fixtures__', 'clanker-audit-sample.json'), 'utf8'))
@@ -110,5 +110,13 @@ describe('reportToMarkdown', () => {
 	test('names the file after the instance and run date', () => {
 		expect(markdownFilename(sample())).toBe('clanker-audit-reckless.plebeian.app-2026-11-27.md')
 		expect(markdownFilename({ instance: 'My Shop!', time: '2026-01-02T03:04:05Z' })).toBe('clanker-audit-my-shop-2026-01-02.md')
+	})
+
+	test('names the .json the same way, with -outside for outside-in reports', () => {
+		expect(jsonFilename(sample())).toBe('clanker-audit-reckless.plebeian.app-2026-11-27.json')
+		const outside = { instance: 'shop.example.com', time: '2026-11-20T09:00:00+00:00', scope: 'outside' }
+		expect(jsonFilename(outside)).toBe('clanker-audit-shop.example.com-2026-11-20-outside.json')
+		expect(markdownFilename(outside)).toBe('clanker-audit-shop.example.com-2026-11-20-outside.md')
+		expect(jsonFilename({ instance: 'x', time: 1795910400 })).toBe('clanker-audit-x-2026-11-29.json')
 	})
 })

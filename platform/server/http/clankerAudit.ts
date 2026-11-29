@@ -14,6 +14,11 @@
  *   itself, right after the plugin is added and on every "Run now". It writes
  *   `outside.json` next to the full report.
  *
+ * While either runs, the script keeps a small progress file next to its
+ * report (`progress.json`, `outside-progress.json`): counts, the current
+ * test's name and a state, never findings. The status route passes it on so
+ * the page can show a progress bar.
+ *
  * The routes only exist for a site that has added the plugin in the Workshop
  * (its app settings list it); otherwise they answer 404. They also need a
  * NIP-98 signature from an admin or the owner: the report describes the
@@ -36,11 +41,21 @@ export interface ClankerAuditPaths {
 	flag: string
 	outside: string
 	outsideState: string
+	/** The full audit's live progress (the script writes it next to `report`). */
+	progress: string
+	outsideProgress: string
 }
 
 export function clankerAuditPaths(file = process.env.CLANKER_AUDIT_FILE || './data/clanker-audit/latest.json'): ClankerAuditPaths {
 	const dir = dirname(file)
-	return { report: file, flag: join(dir, 'run-requested'), outside: join(dir, 'outside.json'), outsideState: join(dir, 'outside-state') }
+	return {
+		report: file,
+		flag: join(dir, 'run-requested'),
+		outside: join(dir, 'outside.json'),
+		outsideState: join(dir, 'outside-state'),
+		progress: join(dir, 'progress.json'),
+		outsideProgress: join(dir, 'outside-progress.json'),
+	}
 }
 
 const SCRIPT = join(import.meta.dir, '../../extensions/clanker-audit/clanker_audit.py')
@@ -65,9 +80,26 @@ export function outsideDomain(siteUrl: string | undefined, host: string | null):
 /** Runs the script's outside-in check; resolves with its exit code (0 pass, 1 warn, 2 fail). */
 export type OutsideRunner = (domain: string, paths: ClankerAuditPaths) => Promise<number>
 
+/** The outside-in command: its own report, state and progress file, so it never touches the full audit's. */
+export function outsideArgs(domain: string, paths: ClankerAuditPaths): string[] {
+	return [
+		'python3',
+		SCRIPT,
+		'--outside',
+		domain,
+		'--state',
+		paths.outsideState,
+		'--publish',
+		paths.outside,
+		'--progress',
+		paths.outsideProgress,
+		'--quiet',
+	]
+}
+
 const spawnOutside: OutsideRunner = async (domain, paths) => {
 	mkdirSync(paths.outsideState, { recursive: true })
-	const child = Bun.spawn(['python3', SCRIPT, '--outside', domain, '--state', paths.outsideState, '--publish', paths.outside, '--quiet'], {
+	const child = Bun.spawn(outsideArgs(domain, paths), {
 		stdout: 'ignore',
 		stderr: 'pipe',
 		env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '/tmp', LANG: 'C.UTF-8' },
@@ -107,6 +139,48 @@ function mtimeSeconds(path: string): number | null {
 		return Math.floor(statSync(path).mtimeMs / 1000)
 	} catch {
 		return null
+	}
+}
+
+/** A run with no progress update for this long has died (the script writes after every test). */
+export const PROGRESS_STALE_SECONDS = 600
+
+export interface ClankerAuditProgress {
+	runId: string
+	state: 'running' | 'done' | 'failed'
+	startedAt: number
+	updatedAt: number
+	total: number
+	done: number
+	currentId: string | null
+	currentName: string | null
+	/** Still "running" but silent for over PROGRESS_STALE_SECONDS: the run crashed or was killed. */
+	stale: boolean
+}
+
+const int = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
+const str = (v: unknown, pattern: RegExp): string | null => (typeof v === 'string' && pattern.test(v) ? v : null)
+
+/** The script's progress file, reduced to known fields (anything else in it is dropped), or null. */
+export function readProgress(path: string, now = Math.floor(Date.now() / 1000)): ClankerAuditProgress | null {
+	const raw = readJson(path)
+	if (!raw || typeof raw !== 'object') return null
+	const p = raw as Record<string, unknown>
+	const state = p.state === 'running' || p.state === 'done' || p.state === 'failed' ? p.state : null
+	const startedAt = int(p.started_at)
+	const total = int(p.total)
+	if (!state || startedAt == null || total == null) return null
+	const updatedAt = int(p.updated_at) ?? startedAt
+	return {
+		runId: str(p.run_id, /^[\w-]{1,40}$/) ?? '',
+		state,
+		startedAt,
+		updatedAt,
+		total,
+		done: Math.min(int(p.done) ?? 0, total),
+		currentId: str(p.current_id, /^[a-z0-9_-]{1,32}$/),
+		currentName: str(p.current_name, /^[^\n<>]{1,60}$/),
+		stale: state === 'running' && now - updatedAt > PROGRESS_STALE_SECONDS,
 	}
 }
 
@@ -158,6 +232,7 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 				const denied = guard(request)
 				if (denied) return denied
 				const p = paths()
+				const now = Math.floor(Date.now() / 1000)
 				return Response.json(
 					{
 						report: readJson(p.report),
@@ -166,7 +241,9 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 						outsideRunning: outside.running,
 						outsideStartedAt: outside.startedAt,
 						outsideError: outside.lastError,
-						now: Math.floor(Date.now() / 1000),
+						progress: readProgress(p.progress, now),
+						outsideProgress: readProgress(p.outsideProgress, now),
+						now,
 					},
 					{ headers: { 'cache-control': 'no-store' } },
 				)

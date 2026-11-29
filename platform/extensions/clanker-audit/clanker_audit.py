@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Clanker Audit v1.3.1: a weekly local security audit for a sovereign AI host.
+Clanker Audit v1.3.2: a weekly local security audit for a sovereign AI host.
 
 Part of the Clanker Audit plugin for Plebeian (platform/extensions/clanker-audit).
 
@@ -39,6 +39,7 @@ import platform
 import random
 import re
 import shutil
+import signal
 import tempfile
 import socket
 import ssl
@@ -60,7 +61,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 STATE_DIR = os.path.expanduser(os.environ.get("CLANKER_AUDIT_HOME", "~/.clanker-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -1873,13 +1874,18 @@ class Ctx:
         self.cfg, self.baseline, self.new_baseline = cfg, baseline, dict(baseline)
 
 
-def run_audit(cfg, only=None, quiet=False):
+def selected_tests(only=None):
+    return [t for t in TESTS if not only or t[0] in only]
+
+
+def run_audit(cfg, only=None, quiet=False, progress=None):
+    """Run the selected tests. `progress(done, test_id, name)` is called before each one."""
     baseline = load_json(os.path.join(STATE_DIR, "baseline.json"), {})
     ctx = Ctx(cfg, baseline)
     results = []
-    for tid, fn, name, cat, typ, inten, weight, exp_score, exp_s, purpose in TESTS:
-        if only and tid not in only:
-            continue
+    for tid, fn, name, cat, typ, inten, weight, exp_score, exp_s, purpose in selected_tests(only):
+        if progress:
+            progress(len(results), tid, name)
         if not quiet:
             print(f"  · {name:<26}", end="", flush=True)
         t0 = time.perf_counter()
@@ -2549,6 +2555,54 @@ def write_private(path, data, owner=None):
     os.replace(tmp, path)
 
 
+PROGRESS_STALE_SECONDS = 600
+
+
+def progress_path(publish, progress=None):
+    """Where the live progress goes: --progress, or progress.json next to --publish (None without either)."""
+    if progress:
+        return progress
+    return os.path.join(os.path.dirname(publish) or ".", "progress.json") if publish else None
+
+
+class Progress:
+    """A small progress.json for the Security page while a run is going (1.3.2).
+
+    It only ever holds the run id, times, counts, the current test's id and
+    name, and the state (running, done or failed): never findings, paths or
+    secrets. Each write is atomic and owned like the published report. A file
+    still \"running\" with no update for PROGRESS_STALE_SECONDS means the run died.
+    Writing it never stops the audit.
+    """
+
+    def __init__(self, path, run_id, total, scope, owner=None, clock=time.time):
+        self.path, self.owner, self.clock = path, owner, clock
+        self.data = {"run_id": run_id, "scope": scope, "state": "running", "started_at": int(clock()),
+                     "updated_at": int(clock()), "total": total, "done": 0, "current_id": None, "current_name": None}
+
+    def _write(self):
+        if not self.path:
+            return
+        self.data["updated_at"] = int(self.clock())
+        try:
+            write_private(self.path, json.dumps(self.data), self.owner)
+        except (OSError, KeyError):  # KeyError: --publish-owner isn't a user here
+            pass
+
+    def start(self):
+        self._write()
+
+    def step(self, done, test_id, name):
+        self.data.update(done=done, current_id=test_id, current_name=name)
+        self._write()
+
+    def finish(self, state="done"):
+        if state == "done":
+            self.data["done"] = self.data["total"]
+        self.data.update(state=state, current_id=None, current_name=None)
+        self._write()
+
+
 def main():
     global STATE_DIR
     ap = argparse.ArgumentParser(description="Weekly local security audit with a visual report.")
@@ -2562,6 +2616,7 @@ def main():
     ap.add_argument("--outside", metavar="DOMAIN", help="outside-in checks only (TLS, web, Nostr) against DOMAIN")
     ap.add_argument("--publish", metavar="FILE", help="also write the report JSON (with history) here, e.g. for a dashboard")
     ap.add_argument("--publish-owner", metavar="USER", help="chown the published file to USER (when run as root)")
+    ap.add_argument("--progress", metavar="FILE", help="write live progress here (default progress.json next to --publish)")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
 
@@ -2609,8 +2664,24 @@ def main():
             print(f"Clanker Audit {VERSION} on {cfg['instance_name']}"
                   f"{'  (outside-in)' if a.outside else ('' if IS_ROOT else '  (not root: partial coverage)')}")
         history = load_json(hist_path, [])
+        ppath = progress_path(a.publish, a.progress)
+        if ppath:
+            progress = Progress(ppath, now.strftime("%Y%m%d-%H%M%S"), len(selected_tests(only)), scope, a.publish_owner)
+            progress.start()
+            # systemd stops a run with SIGTERM (e.g. TimeoutStartSec): mark it failed on the way out
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+            try:
+                return finish_run(a, cfg, scope, hist_path, now, history, *run_audit(cfg, only, a.quiet, progress.step),
+                                  progress=progress)
+            except BaseException:
+                progress.finish("failed")
+                raise
         results, ctx = run_audit(cfg, only, a.quiet)
+    return finish_run(a, cfg, scope, hist_path, now, history, results, ctx)
 
+
+def finish_run(a, cfg, scope, hist_path, now, history, results, ctx, progress=None):
+    """Score the results, write the reports and history, then mark the progress file done."""
     summ = summarise(results, history)
     payload = {"version": VERSION, "time": now.isoformat(), "instance": cfg["instance_name"], "summary": summ, "results": results}
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
@@ -2658,6 +2729,8 @@ def main():
             pass
     if a.publish:
         write_private(a.publish, json.dumps(payload, default=str), a.publish_owner)
+    if progress:  # after the report, so "done" always means the new report is there
+        progress.finish()
 
     if not a.quiet or summ["counts"]["fail"]:
         print(f"\nScore {summ['overall']} ({summ['grade']}) · {summ['counts']['pass']} pass, {summ['counts']['warn']} warn, "

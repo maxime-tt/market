@@ -3,7 +3,14 @@ import { mkdtempSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
-import { buildClankerAuditRoutes, clankerAuditPaths, outsideDomain } from './clankerAudit'
+import {
+	buildClankerAuditRoutes,
+	clankerAuditPaths,
+	outsideArgs,
+	outsideDomain,
+	readProgress,
+	PROGRESS_STALE_SECONDS,
+} from './clankerAudit'
 import { verifyNip98, NIP98_KIND } from './nip98'
 
 type Handler = (req: Request) => Response | Promise<Response>
@@ -135,6 +142,107 @@ describe('clanker audit routes', () => {
 		body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
 		expect(body.outsideRunning).toBe(false)
 		expect(body.outside).toEqual({ scope: 'outside', code: 1 })
+	})
+})
+
+describe('clanker audit progress', () => {
+	let dir: string
+	let routes: Record<string, Record<string, Handler>>
+	const now = () => Math.floor(Date.now() / 1000)
+	const progress = (over: Record<string, unknown> = {}) =>
+		JSON.stringify({
+			run_id: '20261129-060000',
+			scope: 'full',
+			state: 'running',
+			started_at: now() - 75,
+			updated_at: now() - 3,
+			total: 16,
+			done: 9,
+			current_id: 'secrets',
+			current_name: 'Secrets in plain text',
+			...over,
+		})
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'ca-progress-'))
+		routes = buildClankerAuditRoutes({
+			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+			isAdmin: (p) => p === pk,
+			isAdded: () => true,
+			siteUrl: () => 'https://shop.example.com',
+			runOutside: () => new Promise(() => {}),
+		}) as unknown as Record<string, Record<string, Handler>>
+	})
+	const get = (auth?: string) => routes['/api/admin/security'].GET(req('/api/admin/security', 'GET', auth))
+
+	test('progress files sit next to the report, one per kind of run', () => {
+		const p = clankerAuditPaths('/data/ca/latest.json')
+		expect(p.progress).toBe('/data/ca/progress.json')
+		expect(p.outsideProgress).toBe('/data/ca/outside-progress.json')
+		const args = outsideArgs('shop.example.com', p)
+		expect(args.slice(args.indexOf('--progress'), args.indexOf('--progress') + 2)).toEqual(['--progress', '/data/ca/outside-progress.json'])
+	})
+	test('null before any run', async () => {
+		const body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
+		expect(body.progress).toBeNull()
+		expect(body.outsideProgress).toBeNull()
+	})
+	test('serves the running test, count and times', async () => {
+		writeFileSync(join(dir, 'progress.json'), progress())
+		writeFileSync(
+			join(dir, 'outside-progress.json'),
+			progress({ scope: 'outside', total: 3, done: 1, current_id: 'web', current_name: 'Web exposure' }),
+		)
+		const body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
+		expect(body.progress).toMatchObject({
+			state: 'running',
+			total: 16,
+			done: 9,
+			currentId: 'secrets',
+			currentName: 'Secrets in plain text',
+			stale: false,
+		})
+		expect(body.progress.startedAt).toBe(now() - 75)
+		expect(body.outsideProgress).toMatchObject({ total: 3, done: 1, currentName: 'Web exposure' })
+	})
+	test('passes on only known fields', async () => {
+		writeFileSync(join(dir, 'progress.json'), progress({ findings: [{ title: 'nsec1…' }], current_name: '<img src=x>', done: 99 }))
+		const body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
+		expect(Object.keys(body.progress).sort()).toEqual([
+			'currentId',
+			'currentName',
+			'done',
+			'runId',
+			'stale',
+			'startedAt',
+			'state',
+			'total',
+			'updatedAt',
+		])
+		expect(body.progress.currentName).toBeNull()
+		expect(body.progress.done).toBe(16)
+		expect(JSON.stringify(body.progress)).not.toContain('nsec')
+	})
+	test('a running file with no update for over 10 minutes is stale', () => {
+		const path = join(dir, 'progress.json')
+		writeFileSync(path, progress({ updated_at: now() - PROGRESS_STALE_SECONDS - 1 }))
+		expect(readProgress(path)?.stale).toBe(true)
+		writeFileSync(path, progress({ updated_at: now() - PROGRESS_STALE_SECONDS + 30 }))
+		expect(readProgress(path)?.stale).toBe(false)
+		writeFileSync(path, progress({ state: 'done', updated_at: 1 }))
+		expect(readProgress(path)?.stale).toBe(false)
+	})
+	test('ignores a broken or partial file', () => {
+		const path = join(dir, 'progress.json')
+		writeFileSync(path, '{"state": "running"')
+		expect(readProgress(path)).toBeNull()
+		writeFileSync(path, JSON.stringify({ state: 'exploded', started_at: 1, total: 1 }))
+		expect(readProgress(path)).toBeNull()
+	})
+	test('needs an admin like the rest', async () => {
+		writeFileSync(join(dir, 'progress.json'), progress())
+		const res = await get(sign(`${base}/api/admin/security`, 'GET', { key: generateSecretKey() }))
+		expect(res.status).toBe(403)
+		expect(JSON.stringify(await res.json())).not.toContain('Secrets in plain text')
 	})
 })
 
