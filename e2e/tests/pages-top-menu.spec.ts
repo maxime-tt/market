@@ -10,6 +10,7 @@ test.use({ scenario: 'merchant', viewport: { width: 1400, height: 1000 } })
 test.describe('built-in pages in the top menu (ADR-0061)', () => {
 	test('the switch adds FAQs to a visitor’s menu and takes it off again', async ({ merchantPage: page, browser }) => {
 		await page.goto('/admin/pages')
+		await page.getByTestId('pages-view-list').click()
 		const faqs = page.locator('[data-row-key="built-in:faqs"]').getByTestId('site-page-menu')
 		await expect(faqs).toHaveAttribute('aria-checked', 'false', { timeout: 25_000 })
 		await faqs.click()

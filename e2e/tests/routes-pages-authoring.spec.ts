@@ -37,6 +37,7 @@ test.describe('pages and routes authoring', () => {
 
 		// ADR-0061: every page is listed — the homepage and the built-in pages
 		// even on a site with no custom pages — and Edit opens the editor.
+		await merchantPage.getByTestId('pages-view-list').click()
 		const list = merchantPage.getByTestId('site-pages')
 		await expect(list).toBeVisible({ timeout: 20_000 })
 		await expect(list.locator('[data-row-key="home"]')).toBeVisible()
@@ -52,6 +53,6 @@ test.describe('pages and routes authoring', () => {
 	test('the retired Routes screens land on Pages', async ({ merchantPage }) => {
 		await gotoAdminRoute(merchantPage, '/admin/routes/new')
 		await expect(merchantPage).toHaveURL(/\/admin\/pages$/, { timeout: 15_000 })
-		await expect(merchantPage.getByTestId('site-pages')).toBeVisible({ timeout: 20_000 })
+		await expect(merchantPage.getByTestId('site-map')).toBeVisible({ timeout: 20_000 })
 	})
 })

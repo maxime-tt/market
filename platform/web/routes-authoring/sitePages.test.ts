@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Binding } from '@platform/server/routes/routeFile'
 import type { TeamPage } from './pageListQuery'
+import { NO_LINKS } from './pageLinks'
 import { composeSitePages, countSitePages, filterSitePages, type SitePagesInput } from './sitePages'
 
 const ME = 'a'.repeat(64)
@@ -15,6 +16,7 @@ const teamPage = (over: Partial<TeamPage> = {}): TeamPage => ({
 	chrome: 'app' as TeamPage['chrome'],
 	updatedAt: 1_800_000_000,
 	eventId: 'e'.repeat(64),
+	links: NO_LINKS,
 	...over,
 })
 
@@ -80,10 +82,19 @@ describe('composeSitePages (ADR-0061)', () => {
 		expect(rows[0].byLabel).toBe(composeSitePages(input({ pages: [teamPage({ d: 'home', author: OTHER })] }))[0].byLabel)
 	})
 
-	test('a team page by someone else is listed, labelled, and not editable', () => {
+	test('a team page by someone else is listed, labelled, and opens as your copy', () => {
 		const rows = composeSitePages(input({ pages: [teamPage({ author: OTHER, d: 'tset', title: null })] }))
 		const row = rows.find((candidate) => candidate.key === `page:${OTHER}:tset`)
-		expect(row).toMatchObject({ name: 'tset', status: 'hidden', path: null, proposedPath: '/tset', canEdit: false, canToggleShown: true })
+		expect(row).toMatchObject({
+			name: 'tset',
+			status: 'hidden',
+			path: null,
+			proposedPath: '/tset',
+			canEdit: true,
+			editHref: `/admin/pages/tset?from=${OTHER}`,
+			canToggleShown: true,
+			showLabel: 'Show',
+		})
 		expect(row?.byLabel).not.toBeNull()
 	})
 
@@ -131,8 +142,60 @@ describe('composeSitePages (ADR-0061)', () => {
 				],
 			}),
 		)
-		expect(rows.find((row) => row.path === '/elsewhere')).toMatchObject({ kind: 'custom', canEdit: false })
-		expect(rows.find((row) => row.path === '/feed')).toMatchObject({ kind: 'custom', target: null, canToggleShown: true })
+		expect(rows.find((row) => row.path === '/elsewhere')).toMatchObject({ kind: 'custom', editHref: `/admin/pages/x?from=${OTHER}` })
+		expect(rows.find((row) => row.path === '/feed')).toMatchObject({
+			kind: 'custom',
+			target: null,
+			canEdit: false,
+			canToggleShown: true,
+			showLabel: 'Hide',
+			note: 'Made in the old Routes table',
+		})
+	})
+
+	test('every built-in page has Edit at its own address, and its settings when it has some', () => {
+		const rows = composeSitePages(input())
+		for (const row of rows.filter((candidate) => candidate.kind === 'built-in')) {
+			expect(row.canEdit).toBe(true)
+			expect(row.editHref).toBe(row.path === null ? null : `/admin/pages${row.path}`)
+			expect(row.canToggleShown).toBe(false)
+		}
+		expect(rows.find((row) => row.key === 'built-in:products')?.settings).toEqual({
+			label: 'Featured items',
+			href: '/admin/featured-items',
+		})
+		expect(rows.find((row) => row.key === 'built-in:workshop')?.settings).toEqual({ label: 'Plugins', href: '/admin/plugins' })
+	})
+
+	test('your own unbound page at a built-in name is your version, on the built-in row', () => {
+		const draft = composeSitePages(input({ pages: [teamPage({ d: 'faqs', title: 'FAQs', enabled: false })] }))
+		expect(draft.some((row) => row.key === `page:${ME}:faqs`)).toBe(false)
+		expect(draft.find((row) => row.key === 'built-in:faqs')).toMatchObject({
+			note: 'Your version is a draft',
+			canToggleShown: false,
+			target: { author: ME, d: 'faqs' },
+		})
+		const ready = composeSitePages(input({ pages: [teamPage({ d: 'faqs', title: 'FAQs' })] }))
+		expect(ready.find((row) => row.key === 'built-in:faqs')).toMatchObject({
+			note: 'Your version is ready',
+			canToggleShown: true,
+			showLabel: 'Use my version',
+		})
+	})
+
+	test("your copy of a teammate's shown page offers to take over the address", () => {
+		const rows = composeSitePages(
+			input({
+				pages: [teamPage({ author: OTHER, d: 'story' }), teamPage({ d: 'story' })],
+				bindings: [binding({ path: 'story', target: { type: 'page', author: OTHER, d: 'story' } })],
+			}),
+		)
+		expect(rows.find((row) => row.key === `page:${ME}:story`)).toMatchObject({
+			showLabel: 'Use my copy',
+			canToggleShown: true,
+			blockedNote: null,
+		})
+		expect(rows.find((row) => row.key === `page:${OTHER}:story`)).toMatchObject({ path: '/story', showLabel: 'Hide' })
 	})
 })
 

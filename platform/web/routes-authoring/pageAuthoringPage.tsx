@@ -21,6 +21,9 @@ import { useTeamPages } from './pageListQuery'
 import { defaultNavLabel, hideIntent, menuIntent, nextNavOrder, showIntent, validateNavLabel } from './pageAddress'
 import { composeSitePages, countSitePages, filterSitePages, type SitePagesFilter } from './sitePages'
 import { useSiteMenu } from './useSiteMenu'
+import { composeSiteMap, footerSitePaths, linksOf, type SiteMapNode } from './siteMap'
+import type { PageLinks } from './pageLinks'
+import { PagesViewToggle, SiteMapLegend, SiteMapView, type SiteMapPanelView } from '@ui/settings/site-map-views'
 import { instanceHomeAuthors } from '@platform/web/storefront/instanceHomePage'
 import { navItems } from '@platform/web/layout/navItems'
 import { usePublishRouteIntent, useRouteTable } from './routeTableQuery'
@@ -92,10 +95,84 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 	)
 	const rowByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows])
 	const visible = useMemo(() => filterSitePages(rows, filter, query), [rows, filter, query])
-	const menuLabels = useMemo(
-		() => navItems(config?.appSettings?.showNostrLink, bindings, config?.appSettings?.menuBuiltIns).map((entry) => entry.label),
+
+	const [view, setView] = useState<'map' | 'list'>('map')
+	const [selectedKey, setSelectedKey] = useState<string | null>(null)
+	const menuEntries = useMemo(
+		() => navItems(config?.appSettings?.showNostrLink, bindings, config?.appSettings?.menuBuiltIns),
 		[config?.appSettings?.showNostrLink, config?.appSettings?.menuBuiltIns, bindings],
 	)
+	const menuLabels = useMemo(() => menuEntries.map((entry) => entry.label), [menuEntries])
+	const siteMap = useMemo(() => {
+		const links = new Map<string, PageLinks>()
+		for (const page of pages.data?.pages ?? []) links.set(`${page.author}:${page.d}`, page.links)
+		return composeSiteMap({
+			rows,
+			menuPaths: menuEntries.map((entry) => (entry.kind === 'route' ? entry.to : entry.href)),
+			footerPaths: footerSitePaths(config?.termsUrl, typeof location === 'undefined' ? undefined : location.origin),
+			links,
+		})
+	}, [rows, menuEntries, pages.data, config?.termsUrl])
+	const mapView = useMemo(() => {
+		const level = new Map<string, number>()
+		siteMap.levels.forEach((nodes, depth) => {
+			for (const node of nodes) level.set(node.key, depth)
+		})
+		const strength = { menu: 0, footer: 1, builtIn: 2, content: 3 } as const
+		const best = new Map<string, (typeof siteMap.edges)[number]>()
+		for (const edge of siteMap.edges) {
+			const a = level.get(edge.from)
+			const b = level.get(edge.to)
+			// Draw only downward links: an upward or sideways link would cross
+			// the map; the side panel still lists it.
+			if (a === undefined || b === undefined || b <= a) continue
+			const id = `${edge.from}>${edge.to}`
+			const seen = best.get(id)
+			if (!seen || strength[edge.kind] < strength[seen.kind]) best.set(id, edge)
+		}
+		const toView = (node: SiteMapNode) => {
+			const row = node.rowKey ? rowByKey.get(node.rowKey) : undefined
+			return {
+				key: node.key,
+				kind: node.kind,
+				name: node.name,
+				path: node.path ?? row?.proposedPath ?? null,
+				status: node.status,
+				canEdit: Boolean(row?.canEdit && row.editHref),
+				canAddToMenu: Boolean(row && (row.menu.state === 'off' || (row.menu.state === 'unavailable' && row.canToggleShown))),
+			}
+		}
+		return {
+			levels: siteMap.levels.map((nodes) => nodes.map(toView)),
+			edges: [...best.values()],
+			unlinked: siteMap.unlinked.map(toView),
+		}
+	}, [siteMap, rowByKey])
+	const nameOf = useCallback(
+		(key: string) => siteMap.levels.flat().find((node) => node.key === key)?.name ?? rowByKey.get(key)?.name ?? key,
+		[siteMap, rowByKey],
+	)
+	const selected = useMemo((): SiteMapPanelView | null => {
+		if (!selectedKey) return null
+		const node = [...siteMap.levels.flat(), ...siteMap.unlinked].find((candidate) => candidate.key === selectedKey)
+		if (!node) return null
+		const row = node.rowKey ? rowByKey.get(node.rowKey) : undefined
+		const { from, to } = linksOf(siteMap, node.key)
+		return {
+			key: node.key,
+			name: node.name,
+			path: node.path ?? row?.proposedPath ?? null,
+			kind: node.kind,
+			status: node.status,
+			from: from.map((edge) => ({ name: nameOf(edge.from), kind: edge.kind })),
+			to: to.map((edge) => ({ name: nameOf(edge.to), kind: edge.kind })),
+			inMenu: !row || row.menu.state === 'fixed' ? null : row.menu.state === 'on',
+			canEdit: Boolean(row?.canEdit && row.editHref),
+			editNote: row?.editNote ?? null,
+			settings: row?.settings ?? null,
+			note: row?.note ?? row?.blockedNote ?? (node.kind === 'group' ? 'One page per item, made for you' : null),
+		}
+	}, [selectedKey, siteMap, rowByKey, nameOf])
 
 	const run = useCallback(async (key: string, work: () => Promise<unknown>, done: string) => {
 		setPendingKey(key)
@@ -125,6 +202,14 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 			void navigate({ to: '/admin/pages/$d', params: { d: target } })
 		},
 		[navigate],
+	)
+
+	const editRow = useCallback(
+		(key: string) => {
+			const href = rowByKey.get(key)?.editHref
+			if (href) void navigate({ href })
+		},
+		[rowByKey, navigate],
 	)
 
 	const create = useCallback(() => {
@@ -183,6 +268,32 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 		[rowByKey, write],
 	)
 
+	// "Add to menu" from the map's tray: a custom page not shown yet is shown
+	// at its own address first, then pinned (ADR-0061 §8).
+	const onAddToMenu = useCallback(
+		(key: string) => {
+			const row = rowByKey.get(key)
+			if (!row) return
+			if (row.builtIn || row.path) {
+				onMenuChange(row, true)
+				return
+			}
+			if (!row.target) return
+			const target = row.target
+			void run(
+				row.key,
+				async () => {
+					await publish.mutateAsync(showIntent(target.author, target.d))
+					await publish.mutateAsync(
+						menuIntent(target.d, target.author, target.d, { label: defaultNavLabel(target), order: nextNavOrder(bindings) }),
+					)
+				},
+				'Added to the top menu',
+			)
+		},
+		[rowByKey, onMenuChange, run, publish, bindings],
+	)
+
 	if (isLoadingAdmin) return <SettingsLoadingSkeleton />
 
 	if (!amIAdmin) {
@@ -210,7 +321,12 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 					}}
 				/>
 
-				<SiteMenuPreview labels={menuLabels} />
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<PagesViewToggle view={view} onChange={setView} />
+					{view === 'map' && <SiteMapLegend />}
+				</div>
+
+				{view === 'list' && <SiteMenuPreview labels={menuLabels} />}
 
 				{/* A failed relay read still lists the built-in pages and Home: they
 				    do not come from the relay, so the site never looks empty. */}
@@ -222,6 +338,17 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 				)}
 				{pages.isLoading || table.isLoading ? (
 					<PagesLoading />
+				) : view === 'map' ? (
+					<SiteMapView
+						levels={mapView.levels}
+						edges={mapView.edges}
+						unlinked={mapView.unlinked}
+						selected={selected}
+						pendingKey={pendingKey ?? (siteMenu.busy ? `built-in:${siteMenu.busy}` : null)}
+						onSelect={setSelectedKey}
+						onEdit={editRow}
+						onAddToMenu={onAddToMenu}
+					/>
 				) : (
 					<SitePagesTable
 						rows={visible}
@@ -229,7 +356,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 						onMenuChange={onMenuChange}
 						onMenuLabelSave={onMenuLabelSave}
 						onShownChange={onShownChange}
-						onEdit={(row) => openPage(rowByKey.get(row.key)?.target?.d ?? 'home')}
+						onEdit={(row) => editRow(row.key)}
 						footer={dropped > 0 ? `${dropped} older ${dropped === 1 ? 'page is' : 'pages are'} not listed.` : null}
 					/>
 				)}
@@ -246,7 +373,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 }
 
 /** `/admin/pages/$d` — the same editor, at this page's address. */
-export function PageEditorPage({ d }: { d: string }) {
+export function PageEditorPage({ d, from }: { d: string; from?: string }) {
 	useDashboardTitle(`Page: ${d}`)
 
 	const { data: config } = useConfigQuery()
@@ -271,5 +398,19 @@ export function PageEditorPage({ d }: { d: string }) {
 
 	if (!currentUserPubkey) return <LoadingState className="p-8" label="Loading your account…" />
 
-	return <StorefrontBuilder pubkey={currentUserPubkey} dTag={d} />
+	const fromTeammate = from && from !== currentUserPubkey ? from : undefined
+	return (
+		<>
+			{fromTeammate && (
+				<p
+					className="border-border-default border-b bg-info-muted px-4 py-2 text-info-muted-foreground text-sm"
+					data-testid="page-copy-notice"
+				>
+					Starting from {fromTeammate === config?.appPublicKey ? 'the app key' : 'a teammate'}&rsquo;s page. Publishing saves your own copy;
+					theirs is not changed. Use &ldquo;Use my copy&rdquo; on Pages to show yours at /{d}.
+				</p>
+			)}
+			<StorefrontBuilder pubkey={currentUserPubkey} dTag={d} seedFrom={fromTeammate} />
+		</>
+	)
 }

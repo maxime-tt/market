@@ -30,6 +30,10 @@ export interface SitePageRowView {
 	menuLabel: string | null
 	canEdit: boolean
 	canToggleShown: boolean
+	showLabel: 'Show' | 'Hide' | 'Use my version' | 'Use my copy'
+	editNote: string | null
+	settings: { label: string; href: string } | null
+	note: string | null
 }
 
 export type SitePagesFilterView = 'all' | 'built-in' | 'custom' | 'menu'
@@ -214,6 +218,7 @@ function SitePageRowItem({
 				<span className={cn('size-2 rounded-full', STATUS_DOT[row.status])} aria-hidden="true" />
 				{STATUS_TEXT[row.status]}
 				{row.blockedNote && <span className="text-text-mid text-xs">· {row.blockedNote}</span>}
+				{row.note && <span className="text-text-mid text-xs">· {row.note}</span>}
 			</span>
 
 			<MenuCell row={row} pending={pending} onMenuChange={onMenuChange} onMenuLabelSave={onMenuLabelSave} />
@@ -224,15 +229,29 @@ function SitePageRowItem({
 						variant="outline"
 						size="sm"
 						disabled={pending}
-						onClick={() => onShownChange(row, row.status !== 'live')}
+						onClick={() => onShownChange(row, row.showLabel !== 'Hide')}
 						data-testid="site-page-show"
 					>
-						{row.status === 'live' ? 'Hide' : 'Show'}
+						{row.showLabel}
 					</Button>
 				)}
 				{row.canEdit && (
-					<Button variant="outline" size="sm" disabled={pending} onClick={() => onEdit(row)} data-testid="site-page-edit">
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={pending}
+						onClick={() => onEdit(row)}
+						title={row.editNote ?? undefined}
+						data-testid="site-page-edit"
+					>
 						Edit
+					</Button>
+				)}
+				{row.settings && (
+					<Button variant="ghost" size="sm" asChild>
+						<a href={row.settings.href} data-testid="site-page-settings">
+							{row.settings.label}
+						</a>
 					</Button>
 				)}
 				{row.status === 'live' && row.path && (

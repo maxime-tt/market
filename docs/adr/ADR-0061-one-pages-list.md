@@ -66,6 +66,34 @@ needed for anything Pages can now do.
 7. **No drag-to-reorder in this change.** The menu order is the order pages
    were switched on (built-ins), then pinned pages by `nav.order`. The
    preview strip is read-only.
+8. **Pages opens on a site map; the list is the other view.** The map is
+   found, not authored — there is no "connect pages" step. Links come from:
+   the top menu (Home, via the logo, to each menu entry, in order); the
+   footer's own site links (`/faqs`, and the terms page when it is on this
+   site); every link inside a team page's blocks (`href`, `ctaHref`,
+   `linkHref`, link lists and links written in text), keeping only paths on
+   this site; product and auction blocks (to "Product pages" / "Auction
+   lots"); and the built-in item pages under Products, Auctions and Posts.
+   Levels are a walk out from Home, so a page sits at the fewest clicks it
+   takes to reach. Only downward links are drawn; upward and sideways links
+   are listed in the side panel ("Linked from" / "Links to"), so the map
+   never tangles. A page no walk reaches sits in a "Not linked from anywhere"
+   tray with Edit and an "Add to menu" button (a custom page not shown yet is
+   shown at its own name first). Drag-to-menu is later. Pure, tested
+   (`siteMap.ts`, `pageLinks.ts`).
+9. **Every page has Edit.**
+   - Your page opens as it is.
+   - A teammate's page opens the editor seeded from theirs
+     (`/admin/pages/<d>?from=<hex>`); publishing signs your own copy and
+     never touches theirs. When their copy holds the address, your row
+     offers "Use my copy", which points the address at yours.
+   - A built-in page opens your own version at the same address
+     (`/admin/pages/<name>`): compiled-in names are bindable (ADR-0046
+     `replacesBuiltIn`), so "Use my version" shows it there in place of the
+     built-in, and Hide gives the built-in back. Until then your unpublished
+     or unshown version sits on the built-in row as a note, not a second row.
+   - Built-in pages with their own settings link to them: Products to
+     Featured items, Workshop to Plugins.
 
 ## Consequences
 

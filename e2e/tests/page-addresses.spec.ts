@@ -80,7 +80,10 @@ test.describe('page addresses on Pages (ADR-0046)', () => {
 		const sidebar = page.locator('nav, aside').filter({ hasText: 'Site homepage' }).first()
 		await expect(sidebar.getByRole('link', { name: /^🧭?\s*Routes$/ })).toHaveCount(0)
 
-		// ADR-0061: one list of every page. Built-in pages are rows too.
+		// ADR-0061: one list of every page. Built-in pages are rows too. The
+		// site map is the default view; the list is one click away.
+		await expect(page.getByTestId('site-map')).toBeVisible({ timeout: 25_000 })
+		await page.getByTestId('pages-view-list').click()
 		const list = page.getByTestId('site-pages')
 		await expect(list).toBeVisible({ timeout: 25_000 })
 		await expect(list.locator('[data-row-key="built-in:products"]')).toBeVisible()

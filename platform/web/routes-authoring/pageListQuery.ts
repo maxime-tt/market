@@ -1,4 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
+import { extractPageLinks, type PageLinks } from './pageLinks'
 import type { NostrEventLike } from '@sdk/core'
 import { storefrontKeys } from '@sdk/core/query/queryKeyFactory'
 import { isValidHexKey } from '@sdk/core/utils/utils'
@@ -152,6 +153,8 @@ export function useMyPages(pubkey: string | undefined) {
 /** One page in the team list: an `AuthorPage` plus whose key signed it. */
 export interface TeamPage extends AuthorPage {
 	author: string
+	/** The links the page makes into the site, for the site map (ADR-0061 §8). */
+	links: PageLinks
 }
 
 /**
@@ -188,6 +191,7 @@ export async function fetchTeamPages(authors: readonly string[]): Promise<{ page
 		if (!winner) continue
 		const document = parseStorefrontPage(winner.content).page
 		pages.push({
+			links: extractPageLinks(document, typeof location === 'undefined' ? undefined : location.origin),
 			author: winner.pubkey,
 			d: pageD(winner) ?? '',
 			title: winner.tags.find((tag) => tag[0] === 'title')?.[1] ?? null,

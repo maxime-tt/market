@@ -52,11 +52,35 @@ export interface SitePageRow {
 	target: { author: string; d: string; title: string | null } | null
 	/** Built-in page only: what its menu switch writes. */
 	builtIn: BuiltInMenuKey | null
-	/** The page editor can open it: it is the signed-in admin's own page. */
+	/**
+	 * Where Edit goes (ADR-0061 §9). Every page has one: your own page opens
+	 * as it is; a teammate's opens seeded from theirs (`?from=`) and publishes
+	 * your copy; a built-in page opens your own version at its address.
+	 * Null only for a series or renderer address, which is not a page.
+	 */
+	editHref: string | null
+	/** What Edit does, when it is not just "edit this page". */
+	editNote: string | null
+	/** The page's settings screen, for a built-in page that has one. */
+	settings: { label: string; href: string } | null
+	/** The page editor can open it. */
 	canEdit: boolean
-	/** Show / Hide is offered: a custom page with an address it may take or already has. */
+	/** The show button is offered; `showLabel` says what it does. */
 	canToggleShown: boolean
+	showLabel: 'Show' | 'Hide' | 'Use my version' | 'Use my copy'
+	/** One line of extra context (e.g. "Your version is a draft"). */
+	note: string | null
+	/** Custom page only: the `author:d` its links are keyed by in the team read. */
+	linksKey: string | null
 }
+
+/** Built-in pages with their own settings screen in the admin. */
+const BUILT_IN_SETTINGS: Partial<Record<MenuBuiltInName, { label: string; href: string }>> = {
+	products: { label: 'Featured items', href: '/admin/featured-items' },
+	workshop: { label: 'Plugins', href: '/admin/plugins' },
+}
+
+const editHrefFor = (d: string, author: string, me: string) => (author === me ? `/admin/pages/${d}` : `/admin/pages/${d}?from=${author}`)
 
 /** The built-in pages the list shows, in the order a fresh site's menu uses. */
 const BUILT_IN_ORDER: readonly (MenuBuiltInName | 'nostr')[] = [
@@ -118,9 +142,16 @@ export function composeSitePages(input: SitePagesInput): SitePageRow[] {
 		menuLabel: null,
 		target: liveHome ? { author: liveHome.author, d: HOME_PAGE_D_TAG, title: liveHome.title } : null,
 		builtIn: null,
-		// Edit opens the signed-in admin's own `home`; publishing it makes it the newest.
+		// Edit opens the newest team `home` (the builder already seeds from it);
+		// publishing makes the signed-in admin's copy the newest.
+		editHref: '/admin/pages/home',
+		editNote: null,
+		settings: null,
 		canEdit: true,
 		canToggleShown: false,
+		showLabel: 'Show',
+		note: null,
+		linksKey: liveHome ? `${liveHome.author}:${HOME_PAGE_D_TAG}` : null,
 	})
 
 	// Built-in pages. A custom page bound at a built-in's name replaces it, so
@@ -135,9 +166,17 @@ export function composeSitePages(input: SitePagesInput): SitePageRow[] {
 		if (bi >= 0) return 1
 		return BUILT_IN_ORDER.indexOf(a) - BUILT_IN_ORDER.indexOf(b)
 	})
+	// Your own unbound page at a built-in's name is your version of it: it sits
+	// on the built-in row (Edit, Use my version), not as a second row.
+	const myVersions = new Map<string, TeamPage>()
+	for (const page of pages) {
+		if (page.author === me && (BUILT_IN_ORDER as readonly string[]).includes(page.d) && !boundPaths.has(page.d))
+			myVersions.set(page.d, page)
+	}
 	for (const name of builtIns) {
 		const label = name === 'nostr' ? 'Nostr' : BUILT_IN_NAV_ITEMS[name].label
 		if (boundPaths.has(name)) continue
+		const mine = myVersions.get(name)
 		rows.push({
 			key: `built-in:${name}`,
 			kind: 'built-in',
@@ -151,21 +190,44 @@ export function composeSitePages(input: SitePagesInput): SitePageRow[] {
 			menuLabel: null,
 			target: null,
 			builtIn: name === 'nostr' ? { kind: 'nostr' } : { kind: 'builtIn', name },
-			canEdit: false,
-			canToggleShown: false,
+			editHref: `/admin/pages/${name}`,
+			editNote: mine ? 'Edit your version of this page' : 'Start your own version of this page at the same address',
+			settings: name === 'nostr' ? null : (BUILT_IN_SETTINGS[name] ?? null),
+			canEdit: true,
+			canToggleShown: Boolean(mine?.enabled),
+			showLabel: 'Use my version',
+			note: mine ? (mine.enabled ? 'Your version is ready' : 'Your version is a draft') : null,
+			linksKey: null,
 		})
+		if (mine) rows[rows.length - 1].target = { author: me, d: name, title: mine.title }
 	}
 
 	// Custom pages: every team page, then any page a binding shows that the team
 	// read did not return (another author's page, bound in the old Routes table).
 	const seen = new Set<string>()
 	const custom: SitePageRow[] = []
+	const teamAuthors = new Set(pages.map((page) => page.author))
 	for (const page of pages) {
 		if (page.d === HOME_PAGE_D_TAG || page.d === STOREFRONT_PAGE_D_TAG) continue
 		seen.add(`${page.author}:${page.d}`)
+		if (page.author === me && myVersions.has(page.d)) continue
 		const address = describePageAddress({ author: page.author, d: page.d, enabled: page.enabled }, bindings)
 		const shown = address.kind === 'shown'
-		const blocked = address.kind === 'unpublished' || address.kind === 'taken' || address.kind === 'reserved' ? address.kind : null
+		// Your copy of a teammate's page whose address shows theirs: offer to
+		// point the address at yours instead.
+		const holder = address.kind === 'taken' ? bindings.find((binding) => binding.path === page.d)?.target : undefined
+		const swap =
+			address.kind === 'taken' &&
+			page.author === me &&
+			page.enabled &&
+			holder?.type === 'page' &&
+			holder.d === page.d &&
+			teamAuthors.has(holder.author)
+		const blocked = swap
+			? null
+			: address.kind === 'unpublished' || address.kind === 'taken' || address.kind === 'reserved'
+				? address.kind
+				: null
 		custom.push({
 			key: `page:${page.author}:${page.d}`,
 			kind: 'custom',
@@ -179,8 +241,14 @@ export function composeSitePages(input: SitePagesInput): SitePageRow[] {
 			menuLabel: shown && address.nav ? address.nav.label : null,
 			target: { author: page.author, d: page.d, title: page.title },
 			builtIn: null,
-			canEdit: page.author === me,
-			canToggleShown: shown || address.kind === 'off',
+			editHref: editHrefFor(page.d, page.author, me),
+			editNote: page.author === me ? null : 'Opens their page; publishing saves your own copy',
+			settings: null,
+			canEdit: true,
+			canToggleShown: shown || address.kind === 'off' || swap,
+			showLabel: swap ? 'Use my copy' : shown ? 'Hide' : 'Show',
+			note: shown && address.replacesBuiltIn ? 'Replaces the built-in page' : swap ? 'The address shows a teammate’s copy' : null,
+			linksKey: `${page.author}:${page.d}`,
 		})
 	}
 	for (const binding of bindings) {
@@ -200,8 +268,14 @@ export function composeSitePages(input: SitePagesInput): SitePageRow[] {
 				menuLabel: null,
 				target: null,
 				builtIn: null,
+				editHref: null,
+				editNote: null,
+				settings: null,
 				canEdit: false,
 				canToggleShown: true,
+				showLabel: 'Hide',
+				note: 'Made in the old Routes table',
+				linksKey: null,
 			})
 			continue
 		}
@@ -222,8 +296,14 @@ export function composeSitePages(input: SitePagesInput): SitePageRow[] {
 			menuLabel: nav ? nav.label : null,
 			target: { author, d, title: null },
 			builtIn: null,
-			canEdit: author === me,
+			editHref: editHrefFor(d, author, me),
+			editNote: author === me ? null : 'Opens their page; publishing saves your own copy',
+			settings: null,
+			canEdit: true,
 			canToggleShown: true,
+			showLabel: 'Hide',
+			note: null,
+			linksKey: `${author}:${d}`,
 		})
 	}
 	// Live pages first, then the rest; the team read is already newest first.
