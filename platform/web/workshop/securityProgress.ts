@@ -15,6 +15,8 @@ export interface RunProgress {
 	done: number
 	currentId: string | null
 	currentName: string | null
+	/** Ids of the tests already finished, in order (scanner 1.4.1; missing from older servers). */
+	completedIds?: string[]
 	/** Still "running" but no update for over 10 minutes: the run died. */
 	stale: boolean
 }

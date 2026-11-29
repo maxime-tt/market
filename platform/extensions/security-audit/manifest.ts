@@ -10,7 +10,7 @@
 import { z } from 'zod'
 import { defineExtension } from '@sdk/core/extensions'
 
-export const SECURITY_AUDIT_VERSION = '1.4.0'
+export const SECURITY_AUDIT_VERSION = '1.4.1'
 
 export const SecurityAuditPublicConfigSchema = z
 	.object({

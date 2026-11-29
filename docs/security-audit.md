@@ -37,10 +37,11 @@ With `--publish FILE`, the script also keeps a small `progress.json` next to `FI
 
 ```
 {"run_id": "20261129-060000", "scope": "full", "state": "running", "started_at": 1795910400, "updated_at": 1795910475,
- "total": 16, "done": 9, "current_id": "secrets", "current_name": "Secrets in plain text"}
+ "total": 16, "done": 9, "current_id": "secrets", "current_name": "Secrets in plain text",
+ "completed_ids": ["ports", "firewall", "egress", "ssh", "accounts", "persistence", "updates", "deps", "integrity"]}
 ```
 
-`state` is `running`, then `done` once the report is written, or `failed` if the run crashed or was stopped (systemd's SIGTERM included). It never holds findings, paths or secrets. A file still `running` with no update for over 10 minutes is treated as stale: the run died, and the page says the last server audit stopped before it finished. The outside check writes its own `outside-progress.json`, so the two never mix.
+`completed_ids` (1.4.1) lists the tests already finished, in order, so the page can tick each one off. `state` is `running`, then `done` once the report is written, or `failed` if the run crashed or was stopped (systemd's SIGTERM included). It never holds findings, paths or secrets. A file still `running` with no update for over 10 minutes is treated as stale: the run died, and the page says the last server audit stopped before it finished. The outside check writes its own `outside-progress.json`, so the two never mix.
 
 `GET /api/admin/security` passes both on as `progress` and `outsideProgress` (known fields only, with a `stale` flag), behind the same admin check as the report.
 
@@ -146,6 +147,13 @@ The owner or an admin picks **Daily**, **Weekly** or **Monthly** on the Security
 `security-audit.timer` fires every hour (`Persistent=true`, up to 5 minutes' random delay) and starts `security-audit-scheduled.service`, which runs the audit with `--when-due <data>/schedule.json`. The script then checks its history: if the last full run (manual ones count; `--only` runs don't) is newer than 24 hours, 7 days or 30 days, less an hour of slack, it exits 0 straight away, without touching the report or the progress file. A missing or broken `schedule.json` means weekly. So a daily check keeps roughly the hour of the day it last ran, and a "Run checks now" pushes the next automatic one back.
 
 `security-audit.path` still starts `security-audit.service` for "Run checks now". The scheduled service leaves the run-requested flag alone, so a skipped hour never cancels a click.
+
+## Changes in 1.4.1
+
+- **What we check.** The Security page lists every check, grouped by area, with the outside-in ones (TLS, web, Nostr) in their own group. Each row shows its kind, where it runs, the ATT&CK technique ids its findings can carry, and its last status, score and time. While a check runs, the rows show done, running or waiting.
+- **Kinds.** Each test has a `kind`: `exposure` (a live probe of what an attacker can see), `config`, `integrity`, `security`, `privacy` or `resilience`. The scanner derives it from the test's type, then its area, then a one-line override per test (`KIND_BY_TYPE`, `KIND_BY_CATEGORY`, `KIND_BY_TEST`). Reports carry `kind` and `attack` for each test.
+- **`--catalog`.** Prints every test as JSON. `platform/extensions/security-audit/checks.json` is that output, so the page can list the checks before any run, and a test fails if it drifts from the scanner. After changing TESTS or the mapping, run `python3 security_audit.py --catalog > checks.json`.
+- **`completed_ids` in progress.json** (above). Nothing to do on the server beyond the usual deploy.
 
 ## Changes in 1.4.0
 

@@ -1,0 +1,195 @@
+{
+	"version": "1.4.1",
+	"checks": [
+		{
+			"id": "ports",
+			"name": "Open ports",
+			"area": "Network",
+			"type": "Live scan",
+			"intensity": 2,
+			"kind": "exposure",
+			"outside": false,
+			"purpose": "Finds every service listening on a public interface and checks it against your approved list.",
+			"attack": ["T1190"]
+		},
+		{
+			"id": "firewall",
+			"name": "Firewall",
+			"area": "Network",
+			"type": "Configuration check",
+			"intensity": 1,
+			"kind": "config",
+			"outside": false,
+			"purpose": "Confirms a firewall is switched on and has rules, so unapproved ports stay closed.",
+			"attack": ["T1190"]
+		},
+		{
+			"id": "egress",
+			"name": "Outbound traffic",
+			"area": "Network",
+			"type": "Diff against baseline",
+			"intensity": 2,
+			"kind": "privacy",
+			"outside": false,
+			"purpose": "Lists where this machine is talking to and flags destinations it hasn't used before.",
+			"attack": ["T1071"]
+		},
+		{
+			"id": "ssh",
+			"name": "SSH hardening",
+			"area": "Host",
+			"type": "Configuration check",
+			"intensity": 2,
+			"kind": "config",
+			"outside": false,
+			"purpose": "Checks remote login is key-only, root is locked out, and no new keys have appeared.",
+			"attack": ["T1098.004", "T1021.004", "T1110"]
+		},
+		{
+			"id": "accounts",
+			"name": "Accounts and startup",
+			"area": "Host",
+			"type": "Diff against baseline",
+			"intensity": 3,
+			"kind": "integrity",
+			"outside": false,
+			"purpose": "Spots new users, new admins, new boot services and new scheduled jobs since the last accepted run.",
+			"attack": ["T1136.001", "T1078.003", "T1098", "T1543.002", "T1053.003"]
+		},
+		{
+			"id": "persistence",
+			"name": "Hidden footholds",
+			"area": "Host",
+			"type": "Content scan",
+			"intensity": 4,
+			"kind": "security",
+			"outside": false,
+			"purpose": "Looks where attackers hide a way back in: preload libraries, cron, systemd, SSH keys, shell startup files, PAM, web shells and wiped logs.",
+			"attack": [
+				"T1574.006",
+				"T1053.003",
+				"T1543.002",
+				"T1053.006",
+				"T1098.004",
+				"T1546.004",
+				"T1556.003",
+				"T1136.001",
+				"T1078.003",
+				"T1505.003",
+				"T1070",
+				"T1070.002",
+				"T1070.003"
+			]
+		},
+		{
+			"id": "updates",
+			"name": "Security updates",
+			"area": "Software",
+			"type": "Package audit",
+			"intensity": 3,
+			"kind": "security",
+			"outside": false,
+			"purpose": "Counts waiting security patches and whether a reboot is needed to activate them.",
+			"attack": []
+		},
+		{
+			"id": "deps",
+			"name": "App dependencies",
+			"area": "Software",
+			"type": "Dependency audit",
+			"intensity": 4,
+			"kind": "security",
+			"outside": false,
+			"purpose": "Checks your apps' npm packages against the public database of known security flaws.",
+			"attack": ["T1195.002"]
+		},
+		{
+			"id": "integrity",
+			"name": "App file integrity",
+			"area": "Software",
+			"type": "Diff against baseline",
+			"intensity": 4,
+			"kind": "integrity",
+			"outside": false,
+			"purpose": "Fingerprints every app file so any edit made outside a deploy stands out.",
+			"attack": ["T1565.001"]
+		},
+		{
+			"id": "secrets",
+			"name": "Secrets in plain text",
+			"area": "Keys & money",
+			"type": "Content scan",
+			"intensity": 5,
+			"kind": "security",
+			"outside": false,
+			"purpose": "Searches files for nsecs, Cashu tokens, wallet connection strings, private keys and API keys.",
+			"attack": ["T1552.004", "T1552.001"]
+		},
+		{
+			"id": "keyperms",
+			"name": "Key file permissions",
+			"area": "Keys & money",
+			"type": "Configuration check",
+			"intensity": 1,
+			"kind": "config",
+			"outside": false,
+			"purpose": "Makes sure private keys and key folders can only be read by their owner.",
+			"attack": ["T1552.004"]
+		},
+		{
+			"id": "nostr",
+			"name": "Nostr identity watch",
+			"area": "Nostr",
+			"type": "Network probe",
+			"intensity": 2,
+			"kind": "integrity",
+			"outside": true,
+			"purpose": "Fetches your profile and relay lists from relays and flags changes you might not have made.",
+			"attack": []
+		},
+		{
+			"id": "tls",
+			"name": "TLS certificates",
+			"area": "Web",
+			"type": "Network probe",
+			"intensity": 2,
+			"kind": "exposure",
+			"outside": true,
+			"purpose": "Checks each domain's certificate is trusted, modern and not close to expiry.",
+			"attack": ["T1557"]
+		},
+		{
+			"id": "web",
+			"name": "Web exposure",
+			"area": "Web",
+			"type": "Network probe",
+			"intensity": 3,
+			"kind": "exposure",
+			"outside": true,
+			"purpose": "Probes for leaked .env, .git and backups, missing security headers, trackers and third-party fonts.",
+			"attack": ["T1552.001", "T1190"]
+		},
+		{
+			"id": "backups",
+			"name": "Backups",
+			"area": "Resilience",
+			"type": "Freshness check",
+			"intensity": 2,
+			"kind": "resilience",
+			"outside": false,
+			"purpose": "Confirms recent, encrypted backups exist so you can recover from the worst day.",
+			"attack": ["T1485", "T1486"]
+		},
+		{
+			"id": "disk",
+			"name": "Disk space",
+			"area": "Resilience",
+			"type": "Configuration check",
+			"intensity": 1,
+			"kind": "resilience",
+			"outside": false,
+			"purpose": "Warns before a full disk stops logs, databases and relays from writing.",
+			"attack": []
+		}
+	]
+}

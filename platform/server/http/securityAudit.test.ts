@@ -208,10 +208,25 @@ describe('security audit progress', () => {
 		expect(body.progress.startedAt).toBe(now() - 75)
 		expect(body.outsideProgress).toMatchObject({ total: 3, done: 1, currentName: 'Web exposure' })
 	})
+	test('serves the ids of the tests already done (scanner 1.4.1)', async () => {
+		writeFileSync(join(dir, 'progress.json'), progress({ done: 2, current_id: 'egress', completed_ids: ['ports', 'firewall'] }))
+		const body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
+		expect(body.progress.completedIds).toEqual(['ports', 'firewall'])
+	})
+	test('completed ids: an empty list from older scanners, and only well-formed ids, once, up to the total', () => {
+		const path = join(dir, 'progress.json')
+		writeFileSync(path, progress())
+		expect(readProgress(path)?.completedIds).toEqual([])
+		writeFileSync(path, progress({ total: 3, completed_ids: ['ports', 'ports', '<script>', 7, 'ssh', 'tls', 'web', 'disk'] }))
+		expect(readProgress(path)?.completedIds).toEqual(['ports', 'ssh', 'tls'])
+		writeFileSync(path, progress({ completed_ids: 'ports' }))
+		expect(readProgress(path)?.completedIds).toEqual([])
+	})
 	test('passes on only known fields', async () => {
 		writeFileSync(join(dir, 'progress.json'), progress({ findings: [{ title: 'nsec1…' }], current_name: '<img src=x>', done: 99 }))
 		const body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
 		expect(Object.keys(body.progress).sort()).toEqual([
+			'completedIds',
 			'currentId',
 			'currentName',
 			'done',

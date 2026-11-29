@@ -39,6 +39,8 @@ import {
 	type ScheduleFrequency,
 	type ScheduleResponse,
 } from '@platform/web/workshop/securitySchedule'
+import { checkGroups, liveRun, type CheckSource } from '@platform/web/workshop/securityChecks'
+import { ChecksSection } from '@platform/web/workshop/ChecksSection'
 import { toast } from 'sonner'
 
 /** What `GET /api/admin/security` returns (platform/server/http/securityAudit.ts). */
@@ -96,7 +98,37 @@ function reportSeconds(report: Report | null): number | null {
 	return Number.isFinite(t) ? Math.floor(t) : null
 }
 
-function ReportView({ report }: { report: SecurityAuditReport }) {
+/** A check the list asked to show: `n` changes on every click so the same one can be shown twice. */
+interface Focus {
+	id: string
+	n: number
+}
+
+/**
+ * Bring a test's details into view: its first finding under "Needs you"
+ * (opened), or else its row in "Every test" (expanded). Focus moves there too.
+ */
+function revealTest(root: HTMLElement, id: string) {
+	const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+	const target = CSS.escape(id)
+	const finding = root.querySelector<HTMLElement>(`.find[data-test="${target}"]`)
+	const row = root.querySelector<HTMLElement>(`tr.r[data-test="${target}"]`)
+	let el: HTMLElement | null = null
+	if (finding) {
+		finding.classList.add('open')
+		el = finding.querySelector<HTMLElement>('.find-h') ?? finding
+	} else if (row) {
+		const detail = row.nextElementSibling
+		if (detail?.classList.contains('x')) detail.classList.add('on')
+		row.tabIndex = -1
+		el = row
+	}
+	if (!el) return
+	el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
+	el.focus({ preventScroll: true })
+}
+
+function ReportView({ report, focus }: { report: SecurityAuditReport; focus: Focus | null }) {
 	const ref = useRef<HTMLDivElement>(null)
 	useEffect(() => {
 		if (!ref.current) return
@@ -107,6 +139,10 @@ function ReportView({ report }: { report: SecurityAuditReport }) {
 			},
 		})
 	}, [report])
+	// After the report effect above, so the details are in the page.
+	useEffect(() => {
+		if (focus && ref.current) revealTest(ref.current, focus.id)
+	}, [focus, report])
 	return <div ref={ref} />
 }
 
@@ -267,6 +303,7 @@ export function SecurityScreen() {
 	const allowed = amIAdmin || amIOwner
 	const queryClient = useQueryClient()
 	const [view, setView] = useState<'full' | 'outside'>('full')
+	const [focus, setFocus] = useState<Focus | null>(null)
 	const autoRan = useRef(false)
 	/** Server time of this page's last "Run checks now" that reached the flag; bridges the gap before the script's first progress write. */
 	const clickedAt = useRef<number | null>(null)
@@ -352,6 +389,16 @@ export function SecurityScreen() {
 	const fullPending = data?.requestedAt != null && full != null && data.requestedAt > (reportSeconds(full) ?? 0)
 	const running = !!data?.outsideRunning || run.isPending || !!phase.full
 	const stopped = !phase.full && fullStopped(data?.progress)
+	const groups = checkGroups({
+		full,
+		outside,
+		fullLive: liveRun(phase.full, data?.progress),
+		outsideLive: liveRun(phase.outside, data?.outsideProgress),
+	})
+	const showCheck = (id: string, source: CheckSource) => {
+		setView(source === 'outside' && full ? 'outside' : 'full')
+		setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }))
+	}
 
 	return (
 		<div>
@@ -418,6 +465,8 @@ export function SecurityScreen() {
 							</Card>
 						)}
 
+						{data && <ChecksSection groups={groups} fullRunning={!!phase.full} outsideRunning={!!phase.outside} onShow={showCheck} />}
+
 						{isLoading && <SettingsLoadingSkeleton />}
 						{error && (
 							<Card>
@@ -445,7 +494,7 @@ export function SecurityScreen() {
 								</CardHeader>
 							</Card>
 						)}
-						{shown && <ReportView report={shown} />}
+						{shown && <ReportView report={shown} focus={focus} />}
 						{data && !full && <InstallSteps />}
 					</>
 				)}

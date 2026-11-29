@@ -313,7 +313,7 @@ function stepsOf(f) {
 function findingHtml(f, i) {
 	const facts = Object.entries(f.facts || {})
 	const cmd = f.cmd || ''
-	return `<div class="find sv-${esc(f.severity)}${i === 0 ? ' open' : ''}" data-i="${i}">
+	return `<div class="find sv-${esc(f.severity)}${i === 0 ? ' open' : ''}" data-i="${i}" data-test="${esc(f.testId || '')}">
 		<button class="find-h" type="button" data-act="toggle"><span class="pill sv-${esc(f.severity)}">${esc(f.severity)}</span><b>${esc(f.title)}</b><span class="src">${esc(f.test)}</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
 		<div class="find-b">
 			${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<span>${esc(k.replace(/_/g, ' '))} <b>${esc(v)}</b></span>`).join('')}</div>` : ''}
@@ -543,7 +543,7 @@ function testsTable(D) {
 			const metrics = Object.entries(r.metrics || {})
 				.map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`)
 				.join('')
-			return `<tr class="r" data-act="row" data-x="${i}"><td class="nm"><b>${esc(r.name)}</b><span>${esc(r.category)}</span></td><td class="hide-m">${esc(r.type)}</td>
+			return `<tr class="r" data-act="row" data-x="${i}" data-test="${esc(r.id)}"><td class="nm"><b>${esc(r.name)}</b><span>${esc(r.category)}</span></td><td class="hide-m">${esc(r.type)}</td>
 				<td class="hide-m" style="white-space:nowrap"><span class="pips">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= r.intensity ? 'on' : ''}"></i>`).join('')}</span>${INTENSITY[r.intensity] || ''}</td>
 				<td class="hide-m tnum" style="white-space:nowrap">${time}</td><td>${score}</td><td class="hide-m">${s == null ? '' : tspark(D, r)}</td><td><span class="pill t-${tn}">${gradeName(s)}</span></td>
 				<td class="hide-m"><div style="display:flex;gap:5px;flex-wrap:wrap">${compared}</div></td></tr>
