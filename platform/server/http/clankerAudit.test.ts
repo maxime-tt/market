@@ -12,6 +12,7 @@ import {
 	PROGRESS_STALE_SECONDS,
 } from './clankerAudit'
 import { verifyNip98, NIP98_KIND } from './nip98'
+import { createAdminSessions, MAX_SESSIONS, sessionCookie, sessionToken, SESSION_TTL_SECONDS } from './adminSession'
 
 type Handler = (req: Request) => Response | Promise<Response>
 
@@ -243,6 +244,132 @@ describe('clanker audit progress', () => {
 		const res = await get(sign(`${base}/api/admin/security`, 'GET', { key: generateSecretKey() }))
 		expect(res.status).toBe(403)
 		expect(JSON.stringify(await res.json())).not.toContain('Secrets in plain text')
+	})
+})
+
+describe('admin session cookie', () => {
+	let dir: string
+	let routes: Record<string, Record<string, Handler>>
+	let admins: Set<string>
+	let added: boolean
+	let clock: number
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), 'ca-session-'))
+		admins = new Set([pk])
+		added = true
+		clock = 1_800_000_000_000
+		routes = buildClankerAuditRoutes({
+			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+			isAdmin: (p) => admins.has(p),
+			isAdded: () => added,
+			siteUrl: () => undefined,
+			runOutside: () => new Promise(() => {}),
+			sessions: createAdminSessions({ now: () => clock }),
+		}) as unknown as Record<string, Record<string, Handler>>
+	})
+	const call = (path: string, method: string, headers: Record<string, string> = {}) =>
+		routes[path][method](new Request(`${base}${path}`, { method, headers }))
+	const cookieOf = (res: Response) => res.headers.get('set-cookie') ?? ''
+	const tokenOf = (res: Response) => /ca_session=([^;]*)/.exec(cookieOf(res))?.[1] ?? ''
+	async function login() {
+		const res = await call('/api/admin/security', 'GET', { authorization: sign(`${base}/api/admin/security`, 'GET') })
+		expect(res.status).toBe(200)
+		return tokenOf(res)
+	}
+
+	test('a good signature issues an HttpOnly, Secure, SameSite=Strict cookie for 30 minutes', async () => {
+		const res = await call('/api/admin/security', 'GET', { authorization: sign(`${base}/api/admin/security`, 'GET') })
+		const cookie = cookieOf(res)
+		expect(cookie).toMatch(/^ca_session=[A-Za-z0-9_-]{43}; /)
+		for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/api/admin/security', `Max-Age=${SESSION_TTL_SECONDS}`])
+			expect(cookie).toContain(part)
+	})
+	test('Secure is left off only for plain http on localhost', () => {
+		const local = new Request('http://localhost:34567/api/admin/security')
+		expect(sessionCookie('t', local)).not.toContain('Secure')
+		expect(sessionCookie('t', new Request('http://shop.example.com/api/admin/security'))).toContain('Secure')
+		expect(sessionCookie('t', new Request('http://localhost/x', { headers: { 'x-forwarded-proto': 'https' } }))).toContain('Secure')
+	})
+	test('the cookie alone then works, and issues no new cookie', async () => {
+		const token = await login()
+		const res = await call('/api/admin/security', 'GET', { cookie: `other=1; ca_session=${token}` })
+		expect(res.status).toBe(200)
+		expect(res.headers.get('set-cookie')).toBeNull()
+		expect((await res.json()).report).toBeNull()
+	})
+	test('Run now works with the cookie and the custom header', async () => {
+		const token = await login()
+		const res = await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1' })
+		expect(res.status).toBe(202)
+		expect(existsSync(join(dir, 'run-requested'))).toBe(true)
+	})
+	test('Run now with the cookie but without the custom header is refused', async () => {
+		const token = await login()
+		const res = await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}` })
+		expect(res.status).toBe(401)
+		expect(existsSync(join(dir, 'run-requested'))).toBe(false)
+		expect((await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}`, 'x-clanker-audit': 'yes' })).status).toBe(401)
+	})
+	test('an expired cookie is refused', async () => {
+		const token = await login()
+		clock += SESSION_TTL_SECONDS * 1000 + 1
+		const res = await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })
+		expect(res.status).toBe(401)
+		expect(await res.json()).toEqual({ error: 'missing-auth' })
+	})
+	test('an unknown or malformed cookie is refused', async () => {
+		expect((await call('/api/admin/security', 'GET', { cookie: `ca_session=${'A'.repeat(43)}` })).status).toBe(401)
+		expect((await call('/api/admin/security', 'GET', { cookie: 'ca_session=../../etc' })).status).toBe(401)
+	})
+	test('removing the admin ends the session', async () => {
+		const token = await login()
+		admins.delete(pk)
+		const res = await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })
+		expect(res.status).toBe(403)
+		expect(cookieOf(res)).toContain('Max-Age=0')
+		admins.add(pk)
+		expect((await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })).status).toBe(401)
+	})
+	test('removing the plugin refuses even a live session', async () => {
+		const token = await login()
+		added = false
+		expect((await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })).status).toBe(404)
+		expect((await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1' })).status).toBe(404)
+	})
+	test('a non-admin signature gets no cookie', async () => {
+		const res = await call('/api/admin/security', 'GET', {
+			authorization: sign(`${base}/api/admin/security`, 'GET', { key: generateSecretKey() }),
+		})
+		expect(res.status).toBe(403)
+		expect(res.headers.get('set-cookie')).toBeNull()
+	})
+})
+
+describe('admin sessions store', () => {
+	test('caps its size, dropping the oldest, and sweeps expired ones', () => {
+		let t = 0
+		const s = createAdminSessions({ now: () => t, max: 3, ttlSeconds: 10 })
+		const a = s.issue('a')
+		s.issue('b')
+		s.issue('c')
+		s.issue('d')
+		expect(s.lookup(a)).toBeNull()
+		expect(s.size()).toBe(3)
+		t = 10_001
+		expect(s.size()).toBe(0)
+		expect(MAX_SESSIONS).toBeGreaterThan(10)
+	})
+	test('tokens are random and 32 bytes', () => {
+		const s = createAdminSessions()
+		const a = s.issue('x')
+		expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/)
+		expect(s.issue('x')).not.toBe(a)
+	})
+	test('reads only its own cookie', () => {
+		const token = 'B'.repeat(43)
+		expect(sessionToken(new Request(base, { headers: { cookie: `a=1; ca_session=${token}; b=2` } }))).toBe(token)
+		expect(sessionToken(new Request(base, { headers: { cookie: `xca_session=${token}` } }))).toBeNull()
+		expect(sessionToken(new Request(base))).toBeNull()
 	})
 })
 
