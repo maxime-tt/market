@@ -59,6 +59,9 @@ import {
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
 import { LiveStreamHost } from '@platform/web/auctions/live/LiveStreamHost'
 import { useLiveStream } from '@platform/web/auctions/live/useLiveStream'
+import { useLivePresence } from '@platform/web/auctions/live/useLivePresence'
+import { LiveStreamSlot } from '@ui/auctions/arena-lot/LiveStreamSlot'
+import { deriveLiveActivityStatus } from '@sdk/core/nostr/nip53'
 import { ArenaLotView } from '@ui/auctions/arena-lot/arena-lot-view'
 import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
 import { chainClockLabel, shortKey } from '@ui/auction/arena/model'
@@ -329,17 +332,53 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 	})
 
 	// The live stream is an **ephemeral display surface**, not an auction fact.
-	// It is read from this app's own server, keyed by the lot's deterministic
-	// coordinate, and only ever adds a "live" item to the gallery. A failed or
-	// absent LiveKit deployment leaves the auction exactly as it was.
+	// Two independent facts are read and then "anded":
+	//   - presence (protocol): the seller's kind-30311 series says a stream is
+	//     announced / live / offline / ended — ADR-0060;
+	//   - media readiness (this app): does the room have the seller's track and
+	//     is Egress producing HLS.
+	// Presence decides *whether* a surface is shown; media readiness decides
+	// *what it says*. A failed or absent LiveKit deployment leaves the auction
+	// exactly as it was.
 	const auction = view === null ? null : arenaAuctionCoordinate(view.seller, view.d)
 	const live = useLiveStream(auction)
+	const windowEnded = detail !== null && detail.phase === 'ended'
+	// The same relay set the auction read reads, so presence is visible wherever
+	// the lot itself is.
+	const presenceRelays = useMemo(() => arenaParamsRelays(getAppRelayUrl(), webRelayPolicy('query')), [])
+	const presence = useLivePresence(auction, detail?.seller ?? null, presenceRelays, windowEnded)
 	const isSeller = view !== null && viewerKey === view.seller
-	const detailWithLive = useMemo(() => {
-		if (detail === null || !live.status.live || live.status.hlsUrl === null) return detail
-		if (detail.media.some((item) => item.type === 'live' && item.url === live.status.hlsUrl)) return detail
-		return { ...detail, media: [{ type: 'live' as const, url: live.status.hlsUrl }, ...detail.media] }
-	}, [detail, live.status.live, live.status.hlsUrl])
+	const presenceContext = useMemo(() => {
+		if (detail === null) return null
+		return {
+			auctionCoord: detail.coordinate,
+			sellerPubkey: detail.seller,
+			title: detail.title,
+			summary: detail.description,
+			image: detail.imageUrl,
+			startsAt: detail.rootCreatedAt,
+			endsAt: detail.endsAt ?? 0,
+			relays: [...webRelayPolicy('query')],
+			windowStatus: deriveLiveActivityStatus(detail.rootCreatedAt, detail.endsAt ?? 0),
+		}
+	}, [detail])
+
+	// Grace between "the seller says live" and "the app has no picture". Inside
+	// it the slot says "connecting"; past it the media is reported dropped. The
+	// presence layer never waits on the app, so the two clocks stay separate.
+	const [mediaDropped, setMediaDropped] = useState(false)
+	useEffect(() => {
+		if (presence.view !== 'live') {
+			setMediaDropped(false)
+			return
+		}
+		if (live.status.live) {
+			setMediaDropped(false)
+			return
+		}
+		const timer = setTimeout(() => setMediaDropped(true), 15_000)
+		return () => clearTimeout(timer)
+	}, [presence.view, live.status.live])
 
 	if (lookup.kind === 'ambiguous') {
 		return <ArenaLotAmbiguous candidates={lookup.candidates} status={read.status} relayHealth={read.relayHealth} />
@@ -348,7 +387,7 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 	return (
 		<>
 			<ArenaLotView
-				model={detailWithLive}
+				model={detail}
 				status={read.status}
 				relayHealth={read.relayHealth}
 				now={now}
@@ -369,9 +408,30 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 				}
 				chat={view === null ? undefined : <LiveChatPanel auctionEvent={lotAsCreateEvent(view.seller, view.d)} />}
 				liveStream={
-					isSeller && live.enabled && auction !== null ? (
-						<LiveStreamHost auction={auction} enabled={live.enabled} status={live.status} onChanged={live.refresh} />
-					) : undefined
+					auction === null ? undefined : (
+						<>
+							<LiveStreamSlot
+								view={presence.view}
+								hlsUrl={live.status.hlsUrl}
+								recordingUrl={presence.presence?.recording ?? null}
+								title={detail?.title ?? null}
+								connecting={presence.view === 'live' && !live.status.live}
+								dropped={mediaDropped}
+							/>
+							{isSeller && live.enabled && presenceContext !== null ? (
+								<LiveStreamHost
+									auction={auction}
+									presence={presenceContext}
+									view={presence.view}
+									enabled={live.enabled}
+									status={live.status}
+									onChanged={async () => {
+										await Promise.all([live.refresh(), presence.refresh()])
+									}}
+								/>
+							) : null}
+						</>
+					)
 				}
 			/>
 			<AuctionFulfilmentHost view={view} />

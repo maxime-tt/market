@@ -1,7 +1,7 @@
 # ADR-0060 — Optional seller livestream: presence on the protocol, media in the app
 
-- **Status:** Proposed (branch `d7s2/auction-live`; the reference implementation is deployed on
-  `market-e2e.playday.it`)
+- **Status:** Accepted (branch `d7s2/auction-live`; the reference implementation is deployed on
+  `market-e2e.playday.it`). Wire contract: `notes/CONTRACT-live-presence-2026-11-29.md`.
 - **Date:** 2026-11-29
 
 ## Context
@@ -185,16 +185,21 @@ rather than restated. Shape being proposed:
 5. An e2e run against the test relay: start → kill the heartbeat → confirm the drop → stop.
 6. Deploy to `market-e2e`.
 
+## Decisions taken (owner, 2026-11-29)
+
+- **Heartbeat 30 s / freshness 90 s.** Three missed beats before a viewer drops the live state.
+- **Freeze on drop.** A viewer already watching keeps the last frame behind a "seller is offline"
+  banner; the player is not unmounted. This is implemented in `LiveStreamSlot` as a sticky `armed`
+  state, so a drop never blanks the picture.
+- **Announcement is an explicit action.** The seller's control has "Announce stream" beside "Go live";
+  an announcement is a presence event with no `streaming`, and stays valid for the lot's window.
+- **Recording vocabulary.** `recording` is published when the stream stops and the HLS output is kept;
+  `streaming` is dropped. Whether the media is kept is the app's call, not the protocol's.
+
 ## Open questions
 
-- **Q1** — heartbeat and freshness numbers (proposed 30 s / 90 s).
-- **Q2** — should an `planned` lot carry a live badge in the browse grid and the home rows, and is the
+- **Q1** — should an announced lot carry a live badge in the browse grid and the home rows, and is the
   extra read fan-out acceptable?
-- **Q3** — when a viewer is already watching and the stream drops: stop the player, or hold the last
-  frame behind a banner?
-- **Q4** — when the seller stops, is the HLS output kept as a recording? *NIP-53 already answers the
-  vocabulary*: publish `recording` and drop `streaming`. The decision left is only whether we keep the
-  media, not how to say it.
-- **Q5** — a viewer count already exists in part: the CVM series publishes `current_participants` /
+- **Q2** — a viewer count already exists in part: the CVM series publishes `current_participants` /
   `total_participants` counted from `1311` chat traffic in a 300 s window. A *stream* viewer count is a
   different number and would belong on the seller's series, since the app is the party that knows.

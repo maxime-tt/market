@@ -29,6 +29,20 @@ export function createWebNostrIo(): NostrIo {
 }
 
 /**
+ * The same seam, pinned to an explicit relay set.
+ *
+ * A read that must reach the **same** relays a specific surface reads from (the
+ * lot's presence, beside the auction read) cannot rely on the ambient policy:
+ * `webRelayPolicy('query')` is the configured query set, while the auction read
+ * pins the app relay first (`arenaParamsRelays`). Passing the set in keeps the
+ * two reads on one relay, which is what makes the presence visible wherever the
+ * lot itself is visible. Never `close()`: the pool is shared.
+ */
+export function createWebNostrIoForRelays(relays: readonly string[]): NostrIo {
+	return createNostrIo({ pool: getWebPoolPort(), policy: () => [...relays] })
+}
+
+/**
  * The host's `NostrRelayPort` over the app's shared applesauce pool. Callers must never
  * close it: the pool is shared with the rest of the app.
  */
