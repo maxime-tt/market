@@ -11,6 +11,7 @@ import { useUserRole } from '@platform/web/app-settings/appSettingsQuery'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
 import { signNostrEvent } from '@platform/web/ndkPublishContext'
+import { createAdminFetch, type AdminMethod } from '@platform/web/workshop/adminFetch'
 import { useSitePlugins } from '@platform/web/workshop/useSitePlugins'
 import { findWorkshopItem } from '@platform/extensions/workshop/catalog'
 import { renderReport, type ClankerAuditReport } from '@platform/extensions/clanker-audit/report/render.js'
@@ -49,7 +50,7 @@ interface SecurityResponse {
 	now: number
 }
 
-/** How often to ask while a check runs; each ask is a fresh NIP-98 signature. */
+/** How often to ask while a check runs; polls use the session cookie, not a new signature. */
 const POLL_MS = 2_000
 
 const PLUGIN_ID = 'plebeian.clanker-audit'
@@ -63,8 +64,7 @@ const header = {
 const securityKey = ['clanker-audit'] as const
 
 /** NIP-98: sign the exact URL and method so the server knows an admin is asking (ADR-0060). */
-async function signedFetch(path: string, method: 'GET' | 'POST'): Promise<Response> {
-	const url = new URL(path, window.location.origin).toString()
+async function signNip98(url: string, method: AdminMethod): Promise<string> {
 	const event = await signNostrEvent({
 		kind: 27235,
 		created_at: Math.floor(Date.now() / 1000),
@@ -74,8 +74,11 @@ async function signedFetch(path: string, method: 'GET' | 'POST'): Promise<Respon
 		],
 		content: '',
 	})
-	return fetch(url, { method, headers: { authorization: `Nostr ${btoa(JSON.stringify(event))}` } })
+	return `Nostr ${btoa(JSON.stringify(event))}`
 }
+
+/** Cookie first, one signature only when the server asks for it (adminFetch.ts). */
+const adminFetch = createAdminFetch(signNip98)
 
 /** A report's run time in unix seconds; the script writes ISO strings. */
 function reportSeconds(report: Report | null): number | null {
@@ -236,7 +239,7 @@ export function SecurityScreen() {
 	const { data, isLoading, error, dataUpdatedAt } = useQuery({
 		queryKey: securityKey,
 		enabled: allowed && added,
-		// Each fetch is a fresh signature, so poll only while a check is running or about to.
+		// Polls ride on the session cookie; still only poll while a check is running or about to.
 		// The report comes in the same answer, so it reloads as soon as a run is done.
 		refetchOnWindowFocus: false,
 		refetchInterval: (query) => {
@@ -244,7 +247,7 @@ export function SecurityScreen() {
 			return p.full || p.outside ? POLL_MS : false
 		},
 		queryFn: async (): Promise<SecurityResponse> => {
-			const response = await signedFetch('/api/admin/security', 'GET')
+			const response = await adminFetch('/api/admin/security', 'GET')
 			if (!response.ok) throw new Error(`Security report: ${response.status}`)
 			return (await response.json()) as SecurityResponse
 		},
@@ -252,7 +255,7 @@ export function SecurityScreen() {
 
 	const run = useMutation({
 		mutationFn: async () => {
-			const response = await signedFetch('/api/admin/security/run', 'POST')
+			const response = await adminFetch('/api/admin/security/run', 'POST')
 			if (!response.ok) throw new Error(`Run request: ${response.status}`)
 			return (await response.json()) as { requested: boolean; requestedAt: number | null }
 		},

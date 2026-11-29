@@ -22,7 +22,10 @@
  * The routes only exist for a site that has added the plugin in the Workshop
  * (its app settings list it); otherwise they answer 404. They also need a
  * NIP-98 signature from an admin or the owner: the report describes the
- * server's weak spots, so it is never public.
+ * server's weak spots, so it is never public. A good signature also gets a
+ * 30-minute session cookie (adminSession.ts), so the page's polls and "Run
+ * now" don't ask the signer again; the admin and plugin checks still run on
+ * every request.
  */
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -31,6 +34,7 @@ import { isPluginAdded } from '@sdk/config/plugins'
 import { getEventHandler } from '../EventHandler'
 import { getAppSettings, isEventHandlerReady } from '../runtime'
 import { verifyNip98 } from './nip98'
+import { clearSessionCookie, createAdminSessions, SESSION_HEADER, sessionCookie, sessionToken, type AdminSessions } from './adminSession'
 import type { BunRoutes } from './types'
 
 /** The plugin's Workshop id; its manifest declares the same one. */
@@ -119,6 +123,14 @@ export interface ClankerAuditDeps {
 	siteUrl?: () => string | undefined
 	runOutside?: OutsideRunner
 	verify?: Parameters<typeof verifyNip98>[1]
+	sessions?: AdminSessions
+}
+
+type Guarded = { ok: true; pubkey: string; setCookie?: string } | { ok: false; response: Response }
+
+function withCookie(response: Response, cookie: string | undefined): Response {
+	if (cookie) response.headers.append('set-cookie', cookie)
+	return response
 }
 
 function defaultIsAdmin(pubkey: string): boolean {
@@ -192,12 +204,31 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 	const runOutside = deps.runOutside ?? spawnOutside
 	const outside = { running: false, startedAt: null as number | null, lastExit: null as number | null, lastError: null as string | null }
 
-	const guard = (request: Request): Response | null => {
-		if (!isAdded()) return Response.json({ error: 'plugin-not-added' }, { status: 404 })
+	const sessions = deps.sessions ?? createAdminSessions()
+
+	/**
+	 * Who is asking: a live session cookie, or else a NIP-98 signature (which
+	 * starts a session). Anything but GET needs the page's custom header before
+	 * the cookie counts. Either way the pubkey must still be an admin now.
+	 */
+	const guard = (request: Request): Guarded => {
+		const deny = (status: number, error: string, cookie?: string): Guarded => ({
+			ok: false,
+			response: withCookie(Response.json({ error }, { status }), cookie),
+		})
+		if (!isAdded()) return deny(404, 'plugin-not-added')
+		const token = sessionToken(request)
+		const cookieOk = request.method === 'GET' || request.headers.get(SESSION_HEADER) === '1'
+		const fromCookie = cookieOk ? sessions.lookup(token) : null
+		if (fromCookie) {
+			if (isAdmin(fromCookie)) return { ok: true, pubkey: fromCookie }
+			sessions.revoke(token)
+			return deny(403, 'not-admin', clearSessionCookie(request))
+		}
 		const auth = verifyNip98(request, deps.verify)
-		if (!auth.ok) return Response.json({ error: auth.reason }, { status: 401 })
-		if (!isAdmin(auth.pubkey)) return Response.json({ error: 'not-admin' }, { status: 403 })
-		return null
+		if (!auth.ok) return deny(401, auth.reason)
+		if (!isAdmin(auth.pubkey)) return deny(403, 'not-admin')
+		return { ok: true, pubkey: auth.pubkey, setCookie: sessionCookie(sessions.issue(auth.pubkey), request) }
 	}
 
 	/** Starts the outside-in check unless one is already running. Never throws. */
@@ -229,11 +260,11 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 	return {
 		'/api/admin/security': {
 			GET: (request) => {
-				const denied = guard(request)
-				if (denied) return denied
+				const auth = guard(request)
+				if (!auth.ok) return auth.response
 				const p = paths()
 				const now = Math.floor(Date.now() / 1000)
-				return Response.json(
+				const response = Response.json(
 					{
 						report: readJson(p.report),
 						outside: readJson(p.outside),
@@ -247,12 +278,13 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 					},
 					{ headers: { 'cache-control': 'no-store' } },
 				)
+				return withCookie(response, auth.setCookie)
 			},
 		},
 		'/api/admin/security/run': {
 			POST: (request) => {
-				const denied = guard(request)
-				if (denied) return denied
+				const auth = guard(request)
+				if (!auth.ok) return auth.response
 				const { flag } = paths()
 				// Ask the server's timer for a full audit (picked up only where the operator installed it)…
 				let requested = true
@@ -264,10 +296,10 @@ export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes 
 				}
 				// …and run the outside-in check here, which needs nothing installed.
 				const outsideStarted = startOutside(request)
-				if (!requested && !outsideStarted) return Response.json({ error: 'cannot-start' }, { status: 500 })
-				return Response.json(
-					{ requested, requestedAt: mtimeSeconds(flag), outsideStarted, outsideRunning: outside.running },
-					{ status: 202 },
+				if (!requested && !outsideStarted) return withCookie(Response.json({ error: 'cannot-start' }, { status: 500 }), auth.setCookie)
+				return withCookie(
+					Response.json({ requested, requestedAt: mtimeSeconds(flag), outsideStarted, outsideRunning: outside.running }, { status: 202 }),
+					auth.setCookie,
 				)
 			},
 		},

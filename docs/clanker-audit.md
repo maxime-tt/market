@@ -18,7 +18,7 @@ Until it is added, `/api/admin/security` answers 404 `plugin-not-added` and the 
 
 ## The admin page
 
-Open **Admin › Security**. Only the owner and admins can see it. The page signs each request with your Nostr key (NIP-98), so the server knows an admin is asking.
+Open **Admin › Security**. Only the owner and admins can see it. The page signs once per visit with your Nostr key (NIP-98), so the server knows an admin is asking. The server then sets a 30-minute session cookie (`ca_session`: HttpOnly, SameSite=Strict, Secure except on plain-http localhost, sent only to `/api/admin/security`), so polling and **Run checks now** need no more signatures. Sessions live in memory, so a server restart costs one new signature. Every request still checks that you're an admin and that the plugin is added, and starting a run with the cookie also needs the `x-clanker-audit: 1` header.
 
 There are two reports:
 

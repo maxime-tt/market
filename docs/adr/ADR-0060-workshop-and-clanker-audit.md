@@ -89,3 +89,9 @@ MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 ## Amendment (2026-11-29): Progress for manual runs (1.3.2)
 
 - **Progress file, not a socket.** With `--publish`, the script writes `progress.json` beside the report at the start and before each test (atomic, owned like the report): run id, start and update times, total, done, the current test's id and name, and `running`/`done`/`failed`. No findings or secrets. The outside check uses `--progress outside-progress.json`. The status route serves both, reduced to known fields; the page polls every 2 seconds only while a run is waiting or running. A `running` file with no update for 10 minutes is stale. The cost is up to one NIP-98 signature every 2 seconds while a check runs, and progress only moves per test, so the long deps and secrets tests sit on one step.
+
+## Amendment (2026-11-29): Admin session cookie
+
+- **One signature per visit.** Signing every 2-second poll made signers prompt again and again. A good NIP-98 request now also gets a random 32-byte token in `ca_session` (HttpOnly, SameSite=Strict, Path=/api/admin/security, Max-Age=1800; Secure unless the request is plain http on localhost). The page tries the cookie first and signs only on a 401, then retries once.
+- **The cookie proves who, not what.** Each request still re-checks `isAdmin(pubkey)` and that the plugin is added; a removed admin's session is dropped with a 403. `POST /run` by cookie needs the `x-clanker-audit: 1` header, which a cross-site form can't send.
+- **In memory, capped, no logout route.** At most 256 sessions, expired ones swept on issue, oldest evicted at the cap. Sessions just expire; a restart clears them, costing one new signature. Tokens are never logged.
