@@ -14,6 +14,7 @@ import { websocketHandler } from './websocket'
 import type { BunRoutes } from './http/types'
 import { buildAnalyticsRoutes } from './http/analytics'
 import { buildAppEventsRoutes, createLevelLookup } from './http/appEvents'
+import { buildLiveKitRoutes } from './livekit'
 import { buildRouteTableRoutes } from './http/routeTable'
 import { resolve } from './routes/resolve'
 import { composePageHtml, composeRenderPlaceholder, injectRoutePayload } from './routes/pageHtml'
@@ -361,6 +362,9 @@ export function buildServer({
 		...buildAnalyticsRoutes(),
 		// The one write-restricted ingest surface: pages and route intents.
 		...buildAppEventsRoutes({ pageStore, routeTable: routing, levelOf: createLevelLookup() }),
+		// Auction live-stream PoC. Empty unless LiveKit is configured; see
+		// `platform/server/livekit/`.
+		...buildLiveKitRoutes(),
 		// The routing table as this process currently serves it.
 		...buildRouteTableRoutes({ table: routing }),
 		// Product pages get og: meta tags server-rendered into the initial

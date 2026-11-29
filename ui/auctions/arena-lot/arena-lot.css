@@ -1151,3 +1151,77 @@
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/* The seller's live-stream control. It sits in the gallery panel, above the
+   media stage, and only appears when LiveKit is configured for this instance. */
+.arn-live-host {
+	margin: 0 0 12px;
+	padding: 12px;
+	border: 1px solid var(--arn-line);
+	background: var(--arn-surface-2);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.arn-live-host__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-family: var(--arn-mono);
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.arn-live-host__dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--arn-muted);
+}
+.arn-live-host[data-live='true'] .arn-live-host__dot {
+	background: var(--arn-lose);
+	box-shadow: 0 0 0 4px rgb(229 72 77 / 18%);
+}
+.arn-live-host__copy {
+	margin: 0;
+	color: var(--arn-muted);
+	font-size: 12.5px;
+	line-height: 1.4;
+}
+.arn-live-host__preview {
+	width: 100%;
+	max-height: 220px;
+	background: #000;
+	border: 1px solid var(--arn-line);
+	object-fit: cover;
+}
+.arn-live-host__error {
+	margin: 0;
+	color: var(--arn-lose);
+	font-size: 12.5px;
+}
+.arn-live-host__actions {
+	display: flex;
+	gap: 8px;
+}
+.arn-live-host__start,
+.arn-live-host__stop {
+	font-family: var(--arn-mono);
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	padding: 8px 12px;
+	border: 1px solid var(--arn-line);
+	background: var(--arn-pink);
+	color: #111;
+	cursor: pointer;
+}
+.arn-live-host__stop {
+	background: transparent;
+	color: var(--arn-ink);
+}
+.arn-live-host__start:disabled,
+.arn-live-host__stop:disabled {
+	opacity: 0.55;
+	cursor: default;
+}

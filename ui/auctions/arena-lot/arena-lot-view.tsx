@@ -33,6 +33,7 @@ import {
 import type { ArenaAuctionDetailModel, ArenaLotMediaItem, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { arenaRequiredRaise, bidBlockedCopy, type ArenaBidBlockedReason, type ArenaBidCheck, type ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 import { bidButtonLabel, bidFloorLabel, bidSubmissionStepper, submissionLine } from '@ui/auction/arena/bid-panel'
+import { HlsVideo } from './hls-video'
 
 // =========================================================================
 // Props
@@ -77,6 +78,11 @@ export interface ArenaLotViewProps {
 	 * so in words rather than pretending.
 	 */
 	chat?: ReactNode
+	/**
+	 * Host-rendered live-stream control/player for this lot. The view places it
+	 * above the gallery; it owns no media path itself.
+	 */
+	liveStream?: ReactNode
 	backHref?: string | null
 }
 
@@ -244,6 +250,14 @@ function LotGallery({ media, title, live }: { media: ArenaLotMediaItem[]; title:
 					<div className="arn-screen__empty">No image published</div>
 				) : current.type === 'image' ? (
 					<img key={current.url} src={current.url} alt={count > 1 ? `${alt}, photo ${index + 1} of ${count}` : alt} />
+				) : current.type === 'live' ? (
+					<HlsVideo
+						key={current.url}
+						src={current.url}
+						className="arn-screen__video"
+						muted
+						ariaLabel={`${alt}, ${MEDIA_LABEL[current.type].toLowerCase()}`}
+					/>
 				) : (
 					<video
 						key={current.url}
@@ -252,8 +266,6 @@ function LotGallery({ media, title, live }: { media: ArenaLotMediaItem[]; title:
 						controls
 						playsInline
 						preload="metadata"
-						autoPlay={current.type === 'live'}
-						muted={current.type === 'live'}
 						aria-label={`${alt}, ${MEDIA_LABEL[current.type].toLowerCase()}`}
 					/>
 				)}
@@ -406,6 +418,7 @@ export function ArenaLotView({
 	bid: bidProp = null,
 	verdicts,
 	chat,
+	liveStream,
 	backHref = null,
 }: ArenaLotViewProps) {
 	const [tab, setTab] = useState<'bids' | 'chat' | 'chain'>('bids')
@@ -575,6 +588,7 @@ export function ArenaLotView({
 
 				<div className="arn-grid">
 					<section className="arn-panel" aria-label="Lot media">
+						{liveStream}
 						<LotGallery key={model.coordinate} media={lotGalleryOf(model)} title={model.title} live={live} />
 						<div className="arn-strip">
 							<span>Signed listing</span>
