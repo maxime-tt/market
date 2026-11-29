@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Clanker Audit v1.2: a weekly local security audit for a sovereign AI host.
+Clanker Audit v1.3: a weekly local security audit for a sovereign AI host.
 
 Part of the Clanker Audit plugin for Plebeian (platform/extensions/clanker-audit).
 
@@ -59,7 +59,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 STATE_DIR = os.path.expanduser(os.environ.get("CLANKER_AUDIT_HOME", "~/.clanker-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -103,8 +103,65 @@ def run(cmd, timeout=60):
         return None, str(e)
 
 
-def F(severity, title, detail="", fix="", cmd=""):
-    return {"severity": severity, "title": title, "detail": detail, "fix": fix, "cmd": cmd}
+def F(severity, title, detail="", fix="", cmd="", attack=None, d3fend=None, owasp=None):
+    f = {"severity": severity, "title": title, "detail": detail, "fix": fix, "cmd": cmd}
+    for k, v in (("attack", attack), ("d3fend", d3fend), ("owasp", owasp)):
+        if v:
+            f[k] = list(v)
+    return f
+
+
+# MITRE ATT&CK technique (Txxxx) and mitigation (Mxxxx) IDs, D3FEND IDs and OWASP Top 10 (2025) categories
+# for each rule: (test id, title regex, attack, d3fend, owasp). The first match wins. Only the IDs live here:
+# the audit never contacts MITRE or OWASP and ships none of their content. A finding that already carries
+# tags (the persistence test sets its own) keeps them.
+TAGS = [
+    ("secrets", r"nsec|Private key block", ["T1552.004", "T1552.001"], ["D3-FE", "D3-CRO"], []),
+    ("secrets", r"old release", ["T1552.001"], ["D3-FEV"], []),
+    ("secrets", r"Cashu|Lightning|AWS|API key", ["T1552.001"], ["D3-FE", "D3-CRO"], []),
+    ("keyperms", r".", ["T1552.004", "M1022"], ["D3-LFP"], []),
+    ("ports", r"Unexpected open port", ["T1190", "M1037"], ["D3-ITF"], ["A02:2025"]),
+    ("firewall", r".", ["T1190", "M1037"], ["D3-ITF"], ["A02:2025"]),
+    ("egress", r".", ["T1071", "M1037"], ["D3-OTF"], []),
+    ("ssh", r"New SSH key", ["T1098.004"], ["D3-LAM"], []),
+    ("ssh", r"Password logins|Keyboard-interactive", ["T1021.004", "T1110", "M1042"], ["D3-ACH"], ["A07:2025"]),
+    ("ssh", r".", ["T1021.004", "M1042"], ["D3-ACH"], []),
+    ("accounts", r"Second root account|Login account added", ["T1136.001", "T1078.003"], ["D3-LAM"], []),
+    ("accounts", r"admin", ["T1098", "M1026"], ["D3-LAM"], []),
+    ("accounts", r"service", ["T1543.002"], ["D3-SDM"], []),
+    ("accounts", r"scheduled job", ["T1053.003"], ["D3-SJA"], []),
+    ("updates", r"security|Reboot|Package lists", ["M1051"], ["D3-SU"], []),
+    ("deps", r".", ["T1195.002", "M1051"], ["D3-SU", "D3-SWI"], ["A03:2025"]),
+    ("integrity", r".", ["T1565.001"], ["D3-FIM"], ["A08:2025"]),
+    ("tls", r"uses old", ["T1557"], ["D3-ET"], ["A04:2025"]),
+    ("tls", r".", [], ["D3-CA"], ["A04:2025"]),
+    ("web", r"publicly readable", ["T1552.001", "T1190"], [], ["A02:2025"]),
+    ("web", r"header", [], ["D3-ACH"], ["A02:2025"]),
+    ("backups", r".", ["T1485", "T1486", "M1053"], ["D3-RF"], []),
+]
+_TAGS = [(tid, re.compile(rx, re.I), a, d, o) for tid, rx, a, d, o in TAGS]
+
+
+def tag(finding, test_id):
+    """Add attack / d3fend / owasp lists to a finding from TAGS, in place, unless it already has them."""
+    if any(k in finding for k in ("attack", "d3fend", "owasp")):
+        return finding
+    for tid, rx, a, d, o in _TAGS:
+        if tid == test_id and rx.search(finding.get("title", "")):
+            for k, v in (("attack", a), ("d3fend", d), ("owasp", o)):
+                if v:
+                    finding[k] = list(v)
+            break
+    return finding
+
+
+def tag_facts(finding):
+    """Show the tags as plain text facts on the report card (IDs only, no links or MITRE text)."""
+    facts = finding.setdefault("facts", {})
+    for k, label in (("attack", "ATT&CK"), ("d3fend", "D3FEND"), ("owasp", "OWASP")):
+        if finding.get(k):
+            facts[label] = ", ".join(finding[k])
+    return finding
 
 
 class Skip(Exception):
@@ -1139,6 +1196,512 @@ def t_disk(ctx):
     return findings, {"root used": f"{u.used / u.total * 100:.0f}%", "free": f"{u.free / 1e9:.1f} GB"}
 
 
+# --------------------------------------------------------------------------- persistence (hidden footholds)
+
+_TMP_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
+_SH = r"(?:sudo\s+(?:-\S+\s+)*)?(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\b"
+# curl or wget piped into a shell, or a shell running what they download
+_PIPE_SH = re.compile(r"\b(?:curl|wget|fetch)\b[^|;&\n]*\|\s*" + _SH
+                      + r"|\b(?:ba|da|z)?sh\s+-c\s+[\"']?\$\(\s*(?:curl|wget)\b"
+                      + r"|\b(?:ba|z)?sh\s+<\(\s*(?:curl|wget)\b")
+_B64_SH = re.compile(r"\bbase64\s+(?:-\w*d\w*|--decode)\b[^|;&\n]*\|\s*" + _SH)
+_LD_PRELOAD = re.compile(r"\bLD_PRELOAD\b")
+# Hidden folders that toolchains install into; an ExecStart there is normal (e.g. ~/.bun/bin/bun).
+_TOOL_DIRS = {".bun", ".nvm", ".local", ".cargo", ".deno", ".volta", ".npm-global", ".pyenv", ".rbenv",
+              ".asdf", ".rustup", ".sdkman", ".nix-profile", ".linuxbrew", ".go"}
+_WRAPPERS = {"sudo", "nohup", "env", "exec", "nice", "ionice", "setsid", "timeout", "/usr/bin/env", "command", "stdbuf"}
+_INTERPRETERS = re.compile(r"(?:^|/)(?:ba|da|z|k)?sh$|(?:^|/)(?:python[0-9.]*|perl|ruby|node|bun|deno|php)$")
+_KEY_TYPES = re.compile(r"^(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-nistp\d+|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com"
+                        r"|ssh-(?:rsa|ed25519)-cert-v01@openssh\.com)$")
+_WEB_ROOTS = ("/var/www", "/srv/www", "/srv/http", "/usr/share/nginx/html")
+_WEB_SCRIPTS = (".php", ".phtml", ".phar", ".php5", ".php7", ".jsp", ".jspx")
+_PAM_DIRS = ("/lib/x86_64-linux-gnu/security", "/usr/lib/x86_64-linux-gnu/security", "/lib/aarch64-linux-gnu/security",
+             "/usr/lib/aarch64-linux-gnu/security", "/lib/security", "/usr/lib/security", "/lib64/security", "/usr/lib64/security")
+
+
+def mask_line(line, limit=120):
+    """One matching line, safe to show: secrets masked, then cut to `limit` characters."""
+    s = " ".join(str(line).split())
+    s = re.sub(r"(://[^/\s:@]+:)[^@\s]+@", r"\1••••••@", s)
+    s = re.sub(r"\b(nsec1|cashu[AB])[0-9A-Za-z_\-+/=]{6,}", r"\1…••••••", s)
+    s = re.sub(r"(?i)\b((?:[\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key|auth))\s*[=:]\s*['\"]?)[^\s'\"&;|]+", r"\1••••••", s)
+    s = re.sub(r"(?i)(authorization:\s*(?:bearer|basic)\s+)\S+", r"\1••••••", s)
+    s = re.sub(r"[A-Za-z0-9+/_\-]{32,}={0,2}", lambda m: m.group(0)[:6] + "…••••••", s)
+    return s if len(s) <= limit else s[:limit - 1] + "…"
+
+
+def _runs_from_tmp(cmd):
+    """True when a command line starts a program that lives in /tmp, /var/tmp or /dev/shm."""
+    if re.search(r"\bcd\s+/(?:tmp|var/tmp|dev/shm)\b[^;&|]*[;&|]+\s*\./", cmd):
+        return True
+    for seg in re.split(r"[;&|`]|\$\(|\bthen\b|\bdo\b", cmd):
+        words = seg.split()
+        while words and (words[0] in _WRAPPERS or re.match(r"^\w+=", words[0]) or words[0].startswith("-")
+                         or (words[0].isdigit())):
+            words.pop(0)
+        if not words:
+            continue
+        exe = words[0].strip("'\"")
+        if exe.startswith(_TMP_DIRS):
+            return True
+        if _INTERPRETERS.search(exe):
+            arg = next((w.strip("'\"") for w in words[1:] if not w.startswith("-")), "")
+            if arg.startswith(_TMP_DIRS):
+                return True
+    return False
+
+
+def _cron_command(path, line):
+    """The command part of a crontab line (system crontabs have a user field), or the line for scripts."""
+    if "/cron." in path and not path.endswith("/cron.d") and "/cron.d/" not in path:
+        return line  # a script in /etc/cron.daily and friends: every line is a command
+    parts = line.split()
+    if not parts:
+        return ""
+    system = path.endswith("/etc/crontab") or "/cron.d/" in path
+    if parts[0].startswith("@"):
+        return " ".join(parts[2 if system else 1:])
+    return " ".join(parts[6 if system else 5:])
+
+
+def ssh_fingerprint(blob_b64):
+    """OpenSSH-style SHA256 fingerprint of a public key blob, or '' if it doesn't decode."""
+    try:
+        raw = base64.b64decode(blob_b64, validate=True)
+    except (ValueError, TypeError):
+        return ""
+    return "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
+
+
+def parse_authorized_key(line):
+    """(options, key type, base64 blob, comment) for one authorized_keys line, or None."""
+    line = line.strip()
+    if not line or line.startswith("#"):
+        return None
+    opts = ""
+    first = line.split(None, 1)[0]
+    if not _KEY_TYPES.match(first):
+        q, i = False, 0
+        while i < len(line):
+            c = line[i]
+            if c == "\\" and q:
+                i += 2
+                continue
+            if c == '"':
+                q = not q
+            elif c in " \t" and not q:
+                break
+            i += 1
+        opts, line = line[:i], line[i:].strip()
+    parts = line.split(None, 2)
+    if len(parts) < 2 or not _KEY_TYPES.match(parts[0]):
+        return None
+    return opts, parts[0], parts[1], parts[2] if len(parts) > 2 else ""
+
+
+def _opt_value(opts, name):
+    m = re.search(r'(?:^|,)\s*' + name + r'="((?:[^"\\]|\\.)*)"', opts)
+    return m.group(1) if m else None
+
+
+def dpkg_owner(path):
+    """True if a dpkg package owns path, False if none does, None if dpkg isn't available."""
+    if not shutil.which("dpkg"):
+        return None
+    cands = {path, os.path.realpath(path)}
+    for c in list(cands):
+        cands.add(c[4:] if c.startswith("/usr/") else "/usr" + c)
+    for c in sorted(cands):
+        rc, _ = run(["dpkg", "-S", c], timeout=20)
+        if rc == 0:
+            return True
+    return False
+
+
+def scan_persistence(root="/", baseline=None, new_baseline=None, is_root=None, pkg_owner=dpkg_owner):
+    """Look for the places attackers hide a way back in. Read-only. `root` lets tests point it at a temp folder.
+    Returns (findings, metrics). Paths in findings are shown as they are on the machine (without `root`)."""
+    baseline = baseline or {}
+    new_baseline = new_baseline if new_baseline is not None else {}
+    is_root = IS_ROOT if is_root is None else is_root
+    R = lambda p: os.path.join(root, p.lstrip("/"))  # noqa: E731
+    findings, unreadable, m = [], [], dict.fromkeys(
+        ("files read", "cron files", "systemd units", "authorised keys", "rc files", "PAM modules",
+         "web script files", "login-shell accounts"), 0)
+
+    def lines(p):
+        """Lines of a file (p is a machine path), or None. Unreadable files are noted, not fatal."""
+        try:
+            with open(R(p), "r", errors="replace") as fh:
+                out = fh.read(2 * 1024 * 1024).splitlines()
+            m["files read"] += 1
+            return out
+        except PermissionError:
+            unreadable.append(p)
+        except OSError:
+            pass
+        return None
+
+    def listdir(p):
+        try:
+            return sorted(os.listdir(R(p)))
+        except PermissionError:
+            unreadable.append(p)
+        except OSError:
+            pass
+        return []
+
+    def isdir(p):
+        return os.path.isdir(R(p))
+
+    homes = ["/root"] + [os.path.join("/home", d) for d in listdir("/home") if isdir(os.path.join("/home", d))]
+
+    # 1. /etc/ld.so.preload: every program on the machine loads these libraries first.
+    pre = lines("/etc/ld.so.preload")
+    libs = [l.strip() for l in (pre or []) if l.strip() and not l.strip().startswith("#")]
+    if libs:
+        findings.append(F("high", "/etc/ld.so.preload loads a library into every program",
+                          "Preloaded: " + ", ".join(mask_line(x, 80) for x in libs[:3]) + (" …" if len(libs) > 3 else ""),
+                          "Almost no server needs this file. Check which package owns each library; if none does, "
+                          "treat the machine as compromised and rebuild it.",
+                          "cat /etc/ld.so.preload; dpkg -S " + " ".join(libs[:3]),
+                          attack=["T1574.006"], d3fend=["D3-SFA"]))
+
+    # 2. cron jobs that run from a temp folder or pipe a download into a shell
+    cron_files = ["/etc/crontab"]
+    for d in ("/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly",
+              "/var/spool/cron", "/var/spool/cron/crontabs"):
+        for f in listdir(d):
+            p = os.path.join(d, f)
+            if os.path.isfile(R(p)) and not f.startswith(".placeholder"):
+                cron_files.append(p)
+    for p in cron_files:
+        ls = lines(p)
+        if ls is None:
+            continue
+        m["cron files"] += 1
+        for i, l in enumerate(ls, 1):
+            s = l.strip()
+            if not s or s.startswith("#") or re.match(r"^[A-Za-z_]+=", s):
+                continue
+            cmd = _cron_command(p, s)
+            why = ("pipes a download into a shell" if _PIPE_SH.search(cmd) or _B64_SH.search(cmd)
+                   else "runs a program from a temp folder" if _runs_from_tmp(cmd) else "")
+            if why:
+                findings.append(F("high", f"Scheduled job {why}", f"{p}:{i}  {mask_line(s)}",
+                                  "Temp folders are writable by every user, and a download piped into a shell runs whatever the "
+                                  "server sends. If you didn't add this job, remove it and look for how it got there.",
+                                  f"sudo grep -n . '{p}'", attack=["T1053.003"], d3fend=["D3-SJA"]))
+
+    # 3. systemd units and timers
+    unit_files = []
+    for base in ["/etc/systemd/system"] + [os.path.join(h, ".config/systemd/user") for h in homes]:
+        if not isdir(base):
+            continue
+        for dirpath, dirnames, filenames in os.walk(R(base)):
+            dirnames[:] = [d for d in dirnames if not d.endswith((".wants", ".requires"))]
+            for fn in filenames:
+                full = os.path.join(dirpath, fn)
+                mp = "/" + os.path.relpath(full, root) if root != "/" else full
+                if os.path.islink(full):
+                    tgt = os.readlink(full)
+                    if tgt == "/dev/null" or tgt.startswith(("/lib/", "/usr/lib/")):
+                        continue  # a mask, or a link to a packaged unit
+                if fn.endswith((".service", ".timer")) or (fn.endswith(".conf") and dirpath.endswith(".d")):
+                    unit_files.append(mp)
+    timers = {}
+    exec_hits = []
+    for p in unit_files:
+        ls = lines(p)
+        if ls is None:
+            continue
+        m["systemd units"] += 1
+        name = os.path.basename(os.path.dirname(p))[:-2] if p.endswith(".conf") else os.path.basename(p)
+        if name.endswith(".timer"):
+            unit = next((l.split("=", 1)[1].strip() for l in ls if l.strip().startswith("Unit=")), name[:-6] + ".service")
+            timers[unit] = name
+            continue
+        for i, l in enumerate(ls, 1):
+            s = l.strip()
+            mm = re.match(r"^Exec(?:Start|StartPre|StartPost|Stop|StopPost|Reload|Condition)\s*=\s*(.*)$", s)
+            if not mm or not mm.group(1).strip():
+                continue
+            val = mm.group(1).strip().lstrip("-@:+!")
+            words = val.split()
+            exe = words[0].strip("'\"") if words else ""
+            targets = [exe]
+            if _INTERPRETERS.search(exe) or exe in _WRAPPERS:
+                targets += [w.strip("'\"") for w in words[1:3] if w.startswith(("/", "'/", '"/'))]
+            hidden = [t for t in targets if t.startswith("/") and any(
+                c.startswith(".") and c not in (".", "..") and c not in _TOOL_DIRS for c in t.split("/"))]
+            if _PIPE_SH.search(val) or _B64_SH.search(val):
+                exec_hits.append(("high", name, p, i, s, "pipes a download into a shell"))
+            elif any(t.startswith(_TMP_DIRS) for t in targets):
+                exec_hits.append(("high", name, p, i, s, "runs a program from a temp folder"))
+            elif hidden:
+                exec_hits.append(("medium", name, p, i, s, "runs a program from a hidden folder"))
+    for sev_, name, p, i, s, why in exec_hits:
+        timer = timers.get(name)
+        findings.append(F(sev_, f"Service {name} {why}",
+                          f"{p}:{i}  {mask_line(s)}" + (f"  Started on a schedule by {timer}." if timer else ""),
+                          "A boot or user service that starts from a temp or hidden folder, or from a download, is a classic "
+                          "way back in. If you don't recognise it, stop and disable it, then find out who created it.",
+                          f"systemctl cat {name}; systemctl status {name}",
+                          attack=["T1543.002"] + (["T1053.006"] if timer else []), d3fend=["D3-SICA", "D3-SDM"]))
+
+    # 4. authorized_keys: list fingerprints, flag forced commands and source limits, spot changes
+    key_hashes = {}
+    for h in homes:
+        for fn in ("authorized_keys", "authorized_keys2"):
+            p = os.path.join(h, ".ssh", fn)
+            if not os.path.lexists(R(p)):
+                if h == "/root" and isdir(h) and not os.access(R(h), os.X_OK):
+                    if "/root/.ssh" not in unreadable:
+                        unreadable.append("/root/.ssh")
+                continue
+            try:
+                with open(R(p), "rb") as fh:
+                    raw = fh.read(1024 * 1024)
+                m["files read"] += 1
+            except PermissionError:
+                unreadable.append(p)
+                continue
+            except OSError:
+                continue
+            key_hashes[p] = hashlib.sha256(raw).hexdigest()
+            prints = []
+            for i, l in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+                k = parse_authorized_key(l)
+                if not k:
+                    continue
+                opts, ktype, blob, comment = k
+                fp = ssh_fingerprint(blob) or "unreadable key"
+                prints.append(f"{fp} ({ktype.replace('ssh-', '')}{', ' + mask_line(comment, 40) if comment else ''})")
+                forced = _opt_value(opts, "command")
+                if forced is not None:
+                    findings.append(F("medium", f"SSH key in {p} runs a forced command",
+                                      f"{p}:{i}  {fp}  command=\"{mask_line(forced, 80)}\"",
+                                      "A forced command runs every time this key logs in. Backup and deploy keys use this; "
+                                      "an attacker can too. If you don't know why it's there, remove the key.",
+                                      f"sudo ssh-keygen -lf '{p}'", attack=["T1098.004"], d3fend=["D3-LAM"]))
+                src = _opt_value(opts, "from")
+                if src is not None:
+                    findings.append(F("info", f"SSH key in {p} is limited to some addresses",
+                                      f"{p}:{i}  {fp}  from=\"{mask_line(src, 80)}\"",
+                                      "A from= limit is a good thing, as long as the addresses are yours. Check them.",
+                                      attack=["T1098.004"]))
+            m["authorised keys"] += len(prints)
+            findings.append(F("info", f"{len(prints)} SSH {'key' if len(prints) == 1 else 'keys'} can log in as "
+                                      f"{'root' if h == '/root' else os.path.basename(h)}",
+                              f"{p}: " + ("; ".join(prints[:8]) + (f"; and {len(prints) - 8} more" if len(prints) > 8 else "")
+                                          if prints else "no keys"),
+                              "Compare each fingerprint with `ssh-keygen -lf` on your own public keys.",
+                              f"sudo ssh-keygen -lf '{p}'", attack=["T1098.004"]))
+    base = baseline.get("persistence") or {}
+    if "authorized_keys" in base:
+        old = base["authorized_keys"]
+        for p in sorted(set(key_hashes) | set(old)):
+            if p in unreadable:
+                continue
+            if p not in old:
+                what = "appeared"
+            elif p not in key_hashes:
+                what = "was removed"
+            elif old[p] != key_hashes[p]:
+                what = "changed"
+            else:
+                continue
+            findings.append(F("medium" if p in key_hashes else "low", f"{p} {what} since the last accepted baseline",
+                              "The list of keys that can log in is different from the one you accepted.",
+                              "If you or your team changed it, accept the new baseline. If not, check each key now.",
+                              f"sudo ssh-keygen -lf '{p}'", attack=["T1098.004"], d3fend=["D3-LAM"]))
+
+    # 5. shell startup files
+    rc_files = ["/etc/profile", "/etc/bash.bashrc", "/etc/zsh/zshrc"] + [
+        os.path.join("/etc/profile.d", f) for f in listdir("/etc/profile.d")]
+    for h in homes:
+        rc_files += [os.path.join(h, f) for f in (".bashrc", ".profile", ".bash_profile", ".bash_login", ".zshrc")]
+    for p in rc_files:
+        if not os.path.isfile(R(p)):
+            continue
+        ls = lines(p)
+        if ls is None:
+            continue
+        m["rc files"] += 1
+        for i, l in enumerate(ls, 1):
+            s = l.strip()
+            if not s or s.startswith("#"):
+                continue
+            why = ("pipes a download into a shell" if _PIPE_SH.search(s) else
+                   "decodes base64 into a shell" if _B64_SH.search(s) else
+                   "sets LD_PRELOAD" if _LD_PRELOAD.search(s) else "")
+            if why:
+                findings.append(F("high", f"Shell startup file {why}", f"{p}:{i}  {mask_line(s)}",
+                                  "This runs every time someone logs in or opens a shell. If you didn't add it, remove the line "
+                                  "(back up the file first) and look for what it downloaded or loaded.",
+                                  f"sudo grep -n . '{p}'", attack=["T1546.004"], d3fend=["D3-USICA"]))
+
+    # 6. PAM: pam_exec and modules no package owns
+    pam_seen, pkg_checked = {}, None
+    for f in listdir("/etc/pam.d"):
+        p = os.path.join("/etc/pam.d", f)
+        if f.endswith(".so"):
+            findings.append(F("high", f"Library file inside /etc/pam.d: {f}", f"{p} is a shared library, not a PAM config.",
+                              "Nothing should keep libraries here. Find out what put it there; don't delete it until you have.",
+                              f"ls -la /etc/pam.d; file '{p}'", attack=["T1556.003"], d3fend=["D3-SFA"]))
+            continue
+        ls = lines(p) if os.path.isfile(R(p)) else None
+        for i, l in enumerate(ls or [], 1):
+            mm = re.match(r"^\s*-?(auth|account|password|session)\s+(\[[^\]]*\]|\S+)\s+(\S+)(.*)$", l)
+            if not mm:
+                continue
+            mod, args = mm.group(3), mm.group(4)
+            name = os.path.basename(mod)
+            if name == "pam_exec.so":
+                bad = _runs_from_tmp(args) or _PIPE_SH.search(args) or re.search(r"/\.[^/\s]+/", args)
+                findings.append(F("high" if bad else "medium", f"PAM runs a program at login ({f})",
+                                  f"{p}:{i}  {mask_line(l)}",
+                                  "pam_exec runs a program for every login or sudo, and it can read the password. "
+                                  "If you didn't set this up, remove the line (keep a root shell open while you test).",
+                                  f"sudo grep -n pam_exec /etc/pam.d/*", attack=["T1556.003"], d3fend=["D3-SFA"]))
+            if mod.startswith("/"):
+                path = mod
+            else:
+                path = next((os.path.join(d, mod) for d in _PAM_DIRS if os.path.isfile(R(os.path.join(d, mod)))), "")
+            if path and path not in pam_seen:
+                pam_seen[path] = (p, i)
+    m["PAM modules"] = len(pam_seen)
+    if pkg_owner is not None:
+        for path, (p, i) in sorted(pam_seen.items()):
+            owned = pkg_owner(path if root == "/" else R(path))
+            if owned is None:
+                pkg_checked = False
+                break
+            pkg_checked = True
+            if owned is False:
+                findings.append(F("high", f"PAM module {os.path.basename(path)} isn't from any package",
+                                  f"{path}, used in {p}:{i}. No installed package owns this file.",
+                                  "A PAM module sees every password typed at login. If you didn't build or install it yourself, "
+                                  "treat the server as compromised.",
+                                  f"dpkg -S '{path}'; ls -la '{path}'", attack=["T1556.003"], d3fend=["D3-SFA"]))
+    m["PAM package check"] = "done" if pkg_checked else ("no dpkg" if pam_seen else "nothing to check")
+
+    # 7. accounts: a second UID 0, and login-shell accounts that weren't there before
+    shells = [l.strip() for l in (lines("/etc/shells") or []) if l.strip().startswith("/")]
+    logins = []
+    for l in lines("/etc/passwd") or []:
+        p_ = l.strip().split(":")
+        if len(p_) < 7 or not p_[2].lstrip("-").isdigit():
+            continue
+        name, uid, sh = p_[0], int(p_[2]), p_[6]
+        if uid == 0 and name != "root":
+            findings.append(F("critical", f"Second root account: {name}", f"{name} has UID 0, the same power as root.",
+                              "Lock it now (sudo usermod -L), then find out who created it. Don't delete it until you know.",
+                              f"grep '^{name}:' /etc/passwd; sudo lastlog -u {name}",
+                              attack=["T1136.001", "T1078.003"], d3fend=["D3-LAM"]))
+        is_login = (sh in shells) if shells else not sh.endswith(("nologin", "false", "sync", "halt", "shutdown"))
+        if is_login and sh:
+            logins.append(f"{name}:{uid}")
+    m["login-shell accounts"] = len(logins)
+    if "login_users" in base:
+        for item in sorted(set(logins) - set(base["login_users"])):
+            name, uid = item.split(":")
+            findings.append(F("high", f"New login-shell account: {name}",
+                              f"UID {uid}{' (a system account given a shell)' if 0 < int(uid) < 1000 else ''}. "
+                              "It wasn't there at the last accepted baseline.",
+                              "If you didn't create it, lock it and investigate. If you did, accept the baseline.",
+                              f"grep '^{name}:' /etc/passwd", attack=["T1136.001"], d3fend=["D3-LAM"]))
+
+    # 8. server-side scripts in web roots (web shells)
+    for wr in _WEB_ROOTS:
+        if not isdir(wr):
+            continue
+        hits, exe = [], 0
+        for fp in walk_files([R(wr)], max_files=50000, max_size=1 << 62):
+            if fp.lower().endswith(_WEB_SCRIPTS):
+                mp = "/" + os.path.relpath(fp, root) if root != "/" else fp
+                hits.append(mp)
+                try:
+                    exe += bool(os.stat(fp).st_mode & 0o111)
+                except OSError:
+                    pass
+        m["web script files"] += len(hits)
+        if hits:
+            findings.append(F("high" if exe else "medium",
+                              f"{len(hits)} server-side script {'file' if len(hits) == 1 else 'files'} in {wr}",
+                              ", ".join(hits[:5]) + (f", and {len(hits) - 5} more" if len(hits) > 5 else "")
+                              + (f". {exe} of them executable." if exe else ""),
+                              "A Plebeian shop serves no PHP or JSP. A script file you didn't deploy is often a web shell. "
+                              "Compare these with what you installed and remove the rest.",
+                              f"sudo find {wr} -type f \\( -name '*.php' -o -name '*.jsp' \\) -ls",
+                              attack=["T1505.003"], d3fend=["D3-FA"]))
+
+    # 9. log tampering
+    auth = next((p for p in ("/var/log/auth.log", "/var/log/secure") if os.path.lexists(R(p))), None)
+    if auth is None:
+        if any(os.path.exists(R(p)) for p in ("/etc/rsyslog.conf", "/etc/syslog-ng/syslog-ng.conf")):
+            findings.append(F("medium", "The login log is missing", "syslog is installed but /var/log/auth.log doesn't exist.",
+                              "Check rsyslog is running. A deleted login log can hide a break-in.",
+                              "systemctl status rsyslog; ls -la /var/log", attack=["T1070", "T1070.002"], d3fend=["D3-SFA"], owasp=["A09:2025"]))
+    else:
+        try:
+            if os.stat(R(auth)).st_size == 0:
+                findings.append(F("medium", f"{auth} is empty", "A server that takes SSH logins writes here all day.",
+                                  "Right after log rotation an empty file is normal. If it stays empty, logging stopped or was wiped.",
+                                  f"ls -la {auth}*; journalctl -u ssh -n 20", attack=["T1070", "T1070.002"], d3fend=["D3-SFA"],
+                                  owasp=["A09:2025"]))
+        except OSError:
+            pass
+    if os.path.lexists(R("/var/log/wtmp")):
+        try:
+            if os.stat(R("/var/log/wtmp")).st_size == 0:
+                findings.append(F("medium", "The login history (wtmp) is empty", "/var/log/wtmp has zero bytes.",
+                                  "An empty wtmp hides who logged in. Check whether it was just rotated.",
+                                  "ls -la /var/log/wtmp*; last -n 5", attack=["T1070", "T1070.002"], d3fend=["D3-SFA"], owasp=["A09:2025"]))
+        except OSError:
+            pass
+    elif isdir("/var/log") and not isdir("/var/lib/wtmpdb"):
+        findings.append(F("medium", "The login history (wtmp) is missing", "/var/log/wtmp doesn't exist.",
+                          "Without it, `last` can't show who logged in. Recreate it and find out why it went.",
+                          "sudo touch /var/log/wtmp && sudo chmod 664 /var/log/wtmp", attack=["T1070", "T1070.002"],
+                          d3fend=["D3-SFA"], owasp=["A09:2025"]))
+    for h in homes:
+        for fn in (".bash_history", ".zsh_history"):
+            p = os.path.join(h, fn)
+            try:
+                if os.path.islink(R(p)) and os.readlink(R(p)) in ("/dev/null", "../../dev/null"):
+                    findings.append(F("high", f"Shell history for {os.path.basename(h)} goes to /dev/null",
+                                      f"{p} is a link to /dev/null, so commands typed as this user leave no trace.",
+                                      "Attackers do this to hide what they ran. If you didn't, remove the link and look at "
+                                      "what else changed on this account.", f"ls -la '{p}'",
+                                      attack=["T1070", "T1070.003"], d3fend=["D3-SFA"]))
+            except OSError:
+                pass
+
+    if unreadable or not is_root:
+        shown = sorted(set(unreadable))
+        findings.append(F("info", "Ran without root: some places weren't checked" if not is_root
+                          else f"{len(shown)} places couldn't be read",
+                          (f"{len(shown)} files or folders couldn't be read" + (": " + ", ".join(shown[:6]) + (" …" if len(shown) > 6 else "")
+                                                                                if shown else "") + ".") if shown
+                          else "Other users' files, root's keys and cron spools need root.",
+                          "Run the audit as root for full coverage.",
+                          "sudo python3 clanker_audit.py --only persistence"))
+    m["unreadable"] = len(set(unreadable))
+    new_baseline["persistence"] = {"authorized_keys": {k: v for k, v in key_hashes.items()},
+                                   "login_users": sorted(logins)}
+    if "authorized_keys" not in base:
+        findings.append(F("info", "Footholds baseline recorded",
+                          f"{len(key_hashes)} authorized_keys files and {len(logins)} login-shell accounts remembered; "
+                          "changes show up next run."))
+    return findings, m
+
+
+def t_persistence(ctx):
+    return scan_persistence("/", ctx.baseline, ctx.new_baseline)
+
+
+
 # id, function, name, category, type, intensity(1-5), weight, expected score, expected seconds, purpose
 TESTS = [
     ("ports", t_ports, "Open ports", "Network", "Live scan", 2, 3, 95, 0.5,
@@ -1151,6 +1714,8 @@ TESTS = [
      "Checks remote login is key-only, root is locked out, and no new keys have appeared."),
     ("accounts", t_accounts, "Accounts and startup", "Host", "Diff against baseline", 3, 2, 95, 0.8,
      "Spots new users, new admins, new boot services and new scheduled jobs since the last accepted run."),
+    ("persistence", t_persistence, "Hidden footholds", "Host", "Content scan", 4, 3, 95, 1.0,
+     "Looks where attackers hide a way back in: preload libraries, cron, systemd, SSH keys, shell startup files, PAM, web shells and wiped logs."),
     ("updates", t_updates, "Security updates", "Software", "Package audit", 3, 3, 90, 6.0,
      "Counts waiting security patches and whether a reboot is needed to activate them."),
     ("deps", t_deps, "App dependencies", "Software", "Dependency audit", 4, 2, 85, 10.0,
@@ -1228,8 +1793,10 @@ def run_audit(cfg, only=None, quiet=False):
         dur = time.perf_counter() - t0
         findings.sort(key=lambda f: SEV_ORDER.index(f["severity"]))
         for f in findings:
+            tag(f, tid)
             if f["severity"] != "info":
                 enrich(f, tid, cfg.get("instance_name"), f"python3 clanker_audit.py --only {tid}")
+                tag_facts(f)
         sc = None if skipped else score_findings(findings)
         st = "skip" if skipped else status_for(sc, findings)
         results.append(dict(id=tid, name=name, category=cat, type=typ, intensity=inten, weight=weight,
@@ -1747,6 +2314,15 @@ def demo_results():
         "accounts": ([F("medium", "New service enabled at boot", "torii-teams.service",
                         "Confirm you made this change; if not, investigate now.")],
                      {"login users": 2, "admins": 1, "services": 31, "cron lines": 4}, 0.71),
+        "persistence": ([F("medium", "/home/deployer/.ssh/authorized_keys changed since the last accepted baseline",
+                           "The list of keys that can log in is different from the one you accepted.",
+                           "If you or your team changed it, accept the new baseline. If not, check each key now.",
+                           "sudo ssh-keygen -lf '/home/deployer/.ssh/authorized_keys'", attack=["T1098.004"], d3fend=["D3-LAM"]),
+                         F("info", "2 SSH keys can log in as deployer",
+                           "/home/deployer/.ssh/authorized_keys: SHA256:Xq3v…(ed25519, laptop); SHA256:9fKe…(ed25519, ci-deploy)",
+                           "Compare each fingerprint with `ssh-keygen -lf` on your own public keys.", attack=["T1098.004"])],
+                        {"files read": 61, "cron files": 6, "systemd units": 14, "authorised keys": 2, "rc files": 9,
+                         "PAM modules": 11, "web script files": 0, "login-shell accounts": 2, "unreadable": 0}, 0.42),
         "updates": ([F("medium", "3 security updates waiting", "openssl, libssl3, linux-image-6.8.0-49-generic",
                        "Install security updates.", "sudo apt-get update && sudo apt-get upgrade -y"),
                      F("medium", "Reboot needed", "A kernel or core library update isn't active until reboot.",
@@ -1922,8 +2498,10 @@ def main():
         results, history = demo_results()
         for r in results:
             for f in r["findings"]:
+                tag(f, r["id"])
                 if f["severity"] != "info":
                     enrich(f, r["id"], "torii-vps-01", f"python3 clanker_audit.py --only {r['id']}")
+                    tag_facts(f)
         ctx = None
         scope = "demo"
     else:

@@ -65,6 +65,89 @@ RULES = [
      ["Check whether you or a deploy made the change.", "If it's expected, accept the baseline."],
      "Clanker Audit found a change on {host}: {title} ({detail}). Please tell me what it is, which package or person likely created it and when, "
      "and whether it's expected for this server."),
+    ("persistence", r"ld\.so\.preload",
+     ["/etc/ld.so.preload makes every program on the server load a library first: {detail}.",
+      "Almost no server needs it. Rootkits use it to hide files, processes and logins."],
+     ["Check which package owns each library listed.", "If none does, don't trust this machine: take it offline, keep a copy for "
+      "evidence and rebuild it from a clean image.", "Rotate every key and password it held."],
+     "Clanker Audit found a non-empty /etc/ld.so.preload on {host} ({detail}). Please show me the file's owner, mode and change time, "
+     "and for each library listed run `dpkg -S` and `ls -la`. Don't edit or delete the file: if a library isn't from a package, "
+     "stop and tell me, because the machine may be compromised and I'll decide how to rebuild."),
+    ("persistence", r"Scheduled job",
+     ["A cron job on this server {title}: {detail}.",
+      "Temp folders can be written by any user, and piping a download into a shell runs whatever the server sends back. "
+      "Both are common ways to keep a foothold."],
+     ["Check whether you or a package added the job.", "If not, comment it out (back up the file first) and find what it ran.",
+      "Look for other changes made around the same time."],
+     "Clanker Audit found a suspicious cron job on {host}: {title} ({detail}). Please show me the full cron entry, the file's change "
+     "time and owner, and what the command downloads or runs (without running it). Tell me whether any package owns the file "
+     "(`dpkg -S`). Propose how to remove it, but don't change anything yet."),
+    ("persistence", r"^Service ",
+     ["{title}: {detail}.", "A systemd service or timer that starts from a temp folder, a hidden folder or a download comes back "
+      "after every reboot. Attackers use this to stay on a machine."],
+     ["Check who created the unit and when.", "If it isn't yours, stop and disable it, keep a copy of the unit and its program, "
+      "then investigate."],
+     "Clanker Audit flagged a systemd unit on {host}: {title} ({detail}). Please show me `systemctl cat` and `systemctl status` for it, "
+     "the unit file's change time, and what the program it starts is (file type, owner, package). Don't stop or delete anything "
+     "until I approve."),
+    ("persistence", r"forced command|limited to some addresses",
+     ["An SSH key carries an option that changes what it does at login: {detail}.",
+      "Deploy and backup tools use forced commands; an attacker can too, to run code each time the key is used."],
+     ["Check which person or tool owns the key.", "If nobody does, remove that line from the file."],
+     "Clanker Audit found an SSH key with an option on {host}: {title} ({detail}). Please tell me which of my tools or people uses "
+     "this key (match the fingerprint with `ssh-keygen -lf`), what the command does, and whether it's still needed. "
+     "Don't edit authorized_keys yet."),
+    ("persistence", r"authorized_keys .*(?:changed|appeared|removed)",
+     ["The keys that can log in changed since you last accepted this server's state: {title}."],
+     ["List the keys with ssh-keygen -lf and compare them with your own.", "Remove any you don't recognise.",
+      "If the change was yours, accept the baseline."],
+     "Clanker Audit says {title} on {host}. Please list every key in that file with its fingerprint and comment (`ssh-keygen -lf`), "
+     "the file's change time, and auth log entries for logins with each key. Don't remove anything until I confirm which are mine."),
+    ("persistence", r"Shell startup file",
+     ["A shell startup file {title}: {detail}.", "It runs every time someone logs in, so it's a quiet way to run code or load a "
+      "library into every program they start."],
+     ["Back up the file.", "Remove the line if you didn't add it.", "Find what it downloaded or loaded and check for other changes."],
+     "Clanker Audit found a suspicious line in a shell startup file on {host}: {title} ({detail}). Please show me the line in context "
+     "(a few lines either side), the file's change time and what it would download or load, without running it. "
+     "Propose the edit, but don't make it yet."),
+    ("persistence", r"PAM|pam\.d",
+     ["{title}: {detail}.", "PAM handles every login and sudo, and sees the password typed. A module or pam_exec hook that you "
+      "didn't install is how attackers collect passwords and keep a backdoor."],
+     ["Keep a root shell open before you touch PAM.", "Check the module or program belongs to a package you installed.",
+      "If it doesn't, treat the server as compromised."],
+     "Clanker Audit flagged PAM on {host}: {title} ({detail}). Please show me the PAM line, the file it points to (owner, mode, "
+     "change time, `dpkg -S`) and what it does. Don't edit /etc/pam.d: a mistake there can lock everyone out. Tell me what you find."),
+    ("persistence", r"Second root account",
+     ["Another account has the same power as root. Attackers add these to keep a way back in."],
+     ["Lock it, then check whether anyone on your team created it.", "If not, treat the server as compromised."],
+     "Clanker Audit found a second UID 0 account on {host}: {title}. Please show me its /etc/passwd and /etc/shadow lines (mask the "
+     "hash), when it was created and any logins, without deleting anything."),
+    ("persistence", r"New login-shell account",
+     ["An account that can log in appeared since the last accepted baseline: {title} ({detail})."],
+     ["Check who created it.", "If it isn't yours, lock it and investigate.", "If it is, accept the baseline."],
+     "Clanker Audit found a new login-shell account on {host}: {title} ({detail}). Please show me its passwd line, home folder, "
+     "authorized_keys, sudo rights and recent logins. Don't lock or delete it until I confirm."),
+    ("persistence", r"server-side script",
+     ["{title}: {detail}.", "A Plebeian shop serves no PHP or JSP. A script file in a web root that you didn't deploy is often a web "
+      "shell: a page that lets someone run commands on your server."],
+     ["Check what you installed there.", "Move unknown files out of the web root (keep a copy) and check the access log for requests to them."],
+     "Clanker Audit found server-side scripts in a web root on {host}: {title} ({detail}). Please list them with owner, size and "
+     "change time, say which app installed each, and search the web server's access log for requests to them. Don't delete anything."),
+    ("persistence", r"login log|login history|wtmp|auth\.log|secure is empty",
+     ["{title}: {detail}.", "Attackers wipe login records to hide how they got in. It can also just be a log rotation or a "
+      "logging setup that changed."],
+     ["Check the log rotation settings and when the file was last written.", "Make sure logging is running again."],
+     "Clanker Audit flagged a login log on {host}: {title} ({detail}). Please check logrotate, rsyslog or journald status and the "
+     "file's change times, and tell me whether this looks like rotation or tampering. Don't delete or recreate any logs yet."),
+    ("persistence", r"history .* /dev/null",
+     ["{detail}", "Attackers link shell history to /dev/null so nobody can see what they typed."],
+     ["Check whether you set this up yourself.", "If not, remove the link and look at what else changed on that account."],
+     "Clanker Audit found shell history sent to /dev/null on {host}: {title}. Please show me the link's change time, who owns it and "
+     "the account's recent logins. Don't change it yet."),
+    ("persistence", r".",
+     ["Something that attackers use to keep a way back in turned up: {title}."],
+     ["{fix}"],
+     "Clanker Audit flagged a possible foothold on {host}: {title} ({detail}). Please investigate without changing anything and report back."),
     ("updates", r"security updates? waiting|security advisories",
      ["These patch known flaws. They're published fixes, so attackers know about them too."],
      ["Install updates at a quiet time.", "Reboot if a kernel or core library was updated.", "Check the site loads afterwards."],
@@ -204,7 +287,7 @@ def _fill(text, values):
 def enrich(finding, test_id, host, rerun):
     """Add explain, steps, prompt and facts to one finding, in place. Returns it."""
     title = finding.get("title", "")
-    values = _Safe(title=title, detail=finding.get("detail", "") or "no detail", host=host or "this server",
+    values = _Safe(title=title, detail=(finding.get("detail", "") or "no detail").rstrip("."), host=host or "this server",
                    fix=finding.get("fix", "") or "Fix the setting", cmd=finding.get("cmd", ""), m1="")
     for tid, rx, ex, st, pr in _COMPILED:
         if tid != test_id:

@@ -19,6 +19,80 @@ const REDACTIONS = [
 	[/(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])/g, '[64-hex redacted]'],
 ]
 
+/**
+ * Short names for the ATT&CK, D3FEND and OWASP IDs the audit uses, written by us. No MITRE text is
+ * shipped and nothing is fetched: an ID that isn't listed here is shown on its own.
+ */
+const TAG_NAMES = {
+	'T1021.004': 'SSH remote login',
+	'T1053.003': 'cron job',
+	'T1053.006': 'systemd timer',
+	T1070: 'indicator removal',
+	'T1070.002': 'clearing system logs',
+	'T1070.003': 'clearing command history',
+	T1071: 'application-layer protocol',
+	'T1078.003': 'local account',
+	T1098: 'account manipulation',
+	'T1098.004': 'SSH authorized keys',
+	T1110: 'brute force',
+	'T1136.001': 'local account created',
+	T1190: 'exploit a public-facing app',
+	'T1195.002': 'software supply chain',
+	'T1505.003': 'web shell',
+	'T1543.002': 'systemd service',
+	'T1546.004': 'shell startup file',
+	'T1552.001': 'credentials in files',
+	'T1552.004': 'private keys',
+	T1557: 'adversary in the middle',
+	'T1556.003': 'PAM module',
+	'T1565.001': 'stored data changed',
+	'T1574.006': 'dynamic linker hijack',
+	T1485: 'data destruction',
+	T1486: 'data encrypted for ransom',
+	M1022: 'restrict file permissions',
+	M1026: 'privileged account management',
+	M1037: 'filter network traffic',
+	M1042: 'disable or remove the feature',
+	M1051: 'update software',
+	M1053: 'data backup',
+	'A02:2025': 'security misconfiguration',
+	'A03:2025': 'software supply chain failures',
+	'A04:2025': 'cryptographic failures',
+	'A07:2025': 'authentication failures',
+	'A08:2025': 'software or data integrity failures',
+	'A09:2025': 'security logging and alerting failures',
+}
+
+/** The attack.mitre.org page for a technique (T1552.004 → /techniques/T1552/004/) or mitigation (M1037 → /mitigations/M1037/). */
+export function attackUrl(id) {
+	const s = String(id || '').toUpperCase()
+	if (/^T\d{4}(\.\d{3})?$/.test(s)) return `https://attack.mitre.org/techniques/${s.replace('.', '/')}/`
+	if (/^M\d{4}$/.test(s)) return `https://attack.mitre.org/mitigations/${s}/`
+	return ''
+}
+
+const tagList = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => oneLine(x)).filter(Boolean)
+const named = (id) => (TAG_NAMES[id] ? `${id} ${TAG_NAMES[id]}` : id)
+
+function tagLines(f) {
+	const L = []
+	const attack = tagList(f.attack)
+	if (attack.length)
+		L.push(
+			`  - MITRE ATT&CK: ${attack
+				.map((id) => {
+					const url = attackUrl(id)
+					return url ? `[${id}](${url}) ${TAG_NAMES[id] || ''}`.trim() : id
+				})
+				.join(' · ')}`,
+		)
+	const d3 = tagList(f.d3fend)
+	if (d3.length) L.push(`  - D3FEND: ${d3.join(', ')}`)
+	const owasp = tagList(f.owasp)
+	if (owasp.length) L.push(`  - OWASP Top 10: ${owasp.map(named).join(', ')}`)
+	return L
+}
+
 /** Remove anything that looks like a private key, wallet secret or token. */
 export function redact(value) {
 	let s = String(value ?? '')
@@ -66,6 +140,7 @@ function findingMd(f) {
 		`- [ ] **${oneLine(f.title)}** · ${SEV_LABEL[f.severity] || f.severity} · test \`${oneLine(f.testId || f.test)}\` (${oneLine(f.test)})`,
 	)
 	if (f.detail) L.push(`  - Detail: ${oneLine(f.detail)}`)
+	L.push(...tagLines(f))
 	const explain = Array.isArray(f.explain) ? f.explain : f.explain ? [f.explain] : []
 	if (explain.length) L.push(`  - What it means: ${explain.map(oneLine).join(' ')}`)
 	const steps = Array.isArray(f.steps) ? f.steps.filter(Boolean) : []
@@ -166,6 +241,8 @@ export function reportToMarkdown(report) {
 	out.push(
 		`Clanker Audit${report.version ? ' ' + oneLine(report.version) : ''}${report.run_id ? ` · run ${oneLine(report.run_id)}` : ''} · ${plural(findings.length, 'finding')}. Secrets in this file are redacted.`,
 	)
+	if (findings.some((f) => tagList(f.attack).length))
+		out.push('', 'MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.')
 	return redact(out.join('\n')) + '\n'
 }
 

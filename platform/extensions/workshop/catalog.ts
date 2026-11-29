@@ -60,11 +60,11 @@ export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 		category: 'Security',
 		tagline: 'Weekly security check-up. Every problem comes with the fix, or a prompt for your clanker.',
 		description: [
-			'Runs a weekly security check-up on your Plebeian site and the server it lives on: open ports, firewall, SSH, accounts, updates, app dependencies, file integrity, secrets in plain text, key permissions, your Nostr identity, TLS, web exposure, backups, outbound traffic and disk space.',
+			'Runs a weekly security check-up on your Plebeian site and the server it lives on: open ports, firewall, SSH, accounts, hidden footholds, updates, app dependencies, file integrity, secrets in plain text, key permissions, your Nostr identity, TLS, web exposure, backups, outbound traffic and disk space.',
 			'Each finding comes with the answer: what it means in plain words, the exact fix to copy, and a ready-made prompt to hand to your clanker. Nothing on your server changes unless you approve it.',
 		],
 		colour: 'linear-gradient(135deg,#ff3fa4,#b69cff)',
-		version: '1.2.0',
+		version: '1.3.0',
 		adminPath: '/admin/security',
 		runtimes: ['Server', 'Dashboard'],
 		permissions: [

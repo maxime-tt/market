@@ -62,3 +62,20 @@ The first server audit of reckless.plebeian.app reported 42 secrets (5 critical,
 The trade-off: a real key committed inside a test file, or a real token for a mint on a `.test` domain, now shows only as an info line. The info finding still lists the paths, so an operator can check them.
 
 The Security page also gains **Download for clanker (.md)**: `report/markdown.js`, plain JavaScript like `render.js`, turns a report into one Markdown checklist for an AI agent. Its output passes through a redaction step for nsecs, Cashu tokens, NWC and lndconnect URIs, private key blocks and 64-hex strings, so the file cannot carry a secret even if the report was not masked.
+
+## Amendment (2026-11-29): ATT&CK tags and the hidden-footholds test (1.3.0)
+
+Plugin version 1.3.0 adds two things.
+
+1. **Tags on findings.** Findings gain optional `attack`, `d3fend` and `owasp` lists. One `TAGS` table in `clanker_audit.py` maps the existing rules by test and title (for example private keys and nsecs to T1552.004/T1552.001, firewall and open ports to T1190 with mitigation M1037, SSH settings to T1021.004 with M1042, web headers to OWASP A02:2025, dependencies to T1195.002 and A03:2025). The Markdown export shows them as plain text; ATT&CK IDs link to `attack.mitre.org/techniques/<id>/` (sub-techniques as `T1552/004`) or `/mitigations/<id>/`. The scanner makes no network calls to MITRE, holds only IDs and short names we wrote, and adds no trackers.
+2. **A persistence test, "Hidden footholds".** Local and read-only, it checks `ld.so.preload`, cron, systemd units and timers, `authorized_keys`, shell startup files, PAM, extra UID 0 and new login accounts, web shells and wiped logs, each tagged with its ATT&CK technique. It runs without root and says what it couldn't read. It prints at most the matching line, truncated and masked.
+
+Choices made:
+
+- **Changes are measured against the accepted baseline.** `authorized_keys` hashes and login-shell accounts live in the existing `baseline.json`, which is written on the first run and on `--accept`, like the SSH and accounts tests. "Changed" means since the last accepted baseline, not since the last run, so a change keeps showing until someone accepts it.
+- **Toolchain hidden folders are allowed.** `~/.bun`, `~/.nvm`, `~/.local`, `~/.cargo` and similar are where Reckless itself runs from, so a unit starting there isn't flagged. A foothold hidden inside one would be missed.
+- **Some overlap is accepted.** A second root account and new accounts also show in the accounts test, and new SSH keys in the SSH test. The persistence test adds fingerprints, key options and the ATT&CK view.
+- **`auth.log` missing counts only where rsyslog or syslog-ng is set up**, because journald-only servers have none. A missing `wtmp` is ignored when `wtmpdb` is in use.
+- **PAM package checks need dpkg.** Elsewhere they are skipped and the metric says so.
+
+MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
