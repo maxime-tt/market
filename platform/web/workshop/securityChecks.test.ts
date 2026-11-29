@@ -17,6 +17,9 @@ import {
 	resultsById,
 	rowState,
 	stateLabel,
+	checkRowId,
+	dotTone,
+	teaserStrips,
 } from './securityChecks'
 import type { RunProgress } from './securityProgress'
 
@@ -215,5 +218,43 @@ describe('small text', () => {
 		expect(liveAnnouncement('Server audit', true, false, { pass: 12, warn: 3, fail: 1, skip: 0 })).toBe(
 			'Server audit finished: 12 passed, 3 with warnings, 1 failed.',
 		)
+	})
+})
+
+describe('teaser strips', () => {
+	test('one line per group, a dot per check in order, with results', () => {
+		const groups = checkGroups({ full: sample(), outside: null, fullLive: null, outsideLive: null })
+		const strips = teaserStrips(groups)
+		expect(strips.map((s) => s.title)).toEqual(groups.map((g) => g.title))
+		expect(strips.map((s) => s.dots.map((d) => d.id))).toEqual(groups.map((g) => g.rows.map((r) => r.check.id)))
+		const results = sample().results as { id: string; status: string; score: number | null; name: string }[]
+		const dots = new Map(strips.filter((s) => s.source === 'full').flatMap((s) => s.dots.map((d) => [d.id, d])))
+		for (const r of results) {
+			expect(dots.get(r.id)!.tone).toBe(r.status as never)
+			if (r.score != null) expect(dots.get(r.id)!.label).toEndWith(`, ${r.score}`)
+		}
+		expect(strips.at(-1)!.dots.every((d) => d.source === 'outside' && d.tone === 'none')).toBe(true)
+		expect(strips.at(-1)!.dots[0].label).toBe('Nostr identity watch: Not run yet')
+	})
+	test('live during a run: done, running, waiting', () => {
+		const groups = checkGroups({
+			full: sample(),
+			outside: null,
+			fullLive: liveRun({ kind: 'running', since: 1, done: 2, total: 16, name: null }, progress()),
+			outsideLive: null,
+		})
+		const net = teaserStrips(groups).find((s) => s.title === 'Network')!
+		expect(net.dots.map((d) => [d.id, d.tone])).toEqual([
+			['ports', 'done'],
+			['firewall', 'done'],
+			['egress', 'running'],
+		])
+		expect(net.dots[2].label).toBe('Outbound traffic: Checking')
+	})
+	test('dot tones and row ids', () => {
+		expect(dotTone({ kind: 'none' })).toBe('none')
+		expect(dotTone({ kind: 'live', live: 'waiting' })).toBe('waiting')
+		expect(dotTone({ kind: 'result', status: 'fail', score: 40, duration: 1, findings: 2, skipReason: null })).toBe('fail')
+		expect(checkRowId('outside', 'tls')).toBe('security-check-outside-tls')
 	})
 })
