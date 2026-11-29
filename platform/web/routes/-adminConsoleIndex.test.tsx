@@ -94,9 +94,9 @@ describe('the admin console index page', () => {
 		const markup = await renderPage()
 
 		expect(markup).toContain('Admin')
-		// Routes leaves the sidebar (ADR-0046) but is still a destination, so it
-		// keeps its tile here.
-		expect(markup).toContain('Manage every address and binding')
+		// Routes is retired (ADR-0061): Pages lists every page, so it has no tile.
+		expect(markup).toContain('Every page on your site')
+		expect(markup).not.toContain('href="/admin/routes"')
 		expect(markup).toContain('Manage administrators and editors')
 	})
 })

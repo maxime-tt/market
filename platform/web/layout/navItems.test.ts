@@ -72,3 +72,17 @@ describe('navItems', () => {
 		expect(bindings).toEqual(before)
 	})
 })
+
+describe('navItems menuBuiltIns (ADR-0061)', () => {
+	test('uses the stored built-in list, in its order', () => {
+		expect(shown(navItems(false, [], ['faqs', 'products', 'workshop']))).toEqual(['/faqs', '/products', '/workshop'])
+	})
+
+	test('skips names this build does not know', () => {
+		expect(shown(navItems(false, [], ['nope', 'auctions']))).toEqual(['/auctions'])
+	})
+
+	test('an empty list leaves only Nostr and pins', () => {
+		expect(shown(navItems(true, [pin('featured', 'Featured', 1)], []))).toEqual(['/nostr', '/featured'])
+	})
+})

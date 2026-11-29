@@ -250,7 +250,7 @@ export const AppBar: FC<AppBarProps> = ({ className }) => {
 		</>
 	)
 
-	const entries = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings)
+	const entries = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings, config?.appSettings?.menuBuiltIns)
 
 	/**
 	 * ADR-0048: on a page the server rendered, its nav-fit estimate, so the

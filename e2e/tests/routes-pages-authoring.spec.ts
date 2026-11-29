@@ -35,33 +35,24 @@ test.describe('pages and routes authoring', () => {
 		await gotoAdminRoute(merchantPage, '/admin/pages')
 		await expect(merchantPage.getByRole('heading', { name: 'Pages' }).first()).toBeVisible({ timeout: 15_000 })
 
-		// The list is the relay read: a page the author published appears with its
-		// address, and "Edit page" navigates to the editor at that same `d`.
-		const list = merchantPage.getByTestId('pages-list')
+		// ADR-0061: every page is listed — the homepage and the built-in pages
+		// even on a site with no custom pages — and Edit opens the editor.
+		await merchantPage.getByTestId('pages-view-list').click()
+		const list = merchantPage.getByTestId('site-pages')
 		await expect(list).toBeVisible({ timeout: 20_000 })
+		await expect(list.locator('[data-row-key="home"]')).toBeVisible()
+		await expect(list.locator('[data-kind="built-in"]')).toHaveCount(8)
 
-		const row = list.locator('[data-page-d]').first()
-		if ((await row.count()) === 0) {
-			// Nothing published yet for this fixture: the empty state is the honest
-			// assertion, and it must not claim a page exists.
-			await expect(merchantPage.getByText(/no pages/i).first()).toBeVisible({ timeout: 10_000 })
-			return
-		}
-
-		const d = await row.getAttribute('data-page-d')
-		expect(d).toBeTruthy()
-		await row.getByRole('button', { name: 'Edit page' }).click()
-		await expect(merchantPage).toHaveURL(new RegExp(`/admin/pages/${d}$`), { timeout: 20_000 })
-		await expect(merchantPage.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
+		await list.locator('[data-row-key="home"]').getByTestId('site-page-edit').click()
+		await expect(merchantPage).toHaveURL(/\/admin\/pages\/home$/, { timeout: 20_000 })
+		// A fixture with no home yet opens the layout chooser; one with a home
+		// opens the builder. Either way the editor is at that page.
+		await expect(merchantPage.getByText('Page: home').first()).toBeVisible({ timeout: 20_000 })
 	})
 
-	test('the create form binds a path to a page', async ({ merchantPage }) => {
+	test('the retired Routes screens land on Pages', async ({ merchantPage }) => {
 		await gotoAdminRoute(merchantPage, '/admin/routes/new')
-		await expect(merchantPage.getByText('Create a route', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
-
-		// The path input and the page picker are the two halves of the form; the
-		// compiled-in warning is shown as a notice, not as a blocking error.
-		await expect(merchantPage.getByRole('textbox', { name: 'Path' })).toBeVisible({ timeout: 10_000 })
-		await expect(merchantPage.getByTestId('page-picker')).toBeVisible({ timeout: 20_000 })
+		await expect(merchantPage).toHaveURL(/\/admin\/pages$/, { timeout: 15_000 })
+		await expect(merchantPage.getByTestId('site-map')).toBeVisible({ timeout: 20_000 })
 	})
 })
