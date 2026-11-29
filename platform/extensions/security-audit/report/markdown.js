@@ -1,6 +1,6 @@
 // @ts-nocheck
 /**
- * Clanker Audit report as one Markdown file, to hand to a clanker (an AI agent).
+ * Security Audit report as one Markdown file, to hand to a clanker (an AI agent).
  *
  * Plain JavaScript with no imports, like render.js. Every string goes through
  * `redact()` on the way out, so a key or token cannot leak into the file even
@@ -173,9 +173,9 @@ export function reportToMarkdown(report) {
 	const findings = sortedFindings(report)
 	const out = []
 
-	out.push(`# Clanker Audit: ${instance}`, '')
+	out.push(`# Security Audit: ${instance}`, '')
 	out.push(
-		`Run ${oneLine(runTime(report))} · ${scopeLabel(report)}${report.version ? ` · Clanker Audit ${oneLine(report.version)}` : ''}`,
+		`Run ${oneLine(runTime(report))} · ${scopeLabel(report)}${report.version ? ` · Security Audit ${oneLine(report.version)}` : ''}`,
 		'',
 	)
 
@@ -239,7 +239,7 @@ export function reportToMarkdown(report) {
 
 	out.push('---', '')
 	out.push(
-		`Clanker Audit${report.version ? ' ' + oneLine(report.version) : ''}${report.run_id ? ` · run ${oneLine(report.run_id)}` : ''} · ${plural(findings.length, 'finding')}. Secrets in this file are redacted.`,
+		`Security Audit${report.version ? ' ' + oneLine(report.version) : ''}${report.run_id ? ` · run ${oneLine(report.run_id)}` : ''} · ${plural(findings.length, 'finding')}. Secrets in this file are redacted.`,
 	)
 	if (findings.some((f) => tagList(f.attack).length))
 		out.push('', 'MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.')
@@ -247,7 +247,7 @@ export function reportToMarkdown(report) {
 }
 
 /**
- * `clanker-audit-<instance>-<yyyy-mm-dd>[-outside].<ext>`, dated by the report's run (not the download day),
+ * `security-audit-<instance>-<yyyy-mm-dd>[-outside].<ext>`, dated by the report's run (not the download day),
  * with `-outside` for an outside-in report so it never shares a name with the server audit.
  */
 export function reportFilename(report, ext) {
@@ -258,15 +258,15 @@ export function reportFilename(report, ext) {
 			.toLowerCase()
 			.replace(/[^a-z0-9.-]+/g, '-')
 			.replace(/^-+|-+$/g, '') || 'report'
-	return `clanker-audit-${name}-${day}${report.scope === 'outside' ? '-outside' : ''}.${ext}`
+	return `security-audit-${name}-${day}${report.scope === 'outside' ? '-outside' : ''}.${ext}`
 }
 
-/** `clanker-audit-<instance>-<yyyy-mm-dd>[-outside].md` */
+/** `security-audit-<instance>-<yyyy-mm-dd>[-outside].md` */
 export function markdownFilename(report) {
 	return reportFilename(report, 'md')
 }
 
-/** `clanker-audit-<instance>-<yyyy-mm-dd>[-outside].json`, matching the .md name. */
+/** `security-audit-<instance>-<yyyy-mm-dd>[-outside].json`, matching the .md name. */
 export function jsonFilename(report) {
 	return reportFilename(report, 'json')
 }

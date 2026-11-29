@@ -10,11 +10,11 @@
  * added, on every request.
  */
 
-export const SESSION_COOKIE = 'ca_session'
+export const SESSION_COOKIE = 'sa_session'
 export const SESSION_PATH = '/api/admin/security'
 export const SESSION_TTL_SECONDS = 1800
 /** Sent by the page with every cookie request; a cross-site form can't set it. */
-export const SESSION_HEADER = 'x-clanker-audit'
+export const SESSION_HEADER = 'x-security-audit'
 export const MAX_SESSIONS = 256
 
 interface Session {

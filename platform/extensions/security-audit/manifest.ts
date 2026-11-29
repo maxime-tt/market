@@ -1,5 +1,5 @@
 /**
- * Clanker Audit as a Plebeian plugin (ADR-0060).
+ * Security Audit as a Plebeian plugin (ADR-0060).
  *
  * Optional: an instance without it loses nothing. The audit itself is the
  * Python script beside this file, run by a systemd timer as root; the server
@@ -10,9 +10,9 @@
 import { z } from 'zod'
 import { defineExtension } from '@sdk/core/extensions'
 
-export const CLANKER_AUDIT_VERSION = '1.3.3'
+export const SECURITY_AUDIT_VERSION = '1.4.0'
 
-export const ClankerAuditPublicConfigSchema = z
+export const SecurityAuditPublicConfigSchema = z
 	.object({
 		/** Shown on the Security page; the timer itself is set in systemd. */
 		schedule: z.string().min(1).default('Weekly, Monday 06:00'),
@@ -21,15 +21,15 @@ export const ClankerAuditPublicConfigSchema = z
 	})
 	.strict()
 
-export type ClankerAuditPublicConfig = z.infer<typeof ClankerAuditPublicConfigSchema>
+export type SecurityAuditPublicConfig = z.infer<typeof SecurityAuditPublicConfigSchema>
 
-export const clankerAuditExtension = defineExtension<ClankerAuditPublicConfig>({
+export const securityAuditExtension = defineExtension<SecurityAuditPublicConfig>({
 	manifest: {
-		id: 'plebeian.clanker-audit',
-		version: CLANKER_AUDIT_VERSION,
-		displayName: 'Clanker Audit',
+		id: 'plebeian.security-audit',
+		version: SECURITY_AUDIT_VERSION,
+		displayName: 'Security Audit',
 		capabilities: ['security:audit', 'admin:page'],
 		runtimes: ['server', 'client'],
-		publicConfig: ClankerAuditPublicConfigSchema,
+		publicConfig: SecurityAuditPublicConfigSchema,
 	},
 })

@@ -1,4 +1,6 @@
-# ADR-0060: The Workshop and Clanker Audit
+# ADR-0060: The Workshop and Security Audit
+
+Security Audit was formerly called Clanker Audit (renamed in 1.4.0; see the last amendment).
 
 ## Status
 
@@ -11,11 +13,11 @@ Proposed
 ## Related
 
 - `platform/extensions/registry.ts`, `sdk/core/extensions/`: the extension SDK the plugin manifest uses
-- `platform/extensions/clanker-audit/`: the audit script, its guide, the report renderer and the plugin manifest
-- `platform/server/http/nip98.ts`, `platform/server/http/clankerAudit.ts`: NIP-98 auth and the admin routes
+- `platform/extensions/security-audit/`: the audit script, its guide, the report renderer and the plugin manifest
+- `platform/server/http/nip98.ts`, `platform/server/http/securityAudit.ts`: NIP-98 auth and the admin routes
 - `platform/web/routes/_admin-layout/admin/security.tsx`, `plugins.tsx`: the admin pages
 - `platform/extensions/workshop/catalog.ts`, `platform/web/routes/workshop.tsx`: the marketplace
-- `scripts/ops/clanker-audit.{service,timer,path}`, `docs/clanker-audit.md`: how to run it
+- `scripts/ops/security-audit.{service,timer,path}`, `docs/security-audit.md`: how to run it
 - ADR-0035 (relay monitor): the same "timer writes a file, the server serves it" pattern
 
 ## Context
@@ -27,23 +29,23 @@ Plebeian has an extension SDK but nowhere to find, share or explain extensions. 
 
 Anyone can make either and share it with the community.
 
-The first real plugin is Clanker Audit: a weekly, read-only security check-up of the site and its server. Every finding carries the answer — what it means, the fix, and a prompt to hand to an AI agent (a "clanker"). It must stay optional for an instance, be self-contained so it can become a napplet later, and keep its report away from the public.
+The first real plugin is Security Audit: a weekly, read-only security check-up of the site and its server. Every finding carries the answer — what it means, the fix, and a prompt to hand to an AI agent (a "clanker"). It must stay optional for an instance, be self-contained so it can become a napplet later, and keep its report away from the public.
 
 ## Decision
 
 1. **The Workshop at `/workshop`.** Plugins and Apps tabs, search, categories, a detail page, an Add sheet and a Share-yours sheet. `workshop` is a reserved, compiled-in route name.
-2. **An honest catalogue.** `catalog.ts` holds the built-in entries. Clanker Audit is the only plugin marked available; other plugins are listed as ideas ("Wanted") with no maker. Apps link to their public code. No install counts, reviews or reproductions are shown that have not happened.
+2. **An honest catalogue.** `catalog.ts` holds the built-in entries. Security Audit is the only plugin marked available; other plugins are listed as ideas ("Wanted") with no maker. Apps link to their public code. No install counts, reviews or reproductions are shown that have not happened.
 3. **`plebeian.plugin.json` and signed listings.** Share-yours builds and validates this manifest (`$schema: plebeian.workshop/1`: kind, id, version, description, code link, capabilities for plugins, price free or in sats). **Sign and publish** puts it on Nostr as a kind 30078 event with `d=plebeian.workshop/<id>` and `t=plebeian-workshop`; the Workshop reads these and shows them as Community, with the maker's npub. A community listing is not a one-click install: it links to the code. When two signers claim one id, the oldest current listing wins, and built-in ids are reserved. Listings are replaceable, so an update resets that clock; this is a soft rule until listings carry a first-published tag.
-4. **Clanker Audit runs outside the web process.** A systemd timer runs the Python script as root (it has to read the firewall, SSH and other accounts), weekly on Monday at 06:00. It writes `CLANKER_AUDIT_FILE`. "Run audit now" writes a `run-requested` flag file beside it, and a systemd path unit starts the run. The web process never runs the audit or gains root.
+4. **Security Audit runs outside the web process.** A systemd timer runs the Python script as root (it has to read the firewall, SSH and other accounts), weekly on Monday at 06:00. It writes `SECURITY_AUDIT_FILE`. "Run audit now" writes a `run-requested` flag file beside it, and a systemd path unit starts the run. The web process never runs the audit or gains root.
 5. **The report is admin-only, by NIP-98.** `GET /api/admin/security` and `POST /api/admin/security/run` need an `Authorization: Nostr <base64 event>` header: kind 27235, `created_at` within 60 s, a `u` tag whose path matches the request, a `method` tag that matches, and a valid signature from an admin or the owner. Only the path is compared, because the reverse proxy changes scheme and host. This is the first HTTP endpoint that needs to know who is asking; client-side route guards alone are not enough for a report that lists the server's weak spots.
 6. **One renderer, two places.** `report/render.js` is plain JavaScript with no dependencies. The admin page imports it; the script inlines it into a standalone HTML report. Both use the admin theme tokens (ADR-0022).
 7. **Outside-in mode.** `--outside DOMAIN` runs only the TLS, web and Nostr checks against a public site, reading its relays from `/api/config`. It detects TLS interception (a certificate valid for under two days) and skips TLS instead of reporting a false expiry.
 8. **Plugins are added per shop.** App settings (the kind 31990 setup event) gain an optional `plugins` list of `{ id, enabled, addedAt?, version? }`. Adding or removing a plugin signs a new setup event, as the owner or an admin. A plugin's admin menu item (`NavItem.plugin`), console tile and server routes stay hidden or answer 404 until it is added. Built-in plugin code is compiled in; adding switches it on.
-9. **An outside check needs no root.** Once Clanker Audit is added, the web server can spawn `clanker_audit.py --outside` against its own public domain (180 s timeout, one run at a time) and store `outside.json`. It shows on the Security page before any operator install.
+9. **An outside check needs no root.** Once Security Audit is added, the web server can spawn `security_audit.py --outside` against its own public domain (180 s timeout, one run at a time) and store `outside.json`. It shows on the Security page before any operator install.
 
 ## Consequences
 
-- A shop that has not added Clanker Audit has no Security page and no audit endpoint.
+- A shop that has not added Security Audit has no Security page and no audit endpoint.
 - A shop that has added it without the timer gets the outside check and setup steps for the full audit.
 - Each report fetch is a fresh signature, so the page polls only while an outside check runs (every 15 s); a remote signer would prompt each time.
 - The threat-sharing clanker group is shown as "Coming next" and shares nothing.
@@ -67,7 +69,7 @@ The Security page also gains **Download for clanker (.md)**: `report/markdown.js
 
 Plugin version 1.3.0 adds two things.
 
-1. **Tags on findings.** Findings gain optional `attack`, `d3fend` and `owasp` lists. One `TAGS` table in `clanker_audit.py` maps the existing rules by test and title (for example private keys and nsecs to T1552.004/T1552.001, firewall and open ports to T1190 with mitigation M1037, SSH settings to T1021.004 with M1042, web headers to OWASP A02:2025, dependencies to T1195.002 and A03:2025). The Markdown export shows them as plain text; ATT&CK IDs link to `attack.mitre.org/techniques/<id>/` (sub-techniques as `T1552/004`) or `/mitigations/<id>/`. The scanner makes no network calls to MITRE, holds only IDs and short names we wrote, and adds no trackers.
+1. **Tags on findings.** Findings gain optional `attack`, `d3fend` and `owasp` lists. One `TAGS` table in `security_audit.py` maps the existing rules by test and title (for example private keys and nsecs to T1552.004/T1552.001, firewall and open ports to T1190 with mitigation M1037, SSH settings to T1021.004 with M1042, web headers to OWASP A02:2025, dependencies to T1195.002 and A03:2025). The Markdown export shows them as plain text; ATT&CK IDs link to `attack.mitre.org/techniques/<id>/` (sub-techniques as `T1552/004`) or `/mitigations/<id>/`. The scanner makes no network calls to MITRE, holds only IDs and short names we wrote, and adds no trackers.
 2. **A persistence test, "Hidden footholds".** Local and read-only, it checks `ld.so.preload`, cron, systemd units and timers, `authorized_keys`, shell startup files, PAM, extra UID 0 and new login accounts, web shells and wiped logs, each tagged with its ATT&CK technique. It runs without root and says what it couldn't read. It prints at most the matching line, truncated and masked.
 
 Choices made:
@@ -92,12 +94,18 @@ MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 
 ## Amendment (2026-11-29): Admin session cookie
 
-- **One signature per visit.** Signing every 2-second poll made signers prompt again and again. A good NIP-98 request now also gets a random 32-byte token in `ca_session` (HttpOnly, SameSite=Strict, Path=/api/admin/security, Max-Age=1800; Secure unless the request is plain http on localhost). The page tries the cookie first and signs only on a 401, then retries once.
-- **The cookie proves who, not what.** Each request still re-checks `isAdmin(pubkey)` and that the plugin is added; a removed admin's session is dropped with a 403. `POST /run` by cookie needs the `x-clanker-audit: 1` header, which a cross-site form can't send.
+- **One signature per visit.** Signing every 2-second poll made signers prompt again and again. A good NIP-98 request now also gets a random 32-byte token in `sa_session` (HttpOnly, SameSite=Strict, Path=/api/admin/security, Max-Age=1800; Secure unless the request is plain http on localhost). The page tries the cookie first and signs only on a 401, then retries once.
+- **The cookie proves who, not what.** Each request still re-checks `isAdmin(pubkey)` and that the plugin is added; a removed admin's session is dropped with a 403. `POST /run` by cookie needs the `x-security-audit: 1` header, which a cross-site form can't send.
 - **In memory, capped, no logout route.** At most 256 sessions, expired ones swept on issue, oldest evicted at the cap. Sessions just expire; a restart clears them, costing one new signature. Tokens are never logged.
 
 ## Amendment (2026-11-29): Owner picks the schedule (1.3.3)
 
-- **The app writes a file, root reads it.** The web process runs as `deployer` and must not touch systemd, so the Security page's Daily/Weekly/Monthly choice goes to `schedule.json` beside the report (strictly validated, atomic, mode 640, with who and when). `GET/PUT /api/admin/security/schedule` use the same guard as the report: session cookie or NIP-98, admin and plugin re-checked, `PUT` needs `x-clanker-audit: 1`. The picker loads after the report, so it rides the same session: no extra prompt.
-- **Hourly timer, script decides.** `clanker-audit.timer` is now `OnCalendar=hourly` and starts `clanker-audit-scheduled.service` with `--when-due`. The script compares the last full run in its history (manual runs count, `--only` runs don't) with 24 h, 7 d or 30 d less one hour of slack, and exits 0 without touching the report or progress when it isn't due. Missing or invalid file: weekly. The cost is one short Python start an hour, and the run time drifts with the last run rather than a fixed weekday and hour.
-- **Run now unchanged.** The path unit still starts `clanker-audit.service`. The scheduled service doesn't clear the run-requested flag, so an hourly skip can't swallow a click. The page's "next check" uses the same rule (`extensions/clanker-audit/schedule.ts`), rounded to the hour the timer fires.
+- **The app writes a file, root reads it.** The web process runs as `deployer` and must not touch systemd, so the Security page's Daily/Weekly/Monthly choice goes to `schedule.json` beside the report (strictly validated, atomic, mode 640, with who and when). `GET/PUT /api/admin/security/schedule` use the same guard as the report: session cookie or NIP-98, admin and plugin re-checked, `PUT` needs `x-security-audit: 1`. The picker loads after the report, so it rides the same session: no extra prompt.
+- **Hourly timer, script decides.** `security-audit.timer` is now `OnCalendar=hourly` and starts `security-audit-scheduled.service` with `--when-due`. The script compares the last full run in its history (manual runs count, `--only` runs don't) with 24 h, 7 d or 30 d less one hour of slack, and exits 0 without touching the report or progress when it isn't due. Missing or invalid file: weekly. The cost is one short Python start an hour, and the run time drifts with the last run rather than a fixed weekday and hour.
+- **Run now unchanged.** The path unit still starts `security-audit.service`. The scheduled service doesn't clear the run-requested flag, so an hourly skip can't swallow a click. The page's "next check" uses the same rule (`extensions/security-audit/schedule.ts`), rounded to the hour the timer fires.
+
+## Amendment (2026-11-29): Renamed to Security Audit (1.4.0)
+
+- **One plain name.** The product is called Security Audit everywhere: page, Workshop, reports, Markdown and JSON downloads (`security-audit-<instance>-<date>[-outside]`), code (`securityAudit`, `SECURITY_AUDIT_*`), the `platform/extensions/security-audit` folder and `security_audit.py`, the systemd units, `/var/lib/security-audit`, `<data>/security-audit`, the `sa_session` cookie and the `x-security-audit` header. "Clanker" stays only where it means an AI agent (the "Download for clanker" button and the prompts).
+- **Old sites keep the plugin.** `sdk/config/plugins.ts` reads the old plugin id as an alias of `plebeian.security-audit`; adding or removing the plugin rewrites the entry to the new id and keeps its `addedAt`. The `/api/admin/security` routes don't change.
+- **Cost.** Servers move once: new units, the two folders renamed and the env setting renamed (docs/security-audit.md). Sessions from before the rename just expire; the first visit after it signs once.

@@ -5,7 +5,7 @@
  * seconds on the server's clock (`now` from `GET /api/admin/security`).
  */
 
-/** One progress file, as `GET /api/admin/security` serves it (platform/server/http/clankerAudit.ts). */
+/** One progress file, as `GET /api/admin/security` serves it (platform/server/http/securityAudit.ts). */
 export interface RunProgress {
 	runId: string
 	state: 'running' | 'done' | 'failed'

@@ -15,7 +15,7 @@ export type AdminMethod = 'GET' | 'POST' | 'PUT'
 export type Nip98Signer = (url: string, method: AdminMethod) => Promise<string>
 
 /** Lets the server accept the cookie for anything but GET (it is not a simple cross-site request). */
-export const ADMIN_HEADER = 'x-clanker-audit'
+export const ADMIN_HEADER = 'x-security-audit'
 
 export function createAdminFetch(sign: Nip98Signer, fetchImpl: typeof fetch = fetch, origin = () => window.location.origin) {
 	/** `json`, if given, is sent as the JSON body (both tries). */

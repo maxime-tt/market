@@ -1,9 +1,9 @@
 // @ts-nocheck
 /**
- * Clanker Audit report renderer.
+ * Security Audit report renderer.
  *
  * One file, two hosts: the Reckless admin Security page imports it, and
- * `clanker_audit.py` inlines it into the standalone HTML report. Plain
+ * `security_audit.py` inlines it into the standalone HTML report. Plain
  * browser JavaScript with no imports, so both can use it unchanged.
  *
  * Every chart is hand-built SVG coloured with the admin theme's CSS
@@ -560,7 +560,7 @@ function testsTable(D) {
 /**
  * Render a report into `root`. Returns a cleanup function.
  * @param {HTMLElement} root
- * @param {object} report the JSON `clanker_audit.py` writes
+ * @param {object} report the JSON `security_audit.py` writes
  * @param {{ onCopy?: (text: string) => void }} [options]
  */
 export function renderReport(root, report, options = {}) {

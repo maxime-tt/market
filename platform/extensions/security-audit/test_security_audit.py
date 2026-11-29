@@ -1,6 +1,6 @@
-"""Unit tests for clanker_audit.py: the secrets scan, ATT&CK tags and the persistence (hidden footholds) test.
+"""Unit tests for security_audit.py: the secrets scan, ATT&CK tags and the persistence (hidden footholds) test.
 
-Run: python3 -m unittest discover -s platform/extensions/clanker-audit -p 'test_*.py'
+Run: python3 -m unittest discover -s platform/extensions/security-audit -p 'test_*.py'
 
 Every key and token here is made at runtime from random bytes, so this file
 holds nothing that looks like a secret to a scanner.
@@ -17,7 +17,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import clanker_audit as ca  # noqa: E402
+import security_audit as ca  # noqa: E402
 
 B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 PEM = "-----BEGIN " + "PRIVATE KEY-----"
@@ -529,7 +529,7 @@ class Persistence(unittest.TestCase):
         for f in h.scan()[0]:
             if f["severity"] == "info":
                 continue
-            clanker_guide.enrich(f, "persistence", "shop", "python3 clanker_audit.py --only persistence")
+            clanker_guide.enrich(f, "persistence", "shop", "python3 security_audit.py --only persistence")
             self.assertTrue(f["fix"] and f["cmd"])
             self.assertIn("wait for my approval", f["prompt"])
             self.assertNotIn("Something that attackers use", " ".join(f["explain"]))
@@ -755,7 +755,7 @@ class ProgressFile(unittest.TestCase):
             if path.endswith("progress.json"):
                 writes.append(json.loads(data))
             real(path, data, owner)
-        patches = [mock.patch.object(ca, "write_private", spy), mock.patch.object(sys, "argv", ["clanker_audit.py"] + argv),
+        patches = [mock.patch.object(ca, "write_private", spy), mock.patch.object(sys, "argv", ["security_audit.py"] + argv),
                    mock.patch.object(ca, "STATE_DIR", ca.STATE_DIR), mock.patch.object(ca.signal, "signal")]
         if run_audit:
             patches.append(mock.patch.object(ca, "run_audit", run_audit))
@@ -869,7 +869,7 @@ class WhenDue(unittest.TestCase):
             self.assertFalse(ca.is_due(daily, [{"ts": now - 60}, {"ts": now - 5 * DAY}], now))
 
     def _main(self, argv):
-        with mock.patch.object(sys, "argv", ["clanker_audit.py"] + argv), \
+        with mock.patch.object(sys, "argv", ["security_audit.py"] + argv), \
                 mock.patch.object(ca, "STATE_DIR", ca.STATE_DIR), mock.patch.object(ca.signal, "signal"), \
                 mock.patch.object(ca, "TESTS", [("beta", lambda ctx: ([], {}), "Beta", "Host", "x", 1, 1, 90, 0.1, "")]):
             return ca.main()

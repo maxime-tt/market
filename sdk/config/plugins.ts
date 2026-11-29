@@ -11,20 +11,35 @@ import type { AppSettings, PluginSetting } from './schemas/app'
 
 type WithPlugins = Pick<AppSettings, 'plugins'> | null | undefined
 
+/**
+ * Old plugin ids still read as their new one, so a site that added a plugin
+ * before it was renamed keeps it. Only the new id is written from now on.
+ */
+export const PLUGIN_ID_ALIASES: Readonly<Record<string, string>> = {
+	'plebeian.clanker-audit': 'plebeian.security-audit',
+}
+
+/** The current id for `id` (itself, unless it's an old name). */
+export function canonicalPluginId(id: string): string {
+	return PLUGIN_ID_ALIASES[id] ?? id
+}
+
 /** True when the site has added `id` and not switched it off. */
 export function isPluginAdded(settings: WithPlugins, id: string): boolean {
-	return settings?.plugins?.some((plugin) => plugin.id === id && plugin.enabled) ?? false
+	const wanted = canonicalPluginId(id)
+	return settings?.plugins?.some((plugin) => canonicalPluginId(plugin.id) === wanted && plugin.enabled) ?? false
 }
 
 /** Ids of every plugin the site has added and left on. */
 export function addedPluginIds(settings: WithPlugins): Set<string> {
-	return new Set((settings?.plugins ?? []).filter((plugin) => plugin.enabled).map((plugin) => plugin.id))
+	return new Set((settings?.plugins ?? []).filter((plugin) => plugin.enabled).map((plugin) => canonicalPluginId(plugin.id)))
 }
 
 /**
  * The plugin list with `id` added or removed. Removing drops the entry, so the
  * list only ever holds what the site runs. Order is kept; re-adding moves
- * nothing and keeps the first `addedAt`.
+ * nothing and keeps the first `addedAt`. An entry under an old id (see
+ * PLUGIN_ID_ALIASES) counts as the same plugin and is rewritten to the new id.
  */
 export function setPluginAdded(
 	current: readonly PluginSetting[] | undefined,
@@ -32,9 +47,13 @@ export function setPluginAdded(
 	added: boolean,
 	options: { now?: number; version?: string } = {},
 ): PluginSetting[] {
-	const list = [...(current ?? [])]
-	const index = list.findIndex((plugin) => plugin.id === id)
-	if (!added) return list.filter((plugin) => plugin.id !== id)
+	id = canonicalPluginId(id)
+	const same = (plugin: PluginSetting) => canonicalPluginId(plugin.id) === id
+	// Keep the first entry for this plugin (old or new id), drop any duplicates.
+	const first = (current ?? []).findIndex(same)
+	const list = (current ?? []).filter((plugin, i) => !same(plugin) || i === first)
+	const index = list.findIndex(same)
+	if (!added) return list.filter((plugin) => !same(plugin))
 	const entry: PluginSetting = {
 		id,
 		enabled: true,

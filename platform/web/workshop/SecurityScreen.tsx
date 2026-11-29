@@ -15,9 +15,9 @@ import { signNostrEvent } from '@platform/web/ndkPublishContext'
 import { createAdminFetch, type AdminMethod } from '@platform/web/workshop/adminFetch'
 import { useSitePlugins } from '@platform/web/workshop/useSitePlugins'
 import { findWorkshopItem } from '@platform/extensions/workshop/catalog'
-import { renderReport, type ClankerAuditReport } from '@platform/extensions/clanker-audit/report/render.js'
-import { jsonFilename, markdownFilename, reportToMarkdown } from '@platform/extensions/clanker-audit/report/markdown.js'
-import '@platform/extensions/clanker-audit/report/report.css'
+import { renderReport, type SecurityAuditReport } from '@platform/extensions/security-audit/report/render.js'
+import { jsonFilename, markdownFilename, reportToMarkdown } from '@platform/extensions/security-audit/report/markdown.js'
+import '@platform/extensions/security-audit/report/report.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Download, FileText, Play, ShieldCheck } from 'lucide-react'
@@ -41,8 +41,8 @@ import {
 } from '@platform/web/workshop/securitySchedule'
 import { toast } from 'sonner'
 
-/** What `GET /api/admin/security` returns (platform/server/http/clankerAudit.ts). */
-type Report = ClankerAuditReport & { time?: string | number; scope?: string }
+/** What `GET /api/admin/security` returns (platform/server/http/securityAudit.ts). */
+type Report = SecurityAuditReport & { time?: string | number; scope?: string }
 interface SecurityResponse {
 	/** The full audit, written by the operator-installed timer. */
 	report: Report | null
@@ -61,16 +61,16 @@ interface SecurityResponse {
 /** How often to ask while a check runs; polls use the session cookie, not a new signature. */
 const POLL_MS = 2_000
 
-const PLUGIN_ID = 'plebeian.clanker-audit'
+const PLUGIN_ID = 'plebeian.security-audit'
 
 const header = {
 	icon: ShieldCheck,
 	title: 'Security',
-	description: 'Clanker Audit: what the checks found on this shop, and how to fix each one',
+	description: 'Security Audit: what the checks found on this shop, and how to fix each one',
 }
 
-const securityKey = ['clanker-audit'] as const
-const scheduleKey = ['clanker-audit', 'schedule'] as const
+const securityKey = ['security-audit'] as const
+const scheduleKey = ['security-audit', 'schedule'] as const
 
 /** NIP-98: sign the exact URL and method so the server knows an admin is asking (ADR-0060). */
 async function signNip98(url: string, method: AdminMethod): Promise<string> {
@@ -96,7 +96,7 @@ function reportSeconds(report: Report | null): number | null {
 	return Number.isFinite(t) ? Math.floor(t) : null
 }
 
-function ReportView({ report }: { report: ClankerAuditReport }) {
+function ReportView({ report }: { report: SecurityAuditReport }) {
 	const ref = useRef<HTMLDivElement>(null)
 	useEffect(() => {
 		if (!ref.current) return
@@ -119,12 +119,12 @@ function save(text: string, type: string, filename: string) {
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function downloadJson(report: ClankerAuditReport) {
+function downloadJson(report: SecurityAuditReport) {
 	save(JSON.stringify(report, null, 2), 'application/json', jsonFilename(report))
 }
 
 /** One Markdown file a clanker can work through, with secrets redacted (report/markdown.js). */
-function downloadMarkdown(report: ClankerAuditReport) {
+function downloadMarkdown(report: SecurityAuditReport) {
 	save(reportToMarkdown(report), 'text/markdown', markdownFilename(report))
 }
 
@@ -213,7 +213,7 @@ function NotAdded() {
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Clanker Audit isn't on this shop yet</CardTitle>
+				<CardTitle>Security Audit isn't on this shop yet</CardTitle>
 				<CardDescription>{item.tagline}</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-wrap items-center gap-3 text-sm">
@@ -249,7 +249,7 @@ function InstallSteps() {
 			</CardHeader>
 			<CardContent className="space-y-2 text-sm">
 				<p>
-					Follow <code>docs/clanker-audit.md</code> in the repository: copy the systemd units, set <code>CLANKER_AUDIT_FILE</code>, and
+					Follow <code>docs/security-audit.md</code> in the repository: copy the systemd units, set <code>SECURITY_AUDIT_FILE</code>, and
 					start the timer. The full report then shows here, and Run now asks for it too.
 				</p>
 				<p className="text-text-mid">Reports stay on the server and only admins can read them.</p>
