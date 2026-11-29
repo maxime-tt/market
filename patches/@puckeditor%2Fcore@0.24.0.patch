@@ -1,8 +1,8 @@
-diff --git a/dist/chunk-55V3NZVF.mjs b/dist/chunk-55V3NZVF.mjs
-index 01fc32e03adc11d014291a99cc8dbee1806880f8..f024988fb7e7a51d4fd014ef83ebc0b9aac022a1 100644
---- a/dist/chunk-55V3NZVF.mjs
-+++ b/dist/chunk-55V3NZVF.mjs
-@@ -8295,7 +8295,7 @@ import { useEffect as useEffect22, useInsertionEffect } from "react";
+diff --git a/dist/chunk-DQXMVPVM.mjs b/dist/chunk-DQXMVPVM.mjs
+index 5f8d0a72dbd8006fe25155b7668b9bd9b23daf29..51f728a8a2be227b10f907430036a6b442da70e6 100644
+--- a/dist/chunk-DQXMVPVM.mjs
++++ b/dist/chunk-DQXMVPVM.mjs
+@@ -9168,7 +9168,7 @@ import { useEffect as useEffect26, useInsertionEffect } from "react";
  
  // puck-runtime-css:puck-runtime-css
  init_react_import();
@@ -12,7 +12,7 @@ index 01fc32e03adc11d014291a99cc8dbee1806880f8..f024988fb7e7a51d4fd014ef83ebc0b9
  /* styles/color.css */
  @layer puck-tokens {
 diff --git a/dist/index.css b/dist/index.css
-index 22940ac6d1072f7da7a6f9235c5e128ff127c48c..2e81bcf8a5f227b1a7eae4646edef1a327b3d157 100644
+index 8b3497d45ff285e89eb1b37a5701f9b0fffa313a..b57bead0049c347a3b6bcf873179d27b5871e0a5 100644
 --- a/dist/index.css
 +++ b/dist/index.css
 @@ -1,4 +1,4 @@
@@ -22,10 +22,10 @@ index 22940ac6d1072f7da7a6f9235c5e128ff127c48c..2e81bcf8a5f227b1a7eae4646edef1a3
  /* styles/color.css */
  @layer puck-tokens {
 diff --git a/dist/index.js b/dist/index.js
-index aebc9c0e4d4eed1a407ea72d0d1469d16544d834..e69a59e41c857dd8d5fd4a12b09e27cc3c89c22a 100644
+index f3bb40f152ea2a864ccd7440b07ab9359cd8b7f0..162db88cea49906c54e32cde0807b605ac0a624a 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -12774,7 +12774,7 @@ var import_react81 = require("react");
+@@ -13813,7 +13813,7 @@ var import_react87 = require("react");
  
  // puck-runtime-css:puck-runtime-css
  init_react_import();
@@ -35,10 +35,10 @@ index aebc9c0e4d4eed1a407ea72d0d1469d16544d834..e69a59e41c857dd8d5fd4a12b09e27cc
  /* styles/color.css */
  @layer puck-tokens {
 diff --git a/dist/no-external.js b/dist/no-external.js
-index af3fa6755f42679605e6805aa46fdeb90df48281..fc224f6a23ef4ab0addb3ae5239de3c8acf40a77 100644
+index e33b7e46f00520763b2dde0454001c6c89cc9409..b157ab0c901360d292d2a24a002b396e73873d94 100644
 --- a/dist/no-external.js
 +++ b/dist/no-external.js
-@@ -12774,7 +12774,7 @@ var import_react81 = require("react");
+@@ -13813,7 +13813,7 @@ var import_react87 = require("react");
  
  // puck-runtime-css:puck-runtime-css
  init_react_import();

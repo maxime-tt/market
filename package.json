@@ -62,7 +62,7 @@
 		"@nostr-dev-kit/ndk": "3.0.3",
 		"@nostr-dev-kit/wallet": "1.0.0",
 		"@nostr-dev-kit/wot": "^1.0.0",
-		"@puckeditor/core": "^0.23.0",
+		"@puckeditor/core": "0.24.0",
 		"@radix-ui/react-alert-dialog": "^1.1.15",
 		"@radix-ui/react-avatar": "^1.1.11",
 		"@radix-ui/react-dialog": "^1.1.15",
@@ -90,7 +90,7 @@
 		"gsap": "^3.15.1",
 		"light-bolt11-decoder": "^3.2.0",
 		"lucide-react": "^1.14.0",
-		"maplibre-gl": "^5.24.0",
+		"maplibre-gl": "^6.20.0",
 		"next-themes": "^0.4.6",
 		"nostr-tools": "^2.23.3",
 		"qrcode.react": "^4.2.0",
@@ -112,14 +112,15 @@
 		"@faker-js/faker": "^10.6.0",
 		"@playwright/test": "^1.60.0",
 		"@tanstack/react-router-devtools": "^1.167.4",
-		"@tanstack/router-cli": "^1.166.43",
-		"@tanstack/router-plugin": "^1.167.35",
+		"@tanstack/router-cli": "^1.168.1",
+		"@tanstack/router-plugin": "^1.170.0",
 		"@types/bun": "^1.3.14",
 		"@types/react": "^19.2.14",
 		"@types/react-dom": "^19.2.3",
 		"@types/ws": "^8.18.1",
 		"bun": "1.4.2",
 		"fake-indexeddb": "^6.2.4",
+		"happy-dom": "21.0.4",
 		"mini-svg-data-uri": "^1.4.4",
 		"playwright": "^1.60.0",
 		"prettier": "^3.8.3",
@@ -147,7 +148,7 @@
 		"valibot": "^1.5.0"
 	},
 	"patchedDependencies": {
-		"@puckeditor/core@0.23.0": "patches/@puckeditor%2Fcore@0.23.0.patch",
-		"@cashu/coco-indexeddb@2.0.0": "patches/@cashu%2Fcoco-indexeddb@2.0.0.patch"
+		"@cashu/coco-indexeddb@2.0.0": "patches/@cashu%2Fcoco-indexeddb@2.0.0.patch",
+		"@puckeditor/core@0.24.0": "patches/@puckeditor%2Fcore@0.24.0.patch"
 	}
 }

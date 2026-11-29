@@ -1,9 +1,15 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../primitives/dialog'
 import { Spinner } from '../primitives/spinner'
 import { MapPin } from 'lucide-react'
-import maplibregl from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+// maplibre-gl 6 is ESM-only with no default export, and loads its worker from a
+// separate file next to its own module URL. Once bundled, that URL points at our
+// chunk, so ship the worker as an asset and point maplibre at it.
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs' with { type: 'file' }
 import { useCallback, useEffect, useRef } from 'react'
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl)
 
 export interface PickupLocationSummary {
 	name: string
