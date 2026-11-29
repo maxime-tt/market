@@ -31,7 +31,7 @@ describe('adminFetch', () => {
 		expect(calls).toHaveLength(8)
 		for (const c of calls) {
 			expect(c.init.credentials).toBe('same-origin')
-			expect((c.init.headers as Record<string, string>)['x-clanker-audit']).toBe('1')
+			expect((c.init.headers as Record<string, string>)['x-security-audit']).toBe('1')
 		}
 	})
 	test('no prompt at all while an earlier session is still valid', async () => {

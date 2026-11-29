@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { attackUrl, jsonFilename, markdownFilename, redact, reportToMarkdown } from './markdown.js'
 
 /** A trimmed copy of a real server report (reckless.plebeian.app, 27 Nov 2026); its secrets were already masked. */
-const sample = () => JSON.parse(readFileSync(join(import.meta.dir, '__fixtures__', 'clanker-audit-sample.json'), 'utf8'))
+const sample = () => JSON.parse(readFileSync(join(import.meta.dir, '__fixtures__', 'security-audit-sample.json'), 'utf8'))
 
 // Secret-shaped strings are assembled at runtime so this file trips no scanner.
 const hex = (n: number) => Array.from({ length: n }, (_, i) => '0123456789abcdef'[(i * 7 + 3) % 16]).join('')
@@ -16,7 +16,7 @@ const fakePem = ['-----BEGIN ' + 'EC PRIVATE KEY-----', 'MHcCAQEEIBb4', 'AwEHoUQ
 describe('reportToMarkdown', () => {
 	test('has the title, preamble, summary and per-test table', () => {
 		const md = reportToMarkdown(sample())
-		expect(md.startsWith('# Clanker Audit: reckless.plebeian.app\n')).toBe(true)
+		expect(md.startsWith('# Security Audit: reckless.plebeian.app\n')).toBe(true)
 		expect(md).toContain('Fri 27 Nov 2026 · 12:12 · full audit (as root)')
 		expect(md).toContain('## For your clanker')
 		expect(md).toContain('wait for the owner to approve')
@@ -38,7 +38,7 @@ describe('reportToMarkdown', () => {
 		const first = md.indexOf('- [ ] ')
 		expect(md.slice(first, first + 80)).toContain('**Nostr private key (nsec) in plain text** · Critical · test `secrets`')
 		expect(md).toContain('    ```bash\n    chmod 600')
-		expect(md).toContain('  - Prompt for your clanker:\n\n    > Clanker Audit found a secret')
+		expect(md).toContain('  - Prompt for your clanker:\n\n    > Security Audit found a secret')
 		expect(md).toContain('  - What it means: ')
 		expect(md).toContain('  - Steps:\n    1. ')
 	})
@@ -108,15 +108,15 @@ describe('reportToMarkdown', () => {
 	})
 
 	test('names the file after the instance and run date', () => {
-		expect(markdownFilename(sample())).toBe('clanker-audit-reckless.plebeian.app-2026-11-27.md')
-		expect(markdownFilename({ instance: 'My Shop!', time: '2026-01-02T03:04:05Z' })).toBe('clanker-audit-my-shop-2026-01-02.md')
+		expect(markdownFilename(sample())).toBe('security-audit-reckless.plebeian.app-2026-11-27.md')
+		expect(markdownFilename({ instance: 'My Shop!', time: '2026-01-02T03:04:05Z' })).toBe('security-audit-my-shop-2026-01-02.md')
 	})
 
 	test('names the .json the same way, with -outside for outside-in reports', () => {
-		expect(jsonFilename(sample())).toBe('clanker-audit-reckless.plebeian.app-2026-11-27.json')
+		expect(jsonFilename(sample())).toBe('security-audit-reckless.plebeian.app-2026-11-27.json')
 		const outside = { instance: 'shop.example.com', time: '2026-11-20T09:00:00+00:00', scope: 'outside' }
-		expect(jsonFilename(outside)).toBe('clanker-audit-shop.example.com-2026-11-20-outside.json')
-		expect(markdownFilename(outside)).toBe('clanker-audit-shop.example.com-2026-11-20-outside.md')
-		expect(jsonFilename({ instance: 'x', time: 1795910400 })).toBe('clanker-audit-x-2026-11-29.json')
+		expect(jsonFilename(outside)).toBe('security-audit-shop.example.com-2026-11-20-outside.json')
+		expect(markdownFilename(outside)).toBe('security-audit-shop.example.com-2026-11-20-outside.md')
+		expect(jsonFilename({ instance: 'x', time: 1795910400 })).toBe('security-audit-x-2026-11-29.json')
 	})
 })

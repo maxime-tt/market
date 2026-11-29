@@ -3,7 +3,7 @@
  *
  * Plugins add features to a Plebeian site; apps are complete programs of their
  * own. Until listings are published on Nostr, this hand-kept list is the
- * catalogue, and it stays honest: only Clanker Audit is a real plugin, other
+ * catalogue, and it stays honest: only Security Audit is a real plugin, other
  * plugins are ideas the community is asked to build, and no install counts,
  * reviews or reproductions are shown that have not happened.
  */
@@ -52,10 +52,10 @@ export interface WorkshopItem {
 
 export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 	{
-		id: 'plebeian.clanker-audit',
+		id: 'plebeian.security-audit',
 		kind: 'plugin',
 		status: 'available',
-		name: 'Clanker Audit',
+		name: 'Security Audit',
 		by: '@chiefmonkeyart',
 		category: 'Security',
 		tagline: 'Weekly security check-up. Every problem comes with the fix, or a prompt for your clanker.',
@@ -64,7 +64,7 @@ export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 			'Each finding comes with the answer: what it means in plain words, the exact fix to copy, and a ready-made prompt to hand to your clanker. Nothing on your server changes unless you approve it.',
 		],
 		colour: 'linear-gradient(135deg,#ff3fa4,#b69cff)',
-		version: '1.3.3',
+		version: '1.4.0',
 		adminPath: '/admin/security',
 		runtimes: ['Server', 'Dashboard'],
 		permissions: [

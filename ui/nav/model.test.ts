@@ -339,7 +339,7 @@ describe('resolveNavView', () => {
 				.map((entry) => entry.path)
 		expect(paths()).toContain('/admin/plugins')
 		expect(paths()).not.toContain('/admin/security')
-		expect(paths(new Set(['plebeian.clanker-audit']))).toContain('/admin/security')
+		expect(paths(new Set(['plebeian.security-audit']))).toContain('/admin/security')
 	})
 
 	test('shows every section while the admin check is still loading', () => {

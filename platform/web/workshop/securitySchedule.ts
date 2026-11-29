@@ -1,14 +1,14 @@
 /**
  * The Security page's "Automatic check" picker (ADR-0060, 1.3.3): the choices
  * and the one line under it. The server works out when the next check is due
- * (extensions/clanker-audit/schedule.ts); this only words it.
+ * (extensions/security-audit/schedule.ts); this only words it.
  */
 
-import { SCHEDULE_FREQUENCIES, type ScheduleFrequency } from '@platform/extensions/clanker-audit/schedule'
+import { SCHEDULE_FREQUENCIES, type ScheduleFrequency } from '@platform/extensions/security-audit/schedule'
 
 export type { ScheduleFrequency }
 
-/** What `GET/PUT /api/admin/security/schedule` returns (platform/server/http/clankerAudit.ts). */
+/** What `GET/PUT /api/admin/security/schedule` returns (platform/server/http/securityAudit.ts). */
 export interface ScheduleResponse {
 	frequency: ScheduleFrequency
 	updatedAt: number | null

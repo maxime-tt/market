@@ -1,0 +1,24 @@
+# Security Audit (ADR-0060): the automatic check. Install with docs/security-audit.md.
+# security-audit.timer starts this every hour; --when-due makes the script exit
+# at once unless the owner's schedule (daily, weekly or monthly, picked on the
+# Security page) says a check is due. Same run as security-audit.service, except
+# it leaves the run-requested flag alone, so a skipped hour never swallows a
+# "Run checks now" click.
+# Runs as root because it reads the firewall, SSH settings and other accounts.
+# It only reads: it never changes the server.
+[Unit]
+Description=Security Audit: automatic check (when due)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/deployer/reckless/platform/extensions/security-audit/security_audit.py --state /var/lib/security-audit --publish /home/deployer/reckless-data/security-audit/latest.json --publish-owner deployer --when-due /home/deployer/reckless-data/security-audit/schedule.json --quiet
+# Exit code 2 means "findings to fix", not a failed run.
+SuccessExitStatus=1 2
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+ProtectHome=read-only
+ReadWritePaths=/var/lib/security-audit /home/deployer/reckless-data/security-audit
+PrivateTmp=true

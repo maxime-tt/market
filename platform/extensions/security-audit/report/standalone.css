@@ -1,4 +1,4 @@
-/* Standalone page frame for the Clanker Audit HTML report. The token block is a copy of styles/admin-theme.css (ADR-0022) so the file renders the same outside the app. No web fonts: the system font stack is used. */
+/* Standalone page frame for the Security Audit HTML report. The token block is a copy of styles/admin-theme.css (ADR-0022) so the file renders the same outside the app. No web fonts: the system font stack is used. */
 /* ---- admin-theme.css tokens (ADR-0022), copied so the report matches ---- */
 .admin-console {
 	--a-acc-light: #0b7d72;

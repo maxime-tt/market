@@ -6,7 +6,7 @@
  * timer fires every hour and runs the script with `--when-due`, which reads
  * the same file and only goes ahead once the interval has passed since the
  * last full run. These rules mirror `schedule_frequency` and `is_due` in
- * clanker_audit.py, so the page's "next check" matches what the timer does.
+ * security_audit.py, so the page's "next check" matches what the timer does.
  */
 
 export const SCHEDULE_FREQUENCIES = ['daily', 'weekly', 'monthly'] as const

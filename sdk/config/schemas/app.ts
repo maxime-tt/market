@@ -43,7 +43,7 @@ export const RelaySelectionSchema = z.object({
 
 /**
  * A Workshop plugin this site has added (ADR-0060). The id is the plugin's
- * manifest id (`plebeian.clanker-audit`). Absent from the list means not added.
+ * manifest id (`plebeian.security-audit`). Absent from the list means not added.
  */
 export const PluginSettingSchema = z.object({
 	id: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,62}$/),

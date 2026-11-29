@@ -1,8 +1,8 @@
 /*
- * Clanker Audit report styles. Scoped to `.ca` and built on the admin theme
+ * Security Audit report styles. Scoped to `.ca` and built on the admin theme
  * tokens (ADR-0022: --admin-acc, --admin-fg, --admin-line …), so the report
  * follows the console's style, colour and light/dark mode. Inlined unchanged
- * into the standalone HTML report by clanker_audit.py.
+ * into the standalone HTML report by security_audit.py.
  */
 .ca {
 	--ok: #0e8a5f;

@@ -4,16 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import {
-	buildClankerAuditRoutes,
-	clankerAuditPaths,
+	buildSecurityAuditRoutes,
+	securityAuditPaths,
 	outsideArgs,
 	outsideDomain,
 	readProgress,
 	readSchedule,
 	PROGRESS_STALE_SECONDS,
 	writeSchedule,
-} from './clankerAudit'
-import { nextDueAt, SCHEDULE_INTERVAL_SECONDS, SCHEDULE_SLACK_SECONDS } from '../../extensions/clanker-audit/schedule'
+} from './securityAudit'
+import { nextDueAt, SCHEDULE_INTERVAL_SECONDS, SCHEDULE_SLACK_SECONDS } from '../../extensions/security-audit/schedule'
 import { verifyNip98, NIP98_KIND } from './nip98'
 import { createAdminSessions, MAX_SESSIONS, sessionCookie, sessionToken, SESSION_TTL_SECONDS } from './adminSession'
 
@@ -71,7 +71,7 @@ describe('verifyNip98', () => {
 	})
 })
 
-describe('clanker audit routes', () => {
+describe('security audit routes', () => {
 	let dir: string
 	let routes: Record<string, Record<string, Handler>>
 	let added: boolean
@@ -81,8 +81,8 @@ describe('clanker audit routes', () => {
 		dir = mkdtempSync(join(tmpdir(), 'ca-'))
 		added = true
 		outsideRuns = []
-		routes = buildClankerAuditRoutes({
-			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+		routes = buildSecurityAuditRoutes({
+			paths: () => securityAuditPaths(join(dir, 'latest.json')),
 			isAdmin: (p) => p === pk,
 			isAdded: () => added,
 			siteUrl: () => 'https://shop.example.com',
@@ -149,7 +149,7 @@ describe('clanker audit routes', () => {
 	})
 })
 
-describe('clanker audit progress', () => {
+describe('security audit progress', () => {
 	let dir: string
 	let routes: Record<string, Record<string, Handler>>
 	const now = () => Math.floor(Date.now() / 1000)
@@ -168,8 +168,8 @@ describe('clanker audit progress', () => {
 		})
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), 'ca-progress-'))
-		routes = buildClankerAuditRoutes({
-			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+		routes = buildSecurityAuditRoutes({
+			paths: () => securityAuditPaths(join(dir, 'latest.json')),
 			isAdmin: (p) => p === pk,
 			isAdded: () => true,
 			siteUrl: () => 'https://shop.example.com',
@@ -179,7 +179,7 @@ describe('clanker audit progress', () => {
 	const get = (auth?: string) => routes['/api/admin/security'].GET(req('/api/admin/security', 'GET', auth))
 
 	test('progress files sit next to the report, one per kind of run', () => {
-		const p = clankerAuditPaths('/data/ca/latest.json')
+		const p = securityAuditPaths('/data/ca/latest.json')
 		expect(p.progress).toBe('/data/ca/progress.json')
 		expect(p.outsideProgress).toBe('/data/ca/outside-progress.json')
 		const args = outsideArgs('shop.example.com', p)
@@ -261,8 +261,8 @@ describe('admin session cookie', () => {
 		admins = new Set([pk])
 		added = true
 		clock = 1_800_000_000_000
-		routes = buildClankerAuditRoutes({
-			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+		routes = buildSecurityAuditRoutes({
+			paths: () => securityAuditPaths(join(dir, 'latest.json')),
 			isAdmin: (p) => admins.has(p),
 			isAdded: () => added,
 			siteUrl: () => undefined,
@@ -273,7 +273,7 @@ describe('admin session cookie', () => {
 	const call = (path: string, method: string, headers: Record<string, string> = {}) =>
 		routes[path][method](new Request(`${base}${path}`, { method, headers }))
 	const cookieOf = (res: Response) => res.headers.get('set-cookie') ?? ''
-	const tokenOf = (res: Response) => /ca_session=([^;]*)/.exec(cookieOf(res))?.[1] ?? ''
+	const tokenOf = (res: Response) => /sa_session=([^;]*)/.exec(cookieOf(res))?.[1] ?? ''
 	async function login() {
 		const res = await call('/api/admin/security', 'GET', { authorization: sign(`${base}/api/admin/security`, 'GET') })
 		expect(res.status).toBe(200)
@@ -283,7 +283,7 @@ describe('admin session cookie', () => {
 	test('a good signature issues an HttpOnly, Secure, SameSite=Strict cookie for 30 minutes', async () => {
 		const res = await call('/api/admin/security', 'GET', { authorization: sign(`${base}/api/admin/security`, 'GET') })
 		const cookie = cookieOf(res)
-		expect(cookie).toMatch(/^ca_session=[A-Za-z0-9_-]{43}; /)
+		expect(cookie).toMatch(/^sa_session=[A-Za-z0-9_-]{43}; /)
 		for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/api/admin/security', `Max-Age=${SESSION_TTL_SECONDS}`])
 			expect(cookie).toContain(part)
 	})
@@ -295,49 +295,49 @@ describe('admin session cookie', () => {
 	})
 	test('the cookie alone then works, and issues no new cookie', async () => {
 		const token = await login()
-		const res = await call('/api/admin/security', 'GET', { cookie: `other=1; ca_session=${token}` })
+		const res = await call('/api/admin/security', 'GET', { cookie: `other=1; sa_session=${token}` })
 		expect(res.status).toBe(200)
 		expect(res.headers.get('set-cookie')).toBeNull()
 		expect((await res.json()).report).toBeNull()
 	})
 	test('Run now works with the cookie and the custom header', async () => {
 		const token = await login()
-		const res = await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1' })
+		const res = await call('/api/admin/security/run', 'POST', { cookie: `sa_session=${token}`, 'x-security-audit': '1' })
 		expect(res.status).toBe(202)
 		expect(existsSync(join(dir, 'run-requested'))).toBe(true)
 	})
 	test('Run now with the cookie but without the custom header is refused', async () => {
 		const token = await login()
-		const res = await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}` })
+		const res = await call('/api/admin/security/run', 'POST', { cookie: `sa_session=${token}` })
 		expect(res.status).toBe(401)
 		expect(existsSync(join(dir, 'run-requested'))).toBe(false)
-		expect((await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}`, 'x-clanker-audit': 'yes' })).status).toBe(401)
+		expect((await call('/api/admin/security/run', 'POST', { cookie: `sa_session=${token}`, 'x-security-audit': 'yes' })).status).toBe(401)
 	})
 	test('an expired cookie is refused', async () => {
 		const token = await login()
 		clock += SESSION_TTL_SECONDS * 1000 + 1
-		const res = await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })
+		const res = await call('/api/admin/security', 'GET', { cookie: `sa_session=${token}` })
 		expect(res.status).toBe(401)
 		expect(await res.json()).toEqual({ error: 'missing-auth' })
 	})
 	test('an unknown or malformed cookie is refused', async () => {
-		expect((await call('/api/admin/security', 'GET', { cookie: `ca_session=${'A'.repeat(43)}` })).status).toBe(401)
-		expect((await call('/api/admin/security', 'GET', { cookie: 'ca_session=../../etc' })).status).toBe(401)
+		expect((await call('/api/admin/security', 'GET', { cookie: `sa_session=${'A'.repeat(43)}` })).status).toBe(401)
+		expect((await call('/api/admin/security', 'GET', { cookie: 'sa_session=../../etc' })).status).toBe(401)
 	})
 	test('removing the admin ends the session', async () => {
 		const token = await login()
 		admins.delete(pk)
-		const res = await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })
+		const res = await call('/api/admin/security', 'GET', { cookie: `sa_session=${token}` })
 		expect(res.status).toBe(403)
 		expect(cookieOf(res)).toContain('Max-Age=0')
 		admins.add(pk)
-		expect((await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })).status).toBe(401)
+		expect((await call('/api/admin/security', 'GET', { cookie: `sa_session=${token}` })).status).toBe(401)
 	})
 	test('removing the plugin refuses even a live session', async () => {
 		const token = await login()
 		added = false
-		expect((await call('/api/admin/security', 'GET', { cookie: `ca_session=${token}` })).status).toBe(404)
-		expect((await call('/api/admin/security/run', 'POST', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1' })).status).toBe(404)
+		expect((await call('/api/admin/security', 'GET', { cookie: `sa_session=${token}` })).status).toBe(404)
+		expect((await call('/api/admin/security/run', 'POST', { cookie: `sa_session=${token}`, 'x-security-audit': '1' })).status).toBe(404)
 	})
 	test('a non-admin signature gets no cookie', async () => {
 		const res = await call('/api/admin/security', 'GET', {
@@ -370,8 +370,8 @@ describe('admin sessions store', () => {
 	})
 	test('reads only its own cookie', () => {
 		const token = 'B'.repeat(43)
-		expect(sessionToken(new Request(base, { headers: { cookie: `a=1; ca_session=${token}; b=2` } }))).toBe(token)
-		expect(sessionToken(new Request(base, { headers: { cookie: `xca_session=${token}` } }))).toBeNull()
+		expect(sessionToken(new Request(base, { headers: { cookie: `a=1; sa_session=${token}; b=2` } }))).toBe(token)
+		expect(sessionToken(new Request(base, { headers: { cookie: `xsa_session=${token}` } }))).toBeNull()
 		expect(sessionToken(new Request(base))).toBeNull()
 	})
 })
@@ -399,8 +399,8 @@ describe('automatic check schedule', () => {
 		dir = mkdtempSync(join(tmpdir(), 'ca-schedule-'))
 		admins = new Set([pk])
 		added = true
-		routes = buildClankerAuditRoutes({
-			paths: () => clankerAuditPaths(join(dir, 'latest.json')),
+		routes = buildSecurityAuditRoutes({
+			paths: () => securityAuditPaths(join(dir, 'latest.json')),
 			isAdmin: (p) => admins.has(p),
 			isAdded: () => added,
 			siteUrl: () => undefined,
@@ -414,10 +414,10 @@ describe('automatic check schedule', () => {
 	async function login() {
 		const res = await call('GET', { authorization: sign(`${base}${path}`, 'GET') })
 		expect(res.status).toBe(200)
-		return /ca_session=([^;]*)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? ''
+		return /sa_session=([^;]*)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? ''
 	}
 	const put = (token: string, body: unknown, headers: Record<string, string> = {}) =>
-		call('PUT', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1', ...json, ...headers }, JSON.stringify(body))
+		call('PUT', { cookie: `sa_session=${token}`, 'x-security-audit': '1', ...json, ...headers }, JSON.stringify(body))
 	const file = () => join(dir, 'schedule.json')
 
 	test('GET defaults to weekly, with no last run, and says whether the server audit is installed', async () => {
@@ -434,7 +434,7 @@ describe('automatic check schedule', () => {
 		const token = await login()
 		for (const content of ['{nope', JSON.stringify({ frequency: 'hourly' }), JSON.stringify(['daily'])]) {
 			writeFileSync(file(), content)
-			const body = await (await call('GET', { cookie: `ca_session=${token}` })).json()
+			const body = await (await call('GET', { cookie: `sa_session=${token}` })).json()
 			expect(body.frequency).toBe('weekly')
 			expect(body.updatedBy).toBeNull()
 		}
@@ -453,7 +453,7 @@ describe('automatic check schedule', () => {
 		expect(Math.abs(saved.updated_at - Date.now() / 1000)).toBeLessThan(5)
 		expect(statSync(file()).mode & 0o777).toBe(0o640)
 		expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([])
-		expect((await (await call('GET', { cookie: `ca_session=${token}` })).json()).frequency).toBe('daily')
+		expect((await (await call('GET', { cookie: `sa_session=${token}` })).json()).frequency).toBe('daily')
 	})
 	test('PUT also works with a NIP-98 signature', async () => {
 		const res = await call('PUT', { authorization: sign(`${base}${path}`, 'PUT'), ...json }, JSON.stringify({ frequency: 'monthly' }))
@@ -476,13 +476,13 @@ describe('automatic check schedule', () => {
 		const token = await login()
 		expect((await put(token, { frequency: 'daily' }, { 'content-type': 'text/plain' })).status).toBe(400)
 		expect((await put(token, { frequency: 'daily', pad: 'x'.repeat(300) })).status).toBe(400)
-		const raw = await call('PUT', { cookie: `ca_session=${token}`, 'x-clanker-audit': '1', ...json }, '{"frequency":')
+		const raw = await call('PUT', { cookie: `sa_session=${token}`, 'x-security-audit': '1', ...json }, '{"frequency":')
 		expect(raw.status).toBe(400)
 		expect(existsSync(file())).toBe(false)
 	})
 	test('PUT with the cookie but without the custom header is refused', async () => {
 		const token = await login()
-		const res = await call('PUT', { cookie: `ca_session=${token}`, ...json }, JSON.stringify({ frequency: 'daily' }))
+		const res = await call('PUT', { cookie: `sa_session=${token}`, ...json }, JSON.stringify({ frequency: 'daily' }))
 		expect(res.status).toBe(401)
 		expect(existsSync(file())).toBe(false)
 	})
@@ -491,7 +491,7 @@ describe('automatic check schedule', () => {
 		admins.clear()
 		expect((await put(token, { frequency: 'daily' })).status).toBe(403)
 		// …and that session is gone, so a signature is needed again (which fails the admin check too).
-		expect((await call('GET', { cookie: `ca_session=${token}` })).status).toBe(401)
+		expect((await call('GET', { cookie: `sa_session=${token}` })).status).toBe(401)
 		expect((await call('GET', { authorization: sign(`${base}${path}`, 'GET') })).status).toBe(403)
 		expect(existsSync(file())).toBe(false)
 	})
@@ -500,14 +500,14 @@ describe('automatic check schedule', () => {
 		const token = await login()
 		added = false
 		expect((await put(token, { frequency: 'daily' })).status).toBe(404)
-		expect((await call('GET', { cookie: `ca_session=${token}` })).status).toBe(404)
+		expect((await call('GET', { cookie: `sa_session=${token}` })).status).toBe(404)
 	})
 	test('writeSchedule refuses anything but a known frequency and a hex pubkey', () => {
 		expect(() => writeSchedule(file(), 'hourly' as never, pk)).toThrow()
 		expect(() => writeSchedule(file(), 'daily', 'npub1nope')).toThrow()
 		expect(existsSync(file())).toBe(false)
 		writeSchedule(file(), 'weekly', pk, 1_800_000_000)
-		expect(readSchedule(clankerAuditPaths(join(dir, 'latest.json')), 1_800_000_000).updatedAt).toBe(1_800_000_000)
+		expect(readSchedule(securityAuditPaths(join(dir, 'latest.json')), 1_800_000_000).updatedAt).toBe(1_800_000_000)
 	})
 })
 

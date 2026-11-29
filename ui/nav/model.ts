@@ -51,7 +51,7 @@ export interface NavItem {
 	adminOnly?: boolean
 	/**
 	 * Shows the item only on a site that has added this Workshop plugin
-	 * (its id, e.g. `plebeian.clanker-audit`; ADR-0060).
+	 * (its id, e.g. `plebeian.security-audit`; ADR-0060).
 	 */
 	plugin?: string
 	/** Counters summed into the item's badge. */
@@ -300,7 +300,7 @@ export const ADMIN_NAV: readonly NavSection[] = [
 				adminOnly: true,
 				fullBleed: true,
 				hidesPageTitle: true,
-				plugin: 'plebeian.clanker-audit',
+				plugin: 'plebeian.security-audit',
 			}),
 		],
 	},

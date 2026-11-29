@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Clanker Audit v1.3.2: a weekly local security audit for a sovereign AI host.
+Security Audit v1.3.2: a weekly local security audit for a sovereign AI host.
 
-Part of the Clanker Audit plugin for Plebeian (platform/extensions/clanker-audit).
+Part of the Security Audit plugin for Plebeian (platform/extensions/security-audit).
 
 - Python 3.8+ standard library only. No pip installs, no external services.
 - Writes one self-contained HTML report (no web fonts, scripts or trackers)
@@ -10,19 +10,19 @@ Part of the Clanker Audit plugin for Plebeian (platform/extensions/clanker-audit
   what was expected and with your own average.
 
 Usage
-  sudo python3 clanker_audit.py              # full audit (root gives full coverage)
-  python3 clanker_audit.py --init            # write a starter config to edit
-  python3 clanker_audit.py --demo            # sample report with made-up data
-  sudo python3 clanker_audit.py --accept     # after review: accept current state as the new baseline
-  python3 clanker_audit.py --only ssh,ports  # run a subset
-  python3 clanker_audit.py --outside example.com   # outside-in checks only (TLS, web, Nostr) from any machine
-  sudo python3 clanker_audit.py --state /var/lib/clanker-audit --publish /srv/app-data/clanker-audit/latest.json
+  sudo python3 security_audit.py              # full audit (root gives full coverage)
+  python3 security_audit.py --init            # write a starter config to edit
+  python3 security_audit.py --demo            # sample report with made-up data
+  sudo python3 security_audit.py --accept     # after review: accept current state as the new baseline
+  python3 security_audit.py --only ssh,ports  # run a subset
+  python3 security_audit.py --outside example.com   # outside-in checks only (TLS, web, Nostr) from any machine
+  sudo python3 security_audit.py --state /var/lib/security-audit --publish /srv/app-data/security-audit/latest.json
 
 Every finding carries three answers: what it means, how to fix it yourself,
 and a prompt to hand to your clanker (see clanker_guide.py).
 
 Weekly (cron, Mondays 06:00)
-  0 6 * * 1 /usr/bin/python3 /opt/clanker-audit/clanker_audit.py --quiet
+  0 6 * * 1 /usr/bin/python3 /opt/security-audit/security_audit.py --quiet
 
 Exit codes: 0 all passing, 1 warnings, 2 failures.
 """
@@ -61,12 +61,12 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.3.3"
-STATE_DIR = os.path.expanduser(os.environ.get("CLANKER_AUDIT_HOME", "~/.clanker-audit"))
+VERSION = "1.4.0"
+STATE_DIR = os.path.expanduser(os.environ.get("SECURITY_AUDIT_HOME", "~/.security-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
 DEFAULT_CONFIG = {
-    "_help": "Clanker Audit config. Edit lists to match this machine. Empty lists skip that test.",
+    "_help": "Security Audit config. Edit lists to match this machine. Empty lists skip that test.",
     "instance_name": socket.gethostname(),
     "allowed_ports": [22, 80, 443],
     "egress_allow_hosts": ["relay.damus.io", "nos.lol", "relay.primal.net", "github.com"],
@@ -275,7 +275,7 @@ def ws_query(url, filters, timeout=8):
     key = base64.b64encode(os.urandom(16)).decode()
     sock.sendall((f"GET {u.path or '/'} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n"
                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-                  "User-Agent: clanker-audit\r\n\r\n").encode())
+                  "User-Agent: security-audit\r\n\r\n").encode())
     buf = b""
     while b"\r\n\r\n" not in buf:
         c = sock.recv(4096)
@@ -578,7 +578,7 @@ def t_updates(ctx):
 def npm_cache_dir(state_dir=None):
     """A writable npm cache: <state>/npm-cache, or a temp folder. Under systemd /root (and so ~/.npm) is read-only."""
     for base in (state_dir or STATE_DIR, tempfile.gettempdir()):
-        d = os.path.join(base, "npm-cache" if base != tempfile.gettempdir() else "clanker-audit-npm-cache")
+        d = os.path.join(base, "npm-cache" if base != tempfile.gettempdir() else "security-audit-npm-cache")
         try:
             os.makedirs(d, mode=0o700, exist_ok=True)
             probe = tempfile.NamedTemporaryFile(dir=d)
@@ -998,7 +998,7 @@ def t_integrity(ctx):
         findings.append(F(sev, f"{total} app files changed since the last accepted baseline",
                           f"{len(changed)} modified, {len(added)} added, {len(removed)} removed. e.g. {sample}",
                           "If you deployed this week, that's expected: accept the new baseline. If not, compare with your release.",
-                          "sudo python3 clanker_audit.py --accept"))
+                          "sudo python3 security_audit.py --accept"))
     return findings, {"files": len(cur), "modified": len(changed), "added": len(added), "removed": len(removed)}
 
 
@@ -1091,7 +1091,7 @@ TRACKERS = ("googleapis", "gstatic", "google-analytics", "googletagmanager", "do
 
 
 def _get(url, timeout=8, accept=None):
-    headers = {"User-Agent": "clanker-audit"}
+    headers = {"User-Agent": "security-audit"}
     if accept:
         headers["Accept"] = accept
     req = urllib.request.Request(url, headers=headers)
@@ -1787,7 +1787,7 @@ def scan_persistence(root="/", baseline=None, new_baseline=None, is_root=None, p
                                                                                 if shown else "") + ".") if shown
                           else "Other users' files, root's keys and cron spools need root.",
                           "Run the audit as root for full coverage.",
-                          "sudo python3 clanker_audit.py --only persistence"))
+                          "sudo python3 security_audit.py --only persistence"))
     m["unreadable"] = len(set(unreadable))
     new_baseline["persistence"] = {"authorized_keys": {k: v for k, v in key_hashes.items()},
                                    "login_users": sorted(logins)}
@@ -1901,7 +1901,7 @@ def run_audit(cfg, only=None, quiet=False, progress=None):
         for f in findings:
             tag(f, tid)
             if f["severity"] != "info":
-                enrich(f, tid, cfg.get("instance_name"), f"python3 clanker_audit.py --only {tid}")
+                enrich(f, tid, cfg.get("instance_name"), f"python3 security_audit.py --only {tid}")
                 tag_facts(f)
         sc = None if skipped else score_findings(findings)
         st = "skip" if skipped else status_for(sc, findings)
@@ -2348,9 +2348,9 @@ def render(results, summ, meta):
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
-<title>Clanker Audit · {esc(meta["instance"])} · {esc(meta["date_short"])}</title><style>{CSS}</style></head>
+<title>Security Audit · {esc(meta["instance"])} · {esc(meta["date_short"])}</title><style>{CSS}</style></head>
 <body><div class="wrap">
-<header class="top"><div class="brand"><b>Clanker Audit</b><span>v{VERSION}</span></div>
+<header class="top"><div class="brand"><b>Security Audit</b><span>v{VERSION}</span></div>
 <div class="top-meta"><span class="chip">{esc(meta["instance"])}</span><span class="chip">{esc(meta["date"])}</span>
 <span class="chip tone-{"good" if meta["root"] else "fair"}"><span class="dot"></span>{"Full coverage" if meta["root"] else "Partial coverage (not root)"}</span>
 {'<span class="chip tone-fair"><span class="dot"></span>Sample data</span>' if meta.get("demo") else ""}
@@ -2439,7 +2439,7 @@ def demo_results():
         "integrity": ([F("medium", "14 app files changed since the last accepted baseline",
                          "14 modified, 0 added, 0 removed. e.g. reckless/dist/index.js, reckless/dist/assets/app.css",
                          "If you deployed this week, that's expected: accept the new baseline. If not, compare with your release.",
-                         "sudo python3 clanker_audit.py --accept")], {"files": 4821, "modified": 14, "added": 0, "removed": 0}, 8.9),
+                         "sudo python3 security_audit.py --accept")], {"files": 4821, "modified": 14, "added": 0, "removed": 0}, 8.9),
         "secrets": ([F("critical", "Nostr private key (nsec) in plain text", "/srv/continuum/.env.backup:3  (nsec1qy8z…••••••)",
                        "Move it into a signer, keyring or a 600-permission secrets file, then rotate it if it was ever shared.",
                        "chmod 600 '/srv/continuum/.env.backup'"),
@@ -2522,14 +2522,14 @@ def render_standalone(payload):
     scope = "outside-in checks only" if payload.get("scope") == "outside" else ("full audit" if payload.get("root") else "partial audit (not root)")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clanker Audit · {html.escape(payload['instance'])} · {s['overall']} {s['grade']}</title>
+<title>Security Audit · {html.escape(payload['instance'])} · {s['overall']} {s['grade']}</title>
 <style>{page}
 {css}</style></head>
 <body><div class="admin-console" id="console" data-admin-style="glass" data-admin-color="teal" data-admin-mode="light">
-<header class="top"><div class="brand"><span class="logo">C</span>Clanker Audit</div><div class="meta">{html.escape(payload['instance'])} · {html.escape(when)} · {scope}</div>
+<header class="top"><div class="brand"><span class="logo">C</span>Security Audit</div><div class="meta">{html.escape(payload['instance'])} · {html.escape(when)} · {scope}</div>
 <div class="tools"><button type="button" data-mode>Dark</button><button type="button" onclick="window.print()">Print</button></div></header>
 <main class="wrap"><div id="report"></div>
-<footer>Clanker Audit {VERSION} · run {html.escape(payload.get('run_id', ''))} · sha256 {payload.get('digest', '')[:16]}… · this file loads nothing from the internet</footer></main></div>
+<footer>Security Audit {VERSION} · run {html.escape(payload.get('run_id', ''))} · sha256 {payload.get('digest', '')[:16]}… · this file loads nothing from the internet</footer></main></div>
 <script>
 {js}
 const R={data};
@@ -2636,7 +2636,7 @@ def main():
     global STATE_DIR
     ap = argparse.ArgumentParser(description="Weekly local security audit with a visual report.")
     ap.add_argument("--config", help="config file (default <state>/config.json)")
-    ap.add_argument("--state", help="state folder for history, baseline and reports (default ~/.clanker-audit)")
+    ap.add_argument("--state", help="state folder for history, baseline and reports (default ~/.security-audit)")
     ap.add_argument("--out", help="output folder (default <state>/reports/<timestamp>)")
     ap.add_argument("--init", action="store_true", help="write a starter config and exit")
     ap.add_argument("--demo", action="store_true", help="render a report from sample data")
@@ -2689,13 +2689,13 @@ def main():
             for f in r["findings"]:
                 tag(f, r["id"])
                 if f["severity"] != "info":
-                    enrich(f, r["id"], "torii-vps-01", f"python3 clanker_audit.py --only {r['id']}")
+                    enrich(f, r["id"], "torii-vps-01", f"python3 security_audit.py --only {r['id']}")
                     tag_facts(f)
         ctx = None
         scope = "demo"
     else:
         if not a.quiet:
-            print(f"Clanker Audit {VERSION} on {cfg['instance_name']}"
+            print(f"Security Audit {VERSION} on {cfg['instance_name']}"
                   f"{'  (outside-in)' if a.outside else ('' if IS_ROOT else '  (not root: partial coverage)')}")
         history = load_json(hist_path, [])
         ppath = progress_path(a.publish, a.progress)

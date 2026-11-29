@@ -1,11 +1,11 @@
 /**
- * Clanker Audit on the server (ADR-0060).
+ * Security Audit on the server (ADR-0060).
  *
  * Two kinds of run feed the Security page:
  *
  * - The full audit. A systemd timer runs
- *   `platform/extensions/clanker-audit/clanker_audit.py` as root and writes
- *   its report to `CLANKER_AUDIT_FILE`. "Run now" drops a flag file that the
+ *   `platform/extensions/security-audit/security_audit.py` as root and writes
+ *   its report to `SECURITY_AUDIT_FILE`. "Run now" drops a flag file that the
  *   timer's path unit watches. The web process never runs this one: it needs
  *   root to read the host.
  * - The outside-in check. The same script with `--outside <domain>` looks at
@@ -36,7 +36,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isPluginAdded } from '@sdk/config/plugins'
-import { isFrequency, nextDueAt, scheduleFrequency, type ScheduleFrequency } from '../../extensions/clanker-audit/schedule'
+import { isFrequency, nextDueAt, scheduleFrequency, type ScheduleFrequency } from '../../extensions/security-audit/schedule'
 import { getEventHandler } from '../EventHandler'
 import { getAppSettings, isEventHandlerReady } from '../runtime'
 import { verifyNip98 } from './nip98'
@@ -44,9 +44,9 @@ import { clearSessionCookie, createAdminSessions, SESSION_HEADER, sessionCookie,
 import type { BunRoutes } from './types'
 
 /** The plugin's Workshop id; its manifest declares the same one. */
-export const CLANKER_AUDIT_PLUGIN_ID = 'plebeian.clanker-audit'
+export const SECURITY_AUDIT_PLUGIN_ID = 'plebeian.security-audit'
 
-export interface ClankerAuditPaths {
+export interface SecurityAuditPaths {
 	report: string
 	flag: string
 	outside: string
@@ -58,7 +58,7 @@ export interface ClankerAuditPaths {
 	schedule: string
 }
 
-export function clankerAuditPaths(file = process.env.CLANKER_AUDIT_FILE || './data/clanker-audit/latest.json'): ClankerAuditPaths {
+export function securityAuditPaths(file = process.env.SECURITY_AUDIT_FILE || './data/security-audit/latest.json'): SecurityAuditPaths {
 	const dir = dirname(file)
 	return {
 		report: file,
@@ -71,7 +71,7 @@ export function clankerAuditPaths(file = process.env.CLANKER_AUDIT_FILE || './da
 	}
 }
 
-const SCRIPT = join(import.meta.dir, '../../extensions/clanker-audit/clanker_audit.py')
+const SCRIPT = join(import.meta.dir, '../../extensions/security-audit/security_audit.py')
 const OUTSIDE_TIMEOUT_MS = 180_000
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i
 
@@ -91,10 +91,10 @@ export function outsideDomain(siteUrl: string | undefined, host: string | null):
 }
 
 /** Runs the script's outside-in check; resolves with its exit code (0 pass, 1 warn, 2 fail). */
-export type OutsideRunner = (domain: string, paths: ClankerAuditPaths) => Promise<number>
+export type OutsideRunner = (domain: string, paths: SecurityAuditPaths) => Promise<number>
 
 /** The outside-in command: its own report, state and progress file, so it never touches the full audit's. */
-export function outsideArgs(domain: string, paths: ClankerAuditPaths): string[] {
+export function outsideArgs(domain: string, paths: SecurityAuditPaths): string[] {
 	return [
 		'python3',
 		SCRIPT,
@@ -120,12 +120,12 @@ const spawnOutside: OutsideRunner = async (domain, paths) => {
 	const timer = setTimeout(() => child.kill(), OUTSIDE_TIMEOUT_MS)
 	const code = await child.exited
 	clearTimeout(timer)
-	if (code > 2) console.warn(`clanker-audit outside check exited ${code}: ${(await new Response(child.stderr).text()).slice(0, 400)}`)
+	if (code > 2) console.warn(`security-audit outside check exited ${code}: ${(await new Response(child.stderr).text()).slice(0, 400)}`)
 	return code
 }
 
-export interface ClankerAuditDeps {
-	paths?: () => ClankerAuditPaths
+export interface SecurityAuditDeps {
+	paths?: () => SecurityAuditPaths
 	isAdmin?: (pubkey: string) => boolean
 	/** Whether this site has added the plugin in the Workshop. */
 	isAdded?: () => boolean
@@ -166,7 +166,7 @@ function mtimeSeconds(path: string): number | null {
 /** A run with no progress update for this long has died (the script writes after every test). */
 export const PROGRESS_STALE_SECONDS = 600
 
-export interface ClankerAuditProgress {
+export interface SecurityAuditProgress {
 	runId: string
 	state: 'running' | 'done' | 'failed'
 	startedAt: number
@@ -183,7 +183,7 @@ const int = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const str = (v: unknown, pattern: RegExp): string | null => (typeof v === 'string' && pattern.test(v) ? v : null)
 
 /** The script's progress file, reduced to known fields (anything else in it is dropped), or null. */
-export function readProgress(path: string, now = Math.floor(Date.now() / 1000)): ClankerAuditProgress | null {
+export function readProgress(path: string, now = Math.floor(Date.now() / 1000)): SecurityAuditProgress | null {
 	const raw = readJson(path)
 	if (!raw || typeof raw !== 'object') return null
 	const p = raw as Record<string, unknown>
@@ -205,7 +205,7 @@ export function readProgress(path: string, now = Math.floor(Date.now() / 1000)):
 	}
 }
 
-export interface ClankerAuditSchedule {
+export interface SecurityAuditSchedule {
 	frequency: ScheduleFrequency
 	/** When and by whom it was last changed; null while it's still the default. */
 	updatedAt: number | null
@@ -228,7 +228,7 @@ export function reportSeconds(report: unknown): number | null {
 	return Number.isFinite(t) && t > 0 ? Math.floor(t) : null
 }
 
-export function readSchedule(paths: ClankerAuditPaths, now = Math.floor(Date.now() / 1000)): ClankerAuditSchedule {
+export function readSchedule(paths: SecurityAuditPaths, now = Math.floor(Date.now() / 1000)): SecurityAuditSchedule {
 	const raw = readJson(paths.schedule)
 	const valid = raw && typeof raw === 'object' && isFrequency((raw as Record<string, unknown>).frequency)
 	const r = (valid ? raw : {}) as Record<string, unknown>
@@ -278,10 +278,10 @@ export async function parseScheduleBody(request: Request): Promise<ScheduleFrequ
 	return keys.length === 1 && keys[0] === 'frequency' && isFrequency(frequency) ? frequency : null
 }
 
-export function buildClankerAuditRoutes(deps: ClankerAuditDeps = {}): BunRoutes {
-	const paths = deps.paths ?? (() => clankerAuditPaths())
+export function buildSecurityAuditRoutes(deps: SecurityAuditDeps = {}): BunRoutes {
+	const paths = deps.paths ?? (() => securityAuditPaths())
 	const isAdmin = deps.isAdmin ?? defaultIsAdmin
-	const isAdded = deps.isAdded ?? (() => isPluginAdded(getAppSettings(), CLANKER_AUDIT_PLUGIN_ID))
+	const isAdded = deps.isAdded ?? (() => isPluginAdded(getAppSettings(), SECURITY_AUDIT_PLUGIN_ID))
 	const siteUrl = deps.siteUrl ?? (() => getAppSettings()?.siteUrl)
 	const runOutside = deps.runOutside ?? spawnOutside
 	const outside = { running: false, startedAt: null as number | null, lastExit: null as number | null, lastError: null as string | null }

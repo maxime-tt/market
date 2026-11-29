@@ -1,5 +1,5 @@
 """
-Clanker Audit guide: the answer for every finding.
+Security Audit guide: the answer for every finding.
 
 For each finding the audit attaches three answers:
   explain  plain words: what it means and why it matters (list of paragraphs)
@@ -24,8 +24,8 @@ RULES = [
      ["A program on this server is listening on {m1} where anyone on the internet can reach it, and it isn't on your approved list.",
       "Every open port is a door. Databases, admin panels and debug servers left open are a common way in."],
      ["Find which program owns the port.", "If it should only be reached locally, bind it to 127.0.0.1 or close it in the firewall.",
-      "If it's meant to be public, add it to allowed_ports in the Clanker Audit config."],
-     "Clanker Audit found an unexpected open port {m1} on {host} ({detail}). Please find which service owns it (`ss -tulpn`), "
+      "If it's meant to be public, add it to allowed_ports in the Security Audit config."],
+     "Security Audit found an unexpected open port {m1} on {host} ({detail}). Please find which service owns it (`ss -tulpn`), "
      "tell me what it is and whether it needs to be reachable from the internet. If not, propose either binding it to 127.0.0.1 "
      "or a firewall rule that blocks it from outside."),
     ("firewall", r"Firewall is off|No firewall rules",
@@ -48,29 +48,29 @@ RULES = [
     ("ssh", r"New SSH key",
      ["A key was added that wasn't there when you last accepted this server's state. If you didn't add it, someone else may have access."],
      ["Check who added the key and when.", "If it isn't yours, remove it now, then look for other changes.", "If it is yours, accept the baseline."],
-     "Clanker Audit found a new authorised SSH key on {host}: {detail}. Please show me the key, its comment, the file it is in and that file's "
+     "Security Audit found a new authorised SSH key on {host}: {detail}. Please show me the key, its comment, the file it is in and that file's "
      "change time, and any logins with it in the auth log. Don't remove it until I confirm whether it's mine."),
     ("ssh", r".",
      ["This SSH setting makes remote login less strict than it should be."],
      ["{fix}", "Run sshd -t, then reload SSH."],
-     "On {host}, Clanker Audit flagged an SSH setting: {title} ({detail}). Please explain the risk in one line and propose the sshd_config change: {fix}."),
+     "On {host}, Security Audit flagged an SSH setting: {title} ({detail}). Please explain the risk in one line and propose the sshd_config change: {fix}."),
     ("accounts", r"Second root account",
      ["Another account has the same power as root. Attackers add these to keep a way back in."],
      ["Check whether anyone on your team created it.", "If not, lock it and treat the server as compromised."],
-     "Clanker Audit found a second UID 0 account on {host}: {title}. Please show me its /etc/passwd line, when it was created and any logins, "
+     "Security Audit found a second UID 0 account on {host}: {title}. Please show me its /etc/passwd line, when it was created and any logins, "
      "without deleting anything. Then tell me whether this looks like an attack."),
     ("accounts", r".",
      ["Something new appeared in accounts, admin groups, boot services or scheduled jobs since the last accepted run.",
       "Usually that's you installing something. If it isn't, it's a common way attackers stay on a machine."],
      ["Check whether you or a deploy made the change.", "If it's expected, accept the baseline."],
-     "Clanker Audit found a change on {host}: {title} ({detail}). Please tell me what it is, which package or person likely created it and when, "
+     "Security Audit found a change on {host}: {title} ({detail}). Please tell me what it is, which package or person likely created it and when, "
      "and whether it's expected for this server."),
     ("persistence", r"ld\.so\.preload",
      ["/etc/ld.so.preload makes every program on the server load a library first: {detail}.",
       "Almost no server needs it. Rootkits use it to hide files, processes and logins."],
      ["Check which package owns each library listed.", "If none does, don't trust this machine: take it offline, keep a copy for "
       "evidence and rebuild it from a clean image.", "Rotate every key and password it held."],
-     "Clanker Audit found a non-empty /etc/ld.so.preload on {host} ({detail}). Please show me the file's owner, mode and change time, "
+     "Security Audit found a non-empty /etc/ld.so.preload on {host} ({detail}). Please show me the file's owner, mode and change time, "
      "and for each library listed run `dpkg -S` and `ls -la`. Don't edit or delete the file: if a library isn't from a package, "
      "stop and tell me, because the machine may be compromised and I'll decide how to rebuild."),
     ("persistence", r"Scheduled job",
@@ -79,7 +79,7 @@ RULES = [
       "Both are common ways to keep a foothold."],
      ["Check whether you or a package added the job.", "If not, comment it out (back up the file first) and find what it ran.",
       "Look for other changes made around the same time."],
-     "Clanker Audit found a suspicious cron job on {host}: {title} ({detail}). Please show me the full cron entry, the file's change "
+     "Security Audit found a suspicious cron job on {host}: {title} ({detail}). Please show me the full cron entry, the file's change "
      "time and owner, and what the command downloads or runs (without running it). Tell me whether any package owns the file "
      "(`dpkg -S`). Propose how to remove it, but don't change anything yet."),
     ("persistence", r"^Service ",
@@ -87,27 +87,27 @@ RULES = [
       "after every reboot. Attackers use this to stay on a machine."],
      ["Check who created the unit and when.", "If it isn't yours, stop and disable it, keep a copy of the unit and its program, "
       "then investigate."],
-     "Clanker Audit flagged a systemd unit on {host}: {title} ({detail}). Please show me `systemctl cat` and `systemctl status` for it, "
+     "Security Audit flagged a systemd unit on {host}: {title} ({detail}). Please show me `systemctl cat` and `systemctl status` for it, "
      "the unit file's change time, and what the program it starts is (file type, owner, package). Don't stop or delete anything "
      "until I approve."),
     ("persistence", r"forced command|limited to some addresses",
      ["An SSH key carries an option that changes what it does at login: {detail}.",
       "Deploy and backup tools use forced commands; an attacker can too, to run code each time the key is used."],
      ["Check which person or tool owns the key.", "If nobody does, remove that line from the file."],
-     "Clanker Audit found an SSH key with an option on {host}: {title} ({detail}). Please tell me which of my tools or people uses "
+     "Security Audit found an SSH key with an option on {host}: {title} ({detail}). Please tell me which of my tools or people uses "
      "this key (match the fingerprint with `ssh-keygen -lf`), what the command does, and whether it's still needed. "
      "Don't edit authorized_keys yet."),
     ("persistence", r"authorized_keys .*(?:changed|appeared|removed)",
      ["The keys that can log in changed since you last accepted this server's state: {title}."],
      ["List the keys with ssh-keygen -lf and compare them with your own.", "Remove any you don't recognise.",
       "If the change was yours, accept the baseline."],
-     "Clanker Audit says {title} on {host}. Please list every key in that file with its fingerprint and comment (`ssh-keygen -lf`), "
+     "Security Audit says {title} on {host}. Please list every key in that file with its fingerprint and comment (`ssh-keygen -lf`), "
      "the file's change time, and auth log entries for logins with each key. Don't remove anything until I confirm which are mine."),
     ("persistence", r"Shell startup file",
      ["A shell startup file {title}: {detail}.", "It runs every time someone logs in, so it's a quiet way to run code or load a "
       "library into every program they start."],
      ["Back up the file.", "Remove the line if you didn't add it.", "Find what it downloaded or loaded and check for other changes."],
-     "Clanker Audit found a suspicious line in a shell startup file on {host}: {title} ({detail}). Please show me the line in context "
+     "Security Audit found a suspicious line in a shell startup file on {host}: {title} ({detail}). Please show me the line in context "
      "(a few lines either side), the file's change time and what it would download or load, without running it. "
      "Propose the edit, but don't make it yet."),
     ("persistence", r"PAM|pam\.d",
@@ -115,39 +115,39 @@ RULES = [
       "didn't install is how attackers collect passwords and keep a backdoor."],
      ["Keep a root shell open before you touch PAM.", "Check the module or program belongs to a package you installed.",
       "If it doesn't, treat the server as compromised."],
-     "Clanker Audit flagged PAM on {host}: {title} ({detail}). Please show me the PAM line, the file it points to (owner, mode, "
+     "Security Audit flagged PAM on {host}: {title} ({detail}). Please show me the PAM line, the file it points to (owner, mode, "
      "change time, `dpkg -S`) and what it does. Don't edit /etc/pam.d: a mistake there can lock everyone out. Tell me what you find."),
     ("persistence", r"Second root account",
      ["Another account has the same power as root. Attackers add these to keep a way back in."],
      ["Lock it, then check whether anyone on your team created it.", "If not, treat the server as compromised."],
-     "Clanker Audit found a second UID 0 account on {host}: {title}. Please show me its /etc/passwd and /etc/shadow lines (mask the "
+     "Security Audit found a second UID 0 account on {host}: {title}. Please show me its /etc/passwd and /etc/shadow lines (mask the "
      "hash), when it was created and any logins, without deleting anything."),
     ("persistence", r"New login-shell account",
      ["An account that can log in appeared since the last accepted baseline: {title} ({detail})."],
      ["Check who created it.", "If it isn't yours, lock it and investigate.", "If it is, accept the baseline."],
-     "Clanker Audit found a new login-shell account on {host}: {title} ({detail}). Please show me its passwd line, home folder, "
+     "Security Audit found a new login-shell account on {host}: {title} ({detail}). Please show me its passwd line, home folder, "
      "authorized_keys, sudo rights and recent logins. Don't lock or delete it until I confirm."),
     ("persistence", r"server-side script",
      ["{title}: {detail}.", "A Plebeian shop serves no PHP or JSP. A script file in a web root that you didn't deploy is often a web "
       "shell: a page that lets someone run commands on your server."],
      ["Check what you installed there.", "Move unknown files out of the web root (keep a copy) and check the access log for requests to them."],
-     "Clanker Audit found server-side scripts in a web root on {host}: {title} ({detail}). Please list them with owner, size and "
+     "Security Audit found server-side scripts in a web root on {host}: {title} ({detail}). Please list them with owner, size and "
      "change time, say which app installed each, and search the web server's access log for requests to them. Don't delete anything."),
     ("persistence", r"login log|login history|wtmp|auth\.log|secure is empty",
      ["{title}: {detail}.", "Attackers wipe login records to hide how they got in. It can also just be a log rotation or a "
       "logging setup that changed."],
      ["Check the log rotation settings and when the file was last written.", "Make sure logging is running again."],
-     "Clanker Audit flagged a login log on {host}: {title} ({detail}). Please check logrotate, rsyslog or journald status and the "
+     "Security Audit flagged a login log on {host}: {title} ({detail}). Please check logrotate, rsyslog or journald status and the "
      "file's change times, and tell me whether this looks like rotation or tampering. Don't delete or recreate any logs yet."),
     ("persistence", r"history .* /dev/null",
      ["{detail}", "Attackers link shell history to /dev/null so nobody can see what they typed."],
      ["Check whether you set this up yourself.", "If not, remove the link and look at what else changed on that account."],
-     "Clanker Audit found shell history sent to /dev/null on {host}: {title}. Please show me the link's change time, who owns it and "
+     "Security Audit found shell history sent to /dev/null on {host}: {title}. Please show me the link's change time, who owns it and "
      "the account's recent logins. Don't change it yet."),
     ("persistence", r".",
      ["Something that attackers use to keep a way back in turned up: {title}."],
      ["{fix}"],
-     "Clanker Audit flagged a possible foothold on {host}: {title} ({detail}). Please investigate without changing anything and report back."),
+     "Security Audit flagged a possible foothold on {host}: {title} ({detail}). Please investigate without changing anything and report back."),
     ("updates", r"security updates? waiting|security advisories",
      ["These patch known flaws. They're published fixes, so attackers know about them too."],
      ["Install updates at a quiet time.", "Reboot if a kernel or core library was updated.", "Check the site loads afterwards."],
@@ -164,30 +164,30 @@ RULES = [
     ("deps", r".",
      ["One of the app's npm packages has a publicly known security flaw: {title}.", "Whether it matters depends on how the app uses that package."],
      ["Check which part of the app pulls it in.", "Update to the fixed version and run the tests.", "Deploy through your normal release process."],
-     "Clanker Audit found a vulnerable npm dependency on {host}: {title} ({detail}). Please find which package depends on it (`npm ls` or `bun pm ls`), "
+     "Security Audit found a vulnerable npm dependency on {host}: {title} ({detail}). Please find which package depends on it (`npm ls` or `bun pm ls`), "
      "whether the vulnerable code path is used, and the smallest upgrade that fixes it. Make the change on a branch and run the tests; don't deploy."),
     ("integrity", r".",
      ["App files changed since the last baseline. After a deploy that's expected.", "If you didn't deploy, an edit outside your release process would look exactly like this."],
      ["Check the changes match your latest release.", "If they do, accept the baseline so next week starts clean."],
-     "Clanker Audit says app files on {host} changed since the last baseline ({title}). Please compare each changed file with the build of the "
+     "Security Audit says app files on {host} changed since the last baseline ({title}). Please compare each changed file with the build of the "
      "current release, list any that don't match and stop there if any don't. If they all match, tell me so I can accept the baseline."),
     ("secrets", r"nsec|private key|Cashu|wallet|NWC|seed",
      ["A key that controls money or identity is sitting in a readable file: {detail}.",
       "Anyone who can read that file can spend your sats or sign as you. Copies in backups and old commits count too."],
      ["Lock the file down now so only its owner can read it.", "Move the key into a signer or secrets store.",
       "Rotate it: make a new key, move funds or identity over, and retire the old one."],
-     "Clanker Audit found a secret in plain text on {host}: {title} at {detail}. Please don't print or copy the secret. Set the file to 600, "
+     "Security Audit found a secret in plain text on {host}: {title} at {detail}. Please don't print or copy the secret. Set the file to 600, "
      "find every place that uses it, and propose how to move it into a signer or a 600-permission env file outside the app folder. "
      "Then list the steps to rotate it, including any backups or git history that contain it."),
     ("secrets", r"old release",
      ["Earlier copies of the app are still on disk: {detail}.", "They hold old code and any secrets those releases had, and nothing keeps them patched."],
      ["Check which folder the app runs from.", "Keep that one and one for rollback.", "Remove the rest once you're sure."],
-     "Clanker Audit on {host} found {title}: {detail}. Please work out which release folder the running app uses (service file, symlinks), "
+     "Security Audit on {host} found {title}: {detail}. Please work out which release folder the running app uses (service file, symlinks), "
      "show me the size of each old one, and propose which to remove. Don't delete anything yet."),
     ("secrets", r".",
      ["A secret is sitting in a readable file: {detail}. Anyone who can read the file can use it."],
      ["Restrict the file.", "Move the secret to a 600-permission env file.", "Rotate it if it was ever shared or committed."],
-     "Clanker Audit found {title} at {detail} on {host}. Please don't print the secret. Restrict the file, tell me what uses it, "
+     "Security Audit found {title} at {detail} on {host}. Please don't print the secret. Restrict the file, tell me what uses it, "
      "and propose moving it to a 600-permission env file outside the app folder. List what needs rotating."),
     ("keyperms", r".",
      ["A private key file can be read by other users on this machine: {detail}."],
@@ -198,7 +198,7 @@ RULES = [
      ["Your Nostr {title} since the last run. If you made that change, all is well.",
       "If you didn't, someone else may have your key. That's urgent: they can post and sign as you."],
      ["Check the change in your client.", "If it wasn't you, rotate the key and warn your contacts."],
-     "Clanker Audit saw my Nostr {title} ({detail}). Please fetch the new and previous versions from my relays and show me the difference. "
+     "Security Audit saw my Nostr {title} ({detail}). Please fetch the new and previous versions from my relays and show me the difference. "
      "Don't publish anything."),
     ("nostr", r"Couldn't reach|didn't answer|unreachable",
      ["A relay in your list didn't answer: {detail}. Your identity was still checked on the others."],
@@ -208,7 +208,7 @@ RULES = [
     ("nostr", r".",
      ["Something about your Nostr identity looks different: {title}."],
      ["{fix}"],
-     "Clanker Audit flagged my Nostr identity: {title} ({detail}). Please investigate from my relays and report back without publishing anything."),
+     "Security Audit flagged my Nostr identity: {title} ({detail}). Please investigate from my relays and report back without publishing anything."),
     ("tls", r"expires in",
      ["The HTTPS certificate is close to expiry. Renewal normally happens with 30 days left, so it may be failing.",
       "If it lapses, visitors see a warning and wallets and signers may refuse to connect."],
@@ -226,7 +226,7 @@ RULES = [
     ("web", r"publicly readable",
      ["Anyone can download {title}. Files like .env and .git often contain passwords, keys and the full source."],
      ["Block dotfiles and backups in the web server now.", "Rotate anything that file contained.", "Check access logs to see who downloaded it."],
-     "Clanker Audit found {title}. This is urgent. Please add a web server rule that blocks dotfiles and backup files, verify the URL now "
+     "Security Audit found {title}. This is urgent. Please add a web server rule that blocks dotfiles and backup files, verify the URL now "
      "returns 404, list every secret the file contained so I can rotate them, and search the access log for downloads of it."),
     ("web", r"report-only",
      ["The site sends a Content-Security-Policy-Report-Only header. Browsers report what the policy would block but still run everything, "
@@ -268,7 +268,7 @@ RULES = [
     ("backups", r".",
      ["Backups aren't where they should be, or they're old: {title}. If the server died today you might not be able to recover."],
      ["Check the backup job ran and where it writes.", "Run it once by hand and confirm a fresh file appears."],
-     "Clanker Audit says: {title} ({detail}) on {host}. Please find the backup job, show me its last runs and errors, and propose a fix."),
+     "Security Audit says: {title} ({detail}) on {host}. Please find the backup job, show me its last runs and errors, and propose a fix."),
     ("egress", r".",
      ["This server talked to an address it hasn't used before: {title} ({detail}). Usually that's an update or an API. Worth knowing, not worrying about."],
      ["Check which program made the connection.", "If it's expected, add the host to the outbound allow list."],
@@ -314,7 +314,7 @@ def enrich(finding, test_id, host, rerun):
     else:
         finding.setdefault("explain", [finding.get("detail") or title])
         finding.setdefault("steps", [finding["fix"]] if finding.get("fix") else [])
-        finding.setdefault("prompt", _fill("Clanker Audit flagged this on {host}: {title} ({detail}). Suggested fix: {fix}. "
+        finding.setdefault("prompt", _fill("Security Audit flagged this on {host}: {title} ({detail}). Suggested fix: {fix}. "
                                            "Please investigate and propose the change.", values) + "\n\n" + SAFETY.format(rerun=rerun))
     facts = finding.setdefault("facts", {})
     if finding.get("detail") and "Detail" not in facts and len(finding["detail"]) <= 120:

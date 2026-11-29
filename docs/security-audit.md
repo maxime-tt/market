@@ -1,6 +1,6 @@
-# Clanker Audit
+# Security Audit
 
-Clanker Audit is a regular (daily, weekly or monthly) security check-up for the site and the server it runs on. Every finding comes with the answer: what it means, how to fix it yourself, and a prompt you can hand to your clanker. It only reads. It never changes the server. The design is in [ADR-0060](adr/ADR-0060-workshop-and-clanker-audit.md).
+Security Audit is a regular (daily, weekly or monthly) security check-up for the site and the server it runs on. Every finding comes with the answer: what it means, how to fix it yourself, and a prompt you can hand to your clanker. It only reads. It never changes the server. The design is in [ADR-0060](adr/ADR-0060-workshop-and-security-audit.md). It was formerly called Clanker Audit.
 
 ## What it checks
 
@@ -8,26 +8,26 @@ Clanker Audit is a regular (daily, weekly or monthly) security check-up for the 
 
 ## Add it to your shop
 
-Clanker Audit is a Workshop plugin. Nothing of it runs on a shop until an admin adds it.
+Security Audit is a Workshop plugin. Nothing of it runs on a shop until an admin adds it.
 
-1. Open **/workshop**, pick **Clanker Audit** and click **Add to my shop** (or use **Admin › Plugins**).
-2. That signs a new app settings event with `plugins: [{ id: "plebeian.clanker-audit", enabled: true }]`. **Remove** signs it again with `enabled: false`.
+1. Open **/workshop**, pick **Security Audit** and click **Add to my shop** (or use **Admin › Plugins**).
+2. That signs a new app settings event with `plugins: [{ id: "plebeian.security-audit", enabled: true }]`. **Remove** signs it again with `enabled: false`.
 3. **Security** then appears in the admin menu, and its first check starts on its own.
 
 Until it is added, `/api/admin/security` answers 404 `plugin-not-added` and the admin menu hides Security.
 
 ## The admin page
 
-Open **Admin › Security**. Only the owner and admins can see it. The page signs once per visit with your Nostr key (NIP-98), so the server knows an admin is asking. The server then sets a 30-minute session cookie (`ca_session`: HttpOnly, SameSite=Strict, Secure except on plain-http localhost, sent only to `/api/admin/security`), so polling and **Run checks now** need no more signatures. Sessions live in memory, so a server restart costs one new signature. Every request still checks that you're an admin and that the plugin is added, and starting a run with the cookie also needs the `x-clanker-audit: 1` header.
+Open **Admin › Security**. Only the owner and admins can see it. The page signs once per visit with your Nostr key (NIP-98), so the server knows an admin is asking. The server then sets a 30-minute session cookie (`sa_session`: HttpOnly, SameSite=Strict, Secure except on plain-http localhost, sent only to `/api/admin/security`), so polling and **Run checks now** need no more signatures. Sessions live in memory, so a server restart costs one new signature. Every request still checks that you're an admin and that the plugin is added, and starting a run with the cookie also needs the `x-security-audit: 1` header.
 
 There are two reports:
 
-- **From outside** runs straight away, with no install. The web server runs `clanker_audit.py --outside <your domain>` itself (it needs `python3` on the server, no root) and keeps the result in `outside.json`, with state in `outside-state/`, beside `CLANKER_AUDIT_FILE`. It covers TLS, web exposure and Nostr.
+- **From outside** runs straight away, with no install. The web server runs `security_audit.py --outside <your domain>` itself (it needs `python3` on the server, no root) and keeps the result in `outside.json`, with state in `outside-state/`, beside `SECURITY_AUDIT_FILE`. It covers TLS, web exposure and Nostr.
 - **Server audit** is the full 16-test check. It needs root, so the server operator installs it once (below). When both exist, the page switches between them.
 
 - **Run checks now** starts a new outside check (one at a time, about a minute) and asks the timer for a server audit. A progress bar then shows each run: "Waiting for the server to start the check…" until the timer picks up the request, then "Checking <test>… (n of N)" with the time so far. The page asks for news every 2 seconds while a check runs and shows the new report as soon as it's done. See [Progress while a check runs](#progress-while-a-check-runs).
 - **Automatic check** (shown once the server audit is installed) picks how often the server audit runs on its own: Daily, Weekly (the default) or Monthly. It saves straight away, and the line beside it says roughly when the next check runs. See [Automatic check schedule](#automatic-check-schedule).
-- **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `clanker-audit-<instance>-<yyyy-mm-dd>.md`, after the day the report ran, with `-outside` before `.md` for the outside check.
+- **Download for clanker (.md)** saves one Markdown file to hand to your clanker: a short brief (don't print secrets, propose each change and wait for approval, back up first, re-run the audit), the summary, a checklist of findings from critical to info with the fix, command and prompt for each, and a table of every test. Anything shaped like a key or token is redacted on the way out, even if the report itself wasn't masked. It's named `security-audit-<instance>-<yyyy-mm-dd>.md`, after the day the report ran, with `-outside` before `.md` for the outside check.
 - **Download data (.json)** saves the raw report, named the same way with `.json`.
 - Each finding has three tabs: **What it means**, **Fix it yourself** and **Ask your clanker**, each with a Copy button.
 
@@ -51,9 +51,9 @@ These steps assume the Reckless layout: the app in `/home/deployer/reckless`, se
 1. Make the data folder, write the audit's config, and tell the app where the report lives:
 
    ```
-   sudo install -d -o deployer -g deployer -m 750 /home/deployer/reckless-data/clanker-audit
-   sudo install -d -m 700 /var/lib/clanker-audit
-   sudo tee /var/lib/clanker-audit/config.json >/dev/null <<'JSON'
+   sudo install -d -o deployer -g deployer -m 750 /home/deployer/reckless-data/security-audit
+   sudo install -d -m 700 /var/lib/security-audit
+   sudo tee /var/lib/security-audit/config.json >/dev/null <<'JSON'
    {
      "instance_name": "reckless.plebeian.app",
      "allowed_ports": [22, 80, 443],
@@ -68,30 +68,30 @@ These steps assume the Reckless layout: the app in `/home/deployer/reckless`, se
      "disk_warn_percent": 85
    }
    JSON
-   grep -q '^CLANKER_AUDIT_FILE=' /home/deployer/reckless.env || echo 'CLANKER_AUDIT_FILE=/home/deployer/reckless-data/clanker-audit/latest.json' | sudo tee -a /home/deployer/reckless.env
+   grep -q '^SECURITY_AUDIT_FILE=' /home/deployer/reckless.env || echo 'SECURITY_AUDIT_FILE=/home/deployer/reckless-data/security-audit/latest.json' | sudo tee -a /home/deployer/reckless.env
    ```
 
 2. Install the units (the run-now service and trigger, the hourly timer and its scheduled service), and run it once:
 
    ```
-   cd /home/deployer/reckless/scripts/ops && sudo cp clanker-audit.service clanker-audit-scheduled.service clanker-audit.timer clanker-audit.path /etc/systemd/system/
-   sudo systemctl daemon-reload && sudo systemctl enable --now clanker-audit.timer clanker-audit.path && sudo systemctl start clanker-audit.service
+   cd /home/deployer/reckless/scripts/ops && sudo cp security-audit.service security-audit-scheduled.service security-audit.timer security-audit.path /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now security-audit.timer security-audit.path && sudo systemctl start security-audit.service
    ```
 
-   Upgrading from 1.3.2 or earlier: copy the same four files and run `sudo systemctl daemon-reload && sudo systemctl restart clanker-audit.timer`. Nothing else changes.
+   Upgrading from 1.3.2 or earlier: copy the same four files and run `sudo systemctl daemon-reload && sudo systemctl restart security-audit.timer`. Nothing else changes.
 
 3. Restart the app so it reads the new setting, then check:
 
    ```
-   journalctl -u clanker-audit.service -n 20 --no-pager
+   journalctl -u security-audit.service -n 20 --no-pager
    ```
 
 The first run records a baseline. The waterfall and "since last run" figures fill in from the second run.
 
-Edit `/var/lib/clanker-audit/config.json` to match a different server: empty lists skip that test. Add `backup_dirs` once backups exist. To trust the current app files as the new integrity baseline after a deploy, run:
+Edit `/var/lib/security-audit/config.json` to match a different server: empty lists skip that test. Add `backup_dirs` once backups exist. To trust the current app files as the new integrity baseline after a deploy, run:
 
 ```
-sudo python3 /home/deployer/reckless/platform/extensions/clanker-audit/clanker_audit.py --state /var/lib/clanker-audit --accept --quiet
+sudo python3 /home/deployer/reckless/platform/extensions/security-audit/security_audit.py --state /var/lib/security-audit --accept --quiet
 ```
 
 ## What the secrets test reports
@@ -141,23 +141,38 @@ MITRE ATT&CK® and ATT&CK® are registered trademarks of The MITRE Corporation.
 
 ## Automatic check schedule
 
-The owner or an admin picks **Daily**, **Weekly** or **Monthly** on the Security page. The app runs as `deployer` and never touches systemd, so it only writes the choice to `schedule.json` beside the report (`{"frequency", "updated_at", "updated_by"}`, mode 640, replaced atomically). `GET /api/admin/security/schedule` returns it with the last run and the next check; `PUT` with `{"frequency": "daily"}` changes it. Both need the same admin login as the report, and `PUT` also needs the page's `x-clanker-audit: 1` header.
+The owner or an admin picks **Daily**, **Weekly** or **Monthly** on the Security page. The app runs as `deployer` and never touches systemd, so it only writes the choice to `schedule.json` beside the report (`{"frequency", "updated_at", "updated_by"}`, mode 640, replaced atomically). `GET /api/admin/security/schedule` returns it with the last run and the next check; `PUT` with `{"frequency": "daily"}` changes it. Both need the same admin login as the report, and `PUT` also needs the page's `x-security-audit: 1` header.
 
-`clanker-audit.timer` fires every hour (`Persistent=true`, up to 5 minutes' random delay) and starts `clanker-audit-scheduled.service`, which runs the audit with `--when-due <data>/schedule.json`. The script then checks its history: if the last full run (manual ones count; `--only` runs don't) is newer than 24 hours, 7 days or 30 days, less an hour of slack, it exits 0 straight away, without touching the report or the progress file. A missing or broken `schedule.json` means weekly. So a daily check keeps roughly the hour of the day it last ran, and a "Run checks now" pushes the next automatic one back.
+`security-audit.timer` fires every hour (`Persistent=true`, up to 5 minutes' random delay) and starts `security-audit-scheduled.service`, which runs the audit with `--when-due <data>/schedule.json`. The script then checks its history: if the last full run (manual ones count; `--only` runs don't) is newer than 24 hours, 7 days or 30 days, less an hour of slack, it exits 0 straight away, without touching the report or the progress file. A missing or broken `schedule.json` means weekly. So a daily check keeps roughly the hour of the day it last ran, and a "Run checks now" pushes the next automatic one back.
 
-`clanker-audit.path` still starts `clanker-audit.service` for "Run checks now". The scheduled service leaves the run-requested flag alone, so a skipped hour never cancels a click.
+`security-audit.path` still starts `security-audit.service` for "Run checks now". The scheduled service leaves the run-requested flag alone, so a skipped hour never cancels a click.
+
+## Changes in 1.4.0
+
+- **Renamed to Security Audit.** The script is `security_audit.py` in `platform/extensions/security-audit`, the units are `security-audit.{service,timer,path}` and `security-audit-scheduled.service`, the state folder is `/var/lib/security-audit` (default `~/.security-audit`, or `SECURITY_AUDIT_HOME`), the data folder is `<data>/security-audit` and the app setting is `SECURITY_AUDIT_FILE`. Downloads are named `security-audit-<instance>-<date>[-outside].{md,json}`. The session cookie is `sa_session` and the page's header `x-security-audit: 1`. A site that added the plugin under its old id keeps it; the new id `plebeian.security-audit` is written the next time it's saved. The `/api/admin/security` routes are unchanged.
+
+### Moving a server from 1.3.x
+
+Run as root right after the deploy, because the old units point at a script that is no longer there:
+
+1. Disable and stop the old timer, path and both services (they still carry the old name), and delete their files from `/etc/systemd/system`.
+2. Rename the old state folder to `/var/lib/security-audit` and the old data folder to `/home/deployer/reckless-data/security-audit` with `mv`. That keeps the config, baseline, history, schedule and reports.
+3. In `/home/deployer/reckless.env`, replace the old report setting with `SECURITY_AUDIT_FILE=/home/deployer/reckless-data/security-audit/latest.json`.
+4. Install the new units as in step 2 of [Install on a server](#install-on-a-server), restart the app, and run `systemctl start security-audit.service` once to check.
+
+The file-integrity test lists the app's renamed files once; accept them as the new baseline as after any deploy.
 
 ## Changes in 1.3.3
 
 - **`--when-due FILE`.** Run only when the schedule in `FILE` says a check is due (above). History entries now record `only` for `--only` runs, which don't count as a full run.
-- **Hourly timer.** `clanker-audit.timer` is hourly and starts the new `clanker-audit-scheduled.service`, instead of every Monday at 06:00.
+- **Hourly timer.** `security-audit.timer` is hourly and starts the new `security-audit-scheduled.service`, instead of every Monday at 06:00.
 
 ## Check a site from outside
 
 Without server access, the TLS, web and Nostr checks can run against any public site:
 
 ```
-python3 platform/extensions/clanker-audit/clanker_audit.py --outside reckless.plebeian.app
+python3 platform/extensions/security-audit/security_audit.py --outside reckless.plebeian.app
 ```
 
 It writes an HTML report you can open in a browser. If your network re-signs HTTPS (some VPNs and offices do), TLS is skipped rather than reported wrongly.
@@ -165,5 +180,5 @@ It writes an HTML report you can open in a browser. If your network re-signs HTT
 ## Remove it
 
 ```
-sudo systemctl disable --now clanker-audit.timer clanker-audit.path && sudo rm /etc/systemd/system/clanker-audit{,-scheduled}.service /etc/systemd/system/clanker-audit.{timer,path} && sudo systemctl daemon-reload
+sudo systemctl disable --now security-audit.timer security-audit.path && sudo rm /etc/systemd/system/security-audit{,-scheduled}.service /etc/systemd/system/security-audit.{timer,path} && sudo systemctl daemon-reload
 ```

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { AppSettingsSchema } from './schemas/app'
-import { addedPluginIds, isPluginAdded, setPluginAdded } from './plugins'
+import { addedPluginIds, canonicalPluginId, isPluginAdded, PLUGIN_ID_ALIASES, setPluginAdded } from './plugins'
 
-const ID = 'plebeian.clanker-audit'
+const ID = 'plebeian.security-audit'
 
 describe('plugin settings', () => {
 	test('nothing is added by default', () => {
@@ -29,6 +29,29 @@ describe('plugin settings', () => {
 
 	test('a switched-off entry does not count', () => {
 		expect(isPluginAdded({ plugins: [{ id: ID, enabled: false }] }, ID)).toBe(false)
+	})
+
+	test('a site that added it under its old id keeps it', () => {
+		const OLD = Object.keys(PLUGIN_ID_ALIASES).find((old) => PLUGIN_ID_ALIASES[old] === ID)!
+		expect(canonicalPluginId(OLD)).toBe(ID)
+		expect(canonicalPluginId('other.plugin')).toBe('other.plugin')
+		const settings = { plugins: [{ id: OLD, enabled: true, addedAt: 50, version: '1.3.3' }] }
+		expect(isPluginAdded(settings, ID)).toBe(true)
+		expect(isPluginAdded(settings, OLD)).toBe(true)
+		expect([...addedPluginIds(settings)]).toEqual([ID])
+		expect(isPluginAdded({ plugins: [{ id: OLD, enabled: false }] }, ID)).toBe(false)
+	})
+
+	test('saving rewrites the old id to the new one, keeping addedAt, with no duplicates', () => {
+		const OLD = Object.keys(PLUGIN_ID_ALIASES).find((old) => PLUGIN_ID_ALIASES[old] === ID)!
+		const other = { id: 'other.plugin', enabled: true }
+		const current = [{ id: OLD, enabled: true, addedAt: 50, version: '1.3.3' }, other, { id: ID, enabled: true, addedAt: 90 }]
+		expect(setPluginAdded(current, ID, true, { now: 200, version: '1.4.0' })).toEqual([
+			{ id: ID, enabled: true, addedAt: 50, version: '1.4.0' },
+			other,
+		])
+		expect(setPluginAdded(current, ID, false)).toEqual([other])
+		expect(setPluginAdded([{ id: OLD, enabled: true, addedAt: 50 }], OLD, true)[0].id).toBe(ID)
 	})
 
 	test('app settings accept the list and refuse a bad id', () => {
