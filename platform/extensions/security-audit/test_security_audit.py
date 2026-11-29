@@ -9,7 +9,9 @@ holds nothing that looks like a secret to a scanner.
 import base64
 import json
 import os
+import re
 import secrets
+import subprocess
 import sys
 import tempfile
 import time
@@ -18,6 +20,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import security_audit as ca  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 PEM = "-----BEGIN " + "PRIVATE KEY-----"
@@ -700,7 +704,8 @@ def read_json(path):
         return json.load(f)
 
 
-PROGRESS_KEYS = {"run_id", "scope", "state", "started_at", "updated_at", "total", "done", "current_id", "current_name"}
+PROGRESS_KEYS = {"run_id", "scope", "state", "started_at", "updated_at", "total", "done", "current_id", "current_name",
+                 "completed_ids"}
 
 
 class ProgressFile(unittest.TestCase):
@@ -718,7 +723,8 @@ class ProgressFile(unittest.TestCase):
             p.start()
             first = read_json(path)
             self.assertEqual(first, {"run_id": "20261129-060000", "scope": "full", "state": "running", "started_at": 1000,
-                                     "updated_at": 1000, "total": 3, "done": 0, "current_id": None, "current_name": None})
+                                     "updated_at": 1000, "total": 3, "done": 0, "current_id": None, "current_name": None,
+                                     "completed_ids": []})
             t[0] = 1042.0
             p.step(1, "deps", "App dependencies")
             mid = read_json(path)
@@ -778,6 +784,7 @@ class ProgressFile(unittest.TestCase):
             self.assertIn(code, (0, 1, 2))
             self.assertEqual([(w["state"], w["done"], w["current_id"]) for w in writes],
                              [("running", 0, None), ("running", 0, "alpha"), ("running", 1, "beta"), ("done", 2, None)])
+            self.assertEqual([w["completed_ids"] for w in writes], [[], [], ["alpha"], ["alpha", "beta"]])
             for w in writes:
                 self.assertEqual(set(w), PROGRESS_KEYS)
             with open(os.path.join(d, "pub", "progress.json")) as f:
@@ -798,6 +805,7 @@ class ProgressFile(unittest.TestCase):
                 self._main(["--state", d, "--publish", pub, "--only", "ports", "--quiet"], run_audit=boom)
             data = read_json(os.path.join(d, "progress.json"))
             self.assertEqual((data["state"], data["done"], data["total"]), ("failed", 0, 1))
+            self.assertEqual(data["completed_ids"], [])  # the test that crashed never finished
             self.assertFalse(os.path.exists(pub))
 
     def test_custom_progress_path_for_outside(self):
@@ -900,3 +908,56 @@ class WhenDue(unittest.TestCase):
             self.assertEqual(len(history), 2)
             self.assertFalse(history[-1]["only"])
             self.assertFalse(ca.is_due(sched, history, time.time()))
+
+
+class Catalog(unittest.TestCase):
+    """The list of checks the Security page shows (1.4.1): one source of truth in TESTS and the kind mapping."""
+
+    def test_checks_json_matches_the_scanner(self):
+        with open(os.path.join(HERE, "checks.json")) as f:
+            committed = json.load(f)
+        self.assertEqual(committed, ca.catalog(), "run: python3 security_audit.py --catalog > checks.json")
+
+    def test_every_test_has_a_known_kind_and_its_fields(self):
+        cat = ca.catalog()["checks"]
+        self.assertEqual([c["id"] for c in cat], [t[0] for t in ca.TESTS])
+        for c in cat:
+            self.assertIn(c["kind"], ca.KINDS, c["id"])
+            self.assertIn(c["area"], ca.CATEGORIES, c["id"])
+            self.assertTrue(c["purpose"] and c["name"], c["id"])
+            for a in c["attack"]:
+                self.assertRegex(a, r"^T\d{4}(\.\d{3})?$")
+
+    def test_kind_mapping(self):
+        self.assertEqual(ca.test_kind("ports", "Network", "Live scan"), "exposure")
+        self.assertEqual(ca.test_kind("web", "Web", "Network probe"), "exposure")
+        self.assertEqual(ca.test_kind("ssh", "Host", "Configuration check"), "config")
+        self.assertEqual(ca.test_kind("integrity", "Software", "Diff against baseline"), "integrity")
+        self.assertEqual(ca.test_kind("disk", "Resilience", "Configuration check"), "resilience")  # area beats type
+        self.assertEqual(ca.test_kind("egress", "Network", "Diff against baseline"), "privacy")  # test beats both
+        self.assertEqual(ca.test_kind("new", "Host", "Something new"), "security")  # unknown type
+
+    def test_outside_checks_are_marked(self):
+        self.assertEqual([c["id"] for c in ca.catalog()["checks"] if c["outside"]], ["nostr", "tls", "web"])  # in TESTS order
+
+    def test_attack_ids_cover_the_tags_and_skip_mitigations(self):
+        self.assertEqual(ca.test_attack("ports"), ["T1190"])  # M1037 is a mitigation, not a technique
+        self.assertEqual(ca.test_attack("disk"), [])
+        self.assertEqual(len(ca.test_attack("ssh")), len(set(ca.test_attack("ssh"))))
+
+    def test_inline_attack_ids_are_all_listed(self):
+        import inspect
+        used = set(re.findall(r"T\d{4}(?:\.\d{3})?", inspect.getsource(ca.scan_persistence)))
+        self.assertTrue(used)
+        self.assertEqual(used - set(ca.ATTACK_INLINE["persistence"]), set())
+
+    def test_results_carry_kind_and_attack(self):
+        results, _ = ca.demo_results()
+        by = {r["id"]: r for r in results}
+        self.assertEqual((by["ports"]["kind"], by["ports"]["attack"]), ("exposure", ["T1190"]))
+        self.assertEqual(by["backups"]["kind"], "resilience")
+
+    def test_catalog_flag_prints_it(self):
+        out = subprocess.run([sys.executable, os.path.join(HERE, "security_audit.py"), "--catalog"], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0)
+        self.assertEqual(json.loads(out.stdout), ca.catalog())

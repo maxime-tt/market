@@ -16,7 +16,7 @@
  *
  * While either runs, the script keeps a small progress file next to its
  * report (`progress.json`, `outside-progress.json`): counts, the current
- * test's name and a state, never findings. The status route passes it on so
+ * test's name, the ids of the tests already done and a state, never findings. The status route passes it on so
  * the page can show a progress bar.
  *
  * The routes only exist for a site that has added the plugin in the Workshop
@@ -175,12 +175,23 @@ export interface SecurityAuditProgress {
 	done: number
 	currentId: string | null
 	currentName: string | null
+	/** Ids of the tests already finished in this run, in order (scanner 1.4.1; empty from older ones). */
+	completedIds: string[]
 	/** Still "running" but silent for over PROGRESS_STALE_SECONDS: the run crashed or was killed. */
 	stale: boolean
 }
 
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
 const str = (v: unknown, pattern: RegExp): string | null => (typeof v === 'string' && pattern.test(v) ? v : null)
+
+const TEST_ID = /^[a-z0-9_-]{1,32}$/
+
+/** A list of test ids: known-shaped strings only, no repeats, at most `max` (the run's total). */
+function testIds(v: unknown, max: number): string[] {
+	if (!Array.isArray(v)) return []
+	const ids = v.filter((x): x is string => typeof x === 'string' && TEST_ID.test(x))
+	return [...new Set(ids)].slice(0, max)
+}
 
 /** The script's progress file, reduced to known fields (anything else in it is dropped), or null. */
 export function readProgress(path: string, now = Math.floor(Date.now() / 1000)): SecurityAuditProgress | null {
@@ -199,8 +210,9 @@ export function readProgress(path: string, now = Math.floor(Date.now() / 1000)):
 		updatedAt,
 		total,
 		done: Math.min(int(p.done) ?? 0, total),
-		currentId: str(p.current_id, /^[a-z0-9_-]{1,32}$/),
+		currentId: str(p.current_id, TEST_ID),
 		currentName: str(p.current_name, /^[^\n<>]{1,60}$/),
+		completedIds: testIds(p.completed_ids, total),
 		stale: state === 'running' && now - updatedAt > PROGRESS_STALE_SECONDS,
 	}
 }

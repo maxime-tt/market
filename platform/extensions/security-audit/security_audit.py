@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Security Audit v1.3.2: a weekly local security audit for a sovereign AI host.
+Security Audit v1.4.1: a weekly local security audit for a sovereign AI host.
 
 Part of the Security Audit plugin for Plebeian (platform/extensions/security-audit).
 
@@ -16,6 +16,7 @@ Usage
   sudo python3 security_audit.py --accept     # after review: accept current state as the new baseline
   python3 security_audit.py --only ssh,ports  # run a subset
   python3 security_audit.py --outside example.com   # outside-in checks only (TLS, web, Nostr) from any machine
+  python3 security_audit.py --catalog             # every test as JSON (what the Security page lists)
   sudo python3 security_audit.py --state /var/lib/security-audit --publish /srv/app-data/security-audit/latest.json
 
 Every finding carries three answers: what it means, how to fix it yourself,
@@ -61,7 +62,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 STATE_DIR = os.path.expanduser(os.environ.get("SECURITY_AUDIT_HOME", "~/.security-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -1840,6 +1841,50 @@ TESTS = [
 ]
 
 
+# The tests the outside-in run (--outside DOMAIN) keeps: they only need the site's public address.
+OUTSIDE_TESTS = ("tls", "web", "nostr")
+
+# What kind of check each test is, for the Security page's list (1.4.1). The test's type decides, then its area,
+# then an entry for that one test, so a new test gets a kind without anything else to edit.
+#   exposure    a live probe of what an attacker can see or reach
+#   config      a review of settings
+#   integrity   a comparison with the accepted baseline or with what was published before
+#   security    a search for known flaws, missing patches or hidden footholds
+#   privacy     what leaves the machine, and to whom
+#   resilience  whether you can recover and keep running
+KINDS = ("exposure", "config", "integrity", "security", "privacy", "resilience")
+KIND_BY_TYPE = {"Live scan": "exposure", "Network probe": "exposure", "Configuration check": "config",
+                "Diff against baseline": "integrity", "Content scan": "security", "Package audit": "security",
+                "Dependency audit": "security", "Freshness check": "resilience"}
+KIND_BY_CATEGORY = {"Resilience": "resilience"}
+KIND_BY_TEST = {"egress": "privacy", "nostr": "integrity"}
+
+# ATT&CK techniques a test sets inline on its findings rather than through TAGS (IDs only, as above).
+ATTACK_INLINE = {
+    "persistence": ["T1574.006", "T1053.003", "T1543.002", "T1053.006", "T1098.004", "T1546.004", "T1556.003",
+                    "T1136.001", "T1078.003", "T1505.003", "T1070", "T1070.002", "T1070.003"],
+}
+
+
+def test_kind(test_id, category, typ):
+    """The test's kind (one of KINDS)."""
+    return KIND_BY_TEST.get(test_id) or KIND_BY_CATEGORY.get(category) or KIND_BY_TYPE.get(typ, "security")
+
+
+def test_attack(test_id):
+    """Every ATT&CK technique (Txxxx, not mitigations) a test's findings can carry, in first-seen order."""
+    ids = [a for tid, _rx, attack, _d, _o in TAGS if tid == test_id for a in attack] + ATTACK_INLINE.get(test_id, [])
+    return list(dict.fromkeys(a for a in ids if a.startswith("T")))
+
+
+def catalog():
+    """Every test with what the Security page shows before any run: written to checks.json (--catalog)."""
+    return {"version": VERSION, "checks": [
+        {"id": tid, "name": name, "area": cat, "type": typ, "intensity": inten, "kind": test_kind(tid, cat, typ),
+         "outside": tid in OUTSIDE_TESTS, "purpose": purpose, "attack": test_attack(tid)}
+        for tid, _fn, name, cat, typ, inten, _w, _es, _ed, purpose in TESTS]}
+
+
 # --------------------------------------------------------------------------- scoring
 
 def grade(score):
@@ -1906,6 +1951,7 @@ def run_audit(cfg, only=None, quiet=False, progress=None):
         sc = None if skipped else score_findings(findings)
         st = "skip" if skipped else status_for(sc, findings)
         results.append(dict(id=tid, name=name, category=cat, type=typ, intensity=inten, weight=weight,
+                            kind=test_kind(tid, cat, typ), attack=test_attack(tid),
                             expected_score=cfg["expected_scores"].get(tid, exp_score), expected_duration=exp_s,
                             purpose=purpose, duration=round(dur, 3), score=sc, status=st, skip_reason=skipped,
                             findings=findings, metrics=metrics))
@@ -2463,6 +2509,7 @@ def demo_results():
         findings, metrics, dur = D[tid]
         sc = score_findings(findings)
         results.append(dict(id=tid, name=name, category=cat, type=typ, intensity=inten, weight=weight,
+                            kind=test_kind(tid, cat, typ), attack=test_attack(tid),
                             expected_score=exp_score, expected_duration=exp_s, purpose=purpose, duration=dur,
                             score=sc, status=status_for(sc, findings), skip_reason=None, findings=findings, metrics=metrics))
     history = []
@@ -2598,8 +2645,8 @@ class Progress:
     """A small progress.json for the Security page while a run is going (1.3.2).
 
     It only ever holds the run id, times, counts, the current test's id and
-    name, and the state (running, done or failed): never findings, paths or
-    secrets. Each write is atomic and owned like the published report. A file
+    name, the ids of the tests already finished (1.4.1) and the state
+    (running, done or failed): never findings, paths or secrets. Each write is atomic and owned like the published report. A file
     still \"running\" with no update for PROGRESS_STALE_SECONDS means the run died.
     Writing it never stops the audit.
     """
@@ -2607,7 +2654,8 @@ class Progress:
     def __init__(self, path, run_id, total, scope, owner=None, clock=time.time):
         self.path, self.owner, self.clock = path, owner, clock
         self.data = {"run_id": run_id, "scope": scope, "state": "running", "started_at": int(clock()),
-                     "updated_at": int(clock()), "total": total, "done": 0, "current_id": None, "current_name": None}
+                     "updated_at": int(clock()), "total": total, "done": 0, "current_id": None, "current_name": None,
+                     "completed_ids": []}
 
     def _write(self):
         if not self.path:
@@ -2621,12 +2669,20 @@ class Progress:
     def start(self):
         self._write()
 
+    def _complete_current(self):
+        """Tests run one at a time, so the one that was running has finished."""
+        cur = self.data["current_id"]
+        if cur and cur not in self.data["completed_ids"]:
+            self.data["completed_ids"].append(cur)
+
     def step(self, done, test_id, name):
+        self._complete_current()
         self.data.update(done=done, current_id=test_id, current_name=name)
         self._write()
 
     def finish(self, state="done"):
         if state == "done":
+            self._complete_current()
             self.data["done"] = self.data["total"]
         self.data.update(state=state, current_id=None, current_name=None)
         self._write()
@@ -2648,8 +2704,13 @@ def main():
     ap.add_argument("--progress", metavar="FILE", help="write live progress here (default progress.json next to --publish)")
     ap.add_argument("--when-due", metavar="FILE",
                     help="run only if the schedule in FILE (schedule.json: daily, weekly or monthly) says a check is due")
+    ap.add_argument("--catalog", action="store_true", help="print every test as JSON (the Security page's checks.json) and exit")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
+
+    if a.catalog:
+        print(json.dumps(catalog(), indent=2))
+        return 0
 
     if a.state:
         STATE_DIR = os.path.abspath(os.path.expanduser(a.state))
@@ -2674,7 +2735,7 @@ def main():
         cfg["nostr_pubkey"] = ""
         reckless_outside_config(domain, cfg)
         cfg["instance_name"] = domain
-        only = {"tls", "web", "nostr"} & (only or {"tls", "web", "nostr"})
+        only = set(OUTSIDE_TESTS) & (only or set(OUTSIDE_TESTS))
         scope = "outside"
         STATE_DIR = os.path.join(STATE_DIR, "outside", domain) if not a.state else STATE_DIR
     hist_path = os.path.join(STATE_DIR, "history.json")
