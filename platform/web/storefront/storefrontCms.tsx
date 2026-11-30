@@ -648,12 +648,8 @@ export const storefrontCmsConfig: Config = {
 
 		// Whole-screen blocks (ADR-0062): the main part of a built-in page. No
 		// settings yet; the block shows what the built-in page shows.
-		FaqList: {
-			label: 'FAQ list',
-			fields: {},
-			defaultProps: {},
-			render: renderBlock('FaqList'),
-		},
+		FaqList: { label: 'FAQ list', fields: {}, defaultProps: {}, render: renderBlock('FaqList') },
+		ProductBrowser: { label: 'Product browser', fields: {}, defaultProps: {}, render: renderBlock('ProductBrowser') },
 
 		// Magazine home blocks (ADR-0028). Titles keep *one word* in asterisks
 		// for the italic accent; the title field sets it ("Colour one word").

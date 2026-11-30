@@ -26,4 +26,18 @@ test.describe('built-in pages as layouts (ADR-0062)', () => {
 		const canvas = page.getByTestId('storefront-builder').frameLocator('iframe').first()
 		await expect(canvas.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible({ timeout: 20_000 })
 	})
+
+	test('/products renders its default layout', async ({ merchantPage: page }) => {
+		await page.goto('/products')
+		const layout = page.getByTestId('built-in-layout-products')
+		await expect(layout).toBeVisible({ timeout: 20_000 })
+		await expect(layout.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 })
+	})
+
+	test('Edit on Products opens its real layout, not the template wizard', async ({ merchantPage: page }) => {
+		await page.goto('/admin/pages/products')
+		await expect(page.getByTestId('built-in-layout-notice')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-wizard')).toHaveCount(0)
+	})
 })

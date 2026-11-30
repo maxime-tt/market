@@ -98,6 +98,10 @@ export const STOREFRONT_BLOCK_GUIDE: Record<StorefrontBlockType, StorefrontBlock
 		summary: 'The site’s questions and answers',
 		help: 'The whole FAQ page from /faqs: common questions about buying, selling, auctions and sats. It can go on any page, once.',
 	},
+	ProductBrowser: {
+		summary: 'Every product, with categories and filters',
+		help: 'The whole browse screen from /products: category tiles, filters and every listing on the market. It can go on any page, once.',
+	},
 }
 
 /**
@@ -116,7 +120,7 @@ export const STOREFRONT_BLOCK_GROUPS: { key: string; title: string; components: 
 	{ key: 'browse', title: 'Help people browse', components: ['Search', 'Categories'] },
 	{ key: 'auctions', title: 'Run an auction', components: ['AuctionList', 'CoverAuction', 'AuctionBento', 'ClosingPicks'] },
 	{ key: 'space', title: 'Space things out', components: ['Divider', 'Spacer'] },
-	{ key: 'screens', title: 'Whole screens', components: ['FaqList'] },
+	{ key: 'screens', title: 'Whole screens', components: ['ProductBrowser', 'FaqList'] },
 ]
 
 export function storefrontBlockGuide(type: string): StorefrontBlockGuide | null {

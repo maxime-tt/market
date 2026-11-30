@@ -19,9 +19,13 @@ describe('built-in page layouts (ADR-0062)', () => {
 		expect(builtInLayoutBlocks('faqs')?.map((block) => block.type)).toEqual(['FaqList'])
 	})
 
+	test('Products is one product browser block', () => {
+		expect(builtInLayoutBlocks('products')?.map((block) => block.type)).toEqual(['ProductBrowser'])
+	})
+
 	test('a name without a layout has none', () => {
-		expect(hasBuiltInLayout('products')).toBe(false)
-		expect(builtInLayoutPage('products')).toBeNull()
+		expect(hasBuiltInLayout('nostr')).toBe(false)
+		expect(builtInLayoutPage('nostr')).toBeNull()
 	})
 
 	test('each call hands out a fresh copy', () => {

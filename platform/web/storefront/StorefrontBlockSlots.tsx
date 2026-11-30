@@ -25,7 +25,7 @@ import {
 	type StorefrontProfileData,
 } from '@ui/storefront'
 import { useNavigate } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useQuery } from '@tanstack/react-query'
 import { useStorefrontContext } from '@ui/storefront/StorefrontContext'
@@ -353,6 +353,20 @@ function auctionHref(coordinate: string): string {
 	return `/auctions/${encodeURIComponent(d)}`
 }
 
+/**
+ * Whole-screen blocks on a custom page (ADR-0062). Loaded on first use, so a
+ * page without one does not download the screen. The built-in route itself
+ * mounts its screen directly (`BuiltInLayoutPage`), so its first paint and
+ * server render are unchanged.
+ */
+const LazyProductsBrowsePage = lazy(() =>
+	import('@platform/web/products/ProductsBrowsePage').then((m) => ({ default: m.ProductsBrowsePage })),
+)
+
+function lazyScreen(node: ReactNode): ReactNode {
+	return <Suspense fallback={<div className="min-h-[40vh]" aria-busy="true" />}>{node}</Suspense>
+}
+
 /** The slot map handed to `StorefrontRenderer` on the published-page mounts. */
 export const storefrontBlockSlots: StorefrontDataSlots = {
 	ProductGrid: (props) => <ProductGridSlot {...props} />,
@@ -371,6 +385,7 @@ export const storefrontBlockSlots: StorefrontDataSlots = {
 	ClosingPicks: (props) => <ClosingPicksSlot {...props} />,
 	// Whole-screen blocks (ADR-0062): the same host the built-in route mounts.
 	FaqList: () => <FaqPageHost />,
+	ProductBrowser: () => lazyScreen(<LazyProductsBrowsePage />),
 }
 
 /**

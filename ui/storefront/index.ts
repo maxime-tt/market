@@ -12,6 +12,7 @@ export {
 	StorefrontBlockView,
 	StorefrontRenderer,
 	type StorefrontDataSlots,
+	type StorefrontWholeScreenSlots,
 	type StorefrontRendererProps,
 } from './StorefrontRenderer'
 export { HeroBlock, type HeroBlockProps } from './blocks/HeroBlock'

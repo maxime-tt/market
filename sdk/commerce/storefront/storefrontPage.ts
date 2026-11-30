@@ -513,16 +513,24 @@ export const ClosingPicksBlockSchema = z.object({
  * own content and links, so the document stores nothing but its id. A page
  * may hold each whole-screen block once (`wholeScreenBlockErrors`).
  */
-export const FaqListBlockSchema = z.object({
-	type: z.literal('FaqList'),
-	props: z.object({ ...blockBase }),
-})
+function wholeScreenBlockSchema<T extends string>(type: T) {
+	return z.object({ type: z.literal(type), props: z.object({ ...blockBase }) })
+}
+
+export const FaqListBlockSchema = wholeScreenBlockSchema('FaqList')
+export const ProductBrowserBlockSchema = wholeScreenBlockSchema('ProductBrowser')
 
 /** Whole-screen block types (ADR-0062): each may appear once per page. */
-export const WHOLE_SCREEN_BLOCK_TYPES = ['FaqList'] as const
+export const WHOLE_SCREEN_BLOCK_TYPES = ['FaqList', 'ProductBrowser'] as const
+export type WholeScreenBlockType = (typeof WHOLE_SCREEN_BLOCK_TYPES)[number]
 
-const WHOLE_SCREEN_LABELS: Record<(typeof WHOLE_SCREEN_BLOCK_TYPES)[number], string> = {
+export const WHOLE_SCREEN_LABELS: Record<WholeScreenBlockType, string> = {
 	FaqList: 'FAQ list',
+	ProductBrowser: 'Product browser',
+}
+
+export function isWholeScreenBlockType(type: string): type is WholeScreenBlockType {
+	return (WHOLE_SCREEN_BLOCK_TYPES as readonly string[]).includes(type)
 }
 
 /** One message per whole-screen block used more than once on a page. */
@@ -555,6 +563,7 @@ export const StorefrontBlockSchema = z.discriminatedUnion('type', [
 	AuctionBentoBlockSchema,
 	ClosingPicksBlockSchema,
 	FaqListBlockSchema,
+	ProductBrowserBlockSchema,
 ])
 
 export type StorefrontBlock = z.infer<typeof StorefrontBlockSchema>

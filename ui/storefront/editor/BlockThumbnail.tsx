@@ -23,6 +23,13 @@ const pill = (x: number, y: number, w: number, key?: string) => (
 const repeat = (n: number, render: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => render(i))
 
 const SKETCHES: Record<string, ReactNode> = {
+	ProductBrowser: (
+		<>
+			{repeat(4, (i) => box(4 + i * 22, 4, 20, 10, `t${i}`, i === 0))}
+			{line(4, 19, 30)}
+			{repeat(8, (i) => box(4 + (i % 4) * 22, 25 + Math.floor(i / 4) * 15, 20, 13, `p${i}`))}
+		</>
+	),
 	FaqList: (
 		<>
 			{line(4, 6, 40)}
