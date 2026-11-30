@@ -664,18 +664,21 @@
 	aspect-ratio: 1.3;
 	border-radius: 0;
 }
-.zn-pc:first-child .zn-ph {
+/* The “first pick” styling belongs to the bento grid alone (`.zn-cg`); the
+ * card is used on every surface now, so an unscoped `:first-child` would make
+ * the first tile of any product grid serif and oversized. */
+.zn-cg > .zn-pc:first-child .zn-ph {
 	aspect-ratio: 1.1;
 }
 @container (min-width: 704px) {
-	.zn-pc:first-child .zn-ph {
+	.zn-cg > .zn-pc:first-child .zn-ph {
 		position: relative;
 		aspect-ratio: auto;
 		flex: 1;
 		min-height: 300px;
 	}
 	/* The big pick fills its two rows; the small cards set the row height. */
-	.zn-pc:first-child .zn-ph > .mz-img {
+	.zn-cg > .zn-pc:first-child .zn-ph > .mz-img {
 		position: absolute;
 		inset: 0;
 	}
@@ -704,7 +707,7 @@
 	font-size: 12px;
 	margin-top: 2px;
 }
-.zn-pc:first-child .zn-t {
+.zn-cg > .zn-pc:first-child .zn-t {
 	font-family: var(--font-header, Georgia, serif);
 	font-weight: 400;
 	font-synthesis: none;
