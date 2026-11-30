@@ -487,6 +487,14 @@ export const ARENA_CHAIN_STALLED_AFTER_SEC = 900
 export const ARENA_BID_SETTLE_POLL_MS = 10_000
 
 /**
+ * How long the bid panel waits, after its direct watch hears the chain's word on
+ * a bid, before it asks for a fresh read (ADR-0066). The live lot read normally
+ * delivers the same fact within this window, so the reopen only runs when it
+ * did not.
+ */
+export const ARENA_BID_VERDICT_GRACE_MS = 1_500
+
+/**
  * The state a published bid moves to, from the read the host has just consumed.
  *
  * Pure: the host owns the read, the timer and the render; this owns which state

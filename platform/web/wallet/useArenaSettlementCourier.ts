@@ -26,7 +26,7 @@
 import { useEffect } from 'react'
 import { useStore } from '@tanstack/react-store'
 import type { EventStorePort } from '@sdk/core'
-import type { Event, Subscription } from '@sdk/core/nostr-io'
+import type { Event } from '@sdk/core/nostr-io'
 import {
 	ARENA_AUCTION_BID_KIND,
 	ARENA_COMMITTEE_SIGNATURE_KIND,
@@ -34,6 +34,8 @@ import {
 	ARENA_STATE_COMMITMENT_KIND,
 } from '@sdk/commerce/auctions/constants'
 import {
+	loadArenaReceiptClaimRecord,
+	parseArenaBidFundingContent,
 	parseArenaCommitteeSignatureEvent,
 	parseArenaStateCommitment,
 	type ParsedArenaCommitteeSignature,
@@ -41,9 +43,12 @@ import {
 } from '@sdk/commerce/auctions/arena'
 import { authStore } from '@platform/web/auth/authStore'
 import { getReadContext } from '@platform/web/readContext'
-import { createWebNostrIo, createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { createWebRelayReadContext } from '@platform/web/sdkNostrIo'
+import { applesauceIo } from '@platform/web/applesauceIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import { cashuStore, walletOps } from '@platform/web/wallet/walletOps'
+import { clearArenaReturning, markArenaReturning, resetArenaReturning } from '@platform/web/wallet/arenaReturningStore'
 
 const POLL_INTERVAL_MS = 60_000
 /** A live event is followed up soon, but batched: several relays may emit the same event. */
@@ -56,6 +61,24 @@ const PARAMS_CACHE_MS = 60_000
 const TIP_CACHE_MS = 15_000
 /** Do not re-run the (throttle-bypassing) claim for one move more often than this. */
 const MOVE_ATTEMPT_MIN_INTERVAL_MS = 15_000
+/**
+ * Bids per batched `#bid` read or live subscription (ADR-0066). One REQ names
+ * many bids instead of two REQs per bid; the cap keeps a filter inside what a
+ * relay accepts.
+ */
+const BID_BATCH = 100
+
+/** `ids` in slices of {@link BID_BATCH}. */
+function batches(ids: readonly string[]): string[][] {
+	const out: string[][] = []
+	for (let i = 0; i < ids.length; i += BID_BATCH) out.push(ids.slice(i, i + BID_BATCH))
+	return out
+}
+
+/** The bid a 1451 or 1452 names, from its `bid` tag. */
+function taggedBid(event: Event): string | null {
+	return event.tags.find((tag) => tag[0] === 'bid')?.[1] ?? null
+}
 
 type MoveOutcome = 'settle' | 'refund'
 
@@ -71,7 +94,7 @@ const moveKey = (move: MoveHint): string => `${move.bidEventId}\u0000${move.outc
  * the same seam the lot read and the win monitor use, never a second client.
  */
 async function discoverOwnBids(pubkey: string): Promise<Event[]> {
-	const read = createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, [...webRelayPolicy('query')], {
+	const read = createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, webArenaRelays(), {
 		deadlineMs: DISCOVERY_TIMEOUT_MS,
 	})
 	return read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], authors: [pubkey], limit: BID_DISCOVERY_LIMIT }])
@@ -119,39 +142,55 @@ export function useArenaSettlementCourier() {
 		let cancelled = false
 		let running = false
 		let rerun = false
-		let relayKey = webRelayPolicy('query').join('|')
+		// Arena traffic stays on the instance relay (ADR-0065): bids, committee
+		// signatures and carriers are published there, and asking every query
+		// relay only added sockets and REQs to the claim path.
+		let relayKey = webArenaRelays().join('|')
 		let pollInterval: ReturnType<typeof setInterval> | null = null
 		let checkTimer: ReturnType<typeof setTimeout> | null = null
 		let paramsCache: { at: number; params: ParsedArenaParams | null } | null = null
 		let tipCache: { at: number; height: number | null; time: number | null } | null = null
 
-		const io = createWebNostrIo()
 		const ownBidIds = new Set<string>()
+		/** Escrow sats per own bid, from the bid's own funding content (for "returning"). */
+		const escrowByBid = new Map<string, number>()
+		const learnBid = (event: Event): void => {
+			if (!event.id || escrowByBid.has(event.id)) return
+			try {
+				const funding = parseArenaBidFundingContent(event)
+				escrowByBid.set(
+					event.id,
+					funding.proofs.reduce((sum, proof) => sum + proof.amount, 0),
+				)
+			} catch {
+				// A bid with no readable escrow has nothing to show as returning.
+			}
+		}
+		/**
+		 * Refunds signed but not yet claimed are shown as "returning" (ADR-0066);
+		 * a refund the claim record holds leaves the list.
+		 */
+		const syncReturning = (): void => {
+			const record = loadArenaReceiptClaimRecord(pubkey)
+			const claimed = new Set(record.map((move) => move.moveKey))
+			const done: string[] = []
+			for (const move of moveHints.values()) {
+				if (move.outcome !== 'refund') continue
+				if (claimed.has(moveKey(move))) done.push(move.bidEventId)
+				else markArenaReturning(move.bidEventId, escrowByBid.get(move.bidEventId) ?? 0)
+			}
+			clearArenaReturning(done)
+		}
+		/** Bids with an open 1451/1452 watch, and the closers of those watches. */
+		const watchedBids = new Set<string>()
+		const bidUnsubscribes: Array<() => void> = []
 		const seenSignatures = new Set<string>()
 		const moveHints = new Map<string, MoveHint>()
 		const lastAttemptAt = new Map<string, number>()
-		const bidSubscriptions = new Map<string, Subscription>()
-		const channelSubscriptions: Array<{ unsubscribe(): void }> = []
-		let bidSubscription: Subscription | null = null
-
-		const closeSubscription = (subscription: Subscription): void => {
-			try {
-				subscription.unsubscribe()
-			} catch (error) {
-				console.error('[ArenaSettlementCourier] Failed to close a relay subscription:', error)
-			}
-		}
-
-		const track = (subscription: Subscription): void => {
-			channelSubscriptions.push(
-				subscription.errors.subscribe({
-					next: (error) => console.warn('[ArenaSettlementCourier] Relay subscription error:', error.message),
-				}),
-			)
-		}
+		let bidSubscription: (() => void) | null = null
 
 		const readContext = () =>
-			createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, [...webRelayPolicy('query')], {
+			createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, webArenaRelays(), {
 				deadlineMs: DISCOVERY_TIMEOUT_MS,
 			})
 
@@ -159,7 +198,7 @@ export function useArenaSettlementCourier() {
 			if (paramsCache !== null && Date.now() - paramsCache.at < PARAMS_CACHE_MS) return paramsCache.params
 			try {
 				const { params } = await createWebArenaParamsRead({
-					relays: [...webRelayPolicy('query')],
+					relays: webArenaRelays(),
 					store: getReadContext().store as unknown as EventStorePort<Event>,
 					deadlineMs: DISCOVERY_TIMEOUT_MS,
 				})()
@@ -197,95 +236,147 @@ export function useArenaSettlementCourier() {
 
 		const rememberMove = (move: MoveHint): void => {
 			moveHints.set(moveKey(move), move)
+			if (move.outcome === 'refund') syncReturning()
 		}
 
-		/** One bounded read of the 1451/1452 facts a freshly discovered bid may already have. */
-		const inspectBid = async (bidEventId: string, read: ReturnType<typeof createWebRelayReadContext>): Promise<void> => {
-			const signatureEvents = await read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': [bidEventId], limit: 10 }])
-			const carrierEvents = await read.fetch([{ kinds: [ARENA_SETTLEMENT_CARRIER_KIND], '#bid': [bidEventId], limit: 10 }])
-			for (const event of signatureEvents) {
+		/** Bids whose 1451/1452 facts have been read once; the live subscriptions cover them after that. */
+		const inspected = new Set<string>()
+
+		/**
+		 * One bounded read of the 1451/1452 facts the given bids may already have,
+		 * **batched** (ADR-0066): two REQs per {@link BID_BATCH} bids, in parallel,
+		 * instead of two sequential REQs per bid. With a few hundred bids the old
+		 * walk took minutes before the first claim could run.
+		 */
+		const inspectBids = async (bidEventIds: readonly string[], read: ReturnType<typeof createWebRelayReadContext>): Promise<void> => {
+			const wanted = new Set(bidEventIds)
+			if (wanted.size === 0) return
+			const reads = batches([...wanted]).flatMap((ids) => [
+				read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': ids, limit: ids.length * 4 }]),
+				read.fetch([{ kinds: [ARENA_SETTLEMENT_CARRIER_KIND], '#bid': ids, limit: ids.length * 4 }]),
+			])
+			const events = (await Promise.all(reads)).flat()
+			for (const event of events) {
+				const bidEventId = taggedBid(event)
+				if (bidEventId === null || !wanted.has(bidEventId)) continue
+				if (event.kind === ARENA_SETTLEMENT_CARRIER_KIND) {
+					const outcome = carrierOutcome(event)
+					if (outcome !== null) rememberMove({ bidEventId, outcome })
+					continue
+				}
 				if (event.id !== '' && seenSignatures.has(event.id)) continue
 				const parsed = await verifySignature(event, read)
 				if (parsed === null || parsed.bid !== bidEventId) continue
 				seenSignatures.add(event.id)
 				rememberMove({ bidEventId, outcome: parsed.outcome })
-				scheduleCheck()
 			}
-			for (const event of carrierEvents) {
-				const outcome = carrierOutcome(event)
-				if (outcome === null) continue
-				rememberMove({ bidEventId, outcome })
-				scheduleCheck()
-			}
+			for (const id of wanted) inspected.add(id)
 		}
 
-		const syncBidSubscriptions = (bidEventId: string): void => {
-			if (cancelled || bidSubscriptions.has(bidEventId)) return
-			const signatureSubscription = io.subscribe({ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': [bidEventId] })
-			track(signatureSubscription)
-			channelSubscriptions.push(
-				signatureSubscription.events.subscribe({
-					next: (event) => {
-						void (async () => {
-							const read = readContext()
-							if (event.id !== '' && seenSignatures.has(event.id)) return
-							const parsed = await verifySignature(event, read)
-							if (parsed === null || parsed.bid !== bidEventId) return
-							seenSignatures.add(event.id)
-							rememberMove({ bidEventId, outcome: parsed.outcome })
+		/**
+		 * Claim one move **now** (ADR-0066). A verified committee signature is the
+		 * whole authority the claim needs, so a live one goes straight to the
+		 * claim order instead of waiting behind a full rediscovery of every bid.
+		 * The attempt floor and the persisted claim record keep it at-most-once.
+		 */
+		const claimNow = (move: MoveHint): void => {
+			if (cancelled || cashuStore.state.status !== 'ready') return
+			const key = moveKey(move)
+			if (Date.now() - (lastAttemptAt.get(key) ?? 0) < MOVE_ATTEMPT_MIN_INTERVAL_MS) return
+			lastAttemptAt.set(key, Date.now())
+			void walletOps
+				.claimAuctionReceipts({ force: true, moves: [move] })
+				.catch((error: unknown) => {
+					console.error('[ArenaSettlementCourier] Immediate claim failed (the sweep retries):', error)
+				})
+				.finally(syncReturning)
+		}
+
+		/**
+		 * Live 1451/1452 watches for these bids, **batched** (ADR-0066): one pair of
+		 * subscriptions per {@link BID_BATCH} bids on the arena relays, instead of a
+		 * pair per bid on every query relay. A bidder with a few hundred bids used
+		 * to hold several hundred open REQs.
+		 */
+		const syncBidSubscriptions = (bidEventIds: readonly string[]): void => {
+			if (cancelled) return
+			const fresh = bidEventIds.filter((id) => !watchedBids.has(id))
+			if (fresh.length === 0) return
+			for (const id of fresh) watchedBids.add(id)
+			const relayUrls = webArenaRelays()
+			for (const ids of batches(fresh)) {
+				const wanted = new Set(ids)
+				bidUnsubscribes.push(
+					applesauceIo.subscribe(
+						{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': ids },
+						(event) => {
+							const bidEventId = taggedBid(event as Event)
+							if (bidEventId === null || !wanted.has(bidEventId)) return
+							void (async () => {
+								if (event.id !== '' && seenSignatures.has(event.id)) return
+								const parsed = await verifySignature(event as Event, readContext())
+								if (parsed === null || parsed.bid !== bidEventId) return
+								seenSignatures.add(event.id)
+								const move = { bidEventId, outcome: parsed.outcome }
+								rememberMove(move)
+								claimNow(move)
+							})()
+						},
+						{ relayUrls },
+					),
+				)
+				bidUnsubscribes.push(
+					applesauceIo.subscribe(
+						{ kinds: [ARENA_SETTLEMENT_CARRIER_KIND], '#bid': ids },
+						(event) => {
+							const bidEventId = taggedBid(event as Event)
+							const outcome = carrierOutcome(event as Event)
+							if (bidEventId === null || outcome === null || !wanted.has(bidEventId)) return
+							rememberMove({ bidEventId, outcome })
 							scheduleCheck()
-						})()
-					},
-				}),
-			)
-			const carrierSubscription = io.subscribe({ kinds: [ARENA_SETTLEMENT_CARRIER_KIND], '#bid': [bidEventId] })
-			track(carrierSubscription)
-			channelSubscriptions.push(
-				carrierSubscription.events.subscribe({
-					next: (event) => {
-						const outcome = carrierOutcome(event)
-						if (outcome === null) return
-						rememberMove({ bidEventId, outcome })
-						scheduleCheck()
-					},
-				}),
-			)
-			bidSubscriptions.set(bidEventId, signatureSubscription)
+						},
+						{ relayUrls },
+					),
+				)
+			}
 		}
 
 		const closeAllSubscriptions = (): void => {
-			for (const subscription of bidSubscriptions.values()) closeSubscription(subscription)
-			bidSubscriptions.clear()
-			if (bidSubscription) closeSubscription(bidSubscription)
+			for (const unsubscribe of bidUnsubscribes) {
+				try {
+					unsubscribe()
+				} catch (error) {
+					console.error('[ArenaSettlementCourier] Failed to close a relay subscription:', error)
+				}
+			}
+			bidUnsubscribes.length = 0
+			watchedBids.clear()
+			if (bidSubscription) bidSubscription()
 			bidSubscription = null
-			for (const channel of channelSubscriptions) channel.unsubscribe()
-			channelSubscriptions.length = 0
 		}
 
 		const openBidSubscription = (): void => {
-			const subscription = io.subscribe({ kinds: [ARENA_AUCTION_BID_KIND], authors: [pubkey] })
-			track(subscription)
-			channelSubscriptions.push(
-				subscription.events.subscribe({
-					next: (event) => {
-						if (cancelled || !event.id || ownBidIds.has(event.id)) return
-						ownBidIds.add(event.id)
-						syncBidSubscriptions(event.id)
-						scheduleCheck()
-					},
-				}),
+			bidSubscription = applesauceIo.subscribe(
+				{ kinds: [ARENA_AUCTION_BID_KIND], authors: [pubkey] },
+				(event) => {
+					if (cancelled || !event.id || ownBidIds.has(event.id)) return
+					ownBidIds.add(event.id)
+					learnBid(event as Event)
+					syncBidSubscriptions([event.id])
+					scheduleCheck()
+				},
+				{ relayUrls: webArenaRelays() },
 			)
-			bidSubscription = subscription
 		}
 
 		/** Relays load after boot: when the policy's set changes, rebuild every subscription on the new set. */
 		const syncRelaySubscriptions = (): void => {
-			const currentKey = webRelayPolicy('query').join('|')
+			const currentKey = webArenaRelays().join('|')
 			if (currentKey === relayKey) return
 			relayKey = currentKey
 			closeAllSubscriptions()
 			openBidSubscription()
-			for (const bidEventId of ownBidIds) syncBidSubscriptions(bidEventId)
+			syncBidSubscriptions([...ownBidIds])
 		}
 
 		/**
@@ -306,20 +397,27 @@ export function useArenaSettlementCourier() {
 				syncRelaySubscriptions()
 				const read = readContext()
 				const bids = await discoverOwnBids(pubkey)
+				const discovered: string[] = []
 				for (const bid of bids) {
+					learnBid(bid)
 					if (!bid.id || ownBidIds.has(bid.id)) continue
 					ownBidIds.add(bid.id)
-					syncBidSubscriptions(bid.id)
+					discovered.push(bid.id)
 				}
-				for (const bid of bids) {
-					if (bid.id) await inspectBid(bid.id, read)
-				}
+				syncBidSubscriptions(discovered)
+				// Only bids not read before: the live subscriptions carry anything
+				// newer for the rest, and the 60 s poll re-runs this for new bids.
+				await inspectBids(
+					bids.map((bid) => bid.id).filter((id): id is string => Boolean(id) && !inspected.has(id)),
+					read,
+				)
 
 				const now = Date.now()
 				const due = [...moveHints.values()].filter((move) => now - (lastAttemptAt.get(moveKey(move)) ?? 0) >= MOVE_ATTEMPT_MIN_INTERVAL_MS)
 				if (due.length === 0) return
 				for (const move of due) lastAttemptAt.set(moveKey(move), Date.now())
 				await walletOps.claimAuctionReceipts({ force: true, moves: due })
+				syncReturning()
 			} catch (error) {
 				console.error('[ArenaSettlementCourier] Settlement sweep failed:', error)
 			} finally {
@@ -366,6 +464,7 @@ export function useArenaSettlementCourier() {
 			}
 			if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
 			closeAllSubscriptions()
+			resetArenaReturning()
 		}
 	}, [isAuthenticated, pubkey, walletReady])
 }

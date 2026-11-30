@@ -83,6 +83,7 @@ import type { AuctionBidFundingFailureReason } from '@platform/web/auctions/useA
 import { ArenaBidPanel } from '@ui/auction/arena/bid-panel'
 import {
 	ARENA_BID_SETTLE_POLL_MS,
+	ARENA_BID_VERDICT_GRACE_MS,
 	arenaBidBlock,
 	checkArenaBid,
 	nextPublishedBidState,
@@ -535,16 +536,30 @@ export function useAuctionBidController({
 	// refusal facts (kinds 1449/1450) tag the bid id, so one narrow live
 	// subscription on the arena relays hears the verdict the moment the
 	// validators publish it, instead of waiting for the next timed re-read.
-	// Hearing it asks the host for one fresh read, which re-runs the state
-	// machine on the chain's own events; the timer above stays as the backstop.
+	//
+	// Hearing it does **not** reopen the read at once (ADR-0066). The lot page's
+	// read is live and asks for the same facts, so the fact normally reaches the
+	// page through that read in the same instant; reopening tore the live
+	// subscription down and paid a fresh REQ round trip for an event the page was
+	// already receiving. The watch is now the backstop: if the bid is still
+	// unsettled a short grace later (a read that missed the fact, a one-shot
+	// read), it asks the host for one fresh read. The timer above stays too.
 	const watchedBidId = unsettled && 'eventId' in submission ? submission.eventId : null
 	useEffect(() => {
 		if (watchedBidId === null) return
-		return applesauceIo.subscribe(
+		let grace: ReturnType<typeof setTimeout> | null = null
+		const unsubscribe = applesauceIo.subscribe(
 			{ kinds: [ARENA_LOT_STATE_KIND, ARENA_REFUSED_KIND], '#e': [watchedBidId] },
-			() => onRefreshRef.current(),
+			() => {
+				if (grace !== null) return
+				grace = setTimeout(() => onRefreshRef.current(), ARENA_BID_VERDICT_GRACE_MS)
+			},
 			{ relayUrls: webArenaRelays() },
 		)
+		return () => {
+			if (grace !== null) clearTimeout(grace)
+			unsubscribe()
+		}
 	}, [watchedBidId])
 
 	const submitRaw = useCallback(

@@ -125,8 +125,15 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 	// A named lot reads the instance relay alone when there is one (ADR-0065):
 	// the validators publish there and public relays do not store arena kinds.
 	// The whole-arena index (`d === null`) keeps the query set for discovery.
-	const relays = useMemo(() => (d === null ? [...explicitRelayUrls] : webArenaRelays()), [explicitRelayUrls, d])
-	const relaysKey = relays.join('|')
+	//
+	// The set is held by **value**: the query list is replaced when the app's
+	// relay-hosted config lands (about 0.3 s after the page mounts), and a lot's
+	// arena set does not move with it. Keyed on the list's identity, that
+	// replacement restarted the read and closed the socket it was still opening,
+	// which put the lot's first REQ about 0.65 s later (measured 2026-11-30).
+	const computedRelays = d === null ? [...explicitRelayUrls] : webArenaRelays()
+	const relaysKey = computedRelays.join('|')
+	const relays = useMemo(() => computedRelays, [relaysKey])
 
 	// What a previous read of this same lot already collected. A reopen — a
 	// published bid, the bid panel's settle poll, an identity transition, a manual

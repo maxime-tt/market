@@ -292,6 +292,34 @@ export function arenaConfirmedRanking(
 	return { positions: sortPositions(positions.filter((p) => p.total !== 0 || p.pending > 0)), confirmedOnly: true }
 }
 
+/**
+ * The viewer's own bid on the board **the moment they swipe** (ADR-0066).
+ *
+ * Between the swipe and the read echoing the signed bid back (escrow lock,
+ * signing, relay round trip: about 1.7 s on a warm wallet) the board did not
+ * move, so the swipe looked ignored. While the submission is `locking`,
+ * `publishing` or `presumed` and the read does not hold that bid yet, its
+ * amount (the delta the event names) is added to the viewer's **pending** legs.
+ * Pending is never ranked (ADR-0063), so this claims nothing the chain has not
+ * said; it only stops the board from looking frozen. Once the read holds the
+ * bid, the read's own leg replaces it and nothing is counted twice.
+ */
+export function withOptimisticViewerLeg(
+	positions: readonly ArenaLotRankedPosition[],
+	viewer: string | null,
+	submission: ArenaBidSubmissionState | null,
+	readBidIds: ReadonlySet<string>,
+): ArenaLotRankedPosition[] {
+	if (viewer === null || submission === null) return [...positions]
+	if (submission.phase !== 'locking' && submission.phase !== 'publishing' && submission.phase !== 'presumed') return [...positions]
+	if (submission.phase === 'presumed' && readBidIds.has(submission.eventId)) return [...positions]
+	const amount = submission.amount
+	if (!Number.isFinite(amount) || amount <= 0) return [...positions]
+	const existing = positions.find((p) => p.bidder === viewer)
+	if (existing === undefined) return [...positions, { bidder: viewer, total: 0, pending: amount }]
+	return positions.map((p) => (p.bidder === viewer ? { ...p, pending: p.pending + amount } : p))
+}
+
 function sats(n: number): string {
 	return n.toLocaleString('en-GB')
 }
@@ -558,7 +586,14 @@ export function ArenaLotView({
 	// **pending**: it is shown, beside its bidder, but it never holds the top
 	// position — a bid the chain refuses must not wear the crown first.
 	const ranking = arenaConfirmedRanking(model, admissionFactsSettled)
-	const positions = ranking.positions
+	const positions = ranking.confirmedOnly
+		? withOptimisticViewerLeg(
+				ranking.positions,
+				bidProp?.viewer ?? null,
+				bidProp?.submission ?? null,
+				new Set(model.bids.map((b) => b.eventId)),
+			)
+		: ranking.positions
 	const positionsUnknown = positions.some((p) => p.total === null)
 	// The leader is named only when the top is known: `topBidTotal === null` with
 	// bids read means a bidder's position is unknown, and that bidder could be

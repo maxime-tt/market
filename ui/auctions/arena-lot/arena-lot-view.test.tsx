@@ -5,6 +5,7 @@ import type { ArenaAuctionDetailModel, ArenaBidAdmissionModel } from '@sdk/comme
 import {
 	ARENA_RING_LENGTH,
 	ArenaLotView,
+	withOptimisticViewerLeg,
 	arenaBidRows,
 	arenaClock,
 	arenaLadder,
@@ -554,5 +555,27 @@ describe('arena lot gallery', () => {
 		const { media: _drop, ...rest } = { ...model, imageUrl: photo(9).url }
 		const html = render({ model: rest as typeof model })
 		expect(html).toContain('src="https://img.example/9.jpg"')
+	})
+})
+
+describe('withOptimisticViewerLeg (ADR-0066)', () => {
+	const me = 'a'.repeat(64)
+	const other = 'b'.repeat(64)
+	const board = [{ bidder: other, total: 500, pending: 0 }]
+	test('a locking bid shows as the viewer’s pending leg at once', () => {
+		const out = withOptimisticViewerLeg(board, me, { phase: 'locking', amount: 600 }, new Set())
+		expect(out).toContainEqual({ bidder: me, total: 0, pending: 600 })
+	})
+	test('adds to an existing position without ranking it', () => {
+		const out = withOptimisticViewerLeg([{ bidder: me, total: 300, pending: 0 }], me, { phase: 'publishing', amount: 200 }, new Set())
+		expect(out).toEqual([{ bidder: me, total: 300, pending: 200 }])
+	})
+	test('a presumed bid the read already holds is not counted twice', () => {
+		const presumed = { phase: 'presumed' as const, amount: 200, eventId: 'e1', acceptedBy: [], totalRelays: 1 }
+		expect(withOptimisticViewerLeg(board, me, presumed, new Set(['e1']))).toEqual(board)
+	})
+	test('idle, admitted or signed out leaves the board as read', () => {
+		expect(withOptimisticViewerLeg(board, me, { phase: 'idle' }, new Set())).toEqual(board)
+		expect(withOptimisticViewerLeg(board, null, { phase: 'locking', amount: 5 }, new Set())).toEqual(board)
 	})
 })

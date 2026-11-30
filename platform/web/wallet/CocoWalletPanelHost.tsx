@@ -48,6 +48,7 @@ import {
 	preferredCashuMint,
 } from '@platform/web/wallet/cocoWalletEngine'
 import { cashuActions, cashuStore, type PendingToken } from '@platform/web/wallet/cashuStore'
+import { arenaReturningStore, arenaReturningTotal } from '@platform/web/wallet/arenaReturningStore'
 import { projectWalletPanelBalance } from '@platform/web/wallet/cocoWalletPanelBalance'
 import { LocalCocoLegStore, LocalWalletOperationStore } from '@platform/web/wallet/cocoWalletStores'
 import { walletOps, type WalletDevAuctionBidResult, type WalletTestMintResult } from '@platform/web/wallet/walletOps'
@@ -60,6 +61,7 @@ import { WithdrawLightningModalHost } from './WithdrawLightningModalHost'
 export function CocoWalletPanelHost() {
 	const { isAuthenticated, user } = useStore(authStore)
 	const { manager, status, balances: cachedBalances, mints, error, pendingTokens } = useStore(cashuStore)
+	const returningSats = useStore(arenaReturningStore, arenaReturningTotal)
 	const [hostBalances, setHostBalances] = useState<Record<string, number>>({})
 	const [hostTotalBalance, setHostTotalBalance] = useState(0)
 	const [isRefreshing, setIsRefreshing] = useState(false)
@@ -276,6 +278,7 @@ export function CocoWalletPanelHost() {
 				status={status}
 				error={error}
 				totalBalance={hostTotalBalance}
+				returningSats={returningSats}
 				balances={hostBalances}
 				mints={mints}
 				activePendingTokens={activePendingTokens}
