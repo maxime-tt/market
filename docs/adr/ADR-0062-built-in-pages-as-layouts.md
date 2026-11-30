@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted (2026-11-30)
 
 ## Date
 
@@ -57,7 +57,10 @@ Two more things came up:
    `/auctions/…`, `/posts/…`), so it works on any page, not only at its
    built-in address. The header text, banners and rows around it are
    ordinary blocks (Hero, Text, ProductRow, AuctionList and the rest) that
-   can be moved, changed or removed.
+   can be moved, changed or removed. A whole-screen block is itself built
+   from the same shared components as other blocks (cards, filters, grids,
+   pagination), so it follows the theme and looks the same wherever it is
+   used.
 3. **Edit opens the real layout.** Edit on a built-in page opens the
    editor seeded with that page's default layout (the same seeding as a
    teammate's page, ADR-0061 §9). Visitors see no change while you edit or
@@ -106,7 +109,7 @@ Two more things came up:
 - Today's templates move from `storefrontTemplates.ts` into a typed template
   list. Link-in-bio is typed Links; the other five are typed Home.
 
-## Proposed answers to open questions
+## Settled questions (owner, 2026-11-30)
 
 - A whole-screen block can be used once per page. Two product browsers on
   one page would fight over the same search box and page URL.
