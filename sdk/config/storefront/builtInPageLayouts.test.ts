@@ -35,6 +35,10 @@ describe('built-in page layouts (ADR-0062)', () => {
 		expect(builtInLayoutBlocks('posts')?.map((block) => block.type)).toEqual(['PostsFeed'])
 	})
 
+	test('Lists is one lists block', () => {
+		expect(builtInLayoutBlocks('lists')?.map((block) => block.type)).toEqual(['ListsBrowser'])
+	})
+
 	test('a name without a layout has none', () => {
 		expect(hasBuiltInLayout('nostr')).toBe(false)
 		expect(builtInLayoutPage('nostr')).toBeNull()
