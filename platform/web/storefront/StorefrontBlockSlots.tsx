@@ -365,6 +365,7 @@ const LazyProductsBrowsePage = lazy(() =>
 const LazyAuctionBoard = lazy(() => import('@platform/web/auctions/AuctionsIndexScreen').then((m) => ({ default: m.AuctionsIndexScreen })))
 const LazyCommunityFeed = lazy(() => import('@platform/web/community/CommunityScreen').then((m) => ({ default: m.CommunityScreen })))
 const LazyPostsFeed = lazy(() => import('@platform/web/messaging/PostsScreen').then((m) => ({ default: m.PostsScreen })))
+const LazyListsBrowser = lazy(() => import('@platform/web/lists/ListsScreen').then((m) => ({ default: m.ListsScreen })))
 
 function lazyScreen(node: ReactNode): ReactNode {
 	return <Suspense fallback={<div className="min-h-[40vh]" aria-busy="true" />}>{node}</Suspense>
@@ -389,6 +390,7 @@ export const storefrontBlockSlots: StorefrontDataSlots = {
 	// Whole-screen blocks (ADR-0062): the same host the built-in route mounts.
 	FaqList: () => <FaqPageHost />,
 	ProductBrowser: () => lazyScreen(<LazyProductsBrowsePage />),
+	ListsBrowser: () => lazyScreen(<LazyListsBrowser />),
 	PostsFeed: () => lazyScreen(<LazyPostsFeed />),
 	CommunityFeed: () => lazyScreen(<LazyCommunityFeed />),
 	AuctionBoard: () => lazyScreen(<LazyAuctionBoard />),
