@@ -1,4 +1,13 @@
-import { createContext, useContext, useMemo, type ComponentType, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import {
+	createContext,
+	useContext,
+	useMemo,
+	type ComponentPropsWithoutRef,
+	type ComponentType,
+	type CSSProperties,
+	type MouseEvent,
+	type ReactNode,
+} from 'react'
 
 export interface UiImageProps {
 	src: string
@@ -6,7 +15,16 @@ export interface UiImageProps {
 	className?: string
 }
 
-export interface UiLinkProps {
+/**
+ * The link primitive. It extends the anchor's own attributes (`data-*`,
+ * `aria-*`, `target`, `style`, …) because the surface that renders a link owns
+ * those hooks — a card carries its `data-slot` contract, a context menu's "open
+ * in new tab" carries `target` — and the host's `Link` needs to receive them to
+ * render them on the real anchor. `href` is required: a link without a
+ * destination is the caller's `button`, not this.
+ */
+export interface UiLinkProps
+	extends Omit<ComponentPropsWithoutRef<'a'>, 'href' | 'className' | 'tabIndex' | 'onClick' | 'children'> {
 	/** In-app path or absolute URL; the host decides how to navigate. */
 	href: string
 	className?: string
@@ -48,9 +66,9 @@ function DefaultImage({ src, alt, className }: UiImageProps) {
 	return <img src={src} alt={alt} loading="lazy" className={className} />
 }
 
-function DefaultLink({ href, className, tabIndex, onClick, children }: UiLinkProps) {
+function DefaultLink({ href, className, tabIndex, onClick, children, ...rest }: UiLinkProps) {
 	return (
-		<a href={href} className={className} tabIndex={tabIndex} onClick={onClick}>
+		<a {...rest} href={href} className={className} tabIndex={tabIndex} onClick={onClick}>
 			{children}
 		</a>
 	)

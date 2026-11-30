@@ -13,6 +13,8 @@ import { useArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfac
 import { featuredCardsFromIndex, isAuctionIndexEnabled, useAuctionIndexRead } from '@platform/web/auctions/relay/arenaIndexRead'
 import { featuredAuctionCards } from '@platform/web/featured/featuredAuctionLots'
 import { productByATagQueryOptions } from '@platform/web/products/productQuery'
+import type { NDKEvent } from '@platform/web/readContext'
+import { isProductIndexEnabled, useProductCoordinateIndex } from '@platform/web/storefront/productIndexRead'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, FolderOpen, Gavel, Package, Users } from 'lucide-react'
@@ -27,10 +29,7 @@ function FeaturedProductItem({ productCoords, ...props }: { productCoords: strin
 	// Extract pubkey and dTag from coordinates (format: kind:pubkey:dtag)
 	const [, pubkey, dTag] = productCoords.split(':')
 
-	const { data: product, isLoading } = useQuery({
-		...productByATagQueryOptions(pubkey, dTag),
-		enabled: !!(pubkey && dTag),
-	})
+	const { product, isLoading } = useFeaturedProduct(pubkey ?? '', dTag ?? '')
 
 	if (isLoading) {
 		return (
@@ -45,6 +44,27 @@ function FeaturedProductItem({ productCoords, ...props }: { productCoords: strin
 	if (!product) return null
 
 	return <ProductCard product={product} {...props} />
+}
+
+/**
+ * One curated featured product, resolved from its own coordinate.
+ *
+ * The relay read is `productByATagQueryOptions` — a bounded author + `#d`
+ * fetch. When the instance has the products index the same coordinate goes
+ * through `/resolve` instead: the curation list names listings by other sellers,
+ * which this app's own relay set often does not carry, so the strip read as
+ * empty while the listing was live. The relay read is what answers when the
+ * provider is off, unchanged.
+ */
+function useFeaturedProduct(pubkey: string, dTag: string) {
+	const indexEnabled = isProductIndexEnabled()
+	const index = useProductCoordinateIndex(pubkey && dTag ? `30402:${pubkey}:${dTag}` : '')
+	const relay = useQuery({
+		...productByATagQueryOptions(pubkey, dTag),
+		enabled: !indexEnabled && !!(pubkey && dTag),
+	})
+	if (indexEnabled) return { product: index.event as unknown as NDKEvent | null, isLoading: index.isLoading }
+	return { product: relay.data ?? null, isLoading: relay.isLoading }
 }
 
 // Component for displaying a featured collection

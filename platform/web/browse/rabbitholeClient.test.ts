@@ -2432,3 +2432,62 @@ describe('spaceScopeRows — the grid spacing rule', () => {
 		expect(spaced.filter((row) => row.kind === 'scope')).toEqual(page.filter((row) => row.kind === 'scope'))
 	})
 })
+
+// ---------------------------------------------------------------------------
+// The `search` frame's own summary: the buckets, and the index's restated rows
+// ---------------------------------------------------------------------------
+
+describe('rabbitholeSearch — the frame’s buckets and index rows', () => {
+	test('states the frame’s buckets, validated entry by entry', async () => {
+		// The wire is untrusted and the field is additive: a fourth dimension, a
+		// missing count and a null entry are DROPPED — one bad entry never costs
+		// the caller the rest of the list.
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 3,
+				hits: [indexHit('e1', 'Index Mug')],
+				buckets: [
+					{ dimension: 'category_tags', value: 'bitcoin', count: 438, share: 0.0876 },
+					{ dimension: 'seller', value: PUBKEY, count: 1661, share: 0.33, label: 'a…' },
+					{ dimension: 'fourth_kind', value: 'nope', count: 1, share: 0.1 },
+					{ dimension: 'category_tags', value: 'no-count' },
+					null,
+				],
+			}),
+		]
+
+		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
+
+		expect(result.buckets).toEqual([
+			{ dimension: 'category_tags', value: 'bitcoin', count: 438, share: 0.0876 },
+			{ dimension: 'seller', value: PUBKEY, count: 1661, share: 0.33, label: 'a…' },
+		])
+	})
+
+	test('a frame that states no buckets (an older service) leaves the list empty — never invented', async () => {
+		const lines = [JSON.stringify({ type: 'search', candidateCount: 1, hits: [indexHit('e1', 'Index Mug')] })]
+
+		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
+
+		expect(result.buckets).toEqual([])
+	})
+
+	test('an indexOnly probe states the index’s OWN rows as events, having dialed no relay', async () => {
+		const lines = [
+			JSON.stringify({
+				type: 'search',
+				candidateCount: 1,
+				hits: [indexHit('e1', 'Index Mug', { image_url: 'https://example.test/mug.png' })],
+			}),
+		]
+
+		// No `onProducts`: this is a caller that reads the INDEX's answer, not one
+		// painting a live grid. A relay payload is still not invented for it.
+		const result = await rabbitholeSearch({ q: 'mug', indexOnly: true }, { fetchImpl: fetchReturning(ndjsonResponse(lines)) })
+
+		expect(result.events).toEqual([])
+		expect(result.indexEvents.map((event) => event.id)).toEqual(['e1'])
+		expect(result.indexEvents[0]?.tags).toContainEqual(['image', 'https://example.test/mug.png'])
+	})
+})

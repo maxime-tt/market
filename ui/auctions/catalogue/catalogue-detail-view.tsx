@@ -1,6 +1,7 @@
 import './catalogue-theme.css'
 import type { ReactNode } from 'react'
 import { catalogueCssVars } from './catalogue-preset'
+import { UiLink } from '../../provider/UiProvider'
 import { bidCountLabel, priceLine, readStateMessage } from '@ui/auction/arena/model'
 import {
 	antisnipeBehaviourLabel,
@@ -186,9 +187,9 @@ export function CatalogueDetailView({
 
 				<nav className="cat-crumbs" aria-label="Breadcrumb">
 					{backHref !== null ? (
-						<a href={backHref} className="cat-crumbs__back" data-testid="catalogue-back">
+						<UiLink href={backHref} className="cat-crumbs__back" data-testid="catalogue-back">
 							Auctions
-						</a>
+						</UiLink>
 					) : (
 						<span>Auctions</span>
 					)}
@@ -299,9 +300,9 @@ export function CatalogueDetailView({
 
 						{backHref !== null && (
 							<div className="cat-actions">
-								<a className="cat-btn-ghost" href={backHref} data-testid="catalogue-back-link">
+								<UiLink className="cat-btn-ghost" href={backHref} data-testid="catalogue-back-link">
 									← Back to auctions
-								</a>
+								</UiLink>
 							</div>
 						)}
 					</aside>

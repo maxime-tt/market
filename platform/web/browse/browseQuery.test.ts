@@ -80,7 +80,9 @@ mock.module('@platform/web/readContext', () => ({
 }))
 
 import {
+	browseCategoryTilesQueryOptions,
 	browseSearchQueryOptions,
+	CATEGORY_TILES_SAMPLE_LIMIT,
 	configureBrowseSearch,
 	fetchSellerListings,
 	getBrowseSearchProgress,
@@ -88,6 +90,7 @@ import {
 	resetBrowseSearchConfig,
 	sampleImageQueryOptions,
 	type BrowseSearchResult,
+	type IndexCategoryCounts,
 } from './browseQuery'
 
 // ---------------------------------------------------------------------------
@@ -140,6 +143,15 @@ async function runQueryFn(query: string, signal?: AbortSignal): Promise<BrowseSe
 	const options = browseSearchQueryOptions(query, 100)
 	return await options.queryFn!({
 		signal: signal ?? new AbortController().signal,
+		client: queryClient,
+	} as Parameters<NonNullable<typeof options.queryFn>>[0])
+}
+
+/** Run the index category-tiles read's own queryFn (React Query is what honours `enabled`). */
+async function runCategoryTilesQuery(enabled = true): Promise<IndexCategoryCounts> {
+	const options = browseCategoryTilesQueryOptions(enabled)
+	return await options.queryFn!({
+		signal: new AbortController().signal,
 		client: queryClient,
 	} as Parameters<NonNullable<typeof options.queryFn>>[0])
 }
@@ -1151,5 +1163,93 @@ describe('scope preview image sampler', () => {
 		})
 
 		await expect(runSampleImage(coordinate)).rejects.toThrow()
+	})
+})
+
+// ---------------------------------------------------------------------------
+// The /products category tiles: the index's own counts, and the provider gate
+// ---------------------------------------------------------------------------
+
+/** The `search` frame an `indexOnly` probe answers with: buckets beside the listing hits. */
+function indexSummaryFrame(): string {
+	return JSON.stringify({
+		type: 'search',
+		query: '',
+		candidateCount: 11169,
+		hits: [
+			{
+				type: 'listing',
+				coordinate: `30402:${'a'.repeat(64)}:mug`,
+				event_id: 'e1',
+				title: 'Ceramic Mug',
+				pubkey: 'a'.repeat(64),
+				category_tags: ['bitcoin', 'handmade'],
+				image_url: 'https://example.test/first.png',
+			},
+			{
+				type: 'listing',
+				coordinate: `30402:${'b'.repeat(64)}:plate`,
+				event_id: 'e2',
+				title: 'Plate',
+				pubkey: 'b'.repeat(64),
+				category_tags: ['bitcoin'],
+				image_url: 'https://example.test/second.png',
+			},
+			{
+				type: 'listing',
+				coordinate: `30402:${'c'.repeat(64)}:painting`,
+				event_id: 'e3',
+				title: 'Painting',
+				pubkey: 'c'.repeat(64),
+				category_tags: ['art'],
+			},
+		],
+		buckets: [
+			{ dimension: 'category_tags', value: 'bitcoin', count: 438, share: 0.0876 },
+			{ dimension: 'category_tags', value: 'art', count: 307, share: 0.0614 },
+			{ dimension: 'seller', value: 'd'.repeat(64), count: 1661, share: 0.33, label: 'a…' },
+		],
+	})
+}
+
+describe('category tiles read', () => {
+	test('the local provider answers no tiles, and the index provider does — read per call', () => {
+		expect(getBrowseSearchProvider()).toBe('local')
+		expect(browseCategoryTilesQueryOptions(true).enabled).toBe(false)
+
+		configureBrowseSearch({ provider: 'rabbithole' })
+		expect(browseCategoryTilesQueryOptions(true).enabled).toBe(true)
+	})
+
+	test('the index provider asks for one indexOnly probe with no term', async () => {
+		configureBrowseSearch({ provider: 'rabbithole', baseUrl: '/api/browse-search' })
+		let body: Record<string, unknown> = {}
+		stubFetch(async (_input, init) => {
+			body = JSON.parse(String(init?.body)) as Record<string, unknown>
+			return ndjsonResponse([indexSummaryFrame()])
+		})
+
+		await runCategoryTilesQuery()
+
+		expect(body).toMatchObject({ q: '', limit: CATEGORY_TILES_SAMPLE_LIMIT, indexOnly: true })
+	})
+
+	test('folds the frame’s buckets into category counts and its rows into one picture per tag', async () => {
+		configureBrowseSearch({ provider: 'rabbithole', baseUrl: '/api/browse-search' })
+		stubFetch(async () => ndjsonResponse([indexSummaryFrame()]))
+
+		const data = await runCategoryTilesQuery()
+
+		// Only the category dimension is a tile's business, in the frame's own order.
+		expect(data.counts).toEqual([
+			{ tag: 'bitcoin', count: 438 },
+			{ tag: 'art', count: 307 },
+		])
+		// The first row under a tag speaks for it; a row with no picture states
+		// none. (Keys the app has no category for are the page's business to drop.)
+		expect(data.images).toEqual({
+			bitcoin: 'https://example.test/first.png',
+			handmade: 'https://example.test/first.png',
+		})
 	})
 })

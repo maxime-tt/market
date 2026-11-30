@@ -49,7 +49,7 @@ export class BootstrapManagerImpl implements BootstrapManager {
 						const { data } = nip19.decode(pubkey)
 						pubkey = data.toString()
 					}
-					this.adminManager.addAdmin(pubkey)
+					this.adminManager.setOwner(pubkey)
 					console.log('Added owner as admin during bootstrap:', pubkey)
 				}
 			} catch (e) {

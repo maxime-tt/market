@@ -33,6 +33,7 @@ function hit(overrides: Partial<AuctionSummary> = {}): AuctionSummary {
 		topBidTotal: null,
 		bidCount: 0,
 		admittedCount: 1,
+		createAdmitted: true,
 		endsAt: null,
 		createDerivedEndsAt: null,
 		verdict: null,

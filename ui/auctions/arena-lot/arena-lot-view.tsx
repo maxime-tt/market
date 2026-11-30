@@ -19,6 +19,7 @@
  */
 import './arena-lot.css'
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { UiLink } from '../../provider/UiProvider'
 import {
 	ARENA_ESCROW_COPY,
 	ARENA_NO_RECEIPT_LABEL,
@@ -601,9 +602,9 @@ export function ArenaLotView({
 						<div className="arn-tags">
 							<LiveBadge live={live} />
 							{backHref !== null && (
-								<a className="arn-tag" href={backHref} style={{ textDecoration: 'none' }}>
+								<UiLink className="arn-tag" href={backHref} style={{ textDecoration: 'none' }}>
 									← All lots
-								</a>
+								</UiLink>
 							)}
 							<span className="arn-tag">Lot {model.d}</span>
 							<span className="arn-tag">{modeTag}</span>

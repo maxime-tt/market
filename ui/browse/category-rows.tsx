@@ -113,17 +113,30 @@ export const BrowseRowHeader: FC<BrowseRowHeaderProps> = ({ title, slot, count, 
 					{count.value.toLocaleString('en-US')} {count.label}
 				</span>
 			)}
-			{(onSeeAll || href) && (
-				<a
-					href={href ?? '#'}
-					data-slot={`${slot}-see-all`}
-					data-testid={`widget-${slot}-see-all-${title}`}
-					className="ml-auto text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
-					onClick={handleSeeAll}
-				>
-					See all →
-				</a>
-			)}
+			{(onSeeAll || href) &&
+				(href ? (
+					<UiLink
+						href={href}
+						data-slot={`${slot}-see-all`}
+						data-testid={`widget-${slot}-see-all-${title}`}
+						className="ml-auto text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
+						onClick={handleSeeAll}
+					>
+						See all →
+					</UiLink>
+				) : (
+					// No destination: a handler-only "See all →" stays a plain anchor
+					// so `#` is not handed to the router as a path to resolve.
+					<a
+						href="#"
+						data-slot={`${slot}-see-all`}
+						data-testid={`widget-${slot}-see-all-${title}`}
+						className="ml-auto text-[11px] uppercase tracking-[0.12em] text-text-mid hover:text-text-high transition-colors cursor-pointer"
+						onClick={handleSeeAll}
+					>
+						See all →
+					</a>
+				))}
 		</div>
 	)
 }

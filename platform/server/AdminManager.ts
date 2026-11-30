@@ -3,6 +3,8 @@ import type { AdminManager } from './types'
 
 export class AdminManagerImpl implements AdminManager {
 	private adminPubkeys: Set<string> = new Set()
+	/** The site owner (ownerPk in the setup event). Always an admin, whatever the admin list says. */
+	private ownerPubkey: string | null = null
 
 	constructor(initialAdmins: string[] = []) {
 		this.adminPubkeys = new Set(initialAdmins)
@@ -15,12 +17,26 @@ export class AdminManagerImpl implements AdminManager {
 		this.adminPubkeys.add(pubkey)
 	}
 
+	/**
+	 * Pin the site owner as an admin. The admin list event replaces the list
+	 * wholesale and may not name the owner, and it can load after the setup
+	 * event at startup, so the owner is kept apart and never cleared by it.
+	 */
+	public setOwner(pubkey: string): void {
+		if (typeof pubkey !== 'string' || pubkey.length !== 64) {
+			throw new Error('Invalid public key format')
+		}
+		this.ownerPubkey = pubkey
+	}
+
 	public isAdmin(pubkey: string): boolean {
-		return this.adminPubkeys.has(pubkey)
+		return pubkey === this.ownerPubkey || this.adminPubkeys.has(pubkey)
 	}
 
 	public getAdmins(): Set<string> {
-		return new Set(this.adminPubkeys)
+		const admins = new Set(this.adminPubkeys)
+		if (this.ownerPubkey) admins.add(this.ownerPubkey)
+		return admins
 	}
 
 	public updateFromEvent(event: NostrEventLike): void {
@@ -43,6 +59,6 @@ export class AdminManagerImpl implements AdminManager {
 	}
 
 	public size(): number {
-		return this.adminPubkeys.size
+		return this.getAdmins().size
 	}
 }

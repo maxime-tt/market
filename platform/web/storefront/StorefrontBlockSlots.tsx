@@ -30,6 +30,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { useQuery } from '@tanstack/react-query'
 import { useStorefrontContext } from '@ui/storefront/StorefrontContext'
 import { blockAuctionList, useAuctionBlockSource, useNowSeconds } from './auctionListRead'
+import { isProductIndexEnabled, useProductIndexRead } from './productIndexRead'
+import { RABBITHOLE_LIMITS } from '@platform/web/browse/rabbitholeClient'
+import { isValidHexKey } from '@sdk/core/utils/utils'
 import {
 	AuctionBentoSlot,
 	CategorySectionSlot,
@@ -50,6 +53,13 @@ import type { StorefrontBlock, StorefrontPage } from '@sdk/commerce/storefront/s
  *   ProfileHeader                              → `useProfile` (kind 0) + NIP-05 validation
  *   AuctionList                                → `createWebArenaAuctionRead` (1440 series)
  *
+ * Every product read has a second source: when the instance is configured with
+ * the **products index** (`BROWSE_SEARCH_PROVIDER=rabbithole`) the same rows are
+ * resolved from it (`productIndexRead.ts`), because the app's own relay set is a
+ * subset of where a listing is published — a picked row or a grid otherwise
+ * reads as "no products" while the listing is live. The relay read is what
+ * answers when the provider is off, unchanged.
+ *
  * Author anchoring is the fork's security property, preserved by construction:
  * every slot takes the pubkey from `useStorefrontContext()` — the value
  * `StorefrontRenderer` sets from the *page event's* author — and never from the
@@ -63,9 +73,27 @@ import type { StorefrontBlock, StorefrontPage } from '@sdk/commerce/storefront/s
  * state — a slot never throws its query failure into the page.
  */
 
+/**
+ * How many of one seller's listings an author-scoped grid read asks for. The
+ * relay read's own bound (`fetchProductsByPubkey`'s 50), kept equal so the two
+ * sources answer the same question.
+ */
+const AUTHOR_LISTINGS_LIMIT = 50
+
+/** A seller's listings: the index when the instance has one, else the relay read — unchanged. */
+function useAuthorListings(pubkey: string) {
+	const indexEnabled = isProductIndexEnabled()
+	const index = useProductIndexRead({ author: pubkey, limit: AUTHOR_LISTINGS_LIMIT, visibility: 'purchasable' })
+	// The index read is the source then; the relay read stays off so the page
+	// does not pay for a fan-out whose answer it will not use.
+	const relay = useQuery({ ...productsByPubkeyQueryOptions(pubkey), enabled: !indexEnabled && isValidHexKey(pubkey) })
+	if (indexEnabled) return { products: index.events, isLoading: index.isLoading, isError: index.isError }
+	return { products: relay.data ?? null, isLoading: relay.isLoading, isError: relay.isError }
+}
+
 function ProductGridSlot(props: ProductGridBlockProps) {
 	const { pubkey } = useStorefrontContext()
-	const { data: products, isLoading, isError } = useQuery(productsByPubkeyQueryOptions(pubkey))
+	const { products, isLoading, isError } = useAuthorListings(pubkey)
 
 	return (
 		<ProductGridBlock
@@ -82,7 +110,7 @@ function ProductGridSlot(props: ProductGridBlockProps) {
 
 function FeaturedProductSlot(props: FeaturedProductBlockProps) {
 	const { pubkey } = useStorefrontContext()
-	const { data: products, isLoading, isError } = useQuery(productsByPubkeyQueryOptions(pubkey))
+	const { products, isLoading, isError } = useAuthorListings(pubkey)
 
 	return (
 		<FeaturedProductBlock
@@ -109,21 +137,24 @@ function splitProductCoordinate(coordinate: string): { author: string; dTag: str
 }
 
 /**
- * Flattens a list's admitted coordinates into the filter a product row reads:
- * the unique authors and `d` tags. A list holds product and auction
- * coordinates; a v1 row renders products only, so `1440:` items are skipped —
- * not rendered as broken cards (R9).
+ * Flattens a list's admitted coordinates into what a product row's two reads
+ * need: the relay filter's unique `authors` and `d` tags, and the whole
+ * `30402:<author>:<d>` coordinates the products index resolves by address. A
+ * list holds product and auction coordinates; a v1 row renders products only, so
+ * `1440:` items are skipped — not rendered as broken cards (R9).
  */
-export function productRowListSource(items: string[] | undefined): { authors: string[]; dTags: string[] } {
+export function productRowListSource(items: string[] | undefined): { authors: string[]; dTags: string[]; coordinates: string[] } {
 	const authors = new Set<string>()
 	const dTags: string[] = []
+	const coordinates: string[] = []
 	for (const item of items ?? []) {
 		const parsed = splitProductCoordinate(item)
 		if (!parsed) continue
 		authors.add(parsed.author)
 		if (!dTags.includes(parsed.dTag)) dTags.push(parsed.dTag)
+		if (!coordinates.includes(item)) coordinates.push(item)
 	}
-	return { authors: [...authors], dTags }
+	return { authors: [...authors], dTags, coordinates }
 }
 
 /**
@@ -135,17 +166,26 @@ export function productRowListSource(items: string[] | undefined): { authors: st
  * would therefore always be empty, so the read is the explicit addresses
  * themselves: one `#d` query for exactly the tags in the document. This
  * market-wide read is ADR-0052's documented exception; the page can only show
- * what the editor named, so it is not a free-form query.
+ * what the editor named, so it is not a free-form query. It has no index
+ * counterpart: a bare `d` tag is not an address (the listings index exposes no
+ * `d_tag` filter, and another seller may hold the same tag), so resolving these
+ * entries by term would paint an arbitrary listing — worse than an honest empty
+ * row.
  *
  * **List**: the row is filled from one of the author's own public lists.
  * `listByCoordinateQueryOptions` reads that list by its `d`; its admitted
  * product coordinates become the filter (`authors` + `#d`), so the read is
  * author-scoped rather than market-wide. The block then receives the list's
- * `d` tags, exactly as if the editor had hand-picked them.
+ * `d` tags, exactly as if the editor had hand-picked them. When the instance has
+ * the products index, those same coordinates are resolved from it — the list
+ * names exact addresses and the index carries the listings this app's relays do
+ * not, which is the difference between a row that renders and one that reads as
+ * "this list has no products yet".
  */
 function ProductRowSlot(props: ProductRowBlockProps) {
 	const { pubkey } = useStorefrontContext()
 	const isList = props.source === 'list'
+	const indexEnabled = isProductIndexEnabled()
 
 	const manual = useQuery({
 		queryKey: ['storefront', 'product-row', props.productDTags.join(',')],
@@ -163,13 +203,21 @@ function ProductRowSlot(props: ProductRowBlockProps) {
 		enabled: isList && props.listRef.length > 0,
 	})
 
-	const { authors, dTags } = productRowListSource(list.data?.items)
+	const { authors, dTags, coordinates } = productRowListSource(list.data?.items)
 
-	// The list's listings, fetched precisely from the coordinates: author-scoped
-	// (`authors`) as well as `d`-scoped, never the market-wide manual read.
+	// The list's own coordinates, resolved from the index by address.
+	const index = useProductIndexRead({
+		coordinates,
+		limit: Math.min(RABBITHOLE_LIMITS.maxLimit, Math.max(coordinates.length, 1)),
+		enabled: isList,
+	})
+
+	// The relay read of the same coordinates: author-scoped (`authors`) as well
+	// as `d`-scoped, never the market-wide manual read. Off when the index is the
+	// source, so the row pays for one read, not two.
 	const listed = useQuery({
 		queryKey: ['storefront', 'product-row-list', props.listRef, pubkey, dTags.join(',')],
-		enabled: isList && dTags.length > 0,
+		enabled: isList && !indexEnabled && dTags.length > 0,
 		queryFn: async () => {
 			const context = getReadContext()
 			return await context.fetch([{ kinds: [30402], authors, '#d': dTags }])
@@ -182,9 +230,9 @@ function ProductRowSlot(props: ProductRowBlockProps) {
 			// A list row hands the block the list's `d` tags, in list order, so the
 			// block resolves and renders them exactly like hand-picked ones.
 			productDTags={isList ? dTags : props.productDTags}
-			products={(isList ? (listed.data ?? null) : (manual.data ?? null)) as never}
-			isLoading={isList ? list.isLoading || listed.isLoading : manual.isLoading}
-			isError={isList ? list.isError || listed.isError : manual.isError}
+			products={(isList ? (index.events ?? listed.data ?? null) : (manual.data ?? null)) as never}
+			isLoading={isList ? list.isLoading || (indexEnabled ? index.isLoading : listed.isLoading) : manual.isLoading}
+			isError={isList ? list.isError || (indexEnabled ? index.isError : listed.isError) : manual.isError}
 			renderProduct={(product) => <ProductCardHost product={product as NDKEvent} />}
 		/>
 	)
