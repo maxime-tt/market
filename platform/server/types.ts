@@ -22,6 +22,8 @@ export interface ProcessedEvent {
 
 export interface AdminManager {
 	addAdmin(pubkey: string): void
+	/** The site owner stays an admin even when the admin list event leaves them out. */
+	setOwner(pubkey: string): void
 	isAdmin(pubkey: string): boolean
 	getAdmins(): Set<string>
 	updateFromEvent(event: NostrEventLike): void
