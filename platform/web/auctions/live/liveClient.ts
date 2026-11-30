@@ -31,6 +31,12 @@ export interface LiveKitToken {
 	token: string
 	room: string
 	identity: string
+	/**
+	 * TURN relays, minted server-side with a short expiry. Present only when the
+	 * deployment configured TURN; a seller on the server's own network does not
+	 * need them and a LAN publisher works without them.
+	 */
+	iceServers?: { urls: string[]; username: string; credential: string }[]
 }
 
 export interface LiveKitStart {
@@ -109,7 +115,16 @@ export const stopLiveEgress = (auction: string): Promise<{ stopped: number }> =>
  */
 export async function publishToLiveKit(token: LiveKitToken): Promise<import('livekit-client').Room> {
 	const { Room } = await import('livekit-client')
-	const room = new Room({ adaptiveStream: true, dynacast: true })
+	const room = new Room({
+		adaptiveStream: true,
+		dynacast: true,
+		// The server hands out TURN relays only when the deployment has them and
+		// the shared secret is readable. Without them we pass no `rtcConfig` at
+		// all, so LiveKit's own default applies.
+		...(token.iceServers && token.iceServers.length > 0
+			? { rtcConfig: { iceServers: token.iceServers } }
+			: {}),
+	})
 	await room.connect(token.url, token.token)
 	await room.localParticipant.setCameraEnabled(true)
 	await room.localParticipant.setMicrophoneEnabled(true)

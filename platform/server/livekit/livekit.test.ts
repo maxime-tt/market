@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { finalizeEvent } from 'nostr-tools/pure'
 import { hexToBytes } from 'nostr-tools/utils'
 import { liveKitConfigFromEnv } from './config'
@@ -159,5 +162,70 @@ describe('buildLiveKitRoutes', () => {
 			request('/api/livekit/token', { auction: COORDINATE, event: authEvent({ secret: OTHER_SECRET }) }),
 		)
 		expect(response.status).toBe(403)
+	})
+})
+
+describe('buildLiveKitRoutes > TURN', () => {
+	const egress = {
+		start: async (room: string) => ({ egressId: 'EG_1', room, startedAt: 1 }),
+		stop: async (egressId: string) => ({ egressId, room: '', startedAt: 1 }),
+		list: async () => [],
+	}
+	const dirs: string[] = []
+	const tokenRouteFor = (turn: Parameters<typeof buildLiveKitRoutes>[0]['turn']) => {
+		// No `now` override: the NIP-98 auth event is signed with the real clock,
+		// so a frozen clock would fail the auth freshness window instead of the
+		// thing under test.
+		const routes = buildLiveKitRoutes({ config: CONFIG, egress, turn })
+		return routes['/api/livekit/token'] as { POST: (request: Request) => Promise<Response> }
+	}
+	const withSecret = (contents: string): string => {
+		const dir = mkdtempSync(join(tmpdir(), 'lk-turn-'))
+		dirs.push(dir)
+		const path = join(dir, 'turn.secret')
+		writeFileSync(path, contents, { mode: 0o600 })
+		return path
+	}
+
+	afterEach(() => {
+		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+	})
+
+	test('omits iceServers entirely when TURN is not configured', async () => {
+		const response = await tokenRouteFor(null).POST(request('/api/livekit/token', { auction: COORDINATE, event: authEvent() }))
+		expect(response.status).toBe(200)
+		const body = (await response.json()) as Record<string, unknown>
+		expect('iceServers' in body).toBe(false)
+	})
+
+	test('hands the seller minted relays when TURN is configured', async () => {
+		const turn = { urls: ['turn:turn.example.org:3478?transport=udp'], secretFile: withSecret('testsecret\n') }
+		const response = await tokenRouteFor(turn).POST(request('/api/livekit/token', { auction: COORDINATE, event: authEvent() }))
+		expect(response.status).toBe(200)
+		const body = (await response.json()) as { iceServers?: { urls: string[]; username: string; credential: string }[] }
+		expect(body.iceServers).toHaveLength(1)
+		expect(body.iceServers![0]!.urls).toEqual(['turn:turn.example.org:3478?transport=udp'])
+		// `<expiry>:<opaque name>` — the expiry is now + the one-hour TTL, and the
+		// name is the seller's pubkey truncated so it stays readable in coturn logs.
+		const [expiry, name] = body.iceServers![0]!.username.split(':')
+		expect(name).toBe(SELLER.slice(0, 12))
+		expect(Number(expiry) - Math.floor(Date.now() / 1000)).toBeGreaterThan(3300)
+		expect(Number(expiry) - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(3600)
+		expect(body.iceServers![0]!.credential.length).toBeGreaterThan(0)
+	})
+
+	test('the secret itself never appears in the response', async () => {
+		const turn = { urls: ['turn:t.example.org:3478'], secretFile: withSecret('testsecret\n') }
+		const response = await tokenRouteFor(turn).POST(request('/api/livekit/token', { auction: COORDINATE, event: authEvent() }))
+		const raw = await response.text()
+		expect(raw.includes('testsecret')).toBe(false)
+	})
+
+	test('an unreadable secret yields no iceServers rather than an unauthenticated relay', async () => {
+		const turn = { urls: ['turn:t.example.org:3478'], secretFile: '/nonexistent/turn.secret' }
+		const response = await tokenRouteFor(turn).POST(request('/api/livekit/token', { auction: COORDINATE, event: authEvent() }))
+		expect(response.status).toBe(200)
+		const body = (await response.json()) as Record<string, unknown>
+		expect('iceServers' in body).toBe(false)
 	})
 })

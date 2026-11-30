@@ -21,10 +21,13 @@ import { liveKitConfigFromEnv, type LiveKitConfig } from './config'
 import { parseAuctionCoordinate, verifyLiveKitAuth, type AuctionCoordinate } from './auth'
 import { createLiveKitEgressClient, roomNameForAuction, type LiveKitEgressClient } from './egress'
 import { sellerGrant, signLiveKitToken } from './token'
+import { sellerTurnCredentials, turnConfigFromEnv, type TurnConfig } from './turn'
 
 export interface LiveKitRoutesDeps {
 	config?: LiveKitConfig | null
 	egress?: LiveKitEgressClient
+	/** TURN for sellers behind a NAT; `null` disables it, `undefined` reads the env. */
+	turn?: TurnConfig | null
 	now?: () => number
 }
 
@@ -71,6 +74,7 @@ export function buildLiveKitRoutes(deps: LiveKitRoutesDeps = {}): BunRoutes {
 	const config = deps.config === undefined ? liveKitConfigFromEnv() : deps.config
 	if (config === null) return {}
 	const egress = deps.egress ?? createLiveKitEgressClient(config)
+	const turn = deps.turn === undefined ? turnConfigFromEnv() : deps.turn
 	const now = deps.now ?? (() => Math.floor(Date.now() / 1000))
 	if (!existsSync(config.hlsDir)) mkdirSync(config.hlsDir, { recursive: true })
 
@@ -123,7 +127,30 @@ export function buildLiveKitRoutes(deps: LiveKitRoutesDeps = {}): BunRoutes {
 					ttlSeconds: 600,
 					now: now(),
 				})
-				return json({ url: config.url, token, room: auth.room, identity: auth.auction.seller })
+				// TURN is best-effort: without a usable secret the seller keeps the
+				// LiveKit default ICE servers and a LAN publisher still works. The
+				// response shape does not change, `iceServers` is simply absent.
+				const turnCredentials = sellerTurnCredentials(turn, {
+					name: auth.auction.seller.slice(0, 12),
+					now: now(),
+				})
+				return json({
+					url: config.url,
+					token,
+					room: auth.room,
+					identity: auth.auction.seller,
+					...(turnCredentials === null
+						? {}
+						: {
+								iceServers: [
+									{
+										urls: turnCredentials.urls,
+										username: turnCredentials.username,
+										credential: turnCredentials.credential,
+									},
+								],
+							}),
+				})
 			},
 		},
 
