@@ -65,23 +65,26 @@ Two more things came up:
    address to it (ADR-0046 `replacesBuiltIn`), and Hide gives the built-in
    back. The setup wizard is only shown for a new page with no layout.
 4. **One layout library: "Start from".** New page, and "Start from…" in the
-   editor, open one library with three groups:
-   - Starters: the six templates (blank, link-in-bio, shop, showcase,
-     magazine, zine).
+   editor, open one library. It only holds layouts that are on this
+   instance; nothing is fetched from other sites. It has three sources:
+   - Templates: the page templates that ship with Plebeian, starting with
+     the six starters (blank, link-in-bio, shop, showcase, magazine, zine).
    - Site pages: the default layout of each built-in page.
    - Team pages: every page published by someone on the team (app key,
      owner, admins), newest first.
-     Picking one copies its blocks into your draft. It never changes the
-     page it came from.
-5. **Any layout works with any theme.** Blocks only read theme tokens,
+     Picking one copies its blocks into your draft to edit and make your own.
+     It never changes the page it came from. Blank is always there for
+     starting from scratch.
+5. **Templates are sorted by page type.** Every template has a type: Home,
+   About, Shop, Auctions, Community, FAQs, Posts, Links. The library filters by
+   type, so it can grow into several About pages, several Community layouts,
+   several Auction pages and so on. New templates are added in code, with a
+   preview, and ship with a release.
+6. **Any layout works with any theme.** Blocks only read theme tokens,
    so a layout is shown in the site's current theme, not the theme it was
    made with. The library previews each layout in the current theme. The
-   theme picker stays separate. A starter's `defaultThemeId` is only used
+   theme picker stays separate. A template's `defaultThemeId` is only used
    when the site has no theme yet.
-6. **Later: start from another Plebeian site.** Paste a site address or
-   a page's `naddr`. The editor fetches that page's layout from the relays and
-   copies it into your draft, credited to its author. This is not part of
-   the first build.
 
 ## Consequences
 
@@ -97,13 +100,16 @@ Two more things came up:
 - Moving the screens into blocks is the large part of the work. It is done
   one page at a time, and each page is checked against a screenshot of today's
   screen before its default layout replaces the hand-coded one.
-- A layout copied from a teammate or another site is a copy. Later changes to
+- A layout copied from a template or a teammate is a copy. Later changes to
   the original do not flow into it.
+- Today's templates move from `storefrontTemplates.ts` into a typed template
+  list. Link-in-bio is typed Links; the other five are typed Home.
 
-## Open questions
+## Proposed answers to open questions
 
-- Should a whole-screen block be allowed more than once on a page, or once only?
-- Should "Team pages" in the library include pages that are hidden or not yet
-  published, or only live ones?
-- Who is credited when a layout is copied from another site: the author only,
-  or the author plus a link to the original page?
+- A whole-screen block can be used once per page. Two product browsers on
+  one page would fight over the same search box and page URL.
+- Team pages in the library are live (published and shown) pages only.
+  Drafts stay private to their author.
+- Nothing is copied from outside the instance, so there is no cross-site
+  credit to decide. A copied team page records which page it started from.
