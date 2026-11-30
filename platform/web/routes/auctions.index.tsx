@@ -1,5 +1,6 @@
 import { ArenaAuctionsListHost, type ArenaListSort } from '@platform/web/auctions/relay/ArenaAuctionsListHost'
 import { ArenaAuctionLotHost, useArenaLotRead } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
+import { FeaturedAuctionHost } from '@platform/web/auctions/relay/FeaturedAuctionHost'
 import { auctionHitsToCards, isAuctionIndexEnabled, useAuctionIndexRead } from '@platform/web/auctions/relay/arenaIndexRead'
 import { uiActions } from '@platform/web/app/uiStore'
 import { authStore } from '@platform/web/auth/authStore'
@@ -24,11 +25,13 @@ import { useEffect, useReducer, useState } from 'react'
  * surfaced to the browser as the `auctionsSearch` block of `/api/config`), the
  * **grid** is projected from the index's summary frame
  * (`platform/web/auctions/relay/arenaIndexRead.ts`) and paints on the index's
- * answer. The relay read stays mounted for what the index cannot serve: the
- * **featured lot** panel below the grid needs the lot's bids, chain state and
- * verdicts, which the index carries only as aggregates — so it keeps reading the
- * lot from relays. With the provider off, both the grid and the featured panel
- * come from the relay read, exactly as before.
+ * answer. The index frame carries only aggregates, so the **featured lot** panel
+ * below the grid still reads relays — but for **its own lot**, not the whole
+ * arena: it opens a lot-scoped live read (`FeaturedAuctionHost`), the same fast
+ * path `/auctions/<d>` uses, and the route's whole-arena read is not dialled at
+ * all (`useArenaLotRead({ …, enabled: !indexEnabled })`). With the provider off,
+ * both the grid and the featured panel come from the route's relay read, exactly
+ * as before.
  */
 export const Route = createFileRoute('/auctions/')({
 	component: AuctionsRoute,
@@ -38,15 +41,18 @@ function AuctionsRoute() {
 	// Reopenable read: a bid placed on the featured lot bumps the key so the
 	// page shows it once a relay serves it.
 	const [refreshKey, bumpRefresh] = useReducer((key: number) => key + 1, 0)
-	// The whole arena (`d: null`): the index lists every lot, so it must not ask
-	// for one lot's filters.
-	const read = useArenaLotRead({ d: null, seller: null, refreshKey })
 	// The lots index, when the host selected it. The hook is called
 	// unconditionally (rules of hooks) and dials nothing while the provider is
 	// `local`; `indexCards` below is `undefined` then, which is what tells the host
 	// to keep the relay read.
 	const indexEnabled = isAuctionIndexEnabled()
 	const indexRead = useAuctionIndexRead()
+	// The whole arena (`d: null`): the index lists every lot, so it must not ask
+	// for one lot's filters. When the index is the grid's source this read is
+	// **not dialled** — the grid comes from the index frame, and the featured
+	// panel opens its own lot-scoped read (`FeaturedAuctionHost`), so nothing on
+	// the page renders this read.
+	const read = useArenaLotRead({ d: null, seller: null, refreshKey, enabled: !indexEnabled })
 	const { isAuthenticated } = useStore(authStore)
 	const [sort, setSort] = useState<ArenaListSort>('newest')
 	const [hideEnded, setHideEnded] = useState(false)
@@ -87,17 +93,23 @@ function AuctionsRoute() {
 				setHideEnded(false)
 			}}
 			onCreate={handleCreateAuction}
-			renderFeatured={(card) => (
-				<ArenaAuctionLotHost
-					d={card.d}
-					seller={card.seller}
-					now={now}
-					read={read}
-					onPublished={() => bumpRefresh()}
-					onRefresh={() => bumpRefresh()}
-					backHref={null}
-				/>
-			)}
+			renderFeatured={(card) =>
+				indexEnabled ? (
+					// The index is the grid's source; the featured panel opens its own
+					// lot-scoped read so it does not wait on the whole-arena firehose.
+					<FeaturedAuctionHost card={card} now={now} />
+				) : (
+					<ArenaAuctionLotHost
+						d={card.d}
+						seller={card.seller}
+						now={now}
+						read={read}
+						onPublished={() => bumpRefresh()}
+						onRefresh={() => bumpRefresh()}
+						backHref={null}
+					/>
+				)
+			}
 		/>
 	)
 }

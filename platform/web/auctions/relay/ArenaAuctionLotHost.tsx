@@ -101,9 +101,18 @@ const EMPTY_READ: ArenaSurfacesReadState = {
  * key could watch a just-published bid never appear, and one that restarted its
  * read on every bump would show "Reading the auction from relays…" for as long as
  * the new REQ took.
+ *
+ * `enabled: false` skips the read altogether and leaves the state at its empty
+ * (`loading`) value — for the index route, whose grid and featured lot are served
+ * by the lots index when the provider is on, so no relay is dialled for a
+ * whole-arena read nothing on the page renders. It mirrors `useArenaSurfacesRead`
+ * (`auctionSurfacesRead.ts:296-302`) so a caller keeps the hook call
+ * unconditional (rules of hooks) and passes the switch instead of the hook
+ * disappearing. Defaults to `true`: a caller that does not know about the index
+ * keeps the read, which is the default-off guarantee.
  */
 export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState {
-	const { d, seller, refreshKey } = init
+	const { d, seller, refreshKey, enabled = true } = init
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_READ)
 
 	// The relay set is the app's own query relays, read **live** from `ndkStore`
@@ -123,6 +132,7 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 	const readRef = useRef<{ lot: string; accumulator: ArenaSurfacesReadAccumulator } | null>(null)
 
 	useEffect(() => {
+		if (!enabled) return
 		const lot = `${d ?? ''}|${seller ?? ''}`
 		if (readRef.current?.lot !== lot) readRef.current = { lot, accumulator: createArenaSurfacesReadAccumulator() }
 		const accumulator = readRef.current.accumulator
@@ -180,8 +190,9 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 		}
 		// `relays` is memoized (stable); `relaysKey` re-subscribes if the set
 		// itself changes; `refreshKey` is the deliberate reopen; the lot identity
-		// decides which filters are asked for.
-	}, [relays, relaysKey, refreshKey, d, seller])
+		// decides which filters are asked for; `enabled` is the index switch that
+		// turns the whole read off without a conditional hook call.
+	}, [enabled, relays, relaysKey, refreshKey, d, seller])
 
 	return state
 }
@@ -238,6 +249,13 @@ export interface ArenaLotReadInit {
 	seller: string | null
 	/** Bumped to reopen the read: a published bid, or the page's retry. */
 	refreshKey: number
+	/**
+	 * Whether to open the read at all. `false` dials nothing and leaves the state
+	 * at its empty (`loading`) value — for the index route when the lots index is
+	 * already the source, so a whole-arena read nothing renders is not paid for.
+	 * Defaults to `true`.
+	 */
+	enabled?: boolean
 }
 
 export interface ArenaAuctionLotHostProps {
