@@ -1,5 +1,5 @@
 /**
- * The seller's live-stream control for one auction lot (ADR-0060).
+ * The seller's live-stream control for one auction lot (ADR-0063).
  *
  * It is the only place in the app that publishes camera and microphone. The
  * media goes to LiveKit, never to a relay; the auction event is untouched. The

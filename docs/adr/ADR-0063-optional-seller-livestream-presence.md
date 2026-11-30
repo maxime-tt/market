@@ -1,4 +1,4 @@
-# ADR-0060 — Optional seller livestream: presence on the protocol, media in the app
+# ADR-0063 — Optional seller livestream: presence on the protocol, media in the app
 
 - **Status:** Accepted (branch `d7s2/auction-live`; the reference implementation is deployed on
   `market-e2e.playday.it`). Wire contract: `notes/CONTRACT-live-presence-2026-11-29.md`.

@@ -1,5 +1,5 @@
 /**
- * The lot page's read of the seller's live-stream presence (ADR-0060).
+ * The lot page's read of the seller's live-stream presence (ADR-0063).
  *
  * This is the protocol half of the two facts the lot page needs. It asks the
  * relays for the seller's kind-30311 activity at this lot, author-checks it and

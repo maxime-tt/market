@@ -1,6 +1,6 @@
 # Wire contract — seller live-stream presence (kind 30311)
 
-Companion to `docs/adr/ADR-0060-optional-seller-livestream-presence.md`.
+Companion to `docs/adr/ADR-0063-optional-seller-livestream-presence.md`.
 This document is the normative shape; the ADR carries the reasoning. Code:
 `sdk/core/nostr/live-presence.ts` (parse, author check, derivation),
 `platform/web/auctions/live/livePresence.ts` (publish/read),

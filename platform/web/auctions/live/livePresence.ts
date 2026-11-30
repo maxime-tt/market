@@ -1,6 +1,6 @@
 /**
  * The web host's read/write bindings for the seller's live-stream presence
- * (ADR-0060, `sdk/core/nostr/live-presence.ts`).
+ * (ADR-0063, `sdk/core/nostr/live-presence.ts`).
  *
  * Publishing is the seller's own signed kind-30311 event on the relays the
  * auction read reads — the same set the create was offered to, so a viewer who

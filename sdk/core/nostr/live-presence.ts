@@ -1,6 +1,6 @@
 /**
  * The seller's live-stream **presence** series — a second kind-30311 activity at
- * the same auction, authored by the seller (ADR-0060).
+ * the same auction, authored by the seller (ADR-0063).
  *
  * The auction's own live activity (the CVM series, `auction:<sha12>`) already
  * exists and means "this lot is inside its window". This module adds the
