@@ -3,7 +3,7 @@
  *
  * Plugins add features to a Plebeian site; apps are complete programs of their
  * own. Until listings are published on Nostr, this hand-kept list is the
- * catalogue, and it stays honest: only Security Audit is a real plugin, other
+ * catalogue, and it stays honest: only Security Audit and Tip Jar are real plugins, other
  * plugins are ideas the community is asked to build, and no install counts,
  * reviews or reproductions are shown that have not happened.
  */
@@ -35,7 +35,7 @@ export interface WorkshopItem {
 	/** Public code link, when the code is public. */
 	code?: string
 	/** For plugins built into this site: the admin page that runs it. */
-	adminPath?: '/admin/security'
+	adminPath?: '/admin/security' | '/admin/tip-jar'
 	runtimes?: string[]
 	permissions?: WorkshopPermission[]
 	essential?: boolean
@@ -90,6 +90,45 @@ export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 			{ label: 'Change anything on its own', detail: 'Never. Every fix waits for you.', scope: 'Not allowed', risk: 'low' },
 		],
 		essential: true,
+		price: 'free',
+	},
+	{
+		id: 'plebeian.tip-jar',
+		kind: 'plugin',
+		status: 'available',
+		name: 'Tip Jar',
+		by: '@chiefmonkeyart',
+		category: 'Payments',
+		tagline: 'A public /tip page. Tippers see what their sats built, and their name goes into the code.',
+		description: [
+			'Adds a public tip page to your site. Anyone can tip by Lightning zap or onchain Bitcoin, to a dedicated tip wallet kept apart from your shop and auction wallets.',
+			'You log what each batch of sats paid for: the fix or feature, and its pull request. Tips are spent oldest first, so every tipper can see exactly which work their sats fuelled, and their @handle goes into the commit and FUELLED_BY.md.',
+		],
+		colour: 'linear-gradient(135deg,#ff3eb5,#c6ff3d)',
+		version: '0.1.0',
+		adminPath: '/admin/tip-jar',
+		runtimes: ['Server', 'Dashboard', 'Public page'],
+		permissions: [
+			{
+				label: 'Add a public /tip page',
+				detail: 'Anyone can see the tips, the spends and the supporter list.',
+				scope: 'Website',
+				risk: 'low',
+			},
+			{
+				label: 'Read zap receipts for the tip wallet',
+				detail: "Public Nostr events; the page checks each one's signature and amount.",
+				scope: 'Relays',
+				risk: 'low',
+			},
+			{
+				label: 'Hand out onchain addresses',
+				detail: 'Only from a public key (zpub) your operator sets on the server. It can receive, never spend.',
+				scope: 'Server',
+				risk: 'low',
+			},
+			{ label: 'Move any sats', detail: 'Never. Spending stays in your own wallet.', scope: 'Not allowed', risk: 'low' },
+		],
 		price: 'free',
 	},
 	...(

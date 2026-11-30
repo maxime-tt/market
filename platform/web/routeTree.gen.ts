@@ -36,6 +36,8 @@ import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProfileProfileIdRouteImport } from './routes/profile.$profileId'
 import { Route as SearchProductsRouteImport } from './routes/search.products'
+import { Route as TipIndexRouteImport } from './routes/tip.index'
+import { Route as TipSplatRouteImport } from './routes/tip.$'
 import { Route as AdminLayoutAdminIndexRouteImport } from './routes/_admin-layout/admin/index'
 import { Route as AdminLayoutAdminAppMiscelleneousRouteImport } from './routes/_admin-layout/admin/app-miscelleneous'
 import { Route as AdminLayoutAdminBlacklistsRouteImport } from './routes/_admin-layout/admin/blacklists'
@@ -47,6 +49,7 @@ import { Route as AdminLayoutAdminRelaysRouteImport } from './routes/_admin-layo
 import { Route as AdminLayoutAdminRoutesRouteImport } from './routes/_admin-layout/admin/routes'
 import { Route as AdminLayoutAdminSecurityRouteImport } from './routes/_admin-layout/admin/security'
 import { Route as AdminLayoutAdminTeamRouteImport } from './routes/_admin-layout/admin/team'
+import { Route as AdminLayoutAdminTipJarRouteImport } from './routes/_admin-layout/admin/tip-jar'
 import { Route as DashboardLayoutDashboardIndexRouteImport } from './routes/_dashboard-layout/dashboard/index'
 import { Route as DashboardLayoutDashboardAboutRouteImport } from './routes/_dashboard-layout/dashboard/about'
 import { Route as DashboardLayoutDashboardMessagesRouteImport } from './routes/_dashboard-layout/dashboard/messages'
@@ -237,6 +240,16 @@ const SearchProductsRoute = SearchProductsRouteImport.update({
   path: '/search/products',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TipIndexRoute = TipIndexRouteImport.update({
+  id: '/tip/',
+  path: '/tip/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TipSplatRoute = TipSplatRouteImport.update({
+  id: '/tip/$',
+  path: '/tip/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminLayoutAdminIndexRoute = AdminLayoutAdminIndexRouteImport.update({
   id: '/admin/',
   path: '/admin/',
@@ -294,6 +307,11 @@ const AdminLayoutAdminSecurityRoute =
 const AdminLayoutAdminTeamRoute = AdminLayoutAdminTeamRouteImport.update({
   id: '/admin/team',
   path: '/admin/team',
+  getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminTipJarRoute = AdminLayoutAdminTipJarRouteImport.update({
+  id: '/admin/tip-jar',
+  path: '/admin/tip-jar',
   getParentRoute: () => AdminLayoutRoute,
 } as any)
 const DashboardLayoutDashboardIndexRoute =
@@ -651,11 +669,13 @@ export interface FileRoutesByFullPath {
   '/posts/$postId': typeof PostsPostIdRoute
   '/profile/$profileId': typeof ProfileProfileIdRoute
   '/search/products': typeof SearchProductsRoute
+  '/tip/$': typeof TipSplatRoute
   '/auctions/': typeof AuctionsIndexRoute
   '/community/': typeof CommunityIndexRoute
   '/nostr/': typeof NostrIndexRoute
   '/posts/': typeof PostsIndexRoute
   '/products/': typeof ProductsIndexRoute
+  '/tip/': typeof TipIndexRoute
   '/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
   '/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
   '/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
@@ -666,6 +686,7 @@ export interface FileRoutesByFullPath {
   '/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
   '/admin/security': typeof AdminLayoutAdminSecurityRoute
   '/admin/team': typeof AdminLayoutAdminTeamRoute
+  '/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
   '/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
   '/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
   '/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
@@ -745,11 +766,13 @@ export interface FileRoutesByTo {
   '/posts/$postId': typeof PostsPostIdRoute
   '/profile/$profileId': typeof ProfileProfileIdRoute
   '/search/products': typeof SearchProductsRoute
+  '/tip/$': typeof TipSplatRoute
   '/auctions': typeof AuctionsIndexRoute
   '/community': typeof CommunityIndexRoute
   '/nostr': typeof NostrIndexRoute
   '/posts': typeof PostsIndexRoute
   '/products': typeof ProductsIndexRoute
+  '/tip': typeof TipIndexRoute
   '/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
   '/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
   '/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
@@ -760,6 +783,7 @@ export interface FileRoutesByTo {
   '/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
   '/admin/security': typeof AdminLayoutAdminSecurityRoute
   '/admin/team': typeof AdminLayoutAdminTeamRoute
+  '/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
   '/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
   '/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
   '/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
@@ -842,11 +866,13 @@ export interface FileRoutesById {
   '/posts/$postId': typeof PostsPostIdRoute
   '/profile/$profileId': typeof ProfileProfileIdRoute
   '/search/products': typeof SearchProductsRoute
+  '/tip/$': typeof TipSplatRoute
   '/auctions/': typeof AuctionsIndexRoute
   '/community/': typeof CommunityIndexRoute
   '/nostr/': typeof NostrIndexRoute
   '/posts/': typeof PostsIndexRoute
   '/products/': typeof ProductsIndexRoute
+  '/tip/': typeof TipIndexRoute
   '/_admin-layout/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
   '/_admin-layout/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
   '/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
@@ -857,6 +883,7 @@ export interface FileRoutesById {
   '/_admin-layout/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
   '/_admin-layout/admin/security': typeof AdminLayoutAdminSecurityRoute
   '/_admin-layout/admin/team': typeof AdminLayoutAdminTeamRoute
+  '/_admin-layout/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
   '/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
   '/_dashboard-layout/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
   '/_dashboard-layout/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
@@ -938,11 +965,13 @@ export interface FileRouteTypes {
     | '/posts/$postId'
     | '/profile/$profileId'
     | '/search/products'
+    | '/tip/$'
     | '/auctions/'
     | '/community/'
     | '/nostr/'
     | '/posts/'
     | '/products/'
+    | '/tip/'
     | '/admin/app-miscelleneous'
     | '/admin/blacklists'
     | '/admin/featured-items'
@@ -953,6 +982,7 @@ export interface FileRouteTypes {
     | '/admin/routes'
     | '/admin/security'
     | '/admin/team'
+    | '/admin/tip-jar'
     | '/dashboard/about'
     | '/dashboard/messages'
     | '/dashboard/notifications'
@@ -1032,11 +1062,13 @@ export interface FileRouteTypes {
     | '/posts/$postId'
     | '/profile/$profileId'
     | '/search/products'
+    | '/tip/$'
     | '/auctions'
     | '/community'
     | '/nostr'
     | '/posts'
     | '/products'
+    | '/tip'
     | '/admin/app-miscelleneous'
     | '/admin/blacklists'
     | '/admin/featured-items'
@@ -1047,6 +1079,7 @@ export interface FileRouteTypes {
     | '/admin/routes'
     | '/admin/security'
     | '/admin/team'
+    | '/admin/tip-jar'
     | '/dashboard/about'
     | '/dashboard/messages'
     | '/dashboard/notifications'
@@ -1128,11 +1161,13 @@ export interface FileRouteTypes {
     | '/posts/$postId'
     | '/profile/$profileId'
     | '/search/products'
+    | '/tip/$'
     | '/auctions/'
     | '/community/'
     | '/nostr/'
     | '/posts/'
     | '/products/'
+    | '/tip/'
     | '/_admin-layout/admin/app-miscelleneous'
     | '/_admin-layout/admin/blacklists'
     | '/_admin-layout/admin/featured-items'
@@ -1143,6 +1178,7 @@ export interface FileRouteTypes {
     | '/_admin-layout/admin/routes'
     | '/_admin-layout/admin/security'
     | '/_admin-layout/admin/team'
+    | '/_admin-layout/admin/tip-jar'
     | '/_dashboard-layout/dashboard/about'
     | '/_dashboard-layout/dashboard/messages'
     | '/_dashboard-layout/dashboard/notifications'
@@ -1224,11 +1260,13 @@ export interface RootRouteChildren {
   PostsPostIdRoute: typeof PostsPostIdRoute
   ProfileProfileIdRoute: typeof ProfileProfileIdRoute
   SearchProductsRoute: typeof SearchProductsRoute
+  TipSplatRoute: typeof TipSplatRoute
   AuctionsIndexRoute: typeof AuctionsIndexRoute
   CommunityIndexRoute: typeof CommunityIndexRoute
   NostrIndexRoute: typeof NostrIndexRoute
   PostsIndexRoute: typeof PostsIndexRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
+  TipIndexRoute: typeof TipIndexRoute
   ProductsCategorySlugRoute: typeof ProductsCategorySlugRoute
   ProductsCategoryIndexRoute: typeof ProductsCategoryIndexRoute
 }
@@ -1424,6 +1462,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SearchProductsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tip/': {
+      id: '/tip/'
+      path: '/tip'
+      fullPath: '/tip/'
+      preLoaderRoute: typeof TipIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tip/$': {
+      id: '/tip/$'
+      path: '/tip/$'
+      fullPath: '/tip/$'
+      preLoaderRoute: typeof TipSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_admin-layout/admin/': {
       id: '/_admin-layout/admin/'
       path: '/admin'
@@ -1499,6 +1551,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/team'
       fullPath: '/admin/team'
       preLoaderRoute: typeof AdminLayoutAdminTeamRouteImport
+      parentRoute: typeof AdminLayoutRoute
+    }
+    '/_admin-layout/admin/tip-jar': {
+      id: '/_admin-layout/admin/tip-jar'
+      path: '/admin/tip-jar'
+      fullPath: '/admin/tip-jar'
+      preLoaderRoute: typeof AdminLayoutAdminTipJarRouteImport
       parentRoute: typeof AdminLayoutRoute
     }
     '/_dashboard-layout/dashboard/': {
@@ -1936,6 +1995,7 @@ interface AdminLayoutRouteChildren {
   AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
   AdminLayoutAdminSecurityRoute: typeof AdminLayoutAdminSecurityRoute
   AdminLayoutAdminTeamRoute: typeof AdminLayoutAdminTeamRoute
+  AdminLayoutAdminTipJarRoute: typeof AdminLayoutAdminTipJarRoute
   AdminLayoutAdminIndexRoute: typeof AdminLayoutAdminIndexRoute
 }
 
@@ -1950,6 +2010,7 @@ const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
   AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
   AdminLayoutAdminSecurityRoute: AdminLayoutAdminSecurityRoute,
   AdminLayoutAdminTeamRoute: AdminLayoutAdminTeamRoute,
+  AdminLayoutAdminTipJarRoute: AdminLayoutAdminTipJarRoute,
   AdminLayoutAdminIndexRoute: AdminLayoutAdminIndexRoute,
 }
 
@@ -2236,11 +2297,13 @@ const rootRouteChildren: RootRouteChildren = {
   PostsPostIdRoute: PostsPostIdRoute,
   ProfileProfileIdRoute: ProfileProfileIdRoute,
   SearchProductsRoute: SearchProductsRoute,
+  TipSplatRoute: TipSplatRoute,
   AuctionsIndexRoute: AuctionsIndexRoute,
   CommunityIndexRoute: CommunityIndexRoute,
   NostrIndexRoute: NostrIndexRoute,
   PostsIndexRoute: PostsIndexRoute,
   ProductsIndexRoute: ProductsIndexRoute,
+  TipIndexRoute: TipIndexRoute,
   ProductsCategorySlugRoute: ProductsCategorySlugRoute,
   ProductsCategoryIndexRoute: ProductsCategoryIndexRoute,
 }

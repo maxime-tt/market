@@ -3,6 +3,7 @@ import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
 import { buildSecurityAuditRoutes } from './http/securityAudit'
+import { buildTipJarRoutes } from './http/tipJar'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
 import { seoRoutes, withCompiledInPageMeta } from './seo/routes'
@@ -350,6 +351,8 @@ export function buildServer({
 		...configRoutes,
 		// ADR-0060: admin-only Security Audit report, signed with NIP-98.
 		...buildSecurityAuditRoutes(),
+		// ADR-0062: Tip Jar onchain addresses; 404 until the plugin is added.
+		...buildTipJarRoutes(),
 		...zapPurchaseRoutes,
 		...nip05Routes,
 		...staticRoutes,
