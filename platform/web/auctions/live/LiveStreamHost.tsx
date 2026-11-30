@@ -73,6 +73,17 @@ export function LiveStreamHost({ auction, presence, view, enabled, status, onCha
 	const startedHere = useRef(false)
 	const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null)
 	const streamingUrlRef = useRef<string | null>(null)
+	/**
+	 * Whether the app's status read has *ever* confirmed this lot live.
+	 *
+	 * The status is polled, so it lags the seller's own click by up to a refresh
+	 * interval. Without this, the sync effect below would see `status.live ===
+	 * false` the instant the seller went live and reset the phase back to idle —
+	 * the control would flicker from "You are live" to "Go live" and a second
+	 * click would publish the camera twice. Only a status that was once live may
+	 * take the phase *away* from live.
+	 */
+	const sawLive = useRef(false)
 
 	const clearHeartbeat = () => {
 		if (heartbeatRef.current !== null) {
@@ -98,8 +109,14 @@ export function LiveStreamHost({ auction, presence, view, enabled, status, onCha
 	}
 
 	useEffect(() => {
-		if (status.live && phase === 'idle') setPhase('live')
-		if (!status.live && phase === 'live') setPhase('idle')
+		if (status.live) {
+			sawLive.current = true
+			if (phase !== 'live') setPhase('live')
+			return
+		}
+		// Only a status that was once live may end the local phase: a lagging
+		// first read must not undo the seller's own click.
+		if (phase === 'live' && sawLive.current) setPhase('idle')
 	}, [status.live, phase])
 
 	useEffect(() => {
@@ -179,6 +196,9 @@ export function LiveStreamHost({ auction, presence, view, enabled, status, onCha
 			roomRef.current = null
 			if (room) void room.disconnect()
 			startedHere.current = false
+			// The seller ended it deliberately; the next status read must not be
+			// able to read the old "live" back into the control.
+			sawLive.current = false
 			// Publish "not streaming" with the kept recording when there is one,
 			// so a viewer sees "Stream ended" rather than "never streamed".
 			try {
