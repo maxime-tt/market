@@ -50,3 +50,7 @@ immutable`, with `nosniff` and `default-src 'none'`.
   is abused.
 - The cache has no eviction yet. At about 30 KB per thumbnail, 10,000 images
   is about 300 MB.
+
+## Follow-up
+
+Small images ask for small widths: closing-soon thumbnails and collection fans 160, polaroids 480, seller avatars 96. This instance's own Blossom uploads are resized too (they are full-size originals); only relative URLs are left alone.

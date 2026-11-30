@@ -113,10 +113,13 @@ export function MagazineImage({
 	alt = '',
 	eager = false,
 	hideFrameOnError = false,
+	width,
 }: {
 	src: string | null | undefined
 	alt?: string
 	eager?: boolean
+	/** Width to resize to (ADR-0067); defaults to 1280 when eager, 640 otherwise. */
+	width?: number
 	/** Hide the image's wrapper when it fails to load (decorative fans, ADR-0029). */
 	hideFrameOnError?: boolean
 }) {
@@ -124,7 +127,7 @@ export function MagazineImage({
 	return (
 		<img
 			className="mz-img"
-			src={thumbnailSrc(src, eager ? 1280 : 640)}
+			src={thumbnailSrc(src, width ?? (eager ? 1280 : 640))}
 			alt={alt}
 			loading={eager ? 'eager' : 'lazy'}
 			decoding="async"
@@ -712,7 +715,7 @@ export function CollectionTiles({ collections }: { collections: MagazineCollecti
 					<span className="zn-fan" aria-hidden>
 						{collection.images.slice(0, 3).map((src, index) => (
 							<span key={index}>
-								<MagazineImage src={src} hideFrameOnError />
+								<MagazineImage src={src} hideFrameOnError width={160} />
 							</span>
 						))}
 					</span>
