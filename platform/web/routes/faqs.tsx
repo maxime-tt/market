@@ -1,10 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { FaqPageHost } from '@platform/web/faq/FaqPageHost'
+import { BuiltInFaqsPage } from '@platform/web/storefront/BuiltInLayoutPage'
 
 /**
- * `/faqs` — the FAQ page the footer links to. The route only assembles: the
- * host resolves the instance config and the `ui/faq` view renders the copy.
+ * `/faqs` — the FAQ page the footer links to. A built-in page made of blocks
+ * (ADR-0062): it renders its default layout, one FAQ list block, which mounts
+ * the same `FaqPageHost` the route used to mount directly.
  */
 export const Route = createFileRoute('/faqs')({
-	component: FaqPageHost,
+	component: BuiltInFaqsPage,
 })

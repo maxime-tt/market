@@ -81,6 +81,8 @@ export interface StorefrontDataSlots {
 	CategorySection?: (props: CategorySectionBlockProps) => ReactNode
 	AuctionBento?: (props: AuctionBentoBlockProps) => ReactNode
 	ClosingPicks?: (props: ClosingPicksBlockProps) => ReactNode
+	/** Whole-screen blocks (ADR-0062) carry no props the host needs; it renders the whole screen. */
+	FaqList?: () => ReactNode
 }
 
 /**
@@ -260,6 +262,8 @@ export function StorefrontBlockView({ block, slots }: { block: StorefrontBlock; 
 					auctionHref={(coordinate) => `/auctions/${encodeURIComponent(coordinate.split(':').slice(2).join(':'))}`}
 				/>
 			)
+		case 'FaqList':
+			return slots?.FaqList ? slots.FaqList() : <WholeScreenPlaceholder label="FAQ list" />
 		default: {
 			// Unreachable while the switch matches the union. The assignment
 			// makes that a compile-time guarantee; the `null` keeps a page that
@@ -269,6 +273,15 @@ export function StorefrontBlockView({ block, slots }: { block: StorefrontBlock; 
 			return null
 		}
 	}
+}
+
+/** A whole-screen block whose host supplied no slot: say what goes here, never a blank gap. */
+function WholeScreenPlaceholder({ label }: { label: string }) {
+	return (
+		<div className="mx-auto my-6 max-w-5xl rounded-lg border border-dashed border-border px-4 py-10 text-center text-muted-foreground text-sm">
+			{label}
+		</div>
+	)
 }
 
 export interface StorefrontRendererProps {
