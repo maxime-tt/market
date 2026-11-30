@@ -1,17 +1,26 @@
 /**
  * The lot's live-stream surface, driven by the seller's presence view
- * (ADR-0060). Presentational only: it takes the derived view and the URLs the
+ * (ADR-0063). Presentational only: it takes the derived view and the URLs the
  * host resolved, and renders the state the protocol says is true.
  *
  * Freeze-on-drop: once a picture has played, the player stays mounted when the
- * heartbeat goes stale, so the last frame stays on screen behind a banner. The
+ * stream goes away, so the last frame stays on screen behind a banner. The
  * alternative — unmounting — replaces a dropped stream with a black rectangle,
  * which reads as "the page broke" rather than "the seller went away".
+ *
+ * Keeping that promise needs a **sticky source**. The server reports `hlsUrl`
+ * only while Egress is running, so the moment the stream ends the URL becomes
+ * null; binding the player to it unmounted the video exactly when the last
+ * frame was wanted. The last URL a picture actually played from is remembered
+ * for the live/offline states. A recording is a different source and is not
+ * sticky — it either exists or it does not.
  *
  * This component must never claim more than it knows. `live` is a claim by the
  * seller; `connecting` and `dropped` are the app's answer about the media. A
  * stale heartbeat is shown as "offline", never as "ended": the auction is still
- * running.
+ * running. And a drop is only described as "the picture never arrived" when no
+ * picture ever did — once one has played, the banner says the frame is frozen,
+ * because that is what the viewer is looking at.
  */
 
 import { useEffect, useState } from 'react'
@@ -58,6 +67,16 @@ export function LiveStreamSlot({ view, hlsUrl, recordingUrl, title, connecting =
 	// Sticky: a picture that has played stays mounted while the stream is merely
 	// offline, so the last frame can be frozen rather than replaced by black.
 	const [armed, setArmed] = useState(false)
+	/**
+	 * The last live URL a picture was mounted from. The server stops reporting
+	 * `hlsUrl` as soon as Egress ends, so without this the player unmounts on
+	 * the drop — the tear-down freeze-on-drop exists to prevent.
+	 */
+	const [lastLiveSrc, setLastLiveSrc] = useState<string | null>(null)
+
+	useEffect(() => {
+		if (hlsUrl !== null) setLastLiveSrc(hlsUrl)
+	}, [hlsUrl])
 
 	useEffect(() => {
 		if (view === 'live' && hlsUrl !== null) setArmed(true)
@@ -67,10 +86,18 @@ export function LiveStreamSlot({ view, hlsUrl, recordingUrl, title, connecting =
 	if (view === 'none') return null
 
 	const copy = COPY[view]
-	const playerSrc = view === 'recording' ? (recordingUrl ?? null) : hlsUrl
+	// A recording carries its own URL; only the live path is sticky.
+	const liveSrc = hlsUrl ?? (armed ? lastLiveSrc : null)
+	const playerSrc = view === 'recording' ? (recordingUrl ?? null) : liveSrc
 	const showPlayer = playerSrc !== null && (view === 'live' || view === 'offline' || view === 'recording') && (view !== 'live' || armed)
-	const frozen = view === 'offline'
+	// A drop after a picture has played is a freeze; a drop with no picture is
+	// an absence, and there is nothing to freeze.
+	const frozen = view === 'offline' || (dropped && armed)
 	const showBanner = view !== 'live' || connecting || dropped
+	const dropCopy = armed
+		? { label: 'The seller’s stream dropped', detail: 'The last frame is frozen; the auction is still running.' }
+		: { label: 'The seller’s stream dropped', detail: 'The picture never arrived. The auction is still running.' }
+	const banner = dropped ? dropCopy : copy
 
 	return (
 		<div className="arn-live-slot" data-testid="arena-live-slot" data-view={view} data-frozen={frozen ? 'true' : 'false'}>
@@ -93,8 +120,8 @@ export function LiveStreamSlot({ view, hlsUrl, recordingUrl, title, connecting =
 				<div className="arn-live-slot__banner" role="status">
 					<span className="arn-live-slot__dot" aria-hidden="true" />
 					<span>
-						<strong>{dropped ? 'The seller’s stream dropped' : copy.label}</strong>
-						<small>{dropped ? 'The picture never arrived. The auction is still running.' : copy.detail}</small>
+						<strong>{banner.label}</strong>
+						<small>{banner.detail}</small>
 					</span>
 				</div>
 			)}
