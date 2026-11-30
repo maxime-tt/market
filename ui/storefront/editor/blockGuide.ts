@@ -114,6 +114,10 @@ export const STOREFRONT_BLOCK_GUIDE: Record<StorefrontBlockType, StorefrontBlock
 		summary: 'Lists of products people have made',
 		help: 'The whole lists screen from /lists: the lists people have made, and your own. It can go on any page, once.',
 	},
+	WorkshopCatalogue: {
+		summary: 'Plugins and apps for your shop',
+		help: 'The whole Workshop screen from /workshop: plugins that add features to your shop, and apps made by the community. It can go on any page, once.',
+	},
 	ProductBrowser: {
 		summary: 'Every product, with categories and filters',
 		help: 'The whole browse screen from /products: category tiles, filters and every listing on the market. It can go on any page, once.',
@@ -139,7 +143,7 @@ export const STOREFRONT_BLOCK_GROUPS: { key: string; title: string; components: 
 	{
 		key: 'screens',
 		title: 'Whole screens',
-		components: ['ProductBrowser', 'FaqList', 'AuctionBoard', 'CommunityFeed', 'PostsFeed', 'ListsBrowser'],
+		components: ['ProductBrowser', 'FaqList', 'AuctionBoard', 'CommunityFeed', 'PostsFeed', 'ListsBrowser', 'WorkshopCatalogue'],
 	},
 ]
 

@@ -91,4 +91,17 @@ test.describe('built-in pages as layouts (ADR-0062)', () => {
 		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 		await expect(page.getByTestId('storefront-wizard')).toHaveCount(0)
 	})
+
+	test('/workshop renders its default layout', async ({ merchantPage: page }) => {
+		await page.goto('/workshop')
+		await expect(page.getByTestId('built-in-layout-workshop')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByRole('heading', { name: 'Workshop', level: 1 })).toBeVisible({ timeout: 20_000 })
+	})
+
+	test('Edit on Workshop opens its real layout, not the template wizard', async ({ merchantPage: page }) => {
+		await page.goto('/admin/pages/workshop')
+		await expect(page.getByTestId('built-in-layout-notice')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-wizard')).toHaveCount(0)
+	})
 })

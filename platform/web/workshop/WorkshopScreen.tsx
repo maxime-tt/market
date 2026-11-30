@@ -28,12 +28,15 @@ export function validateWorkshopSearch(search: Record<string, unknown>): Worksho
 }
 
 /**
- * `/workshop` — the plugin and app marketplace (ADR-0060). Built-in plugins come
+ * `/workshop` — the plugin and app marketplace (ADR-0060), and the Workshop
+ * catalogue block of the Workshop built-in page (ADR-0062). Built-in plugins come
  * from the catalog; community listings are signed Nostr events read from relays.
  */
 export function WorkshopScreen() {
-	const search = useSearch({ from: '/workshop' })
-	const navigate = useNavigate({ from: '/workshop' })
+	// Read and write the search of whichever page the screen is on: `/workshop`,
+	// or any page that holds the Workshop catalogue block (ADR-0062).
+	const search = validateWorkshopSearch(useSearch({ strict: false }) as Record<string, unknown>)
+	const navigate = useNavigate()
 	const site = useSitePlugins()
 	const queryClient = useQueryClient()
 	// A bounded read: the listing set is small, and the page re-reads on publish.
@@ -54,7 +57,7 @@ export function WorkshopScreen() {
 		<WorkshopPage
 			item={search.item}
 			view={search.view}
-			onNavigate={(next) => void navigate({ search: next })}
+			onNavigate={(next) => void navigate({ to: '.', search: next as never })}
 			site={site}
 			community={community}
 			onPublish={site.signedIn ? publish : undefined}

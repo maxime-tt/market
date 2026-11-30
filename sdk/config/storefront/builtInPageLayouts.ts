@@ -24,6 +24,7 @@ export const BUILT_IN_PAGE_LAYOUTS = {
 	community: [{ type: 'CommunityFeed', props: { id: 'built-in-community-community-feed' } }],
 	posts: [{ type: 'PostsFeed', props: { id: 'built-in-posts-posts-feed' } }],
 	lists: [{ type: 'ListsBrowser', props: { id: 'built-in-lists-lists-browser' } }],
+	workshop: [{ type: 'WorkshopCatalogue', props: { id: 'built-in-workshop-workshop-catalogue' } }],
 } as const satisfies Record<string, readonly StorefrontBlock[]>
 
 export type BuiltInLayoutName = keyof typeof BUILT_IN_PAGE_LAYOUTS
