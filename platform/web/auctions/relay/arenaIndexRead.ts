@@ -28,7 +28,8 @@
  *
  * `AuctionSummary` carries the aggregate the service built at ingest —
  * `coordinate`, `seller`, `title`, `imageUrl`, `startingBid`, `topBidTotal`,
- * `bidCount`, `admittedCount`, `endsAt` (the **committed** end), the
+ * `bidCount`, `admittedCount`, `createAdmitted` (the discovery gate, folded from
+ * kind-1449 `arena.createadmit.v1`), `endsAt` (the **committed** end), the
  * create-derived end, the verdict outcome and its count, and the relays the lot
  * was seen on. It does **not** carry per-bid rows, per-bidder positions, the
  * create-admission event itself, or a relay health answer. So the card this
@@ -46,8 +47,10 @@
  * The one gate the card does apply is the discovery rule every public surface
  * already applies (`followedAuctionViews` on the relay side): a coordinate the
  * chain has not admitted is not a discovery result. The index states that as
- * `admittedCount`, so a hit with `admittedCount <= 0` is dropped rather than
- * rendered as a lot nobody accepted.
+ * `createAdmitted` — the chain's own acceptance of the lot's **create** — so a
+ * hit whose lot is not create-admitted is dropped rather than rendered as a lot
+ * nobody accepted. (`admittedCount` is *bid* admission, a different fact, and is
+ * `0` for a normal open lot with no bids yet.)
  */
 
 import { auctionSearchQueryOptions, getAuctionSearchProvider } from '@platform/web/browse/auctionSearchQuery'
@@ -99,11 +102,13 @@ export function auctionHitD(hit: AuctionSummary): string {
 
 /**
  * One index hit → the list card model, or `null` for a lot discovery must not
- * show (`admittedCount <= 0`, the index's statement of the create-admission
- * gate every public surface applies).
+ * show — a lot the chain has not **create**-admitted (`createAdmitted`), the
+ * same discovery gate every public surface applies (`isFollowedAuction` /
+ * `followedAuctionViews` on the relay side). `admittedCount` is *bid* admission
+ * and is `0` for a normal open lot, so it must never be the gate.
  */
 export function auctionHitToCard(hit: AuctionSummary, now: number): ArenaAuctionCardModel | null {
-	if (hit.admittedCount <= 0) return null
+	if (!hit.createAdmitted) return null
 	// The countdown's end: the committed end the chain published, else the
 	// create-derived end — the same order `auctionEndsAt` uses on the relay side.
 	const endsAt = hit.endsAt ?? hit.createDerivedEndsAt

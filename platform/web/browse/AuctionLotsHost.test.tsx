@@ -66,6 +66,7 @@ function lot(overrides: Partial<AuctionSummary> = {}): AuctionSummary {
 		topBidTotal: 2500,
 		bidCount: 3,
 		admittedCount: 2,
+		createAdmitted: true,
 		endsAt: Math.floor(Date.now() / 1000) + 3 * 3600,
 		createDerivedEndsAt: null,
 		verdict: null,

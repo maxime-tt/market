@@ -35,6 +35,7 @@ function hit(overrides: Partial<AuctionSummary> = {}): AuctionSummary {
 		topBidTotal: 2500,
 		bidCount: 3,
 		admittedCount: 2,
+		createAdmitted: true,
 		endsAt: NOW + 3600,
 		createDerivedEndsAt: NOW + 1800,
 		verdict: null,
@@ -142,8 +143,15 @@ describe('auctionHitToCard', () => {
 		expect(auctionHitToCard(hit({ endsAt: NOW - 10 }), NOW)?.phase).toBe('ended')
 	})
 
-	test('a lot the chain has not admitted is not a card', () => {
-		expect(auctionHitToCard(hit({ admittedCount: 0 }), NOW)).toBeNull()
+	test('a create-admitted lot renders even with no admitted bid — open lots have none', () => {
+		const card = auctionHitToCard(hit({ createAdmitted: true, admittedCount: 0 }), NOW)
+		expect(card).not.toBeNull()
+		expect(card?.coordinate).toBe(COORDINATE)
+		expect(card?.bidCount).toBe(3)
+	})
+
+	test('a lot whose create the chain has not admitted is not a card', () => {
+		expect(auctionHitToCard(hit({ createAdmitted: false }), NOW)).toBeNull()
 	})
 })
 
@@ -151,9 +159,9 @@ describe('auctionHitsToCards', () => {
 	test('keeps the index order and drops unadmitted hits', () => {
 		const cards = auctionHitsToCards(
 			[
-				hit({ coordinate: `1440:${SELLER}:a`, admittedCount: 1 }),
-				hit({ coordinate: `1440:${SELLER}:b`, admittedCount: 0 }),
-				hit({ coordinate: `1440:${SELLER}:c`, admittedCount: 3 }),
+				hit({ coordinate: `1440:${SELLER}:a`, createAdmitted: true }),
+				hit({ coordinate: `1440:${SELLER}:b`, createAdmitted: false }),
+				hit({ coordinate: `1440:${SELLER}:c`, createAdmitted: true }),
 			],
 			NOW,
 		)
@@ -175,7 +183,7 @@ describe('featuredCardsFromIndex', () => {
 		expect(cards.map((card) => card.d)).toEqual(['b', 'a'])
 	})
 
-	test('a curated lot the index holds without an admission is not shown', () => {
-		expect(featuredCardsFromIndex([COORDINATE], [hit({ admittedCount: 0 })], NOW)).toEqual([])
+	test('a curated lot the index holds without a create-admission is not shown', () => {
+		expect(featuredCardsFromIndex([COORDINATE], [hit({ createAdmitted: false })], NOW)).toEqual([])
 	})
 })

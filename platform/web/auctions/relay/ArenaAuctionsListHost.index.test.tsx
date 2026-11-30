@@ -109,6 +109,31 @@ describe('ArenaAuctionsListHost with the index as the source', () => {
 		expect(markup).not.toContain('relays answered')
 	})
 
+	test('the grid paints from the index frame while the relay read is still loading', () => {
+		// The route mounts `useArenaLotRead` unconditionally for the featured panel;
+		// a dead public relay stalls its EOSE for ~11s. The grid must not wait for
+		// it: with the index answer present and the relay read still `loading`, the
+		// cards render and the relay read's own loading sentence never appears.
+		const markup = renderHost({ indexCards: [card({ d: 'lot-1', title: 'Sealed Charizard' })], snapshot: null, status: 'loading' })
+		expect(markup).toContain('data-slot="arena-auction-card"')
+		expect(markup).toContain('Sealed Charizard')
+		expect(markup).not.toContain('Reading auctions from relays…')
+		expect(markup).not.toContain('Still reading from relays')
+	})
+
+	test('the featured panel renders beside the grid instead of gating it', () => {
+		// With the index as the source the featured lot is picked from the index
+		// cards, but the panel reads the lot from relays (its own `read`); it must
+		// paint independently, never hold the grid back to its own EOSE.
+		const markup = renderHost({
+			indexCards: [card({ d: 'later', endsAt: NOW + 9000 }), card({ d: 'soon', endsAt: NOW + 10 })],
+			status: 'loading',
+			renderFeatured: (featured) => createElement('span', { 'data-featured': featured.d }),
+		})
+		expect(markup).toContain('data-featured="soon"')
+		expect(markup).toContain('data-slot="arena-auction-card"')
+	})
+
 	test('while the index reads, the empty state is the index’s own sentence', () => {
 		const markup = renderHost({ indexCards: null, status: 'loading' })
 		expect(markup).toContain('Reading auctions from the index…')

@@ -37,6 +37,7 @@ function hit(overrides: Partial<AuctionSummary> = {}): AuctionSummary {
 		topBidTotal: null,
 		bidCount: 0,
 		admittedCount: 1,
+		createAdmitted: true,
 		endsAt: NOW + 9000,
 		createDerivedEndsAt: NOW + 3600,
 		verdict: null,
@@ -80,14 +81,14 @@ describe('auctionHitToListItem', () => {
 		expect(auctionHitToListItem(hit({ createDerivedEndsAt: null }), NOW)?.phase).toBe('unknown')
 	})
 
-	test('a lot the chain has not admitted is not a card', () => {
-		expect(auctionHitToListItem(hit({ admittedCount: 0 }), NOW)).toBeNull()
+	test('a lot whose create the chain has not admitted is not a card', () => {
+		expect(auctionHitToListItem(hit({ createAdmitted: false }), NOW)).toBeNull()
 	})
 })
 
 describe('auctionHitsToItems', () => {
 	test('keeps the index order and drops unadmitted hits', () => {
-		const items = auctionHitsToItems([hit({ coordinate: `1440:${SELLER}:a` }), hit({ coordinate: `1440:${SELLER}:b`, admittedCount: 0 })], NOW)
+		const items = auctionHitsToItems([hit({ coordinate: `1440:${SELLER}:a` }), hit({ coordinate: `1440:${SELLER}:b`, createAdmitted: false })], NOW)
 		expect(items.map((item) => item.d)).toEqual(['a'])
 	})
 })

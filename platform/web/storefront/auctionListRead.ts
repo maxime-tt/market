@@ -571,9 +571,11 @@ export function useAuctionBlockSource(): AuctionBlockSource {
 
 /**
  * One index hit → the block's plain card model, or `null` for a lot discovery
- * must not show. The gate is `admittedCount` — the index's own statement of the
+ * must not show. The gate is `createAdmitted` — the index's own statement of the
  * create-admission rule `followedAuctionViews` applies on the relay side — so a
- * coordinate the chain has not admitted is dropped, not rendered.
+ * coordinate whose **create** the chain has not admitted is dropped, not
+ * rendered. (`admittedCount` is *bid* admission, a different fact, and is `0`
+ * for a normal open lot.)
  *
  * The block model's `endsAt` is the **create-derived** end by contract
  * (`AuctionListItem`), which the index states directly; the committed end the
@@ -582,7 +584,7 @@ export function useAuctionBlockSource(): AuctionBlockSource {
  * inventing one.
  */
 export function auctionHitToListItem(hit: AuctionSummary, now: number): AuctionListItem | null {
-	if (hit.admittedCount <= 0) return null
+	if (!hit.createAdmitted) return null
 	const endsAt = hit.createDerivedEndsAt
 	const phase: AuctionListItem['phase'] = endsAt === null ? 'unknown' : now < endsAt ? 'open' : 'ended'
 	return {

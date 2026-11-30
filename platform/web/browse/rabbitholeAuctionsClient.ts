@@ -43,6 +43,12 @@ export interface AuctionSummary {
 	topBidTotal: number | null
 	bidCount: number
 	admittedCount: number
+	/**
+	 * The lot's discovery gate, folded at ingest: whether the chain admitted its **create**
+	 * (kind-1449 `arena.createadmit.v1`). This is not `admittedCount` — that is *bid* admission
+	 * and is `0` for a normal open lot. A surface drops a hit whose lot is not create-admitted.
+	 */
+	createAdmitted: boolean
 	endsAt: number | null
 	createDerivedEndsAt: number | null
 	verdict: string | null
@@ -136,6 +142,7 @@ export function mapAuctionSummary(hit: unknown): AuctionSummary | undefined {
 		topBidTotal: numOrNull(hit['topBidTotal']),
 		bidCount: num(hit['bidCount']),
 		admittedCount: num(hit['admittedCount']),
+		createAdmitted: hit['createAdmitted'] === true,
 		endsAt: numOrNull(hit['endsAt']),
 		createDerivedEndsAt: numOrNull(hit['createDerivedEndsAt']),
 		verdict: strOrNull(hit['verdict']),
