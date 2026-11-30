@@ -847,10 +847,8 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 				 * question. A bounded read is never narrowed: it is one answer, and the
 				 * caller of a `snapshot()` wants the set it asked for.
 				 */
-				const heldCeiling =
-					newestDeliveredAt === null ? null : Math.min(newestDeliveredAt, Math.floor(Date.now() / 1000))
-				const reopenedSince =
-					bounded || heldCeiling === null ? null : Math.max(0, heldCeiling - ARENA_READ_REOPEN_SLACK_SEC)
+				const heldCeiling = newestDeliveredAt === null ? null : Math.min(newestDeliveredAt, Math.floor(Date.now() / 1000))
+				const reopenedSince = bounded || heldCeiling === null ? null : Math.max(0, heldCeiling - ARENA_READ_REOPEN_SLACK_SEC)
 
 				const baseFilters = init.filters ?? arenaAuctionFilters()
 				openedFilters.add(JSON.stringify(baseFilters))
@@ -1042,6 +1040,15 @@ export interface WebArenaAuctionReadInit {
 	filters?: readonly EventFilter[]
 	/** Filters that only become knowable after an event is read ({@link arenaLotFollowUpFilters}). */
 	followUpFilters?: (events: readonly ArenaAuctionEvent[]) => readonly EventFilter[]
+	/**
+	 * Read our own relay over the app's **shared** socket instead of its own
+	 * `bulk` one (ADR-0068). For a named lot, whose answer is a few events: the
+	 * browser opens WebSockets to one host one at a time, so a third socket to
+	 * our relay waited behind the other two handshakes and put the lot's REQ
+	 * about 0.35 s after the shared socket was already open (measured
+	 * 2026-11-30). The whole-arena index keeps `bulk` (ADR-0036).
+	 */
+	sharedSocket?: boolean
 }
 
 // There is deliberately **no** per-relay transport margin. The transport's
@@ -1091,6 +1098,7 @@ export function ownRelayFirst(
 export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaAuctionRead {
 	const deadlineMs = init.deadlineMs ?? DEFAULT_DEADLINE_MS
 	const order = ownRelayFirst(init.relays)
+	const laneFor = (url: string) => (init.sharedSocket ? 'shared' : bulkLaneFor(url))
 	return createArenaAuctionRead({
 		relays: init.relays,
 		deadlineMs,
@@ -1107,12 +1115,12 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 				deadlineMs,
 				// Our relay's answer is the big one; its own socket keeps small
 				// first-screen reads from queueing behind it (ADR-0036).
-				lane: bulkLaneFor(url),
+				lane: laneFor(url),
 			})
 			// A targeted read on our relay (the create-admissions, ADR-0043) rides the
 			// small-reads socket. On the bulk socket its few KB queue behind the arena
 			// answer still being written, and arrive seconds late.
-			const lane = bulkLaneFor(url)
+			const lane = laneFor(url)
 			let small: typeof context | null = null
 			const forOptions = (options?: ArenaRelayOpenOptions) =>
 				options?.targeted && lane === 'bulk'
@@ -1154,6 +1162,6 @@ export function createWebArenaAuctionRead(init: WebArenaAuctionReadInit): ArenaA
 		// late: frozen as `pending`, the never-connected relays left the lot page
 		// `incomplete` ("3 of 7 relays answered") on every cold load (measured
 		// 2026-11-20). Nothing settles early: this is a classification, not an end.
-		relayConnected: (url) => webRelayConnected(url, bulkLaneFor(url)),
+		relayConnected: (url) => webRelayConnected(url, laneFor(url)),
 	})
 }

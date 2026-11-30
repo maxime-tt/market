@@ -170,6 +170,9 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 			// not a follow-up either: the read asks for the missing ones when it has
 			// reported (`ArenaAuctionRead.missingCreateAdmissions`).
 			followUpFilters: d === null ? undefined : arenaLotFollowUpFilters(seller, d),
+			// A named lot is a small answer: ride the socket already opening rather
+			// than wait for a third handshake to our relay (ADR-0068).
+			sharedSocket: d !== null,
 		})
 
 		void collectArenaSurfacesRead(read, {
