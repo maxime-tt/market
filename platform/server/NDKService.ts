@@ -55,7 +55,7 @@ export class NDKService {
 				try {
 					const settings = JSON.parse(firstEvent.content)
 					if (settings.ownerPk) {
-						this.adminManager.addAdmin(settings.ownerPk)
+						this.adminManager.setOwner(settings.ownerPk)
 					}
 				} catch (e) {
 					console.error('Failed to parse existing setup event', e)
