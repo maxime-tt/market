@@ -104,7 +104,9 @@ export function tipJarFileFromEnv(value = process.env.TIP_JAR_FILE): string | nu
 	}
 	const rel = relative(process.cwd(), path)
 	if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
-		console.warn(`tip-jar: TIP_JAR_FILE ${path} is inside the app folder; a deploy may replace it. Use /home/deployer/reckless-data/tip-jar/onchain.json`)
+		console.warn(
+			`tip-jar: TIP_JAR_FILE ${path} is inside the app folder; a deploy may replace it. Use /home/deployer/reckless-data/tip-jar/onchain.json`,
+		)
 	}
 	return path
 }
