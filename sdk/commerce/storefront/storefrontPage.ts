@@ -519,12 +519,14 @@ function wholeScreenBlockSchema<T extends string>(type: T) {
 
 export const FaqListBlockSchema = wholeScreenBlockSchema('FaqList')
 export const ProductBrowserBlockSchema = wholeScreenBlockSchema('ProductBrowser')
+export const AuctionBoardBlockSchema = wholeScreenBlockSchema('AuctionBoard')
 
 /** Whole-screen block types (ADR-0062): each may appear once per page. */
-export const WHOLE_SCREEN_BLOCK_TYPES = ['FaqList', 'ProductBrowser'] as const
+export const WHOLE_SCREEN_BLOCK_TYPES = ['FaqList', 'ProductBrowser', 'AuctionBoard'] as const
 export type WholeScreenBlockType = (typeof WHOLE_SCREEN_BLOCK_TYPES)[number]
 
 export const WHOLE_SCREEN_LABELS: Record<WholeScreenBlockType, string> = {
+	AuctionBoard: 'All auctions',
 	FaqList: 'FAQ list',
 	ProductBrowser: 'Product browser',
 }
@@ -564,6 +566,7 @@ export const StorefrontBlockSchema = z.discriminatedUnion('type', [
 	ClosingPicksBlockSchema,
 	FaqListBlockSchema,
 	ProductBrowserBlockSchema,
+	AuctionBoardBlockSchema,
 ])
 
 export type StorefrontBlock = z.infer<typeof StorefrontBlockSchema>

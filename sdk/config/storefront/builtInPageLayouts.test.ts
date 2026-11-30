@@ -23,6 +23,10 @@ describe('built-in page layouts (ADR-0062)', () => {
 		expect(builtInLayoutBlocks('products')?.map((block) => block.type)).toEqual(['ProductBrowser'])
 	})
 
+	test('Auctions is one all auctions block', () => {
+		expect(builtInLayoutBlocks('auctions')?.map((block) => block.type)).toEqual(['AuctionBoard'])
+	})
+
 	test('a name without a layout has none', () => {
 		expect(hasBuiltInLayout('nostr')).toBe(false)
 		expect(builtInLayoutPage('nostr')).toBeNull()
