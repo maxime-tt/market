@@ -166,7 +166,7 @@ export const ProductContextMenu: FC<ProductContextMenuProps> = ({
 				</button>
 			)}
 			{openHref && (
-				<a
+				<UiLink
 					data-slot="menu-open-new-tab"
 					data-testid="widget-context-menu-open-new-tab"
 					href={openHref}
@@ -186,7 +186,7 @@ export const ProductContextMenu: FC<ProductContextMenuProps> = ({
 					onClick={(e) => e.stopPropagation()}
 				>
 					Open in new tab
-				</a>
+				</UiLink>
 			)}
 			{onReport && (
 				<button

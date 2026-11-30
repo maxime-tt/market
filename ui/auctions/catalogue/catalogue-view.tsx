@@ -1,6 +1,7 @@
 import './catalogue-theme.css'
 import type { ReactNode } from 'react'
 import { catalogueCssVars, type CatalogueMode } from './catalogue-preset'
+import { UiLink } from '../../provider/UiProvider'
 import { bidCountLabel, priceLine, ARENA_UNKNOWN_END_LABEL, phaseLabel } from '@ui/auction/arena/model'
 import type { ArenaAuctionCardModel, ArenaAuctionPhase, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
@@ -115,7 +116,7 @@ export interface CatalogueLotCardProps {
 export function CatalogueLotCard({ card, status, now, href, actions, phaseLabelFor = phaseLabel }: CatalogueLotCardProps) {
 	const timer = card.endsAt !== null ? formatRemaining(card.endsAt, now) : ARENA_UNKNOWN_END_LABEL
 	const anchor = (
-		<a
+		<UiLink
 			data-slot="arena-auction-card"
 			data-state={status}
 			data-phase={card.phase}
@@ -147,7 +148,7 @@ export function CatalogueLotCard({ card, status, now, href, actions, phaseLabelF
 					{card.divergent ? ' · relays disagree' : ''} · {bidCountLabel(card.bidCount, status)}
 				</span>
 			</div>
-		</a>
+		</UiLink>
 	)
 	// No action → the anchor is the whole card, exactly as before. With an action
 	// the anchor stays the card and the action sits *beside* it: the grid item
