@@ -443,10 +443,22 @@ describe('the committed end and the create refusal', () => {
 		expect(auctionCreateDerivedEndsAt(auction)).toBe(1000 + 3600)
 	})
 
-	test('without a 1449 the end is create-derived and the source says so', () => {
+	test('with only the createadmit, the end is the one the chain named, and the source says committed', () => {
 		const auction = onlyAuction(snapshotOf([createEvent({ id: 'create-root', created_at: 1000 })]))
 		expect(auctionEndsAt(auction)).toBe(1000 + 3600)
-		expect(endSourceOf(auction)).toBe('create-derived')
+		expect(endSourceOf(auction)).toBe('committed')
+	})
+
+	test("the chain's createadmit end_time outranks the create-derived end (ADR-0064)", () => {
+		const read = onlyAuction(snapshotOf([createEvent({ id: 'create-root', created_at: 1000 })]))
+		// The chain counts the duration from the block that admitted the create.
+		const auction = { ...read, createAdmit: { endTime: 1000 + 3600 + 1 } as unknown as NonNullable<typeof read.createAdmit> }
+		expect(auctionEndsAt(auction)).toBe(1000 + 3600 + 1)
+		expect(endSourceOf(auction)).toBe('committed')
+		// A createadmit that names no end leaves the create-derived end in place.
+		const silent = { ...read, createAdmit: { endTime: null } as unknown as NonNullable<typeof read.createAdmit> }
+		expect(auctionEndsAt(silent)).toBe(1000 + 3600)
+		expect(endSourceOf(silent)).toBe('create-derived')
 	})
 
 	test('the card carries the committed end, its height and the per-bid ordinal', () => {

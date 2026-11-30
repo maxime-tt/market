@@ -136,12 +136,27 @@ export function auctionCreateDerivedEndsAt(view: ArenaAuctionView): number | nul
  */
 export function auctionEndsAt(view: ArenaAuctionView): number | null {
 	if (view.committedEnd !== null) return view.committedEnd.endTime
+	const admitted = auctionCreateAdmitEndsAt(view)
+	if (admitted !== null) return admitted
 	return auctionCreateDerivedEndsAt(view)
+}
+
+/**
+ * The end the chain named when it admitted the create (`arena.createadmit.v1`
+ * `end_time`), or `null`. The chain counts the duration from the BLOCK that
+ * admitted the create, not from the create's `created_at`, so this can trail
+ * the create-derived end by a second or more. The bid locktime floor is
+ * measured against it, and one second short is a bid the chain drops without a
+ * refusal (ADR-0064).
+ */
+export function auctionCreateAdmitEndsAt(view: ArenaAuctionView): number | null {
+	const end = view.createAdmit?.endTime ?? null
+	return end !== null && Number.isFinite(end) && end > 0 ? end : null
 }
 
 /** Where a lot's displayed end comes from — the honesty flag the countdown carries. */
 export function endSourceOf(view: ArenaAuctionView): ArenaEndSource {
-	if (view.committedEnd !== null) return 'committed'
+	if (view.committedEnd !== null || auctionCreateAdmitEndsAt(view) !== null) return 'committed'
 	if (auctionCreateDerivedEndsAt(view) !== null) return 'create-derived'
 	return 'unknown'
 }
