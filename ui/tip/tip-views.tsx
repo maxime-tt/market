@@ -8,7 +8,7 @@
  */
 import type { ReactNode } from 'react'
 import type { AllocatedSpend, StreamItem, Supporter, SupporterSort, TipRecord, TipStats } from '@sdk/core/tip/tipJar'
-import { CODE_COMMENT_THRESHOLD_SATS, TIP_PRESETS } from '@sdk/core/tip/tipJar'
+import { CODE_COMMENT_THRESHOLD_SATS, ONCHAIN_MIN_SATS, TIP_MIN_SATS, TIP_PRESETS } from '@sdk/core/tip/tipJar'
 import { QRCode } from '../primitives/qr-code'
 import { cn } from '../utils/cn'
 import './tip-jar.css'
@@ -228,28 +228,31 @@ export function TipBox(props: TipBoxProps) {
 							<div className="buys">Every sat is matched to the fix or feature it paid for, oldest tips first.</div>
 						)}
 
-						<span className="lbl">Credit goes to</span>
-						{props.me ? (
-							<div className="field">
-								<Pfp person={props.me} />
-								<div className="t">
-									<b>{props.credit ? props.me.handle : 'anon'}</b>
-									<small>{props.credit ? 'signed in' : 'not named anywhere'}</small>
-								</div>
-							</div>
-						) : (
-							<button type="button" className="field" onClick={props.onSignIn} style={{ cursor: 'pointer', textAlign: 'left' }}>
-								<Pfp person={null} />
-								<div className="t">
-									<b>anon</b>
-									<small>Sign in with Nostr to get your name in the code</small>
-								</div>
+						<span className="lbl" id="tipjar-credit">
+							Put your name on the code your sats pay for?
+						</span>
+						<div className="amts credit" role="group" aria-labelledby="tipjar-credit">
+							<button
+								type="button"
+								className="amt"
+								aria-pressed={credited}
+								onClick={() => {
+									props.onCredit(true)
+									if (!props.me) props.onSignIn?.()
+								}}
+							>
+								Yes
+								<small>{props.me ? `as ${props.me.handle}` : 'sign in with Nostr'}</small>
 							</button>
-						)}
+							<button type="button" className="amt" aria-pressed={!credited} onClick={() => props.onCredit(false)}>
+								No
+								<small>stay anonymous</small>
+							</button>
+						</div>
 						<input
 							className="field"
 							maxLength={140}
-							placeholder="Say something (optional). Shows once approved."
+							placeholder="What would you like built? (optional, shows once approved)"
 							aria-label="Message"
 							value={props.message}
 							onChange={(e) => props.onMessage(e.target.value)}
@@ -259,10 +262,6 @@ export function TipBox(props: TipBoxProps) {
 								Messages on Lightning tips are public on Nostr. This page shows them once approved.
 							</p>
 						)}
-						<label className="chk">
-							<input type="checkbox" checked={props.credit} disabled={!props.me} onChange={(e) => props.onCredit(e.target.checked)} />
-							Put my name in the code
-						</label>
 						<button type="button" className="btn" disabled={!amount || props.busy || unavailable} onClick={props.onTip}>
 							{props.busy
 								? 'Getting an invoice…'
@@ -276,9 +275,11 @@ export function TipBox(props: TipBoxProps) {
 							</div>
 						)}
 						<div className="fine">
-							{credited
-								? 'Want to stay anonymous? Untick the box. No account needed to tip.'
-								: 'No account needed. Anonymous tips are counted but never named.'}
+							{rail === 'onchain'
+								? `Onchain tips start at ${fmt(ONCHAIN_MIN_SATS)} sats. Lightning starts at ${TIP_MIN_SATS}.`
+								: credited
+									? 'Your @handle goes in the commit and FUELLED_BY.md for the code your sats pay for.'
+									: `No account needed. From ${TIP_MIN_SATS} sats, every tip gets a receipt of where its sats went.`}
 						</div>
 					</>
 				)}
@@ -689,8 +690,11 @@ export function CodeCredit({ file, comment, trailer }: { file: string; comment: 
 }
 
 const FAQ: [string, string][] = [
-	['Is this a donation or a tip?', "A tip. You're paying for open-source build time, not buying anything or a share in anything."],
-	['Can I stay anonymous?', 'Yes. Untick "put my name in the code", or tip without signing in, and you show as anon everywhere.'],
+	[
+		'What does my tip pay for?',
+		'Open-source build time: the AI that writes the fixes and features you want. You are not buying anything or a share in anything.',
+	],
+	['Can I stay anonymous?', 'Yes. Answer No to "put your name on the code", or tip without signing in, and you show as anon everywhere.'],
 	[
 		'What if I tip onchain?',
 		'You get your own address for that tip, so we still know whose sats they were. It counts after one confirmation.',

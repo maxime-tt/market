@@ -105,6 +105,10 @@ describe('tip jar routes', () => {
 		expect(statSync(file).mode & 0o777).toBe(0o600)
 	})
 
+	test('onchain tips below the minimum are refused', async () => {
+		expect((await post(routes(), { amount: 500 })).status).toBe(400)
+	})
+
 	test('a bad signature is refused rather than silently dropped', async () => {
 		expect((await post(routes(), {}, { authorization: 'Nostr bm9wZQ==' })).status).toBe(401)
 	})

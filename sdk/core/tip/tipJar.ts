@@ -36,12 +36,23 @@ export const TIP_HIDE_D_PREFIX = 'plebeian:tip-hide:'
 
 /** Preset amounts on the tip box, each with a plain label. */
 export const TIP_PRESETS: readonly { sats: number; label: string }[] = [
+	{ sats: 21, label: 'a thank you' },
 	{ sats: 1_000, label: 'a coffee' },
-	{ sats: 5_000, label: 'a bug fix' },
 	{ sats: 10_000, label: 'a feature' },
 	{ sats: 21_000, label: 'the meme' },
 	{ sats: 100_000, label: 'a whole sprint' },
 ]
+
+/**
+ * The smallest tip the page asks for. Every tip, however small, gets the full
+ * receipt: where its sats went and which fix or feature they paid for.
+ */
+export const TIP_MIN_SATS = 21
+/**
+ * Onchain tips below this are refused: under ~300 sats is dust, and a few
+ * thousand sats can be eaten by the fee to spend it later. Lightning has no such floor.
+ */
+export const ONCHAIN_MIN_SATS = 10_000
 
 /** Lifetime tips at or above this get a credit comment in the code itself, not just the commit. */
 export const CODE_COMMENT_THRESHOLD_SATS = 10_000

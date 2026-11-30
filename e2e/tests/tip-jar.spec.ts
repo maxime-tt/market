@@ -161,6 +161,7 @@ test.describe('Tip Jar', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toContainText('Your sats', { timeout: 20_000 })
 		await page.getByRole('button', { name: /10k/ }).first().click()
 		await page.getByLabel('Message').fill(MESSAGE)
+		await page.screenshot({ path: test.info().outputPath('tip-box.png') })
 		await page.getByRole('button', { name: /Zap 10,000 sats/ }).click()
 
 		const webln = page.getByRole('button', { name: 'Pay with WebLN' })

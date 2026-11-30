@@ -27,6 +27,8 @@ import {
 	spendCredits,
 	supporters as listSupporters,
 	TIP_PRESETS,
+	TIP_MIN_SATS,
+	ONCHAIN_MIN_SATS,
 	tipperReceipt,
 	tipStats,
 	type AllocatedSpend,
@@ -176,7 +178,8 @@ export function TipPageHost() {
 	const [preset, setPreset] = useState<number | null>(TIP_PRESETS[2]?.sats ?? 10_000)
 	const [custom, setCustom] = useState('')
 	const [message, setMessage] = useState('')
-	const [credit, setCredit] = useState(true)
+	// Credit is opt-in: one question, anonymous until the tipper says yes.
+	const [credit, setCredit] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const [invoice, setInvoice] = useState<{ bolt11: string; amount: number; id: string } | null>(null)
@@ -186,7 +189,9 @@ export function TipPageHost() {
 	const [streamFilter, setStreamFilter] = useState<StreamFilter>('all')
 
 	const customSats = Number.parseInt(custom.replace(/[^0-9]/g, ''), 10)
-	const amount = preset ?? (Number.isFinite(customSats) && customSats >= 1 && customSats <= 10_000_000 ? customSats : null)
+	const minimum = rail === 'onchain' ? ONCHAIN_MIN_SATS : TIP_MIN_SATS
+	const raw = preset ?? (Number.isFinite(customSats) && customSats <= 10_000_000 ? customSats : null)
+	const amount = raw !== null && raw >= minimum ? raw : null
 	const anonymous = !credit || !myPk
 	const lightningAvailable = m.wallet.zaps
 	const onchainAvailable = !!m.server.data?.onchain

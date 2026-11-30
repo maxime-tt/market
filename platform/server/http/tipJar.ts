@@ -38,7 +38,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, isAbsolute, relative } from 'node:path'
 import { isPluginAdded } from '@sdk/config/plugins'
 import { parseTipWalletKey, tipAddressAt, type TipWalletKey } from '@sdk/core/tip/onchainAddress'
-import { cleanMessage, TIP_JAR_PLUGIN_ID, type OnchainTipRow } from '@sdk/core/tip/tipJar'
+import { cleanMessage, ONCHAIN_MIN_SATS, TIP_JAR_PLUGIN_ID, type OnchainTipRow } from '@sdk/core/tip/tipJar'
 import { getAppSettings } from '../runtime'
 import { verifyNip98, type Nip98Options } from './nip98'
 import type { BunRoutes } from './types'
@@ -287,6 +287,7 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 					typeof body.amount === 'number' && Number.isInteger(body.amount) && body.amount > 0 && body.amount <= MAX_AMOUNT_SATS
 						? body.amount
 						: null
+				if (amount !== null && amount < ONCHAIN_MIN_SATS) return json({ error: 'below-minimum', minimum: ONCHAIN_MIN_SATS }, 400)
 				const message = typeof body.message === 'string' ? cleanMessage(body.message) : ''
 				const anonymous = body.anon === true
 				const auth = anonymous || !request.headers.get('authorization') ? null : verifyNip98(request, verifyOpts(raw))
