@@ -247,24 +247,12 @@ export const SELLER_NAV: readonly NavSection[] = [
  */
 export const ADMIN_NAV: readonly NavSection[] = [
 	{
-		// Each page in Pages sets its own address and menu entry (ADR-0046), so
-		// the full Routes table keeps its route but leaves the sidebar.
+		// Every page, built in and custom, with its address and menu switch, is
+		// on Pages (ADR-0061); the old Routes table is gone.
 		title: 'SITE',
 		items: [
 			item(SITE_HOMEPAGE_PATH, '🏠', 'Site homepage', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/admin/pages', '📄', 'Pages', {
-				adminOnly: true,
-				fullBleed: true,
-				hidesPageTitle: true,
-				alsoActiveOn: ['/admin/routes'],
-			}),
-			// Reached from the "All addresses" link at the foot of Pages (ADR-0046).
-			item('/admin/routes', '🧭', 'Routes', {
-				adminOnly: true,
-				fullBleed: true,
-				hidesPageTitle: true,
-				hiddenInSidebar: true,
-			}),
+			item('/admin/pages', '📄', 'Pages', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			// User-authored lists (D10: SITE, beside Pages). Lists are personal data, so this is the
 			// same manager an admin sees as a user, not a second curation concept.
 			item('/admin/lists', '📋', 'Lists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),

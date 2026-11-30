@@ -1,4 +1,4 @@
-# ADR-0061: Tip Jar — tips that pay for the code, with the tipper's name in it
+# ADR-0062: Tip Jar — tips that pay for the code, with the tipper's name in it
 
 ## Status
 

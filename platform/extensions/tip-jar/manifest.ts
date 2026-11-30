@@ -1,5 +1,5 @@
 /**
- * Tip Jar as a Plebeian plugin (ADR-0061).
+ * Tip Jar as a Plebeian plugin (ADR-0062).
  *
  * Optional: a site without it has no /tip page. The protocol lives in
  * `sdk/core/tip/`; the server runtime hands out onchain addresses

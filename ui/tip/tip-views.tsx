@@ -1,5 +1,5 @@
 /**
- * Tip Jar — presentational views (ADR-0061).
+ * Tip Jar — presentational views (ADR-0062).
  *
  * The public /tip page, a tipper's receipt (/tip/@name), one spend
  * (/tip/r/<id>) and the admin page. Every view is a pure function of props;

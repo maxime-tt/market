@@ -78,7 +78,7 @@ export const AppSettingsSchema = z.object({
 	relaySelection: RelaySelectionSchema.optional(),
 	plugins: z.array(PluginSettingSchema).max(50).optional(),
 	/**
-	 * Tip Jar (ADR-0061): the dedicated tip wallet's Nostr key. Tips are zaps
+	 * Tip Jar (ADR-0062): the dedicated tip wallet's Nostr key. Tips are zaps
 	 * to this key's Lightning address; it, with the owner, signs the spend
 	 * ledger. Kept apart from every auction and shop wallet.
 	 */
@@ -88,6 +88,15 @@ export const AppSettingsSchema = z.object({
 			/** Lifetime sats for FUELLED_BY.md and code-comment credit (default 10,000). */
 			creditThresholdSats: z.number().int().min(21).max(100_000_000).optional(),
 		})
+		.optional(),
+	/**
+	 * Built-in pages in the top menu, in order (ADR-0061, `sdk/config/siteMenu.ts`).
+	 * Plain names rather than an enum, so a name a newer build adds never makes
+	 * an older build reject the whole settings event; unknown names are skipped.
+	 */
+	menuBuiltIns: z
+		.array(z.string().regex(/^[a-z0-9-]{1,30}$/))
+		.max(20)
 		.optional(),
 })
 

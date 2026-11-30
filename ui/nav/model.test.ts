@@ -71,7 +71,6 @@ const BROWSE_EXPECTED: ReadonlyArray<ExpectedRow> = [
 const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/pages/home', '🏠', 'Site homepage', true],
 	['/admin/pages', '📄', 'Pages', true],
-	['/admin/routes', '🧭', 'Routes', false],
 	['/admin/lists', '📋', 'Lists', true],
 	['/admin/app-miscelleneous', '⚙️', 'App Miscellaneous', true],
 	['/admin/team', '👥', 'Team', true],

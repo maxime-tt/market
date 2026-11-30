@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by ADR-0061 (one Pages list; the Routes table is retired).
 
 ## Date
 

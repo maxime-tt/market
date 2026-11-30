@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * scripts/tip-credits.ts — print the tip credits for a spend, or rebuild
- * FUELLED_BY.md, from the public Tip Jar record (ADR-0061).
+ * FUELLED_BY.md, from the public Tip Jar record (ADR-0062).
  *
  *   bun scripts/tip-credits.ts --site https://reckless.plebeian.app               # list spends
  *   bun scripts/tip-credits.ts --site https://reckless.plebeian.app --spend <id>  # trailers + comment

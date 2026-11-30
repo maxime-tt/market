@@ -118,7 +118,11 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 	// active state all come from it (ADR-0049 §1, §2).
 	const navSections = useMemo(() => {
 		if (experience === 'browse') {
-			const items: NavItemWithBadge[] = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings).map((entry) => ({
+			const items: NavItemWithBadge[] = navItems(
+				config?.appSettings?.showNostrLink,
+				routeTable?.bindings,
+				config?.appSettings?.menuBuiltIns,
+			).map((entry) => ({
 				path: entry.kind === 'route' ? entry.to : entry.href,
 				title: entry.label,
 				emoji: '',
@@ -139,6 +143,7 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 		experience,
 		location.pathname,
 		config?.appSettings?.showNostrLink,
+		config?.appSettings?.menuBuiltIns,
 		config?.appSettings?.plugins,
 		routeTable,
 		amIAdmin,

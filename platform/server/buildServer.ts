@@ -351,7 +351,7 @@ export function buildServer({
 		...configRoutes,
 		// ADR-0060: admin-only Security Audit report, signed with NIP-98.
 		...buildSecurityAuditRoutes(),
-		// ADR-0061: Tip Jar onchain addresses; 404 until the plugin is added.
+		// ADR-0062: Tip Jar onchain addresses; 404 until the plugin is added.
 		...buildTipJarRoutes(),
 		...zapPurchaseRoutes,
 		...nip05Routes,

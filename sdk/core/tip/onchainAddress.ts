@@ -1,5 +1,5 @@
 /**
- * Onchain tip addresses (ADR-0061): one fresh native-segwit (BIP84) address
+ * Onchain tip addresses (ADR-0062): one fresh native-segwit (BIP84) address
  * per tip, derived from the tip wallet's account-level extended public key.
  *
  * Only the public key is ever on the server, so it can hand out receive

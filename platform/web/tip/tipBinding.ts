@@ -1,6 +1,6 @@
 /**
  * platform/web/tip/tipBinding.ts — reads, payments and publishing for the Tip
- * Jar (ADR-0061).
+ * Jar (ADR-0062).
  *
  * The protocol (zap requests, receipt checks, the ledger, oldest-first maths
  * and credits) is in `@sdk/core/tip/tipJar`. This file only moves things:

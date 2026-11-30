@@ -1,5 +1,5 @@
 /**
- * e2e/tests/tip-jar.spec.ts — the Tip Jar (ADR-0061), end to end and on video.
+ * e2e/tests/tip-jar.spec.ts — the Tip Jar (ADR-0062), end to end and on video.
  *
  * The owner adds the plugin and names a dedicated tip wallet. A visitor zaps
  * 10,000 sats with a message through a mocked Lightning address. The page

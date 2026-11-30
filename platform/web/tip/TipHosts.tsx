@@ -1,5 +1,5 @@
 /**
- * platform/web/tip/TipHosts.tsx — the Tip Jar pages (ADR-0061).
+ * platform/web/tip/TipHosts.tsx — the Tip Jar pages (ADR-0062).
  *
  * `/tip` (the public page), `/tip/@name` or `/tip/<npub>` (one tipper's
  * receipt), `/tip/r/<id>` (one spend) and `/admin/tip-jar`. The views are

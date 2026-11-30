@@ -1,4 +1,4 @@
-/* Tip Jar (ADR-0061): the public /tip page, tipper receipts and the admin page. Scoped to .tipjar; ported from the approved mockup. Fonts come from styles/fonts.css. */
+/* Tip Jar (ADR-0062): the public /tip page, tipper receipts and the admin page. Scoped to .tipjar; ported from the approved mockup. Fonts come from styles/fonts.css. */
 .tipjar {
 	--bg: #0b0a0f;
 	--bg2: #121019;

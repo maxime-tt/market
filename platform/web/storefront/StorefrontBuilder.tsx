@@ -129,8 +129,23 @@ function fromPuckData(data: Data, enabled: boolean, chrome: StorefrontPageChrome
 		content: fillCategoryKeys(data.content) as StorefrontPage['content'],
 	}
 }
-export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pubkey: string; dTag?: string }) {
+export function StorefrontBuilder({
+	pubkey,
+	dTag = STOREFRONT_PAGE_D_TAG,
+	seedFrom,
+}: {
+	pubkey: string
+	dTag?: string
+	/**
+	 * A teammate's key (ADR-0061 §9): when this author has no page at `dTag`
+	 * yet, the editor starts from that teammate's page, and publishing saves
+	 * this author's own copy. Their page is never written.
+	 */
+	seedFrom?: string
+}) {
 	const { data: ownPublished, isLoading: ownLoading } = useStorefrontPage(pubkey, dTag)
+	const seedKey = seedFrom && seedFrom !== pubkey ? seedFrom : ''
+	const { data: sourcePublished, isLoading: sourceLoading } = useStorefrontPage(seedKey, dTag)
 	const publish = usePublishStorefrontPage()
 
 	// The home page is shared by the app key, the owner and the admins, and `/` shows
@@ -140,7 +155,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 	const sharedHome = instanceHome.choice && instanceHome.choice.pubkey !== LEGACY_HOME_PUBKEY ? instanceHome.choice : null
 	const sharedPage = sharedHome?.page
 	const published = useMemo(() => (sharedPage ? { ...ownPublished, page: sharedPage } : ownPublished), [ownPublished, sharedPage])
-	const isLoading = ownLoading || instanceHome.loading
+	const isLoading = ownLoading || instanceHome.loading || (seedKey !== '' && sourceLoading)
 
 	// Derived, never passed: the storefront page is the one whose address is the
 	// reserved default. Everything address-specific in the chrome hangs off this.
@@ -246,7 +261,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 		setLiveState({ hasPublished: Boolean(published?.page), live: Boolean(published?.page?.enabled) })
 
 		const draft = loadStorefrontDraft(pubkey, dTag)
-		const existing = draft ?? published?.page
+		const existing = draft ?? published?.page ?? sourcePublished?.page
 
 		// A document with no blocks is indistinguishable from no document at
 		// all as far as the author is concerned — both send them to the setup
@@ -271,7 +286,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 			setChrome(existing?.chrome ?? 'app')
 			setMode('wizard')
 		}
-	}, [dTag, isLoading, published, pubkey])
+	}, [dTag, isLoading, published, pubkey, sourcePublished])
 
 	const handleWizardComplete = useCallback(
 		(page: StorefrontPage) => {

@@ -1,5 +1,5 @@
 /**
- * ui/tip/tip-views.test.tsx — the Tip Jar views (ADR-0061): the public page,
+ * ui/tip/tip-views.test.tsx — the Tip Jar views (ADR-0062): the public page,
  * a tipper's receipt and a spend, drawn from props only.
  */
 

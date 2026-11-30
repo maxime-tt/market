@@ -1,5 +1,5 @@
 /**
- * The Tip Jar — the protocol layer (ADR-0061).
+ * The Tip Jar — the protocol layer (ADR-0062).
  *
  * Everything here is pure: no relay, no signer, no network. Hosts build
  * filters and templates with these helpers, sign through their own
@@ -736,7 +736,7 @@ export function fuelledByMarkdown(
 	const lines = [
 		'# Fuelled by',
 		'',
-		'Open-source work on this repository paid for with tips, through the Tip Jar (ADR-0061).',
+		'Open-source work on this repository paid for with tips, through the Tip Jar (ADR-0062).',
 		`Tips are spent oldest first. Tippers who chose credit and have tipped ${threshold.toLocaleString('en-GB')}+ sats in total are named here; every other tip is counted.`,
 		...(siteUrl ? [`Tip and see the live books at ${siteUrl.replace(/\/+$/, '')}/tip.`] : []),
 		'',

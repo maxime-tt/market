@@ -1,5 +1,5 @@
 /**
- * Tip Jar onchain rail on the server (ADR-0061).
+ * Tip Jar onchain rail on the server (ADR-0062).
  *
  * Lightning tips need no server: they are zaps to the tip npub and their
  * receipts live on relays. Onchain tips need a fresh address each time, so

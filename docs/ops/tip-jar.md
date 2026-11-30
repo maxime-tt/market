@@ -1,7 +1,7 @@
 # Tip Jar onchain rail (operator steps)
 
 Lightning tips need nothing on the server. The onchain rail stays off until the
-operator approves and sets it up (ADR-0061). These steps assume the Reckless
+operator approves and sets it up (ADR-0062). These steps assume the Reckless
 layout: settings in `/home/deployer/reckless.env`, data in
 `/home/deployer/reckless-data`.
 
