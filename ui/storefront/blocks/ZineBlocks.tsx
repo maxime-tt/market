@@ -1,3 +1,4 @@
+import { thumbnailSrc } from '@ui/utils/thumbnail'
 import { cn } from '@ui/utils/cn'
 import { Fragment, useState, type ReactNode } from 'react'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
@@ -233,7 +234,7 @@ export function SellerChip({ name, picture }: { name: string; picture?: string |
 			{showPicture ? (
 				<img
 					className="zn-who-av"
-					src={picture}
+					src={thumbnailSrc(picture, 96)}
 					alt=""
 					loading="lazy"
 					decoding="async"
@@ -324,7 +325,7 @@ export function ClosingPicksBlock({
 							>
 								<span className="zn-n">{index + 1}</span>
 								<span className="zn-th">
-									<MagazineImage src={item.imageUrl} />
+									<MagazineImage src={item.imageUrl} width={160} />
 								</span>
 								<span className="zn-t">
 									{item.title?.trim() || item.d}
@@ -359,7 +360,7 @@ export function ClosingPicksBlock({
 				{cards.map((product) => (
 					<StorefrontLink key={product.key} className="zn-po" href={product.href} data-testid="storefront-polaroid">
 						<span className="zn-ph">
-							<MagazineImage src={product.imageUrl} alt={product.title} />
+							<MagazineImage src={product.imageUrl} alt={product.title} width={480} />
 							{product.seller ?? null}
 						</span>
 						<span className="zn-pt">{product.title}</span>

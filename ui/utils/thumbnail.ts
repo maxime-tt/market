@@ -8,8 +8,9 @@
  * width and serves WebP from its own cache. The browser never contacts the
  * third-party host.
  *
- * Only absolute `https:` raster URLs are rewritten. Relative and same-origin
- * URLs, `data:`/`blob:`, SVG and video are returned unchanged, as is anything
+ * Only absolute `https:` raster URLs are rewritten, including this instance's
+ * own Blossom uploads (full-size originals too). Relative URLs, `data:`/`blob:`,
+ * SVG and video are returned unchanged, as is anything
  * when thumbnails are switched off (`setThumbnailsEnabled(false)`).
  */
 
@@ -25,6 +26,5 @@ export function setThumbnailsEnabled(on: boolean): void {
 export function thumbnailSrc(src: string, width: number): string {
 	if (!enabled || !src.startsWith('https://')) return src
 	if (SKIP_EXTENSIONS.test(src)) return src
-	if (typeof window !== 'undefined' && window.location && src.startsWith(`${window.location.origin}/`)) return src
 	return `/api/img?w=${Math.round(width)}&u=${encodeURIComponent(src)}`
 }
