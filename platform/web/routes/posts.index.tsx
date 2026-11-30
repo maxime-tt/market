@@ -1,25 +1,13 @@
 import { postsQueryOptions } from '@platform/web/messaging/postQuery'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { BuiltInPostsPage } from '@platform/web/messaging/BuiltInPostsPage'
 import { createFileRoute } from '@tanstack/react-router'
-import { PostViewHost as PostView } from '@platform/web/messaging/PostViewHost'
 
+/**
+ * `/posts` — recent Nostr posts. A built-in page rendered from its default
+ * layout (ADR-0062): one Posts feed block, which is the screen in
+ * `platform/web/messaging/PostsScreen.tsx`.
+ */
 export const Route = createFileRoute('/posts/')({
 	loader: ({ context: { queryClient } }) => queryClient.ensureQueryData(postsQueryOptions),
-	component: PostsRoute,
+	component: BuiltInPostsPage,
 })
-
-function PostsRoute() {
-	const postsQuery = useSuspenseQuery(postsQueryOptions)
-	const posts = postsQuery.data
-
-	return (
-		<div className="p-4">
-			<h1 className="font-heading text-[2rem] sm:text-[2.6rem] mb-4">Nostr Posts</h1>
-			<div className="space-y-4">
-				{posts.map((post) => (
-					<PostView key={post.id} post={post} />
-				))}
-			</div>
-		</div>
-	)
-}

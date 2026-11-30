@@ -58,7 +58,6 @@ platform/web/routes/collection.$collectionId.tsx|inline-component|1
 platform/web/routes/index.tsx|inline-component|1
 platform/web/routes/nostr.index.tsx|inline-component|1
 platform/web/routes/posts.$postId.tsx|inline-component|1
-platform/web/routes/posts.index.tsx|inline-component|1
 platform/web/routes/products.$category.$slug.tsx|inline-component|2
 platform/web/routes/products.$category.$slug.tsx|primitive-import|1
 platform/web/routes/profile.$profileId.tsx|inline-component|1

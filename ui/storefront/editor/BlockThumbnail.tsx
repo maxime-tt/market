@@ -36,6 +36,12 @@ const SKETCHES: Record<string, ReactNode> = {
 			{repeat(6, (i) => box(4 + (i % 3) * 30, 24 + Math.floor(i / 3) * 15, 28, 13, `c${i}`))}
 		</>
 	),
+	PostsFeed: (
+		<>
+			{line(4, 6, 36)}
+			{repeat(3, (i) => box(4, 14 + i * 14, 88, 12, `p${i}`))}
+		</>
+	),
 	ProductBrowser: (
 		<>
 			{repeat(4, (i) => box(4 + i * 22, 4, 20, 10, `t${i}`, i === 0))}

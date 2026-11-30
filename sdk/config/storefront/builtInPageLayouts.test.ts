@@ -31,6 +31,10 @@ describe('built-in page layouts (ADR-0062)', () => {
 		expect(builtInLayoutBlocks('community')?.map((block) => block.type)).toEqual(['CommunityFeed'])
 	})
 
+	test('Posts is one posts feed block', () => {
+		expect(builtInLayoutBlocks('posts')?.map((block) => block.type)).toEqual(['PostsFeed'])
+	})
+
 	test('a name without a layout has none', () => {
 		expect(hasBuiltInLayout('nostr')).toBe(false)
 		expect(builtInLayoutPage('nostr')).toBeNull()
