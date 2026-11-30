@@ -664,18 +664,21 @@
 	aspect-ratio: 1.3;
 	border-radius: 0;
 }
-.zn-pc:first-child .zn-ph {
+/* The “first pick” styling belongs to the bento grid alone (`.zn-cg`); the
+ * card is used on every surface now, so an unscoped `:first-child` would make
+ * the first tile of any product grid serif and oversized. */
+.zn-cg > .zn-pc:first-child .zn-ph {
 	aspect-ratio: 1.1;
 }
 @container (min-width: 704px) {
-	.zn-pc:first-child .zn-ph {
+	.zn-cg > .zn-pc:first-child .zn-ph {
 		position: relative;
 		aspect-ratio: auto;
 		flex: 1;
 		min-height: 300px;
 	}
 	/* The big pick fills its two rows; the small cards set the row height. */
-	.zn-pc:first-child .zn-ph > .mz-img {
+	.zn-cg > .zn-pc:first-child .zn-ph > .mz-img {
 		position: absolute;
 		inset: 0;
 	}
@@ -704,7 +707,7 @@
 	font-size: 12px;
 	margin-top: 2px;
 }
-.zn-pc:first-child .zn-t {
+.zn-cg > .zn-pc:first-child .zn-t {
 	font-family: var(--font-header, Georgia, serif);
 	font-weight: 400;
 	font-synthesis: none;
@@ -729,12 +732,108 @@
 	text-transform: uppercase;
 }
 
+/* The shared card (`ui/browse/product-card`) reuses the bento tile's class
+ * vocabulary, so the shot must fill its frame on every surface — not only where
+ * magazine.css is loaded. The art tile is a div wrapping its own svg. */
+
+/* The card itself does not clip: its context menu overhangs the tile on narrow
+ * cards. The shot keeps the card's top corners rounded by clipping itself. */
+.zn-pc {
+	overflow: visible;
+}
+.zn-pc .zn-ph {
+	border-radius: var(--storefront-radius, 22px) var(--storefront-radius, 22px) 0 0;
+	overflow: hidden;
+}
+.zn-pc .zn-ph > img,
+.zn-pc .zn-ph > .mz-img,
+.zn-pc .zn-ph > .mz-img svg {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	border: 0;
+	border-radius: 0;
+}
+.zn-pc .zn-ph > img {
+	transition: transform 0.4s ease;
+}
+.zn-pc:hover .zn-ph > img {
+	transform: scale(1.04);
+}
+
+/* The identity cluster — avatar + name + NIP-05 badge, inline and left-aligned
+ * under the title. Above the stretched title link so the seller link and the
+ * badge stay independently clickable. */
+.zn-pc .zn-id {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 4px;
+	min-width: 0;
+}
+.zn-pc .zn-id-av {
+	width: 16px;
+	height: 16px;
+	border-radius: 999px;
+	object-fit: cover;
+	flex: none;
+}
+.zn-pc .zn-id-d {
+	width: 16px;
+	height: 16px;
+	border-radius: 999px;
+	flex: none;
+	background: var(--muted);
+}
+.zn-pc .zn-id-d[data-tint='0'] {
+	background: oklch(0.7 0.06 345);
+}
+.zn-pc .zn-id-d[data-tint='1'] {
+	background: oklch(0.7 0.06 20);
+}
+.zn-pc .zn-id-d[data-tint='2'] {
+	background: oklch(0.7 0.06 320);
+}
+.zn-pc .zn-id-n {
+	font-family: var(--font-sans, system-ui, sans-serif);
+	font-weight: 400;
+	font-size: 12px;
+	color: var(--muted-foreground);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The three-dots tool, top-right of the shot. */
+.zn-pc__tools {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	z-index: 2;
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	cursor: pointer;
+	color: var(--foreground);
+	background: color-mix(in srgb, var(--card) 80%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.zn-band-track {
 		animation: none;
 	}
 	.zn-po,
 	.zn-fan > span {
+		transition: none;
+	}
+	.zn-pc .zn-ph > img {
 		transition: none;
 	}
 }

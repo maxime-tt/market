@@ -47,6 +47,41 @@ export function usePriceDisplay(priceValue: number, originalCurrency: string) {
 	return { price, isLoading, selectedCurrency }
 }
 
+/**
+ * ONE figure for a compact card: the listing's price resolved into the viewer's
+ * selected currency (sats, BTC, or a fiat rate from the same exchange-rate read
+ * the full price display uses). A listing whose amount or rate cannot be
+ * resolved falls back to its own amount and unit — never an invented rate.
+ */
+export function useSelectedPriceLabel(priceValue?: number, originalCurrency?: string): { label: string; unit: string } | undefined {
+	const hasValue = typeof priceValue === 'number' && Number.isFinite(priceValue)
+	const { price, selectedCurrency } = usePriceDisplay(hasValue ? priceValue : 0, originalCurrency || 'SATS')
+	const { data: exchangeRates } = useBtcExchangeRates()
+
+	if (!hasValue) return undefined
+
+	const sats = price.satsValue
+	const sel = selectedCurrency.toUpperCase()
+
+	if (sel === 'SATS' && sats != null) return { label: Math.round(sats).toLocaleString(), unit: 'sats' }
+	if (sel === 'BTC' && sats != null) {
+		return { label: (sats / 100_000_000).toLocaleString(undefined, { maximumFractionDigits: 8 }), unit: 'BTC' }
+	}
+
+	const rate = exchangeRates?.[sel as keyof typeof exchangeRates]
+	if (sats != null && rate) {
+		return {
+			label: ((sats / 100_000_000) * rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+			unit: sel,
+		}
+	}
+
+	return {
+		label: priceValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+		unit: (originalCurrency || 'SATS').toUpperCase(),
+	}
+}
+
 export function PriceDisplayHost({ priceValue, originalCurrency = 'SATS', ...display }: PriceDisplayHostProps) {
 	const { price, isLoading, selectedCurrency } = usePriceDisplay(priceValue, originalCurrency)
 

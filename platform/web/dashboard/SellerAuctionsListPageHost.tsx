@@ -50,10 +50,13 @@ export function SellerAuctionsListPageHost({ seller }: SellerAuctionsListPageHos
 	// The arena read: the signed-in seller's own creates, read seller-scoped
 	// (`useSellerArenaRead`) rather than from the whole-arena firehose, and
 	// projected to the seller's own lots by the host (which keeps its own
-	// `sellerAuctionsSnapshot` filter as a redundant, cheap safety net). `now` is
+	// `sellerAuctionsSnapshot` filter as a redundant, cheap safety net). The read
+	// is **live** — this is the seller's own list (admissions, verdicts, bid
+	// counts), which the lots index does not serve, and a seller watching it
+	// expects a new bid or a chain admission to appear without a reload. `now` is
 	// projection input, fixed for this render, so the read is not reopened when
 	// the clock ticks.
-	const read = useSellerArenaRead(seller)
+	const read = useSellerArenaRead(seller, { live: true })
 	const now = Math.floor(Date.now() / 1000)
 
 	const handleCreateAuction = () => {

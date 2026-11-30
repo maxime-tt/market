@@ -31,12 +31,9 @@ function makeView(opts: Partial<Parameters<typeof SellerProfileView>[0]> = {}) {
 const CARD = {
 	id: 'evt-1',
 	title: 'Handcrafted Ceramic Ball',
-	seller: 'atelier-norte · ships from PT',
-	sellerPubkey: 'abcdef01',
-	price: 21000,
-	stockNote: '14 in stock',
+	price: createElement('span', null, '21,000 sats'),
+	identity: createElement('span', null, 'atelier-norte'),
 	material: 'm1' as MaterialClass,
-	category: 'pottery',
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +126,8 @@ describe('SellerProfileView', () => {
 		expect(markup).toContain('widget-seller-profile-header')
 		expect(markup).toContain('widget-seller-profile-listings')
 		expect(markup).toContain('widget-product-card-evt-1')
-		expect(markup).toContain('widget-product-card-category-evt-1')
+		expect(markup).toContain('data-slot="card-identity"')
+		expect(markup).toContain('zn-p')
 	})
 
 	test('loading replaces the listing region, keeping the header', () => {

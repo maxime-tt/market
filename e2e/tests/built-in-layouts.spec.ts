@@ -1,0 +1,29 @@
+import { expect, test } from '../fixtures'
+
+/**
+ * ADR-0062: a built-in page is a layout of blocks. `/faqs` renders its default
+ * layout (one FAQ list block), and Edit on it opens that layout in the editor,
+ * not the template wizard.
+ */
+test.use({ scenario: 'merchant', viewport: { width: 1400, height: 1000 } })
+
+test.describe('built-in pages as layouts (ADR-0062)', () => {
+	test('/faqs renders its default layout and looks as before', async ({ merchantPage: page }) => {
+		await page.goto('/faqs')
+		const layout = page.getByTestId('built-in-layout-faqs')
+		await expect(layout).toBeVisible({ timeout: 20_000 })
+		const faq = layout.getByTestId('faq-page')
+		await expect(faq.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible()
+		await faq.getByRole('button', { name: 'How do I pay?' }).click()
+		await expect(faq).toContainText('Lightning')
+	})
+
+	test('Edit on FAQs opens its real layout, not the template wizard', async ({ merchantPage: page }) => {
+		await page.goto('/admin/pages/faqs')
+		await expect(page.getByTestId('built-in-layout-notice')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-wizard')).toHaveCount(0)
+		const canvas = page.getByTestId('storefront-builder').frameLocator('iframe').first()
+		await expect(canvas.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible({ timeout: 20_000 })
+	})
+})

@@ -14,6 +14,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { Store } from '@tanstack/store'
 import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Root } from 'react-dom/client'
@@ -64,6 +65,18 @@ mock.module('@platform/web/products/PriceDisplayHost', () => ({
 		isLoading: false,
 		selectedCurrency: 'USD',
 	}),
+	// The card's single-figure read: the viewer's currency is stubbed to USD, so
+	// a listing's own amount renders in it.
+	useSelectedPriceLabel: (priceValue?: number) =>
+		typeof priceValue === 'number'
+			? { label: priceValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: 'USD' }
+			: undefined,
+}))
+
+// The card's NIP-05 badge is a host read of its own; this test is about the
+// grid wiring, not the badge, and a real badge would need a QueryClient.
+mock.module('@platform/web/profiles/userCardHosts', () => ({
+	Nip05BadgeHost: () => null,
 }))
 
 // The idle index feed is a read of its own; it is stubbed here for the same
@@ -98,9 +111,15 @@ mock.module('@platform/web/browse/browseIndexFeed', () => ({
 		})),
 }))
 
-mock.module('@platform/web/auth/authStore', () => ({
-	useAuth: () => ({ user: null, isAuthenticated: false }),
-}))
+mock.module('@platform/web/auth/authStore', () => {
+	const authState = new Store<{ user: { pubkey: string } | null }>({ user: null })
+	return {
+		useAuth: () => ({ user: null, isAuthenticated: false }),
+		authStore: authState,
+		getCurrentPubkey: () => null,
+		getActiveSignerCapability: () => null,
+	}
+})
 
 mock.module('@platform/web/utils/clipboard', () => ({
 	copyToClipboard: async () => {},
@@ -210,7 +229,7 @@ describe('BrowseIndexHost product links', () => {
 		const expected = browseProductHref(CERAMIC_BALL)
 		expect(expected).toMatch(/^\/products\/pottery\/handcrafted-ceramic-ball-[0-9a-z]{8}$/)
 
-		const anchor = markup.slice(markup.indexOf('data-testid="widget-product-card-title-ceramic-ball"'))
+		const anchor = markup.slice(markup.indexOf('data-testid="widget-product-card-ceramic-ball"'))
 		expect(anchor).toContain(`href="${expected}"`)
 		// The old deep link is gone from every surface.
 		expect(markup).not.toContain('?p=')
@@ -288,11 +307,12 @@ describe('BrowseIndexHost idle index', () => {
 		expect(markup).toContain('data-testid="widget-category-row-Art"')
 		expect(markup).toContain('data-testid="widget-category-row-see-all-Bitcoin"')
 
-		// the row cards are the frame's row presentation: no top rule
+		// the row cards are the one product card — the zine tile
 		const cardStart = markup.indexOf('data-testid="widget-product-card-ceramic-ball"')
+		expect(cardStart).toBeGreaterThan(-1)
 		const cardMarkup = markup.slice(cardStart, cardStart + 700)
-		expect(cardMarkup).toContain('pt-4')
-		expect(cardMarkup).not.toContain('border-t border-border-strong')
+		expect(cardMarkup).toContain('class="zn-pc"')
+		expect(cardMarkup).toContain('zn-ph')
 
 		// the wall strips are the feed's own listings
 		expect(markup).toContain('Handcrafted Ceramic Ball')
@@ -361,6 +381,17 @@ describe('BrowseIndexHost idle index', () => {
 		feedLoading = true
 		const markup = renderHost({ q: '' })
 		expect(markup).toContain('data-slot="skeleton-card"')
+	})
+
+	/**
+	 * The default-off guarantee, at the surface the visitor sees: with the lots
+	 * index off (its default) neither the home nor the results state grows an
+	 * auction row, and no read is mounted for one.
+	 */
+	test('renders no auction row while the lots index is off', () => {
+		feedData = FEED
+		expect(renderHost({ q: '' })).not.toContain('data-slot="auction-lots-row"')
+		expect(renderHost({ q: 'ceramic' })).not.toContain('data-slot="auction-lots-row"')
 	})
 })
 
@@ -545,9 +576,9 @@ describe('BrowseIndexHost seller identity', () => {
 
 	test('falls back to the pubkey prefix and the tinted disc when no profile resolves', () => {
 		const markup = renderHost()
-		expect(markup).toContain('aaaaaaaa')
-		expect(markup).toContain('data-slot="seller-avatar"')
-		expect(markup).toContain('avatar-tint-')
+		expect(markup).toContain('data-slot="card-identity"')
+		expect(markup).toContain('npub1')
+		expect(markup).toContain('zn-id-d')
 	})
 })
 
@@ -836,7 +867,7 @@ describe('BrowseIndexHost card identity', () => {
 
 	test('opening one card’s menu leaves the other card’s menu closed', async () => {
 		const dom = await mountResults([SHARED_A, SHARED_B])
-		const triggers = Array.from(dom.querySelectorAll<HTMLElement>(`[data-testid="widget-product-card-menu-${SHARED_ID}"]`))
+		const triggers = Array.from(dom.querySelectorAll<HTMLElement>('[data-slot="tool-three-dots"]'))
 		expect(triggers.length).toBe(2)
 		const openTriggers = () => triggers.filter((el) => el.getAttribute('aria-expanded') === 'true')
 		expect(openTriggers().length).toBe(0)

@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useProductSearch } from '@platform/web/products/productQuery'
-import { ProductCardHost as ProductCard } from '@platform/web/products/ProductCardHost'
+import { ProductBrowseCardHost as ProductCard } from '@platform/web/products/ProductBrowseCardHost'
+import { AuctionLotsHost } from '@platform/web/browse/AuctionLotsHost'
 import { useEffect, useState, useMemo } from 'react'
 import { Input } from '@ui/primitives/input'
 import { EmptyState } from '@ui/shared/empty-state'
@@ -139,6 +140,11 @@ function SearchProductsPage() {
 					))}
 				</div>
 			)}
+
+			{/* Auction lots matching the same term — the lots index's own row,
+			    below the product results. Nothing renders while the index is off
+			    (the default), so this page is unchanged until the index is wired. */}
+			<AuctionLotsHost q={q} title="Auction lots" className="mt-8" />
 		</div>
 	)
 }

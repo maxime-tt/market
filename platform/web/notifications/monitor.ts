@@ -13,12 +13,29 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '@tanstack/react-store'
 import { authStore } from '@platform/web/auth/authStore'
-import { ARENA_AUCTION_BID_KIND, ARENA_AUCTION_CREATE_KIND, ARENA_VERDICT_KIND } from '@sdk/commerce/auctions/constants'
+import {
+	ARENA_AUCTION_BID_KIND,
+	ARENA_AUCTION_CREATE_KIND,
+	ARENA_LOT_STATE_KIND,
+	ARENA_VERDICT_KIND,
+} from '@sdk/commerce/auctions/constants'
 import { ndkActions } from '@platform/web/ndk/ndkStore'
 import { appNotifications } from './instance'
 import { produceAppNotification, reconcileAppNotificationCounts } from './producers'
 import { readMarks } from './readMarks'
 import type { AppNotificationEvent } from './rules'
+import {
+	auctionBidFeedItem,
+	auctionCommentFeedItem,
+	auctionPhaseFeedItem,
+	messageFeedItem,
+	orderEventFeedItem,
+	outbidFeedItem,
+	productCommentFeedItem,
+	verdictFeedItem,
+	type NotificationFeedItem,
+} from './feed'
+import { notificationFeedActions } from './feedStore'
 import {
 	PRODUCT_KIND,
 	getSellerProductNotificationScope,
@@ -39,8 +56,10 @@ import { ORDER_GENERAL_KIND, ORDER_MESSAGE_TYPE, ORDER_PROCESS_KIND } from '@sdk
 import { fetchProductsByPubkey } from '@platform/web/products/productQuery'
 import {
 	arenaBidBinding,
+	arenaBidderLeads,
 	arenaBidPositions,
 	arenaCreateIdentity,
+	arenaLotStateBinding,
 	arenaPhaseWindow,
 	arenaVerdictKey,
 	type ArenaBidBinding,
@@ -55,6 +74,7 @@ type NDKKind = NonNullable<NDKFilter['kinds']>[number]
 const AUCTION_CREATE_KIND_NDK = ARENA_AUCTION_CREATE_KIND as NDKKind
 const AUCTION_BID_KIND_NDK = ARENA_AUCTION_BID_KIND as NDKKind
 const AUCTION_VERDICT_KIND_NDK = ARENA_VERDICT_KIND as NDKKind
+const AUCTION_LOT_STATE_KIND_NDK = ARENA_LOT_STATE_KIND as NDKKind
 const PRODUCT_KIND_NDK = PRODUCT_KIND as NDKKind
 const COMMENT_KIND_NDK = 1111 as NDKKind
 const LIVE_ACTIVITY_KIND_NDK = LIVE_ACTIVITY_KIND as unknown as NDKKind
@@ -280,6 +300,8 @@ export const useNotificationMonitor = () => {
 
 		// Mark as monitoring to prevent duplicate subscriptions
 		isMonitoringRef.current = true
+		// The feed is a projection of this session's reads (ADR-0054 §1): start empty, refill below.
+		notificationFeedActions.clear()
 
 		console.log('[NotificationMonitor] Starting notification monitoring for user:', user.pubkey)
 
@@ -385,14 +407,18 @@ export const useNotificationMonitor = () => {
 			if (phaseWindow.startAt > readMarks.getLastSeenAuctionLive(auctionKey)) {
 				scheduleAt(phaseWindow.startAt, scheduledAuctionLiveKeys, () => {
 					console.log('[NotificationMonitor] Seller auction went live:', auctionKey)
-					produceAppNotification({ kind: 'auction-live', auctionKey, createdAt: nowSeconds() })
+					const createdAt = nowSeconds()
+					produceAppNotification({ kind: 'auction-live', auctionKey, createdAt })
+					notificationFeedActions.upsert(auctionPhaseFeedItem('auction-live', auctionKey, createdAt))
 				})
 			}
 
 			if (phaseWindow.cutoffAt !== null && phaseWindow.cutoffAt > readMarks.getLastSeenAuctionSettlementBegins(auctionKey)) {
 				scheduleAt(phaseWindow.cutoffAt, scheduledAuctionSettlementKeys, () => {
 					console.log('[NotificationMonitor] Seller auction entered settlement:', auctionKey)
-					produceAppNotification({ kind: 'auction-settlement', auctionKey, createdAt: nowSeconds() })
+					const createdAt = nowSeconds()
+					produceAppNotification({ kind: 'auction-settlement', auctionKey, createdAt })
+					notificationFeedActions.upsert(auctionPhaseFeedItem('auction-settlement', auctionKey, createdAt))
 				})
 			}
 		}
@@ -437,18 +463,11 @@ export const useNotificationMonitor = () => {
 					}
 				})
 
-				// Fetch recent purchase updates (orders where user is buyer)
-				const purchaseFilter: NDKFilter = {
-					kinds: [ORDER_PROCESS_KIND],
-					authors: [user.pubkey],
-					limit: 100,
-				}
-
-				const purchaseEvents = await ndk.fetchEvents(purchaseFilter)
-
-				// Filter for purchase updates (payment requests, status updates, shipping updates)
-				// Exclude order creation events since those are initiated by the buyer
-				const newPurchaseUpdates = Array.from(purchaseEvents).filter((event) => {
+				// Purchase updates (orders where the user is the buyer): the seller's type 2/3/4 events
+				// p-tag the buyer, so they are already in the `#p: [me]` order read above. The read this
+				// replaces asked for events AUTHORED by the user and then kept only those NOT authored by
+				// the user, so it was always empty (ADR-0054 §6).
+				const newPurchaseUpdates = Array.from(orderEvents).filter((event) => {
 					const typeTag = event.tags.find((tag) => tag[0] === 'type')
 					const isUpdate =
 						typeTag?.[1] === ORDER_MESSAGE_TYPE.PAYMENT_REQUEST ||
@@ -723,11 +742,35 @@ export const useNotificationMonitor = () => {
 				}
 
 				const lastSeenBidUpdates = readMarks.getLastSeenBidUpdates()
+
+				/**
+				 * Tell the **current top bidder** when a lot they lead closes. Only the leader: a
+				 * bidder who was outbid has already been told that, and the chain's own verdict
+				 * covers the outcome (`useAuctionWinMonitor`). The lead is re-checked at the
+				 * moment the timer fires, against the positions the live bid subscription has
+				 * kept current — never against the totals of the read that scheduled it.
+				 */
+				const scheduledWatchedCloseKeys = new Set<string>()
+				const scheduleWatchedLotClose = (coordinate: string, endTime: number) => {
+					if (!coordinate || scheduledWatchedCloseKeys.has(coordinate)) return
+					const runIn = endTime * 1000 - Date.now()
+					if (runIn <= 0) return
+					scheduledWatchedCloseKeys.add(coordinate)
+					// `window.setTimeout`, not the bare global: `phaseTimeoutIds` is cleared with
+					// `window.clearTimeout` below, and the DOM timer returns a number.
+					const timeoutId = window.setTimeout(() => {
+						scheduledWatchedCloseKeys.delete(coordinate)
+						if (isCancelled) return
+						if (!arenaBidderLeads(watchedPositions, coordinate, user.pubkey)) return
+						console.log('[NotificationMonitor] Watched auction closed:', coordinate)
+						produceAppNotification({ kind: 'bid-update', auctionKey: coordinate, createdAt: nowSeconds() })
+					}, runIn)
+					phaseTimeoutIds.push(timeoutId)
+				}
+
 				const newHigherBidEvents = watchedBidFeed.filter(
 					({ event, binding }) =>
-						event.pubkey !== user.pubkey &&
-						(event.created_at ?? 0) > lastSeenBidUpdates &&
-						bidderOutbidsOwnPosition(event, binding),
+						event.pubkey !== user.pubkey && (event.created_at ?? 0) > lastSeenBidUpdates && bidderOutbidsOwnPosition(event, binding),
 				)
 
 				// The terminal event of an arena lot is its 1445 verdict. A verdict names its lot by the
@@ -744,6 +787,39 @@ export const useNotificationMonitor = () => {
 					seenVerdictEventIds.add(event.id)
 					return true
 				})
+
+				// The watched lots' **ends**. A create states one, and the chain commits another
+				// every time an anti-snipe bid extends the lot (kind 1449, `arena.lot.v1`) — the
+				// extension a page that never re-reads can never show, and the end a close is
+				// scheduled at. The create is regular and immutable, so one `#d` read finds it (a
+				// `d` is short and indexed); the committed end is read by `#auction`, the arena's
+				// own lot tag, which the live relay answers for exactly the lot it names
+				// (measured 2026-11-27, `auctionReadFilters.ts`).
+				const watchedLotEnds = new Map<string, number>()
+				const watchedLotDValues = uniqueStrings(watchedLots.map((lot) => lot.d))
+				const watchedLotCoordinates = watchedLots.map((lot) => lot.coordinate)
+				for (const event of await fetchScopeEvents({
+					kind: AUCTION_CREATE_KIND_NDK,
+					scopeFilters: watchedLotDValues.length > 0 ? [{ tagName: '#d', values: watchedLotDValues }] : [],
+				})) {
+					const identity = arenaCreateIdentity(event)
+					if (!identity || identity.supersedes) continue
+					if (!watchedLotsByCoordinate.has(identity.coordinate)) continue
+					const phaseWindow = arenaPhaseWindow(event)
+					if (phaseWindow?.cutoffAt != null) watchedLotEnds.set(identity.coordinate, phaseWindow.cutoffAt)
+				}
+				const watchedLotStateEvents = await fetchScopeEvents({
+					kind: AUCTION_LOT_STATE_KIND_NDK,
+					scopeFilters: watchedLotCoordinates.length > 0 ? [{ tagName: '#auction', values: watchedLotCoordinates }] : [],
+				})
+				for (const event of watchedLotStateEvents) {
+					const binding = arenaLotStateBinding(event, watchedLots)
+					if (!binding) continue
+					// The latest committed end wins: the chain publishes one per extension, and an
+					// extension only ever moves the end later.
+					const prior = watchedLotEnds.get(binding.coordinate)
+					if (prior === undefined || binding.endTime > prior) watchedLotEnds.set(binding.coordinate, binding.endTime)
+				}
 
 				if (isCancelled) return
 
@@ -834,6 +910,42 @@ export const useNotificationMonitor = () => {
 				for (const event of newVerdictEvents) bulkEvents.push({ kind: 'bid-update', createdAt: event.created_at || nowForBulk })
 				reconcileAppNotificationCounts(appNotifications, bulkEvents)
 
+				// The feed (ADR-0054): one item per event this pass read. Orders, buyer updates and
+				// messages include read ones (the reads are bounded by `limit`); the auction families
+				// were read from their last-seen mark, so only unread ones are here.
+				const bulkFeed: (NotificationFeedItem | null)[] = []
+				for (const event of orderEvents) bulkFeed.push(orderEventFeedItem(event, user.pubkey, nowForBulk))
+				for (const event of messageEvents) bulkFeed.push(messageFeedItem(event, user.pubkey, nowForBulk))
+				for (const event of newSellerBidEvents) bulkFeed.push(auctionBidFeedItem(event, sellerAuctionKeyForBid(event), nowForBulk))
+				for (const event of newSellerLiveChatEvents) {
+					const auctionKey = resolveScopedKeyFromLookups(getTagValues(event, ['a', 'A']), [sellerAuctionKeyByLiveActivityCoordinate])
+					bulkFeed.push(auctionCommentFeedItem(event, auctionKey, 'live-chat', nowForBulk))
+				}
+				for (const event of newSellerAuctionCommentEvents) {
+					const auctionKey = resolveScopedKeyFromLookups(getTagValues(event, ['a', 'A', 'e', 'E']), [
+						sellerAuctionKeyByCoordinate,
+						sellerAuctionKeyByEventId,
+						sellerAuctionKeyByRootEventId,
+					])
+					bulkFeed.push(auctionCommentFeedItem(event, auctionKey, 'thread', nowForBulk))
+				}
+				for (const event of newSellerProductCommentEvents) {
+					const productKey = resolveScopedKeyFromLookups(getTagValues(event, ['a', 'A', 'e', 'E']), [
+						sellerProductKeyByCoordinate,
+						sellerProductKeyByEventId,
+					])
+					bulkFeed.push(productCommentFeedItem(event, productKey, nowForBulk))
+				}
+				for (const auctionKey of Object.keys(unseenAuctionLiveCountsByAuction)) {
+					bulkFeed.push(auctionPhaseFeedItem('auction-live', auctionKey, nowForBulk))
+				}
+				for (const auctionKey of Object.keys(unseenAuctionSettlementBeginsCountsByAuction)) {
+					bulkFeed.push(auctionPhaseFeedItem('auction-settlement', auctionKey, nowForBulk))
+				}
+				for (const { event, binding } of newHigherBidEvents) bulkFeed.push(outbidFeedItem(event, binding.coordinate, nowForBulk))
+				for (const event of newVerdictEvents) bulkFeed.push(verdictFeedItem(event, arenaVerdictKey(event, watchedLots), nowForBulk))
+				notificationFeedActions.upsert(...bulkFeed)
+
 				console.log('[NotificationMonitor] Initial counts:', {
 					orders: newOrders.length,
 					messages: totalUnseenMessages,
@@ -856,6 +968,15 @@ export const useNotificationMonitor = () => {
 					if (phaseWindow) scheduleAuctionPhaseNotification(lot.key, phaseWindow)
 				}
 
+				// A close for every watched lot the user currently **leads**, at the end the chain
+				// committed (or, while no extension has been read, the create's own).
+				for (const lot of watchedLots) {
+					const endTime = watchedLotEnds.get(lot.coordinate)
+					if (endTime === undefined) continue
+					if (!arenaBidderLeads(watchedPositions, lot.coordinate, user.pubkey)) continue
+					scheduleWatchedLotClose(lot.coordinate, endTime)
+				}
+
 				const handleSellerBidEvent = (event: NDKEvent) => {
 					if (!event.id || seenAuctionEventIds.has(event.id)) return
 					seenAuctionEventIds.add(event.id)
@@ -865,6 +986,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New auction bid received:', event.id)
 					produceAppNotification({ kind: 'auction-bid', auctionKey, bidEventId: event.id, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(auctionBidFeedItem(event, auctionKey, nowSeconds()))
 				}
 
 				const handleWatchedBidEvent = (event: NDKEvent) => {
@@ -885,6 +1007,28 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New higher bid on watched auction:', event.id)
 					produceAppNotification({ kind: 'bid-update', createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(outbidFeedItem(event, binding.coordinate, nowSeconds()))
+				}
+
+				/**
+				 * A committed end for a watched lot (kind 1449, `arena.lot.v1`) — the anti-snipe
+				 * **extension** the chain publishes while a lot is open. An end that did not move is
+				 * the one already known (a validator re-publishing, or a re-read): nothing is
+				 * announced twice, and the close is rescheduled at the end that did move. Only the
+				 * bidder who **leads** is told: whoever was just outbid is told that instead.
+				 */
+				const handleWatchedLotStateEvent = (event: NDKEvent) => {
+					const binding = arenaLotStateBinding(event, watchedLots)
+					if (!binding) return
+					const prior = watchedLotEnds.get(binding.coordinate)
+					if (prior !== undefined && binding.endTime <= prior) return
+					watchedLotEnds.set(binding.coordinate, binding.endTime)
+					if (!isNewBidUpdate(event)) return
+					if (!arenaBidderLeads(watchedPositions, binding.coordinate, user.pubkey)) return
+
+					console.log('[NotificationMonitor] Watched auction extended:', event.id)
+					produceAppNotification({ kind: 'bid-update', auctionKey: binding.coordinate, createdAt: event.created_at || nowSeconds() })
+					scheduleWatchedLotClose(binding.coordinate, binding.endTime)
 				}
 
 				const handleSellerLiveChatEvent = (event: NDKEvent) => {
@@ -896,6 +1040,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New live chat comment on seller auction:', event.id)
 					produceAppNotification({ kind: 'auction-comment', auctionKey, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(auctionCommentFeedItem(event, auctionKey, 'live-chat', nowSeconds()))
 				}
 
 				const subscribeSellerLiveActivityCoordinate = (liveActivityCoordinate: string) => {
@@ -985,6 +1130,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New thread comment on seller auction:', event.id)
 					produceAppNotification({ kind: 'auction-thread-comment', auctionKey, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(auctionCommentFeedItem(event, auctionKey, 'thread', nowSeconds()))
 				}
 
 				const handleSellerProductCommentEvent = (event: NDKEvent) => {
@@ -999,6 +1145,7 @@ export const useNotificationMonitor = () => {
 
 					console.log('[NotificationMonitor] New thread comment on seller product:', event.id)
 					produceAppNotification({ kind: 'product-comment', productKey, createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(productCommentFeedItem(event, productKey, nowSeconds()))
 				}
 
 				const subscribeSellerProductScope = (tagName: ProductScopeTag, value: string) => {
@@ -1051,10 +1198,12 @@ export const useNotificationMonitor = () => {
 					if (!event.id || seenVerdictEventIds.has(event.id)) return
 					seenVerdictEventIds.add(event.id)
 					if (event.pubkey === user.pubkey || !isNewBidUpdate(event)) return
-					if (!arenaVerdictKey(event, watchedLots)) return
+					const verdictKey = arenaVerdictKey(event, watchedLots)
+					if (!verdictKey) return
 
 					console.log('[NotificationMonitor] New verdict on watched auction:', event.id)
 					produceAppNotification({ kind: 'bid-update', createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(verdictFeedItem(event, verdictKey, nowSeconds()))
 				}
 
 				const handleOwnAuctionEvent = (event: NDKEvent) => {
@@ -1118,6 +1267,14 @@ export const useNotificationMonitor = () => {
 
 				watchedVerdictSubscription.on('event', handleWatchedVerdictEvent)
 				subscriptionsRef.current.push(watchedVerdictSubscription)
+				// The committed end of a watched lot — the chain's anti-snipe extension, and the end
+				// the close is scheduled at. A 1449 names its lot with the `auction` tag, which the
+				// live relay answers for exactly the lot it names (measured 2026-11-27).
+				subscribeScopeEvents({
+					kind: AUCTION_LOT_STATE_KIND_NDK,
+					scopeFilters: watchedLotCoordinates.length > 0 ? [{ tagName: '#auction', values: watchedLotCoordinates }] : [],
+					onEvent: handleWatchedLotStateEvent,
+				})
 				subscribeScopeEvents({
 					kind: COMMENT_KIND_NDK,
 					scopeFilters: commentTargetScopeFilters({ targetKind: PRODUCT_KIND_NDK, targetCoordinates: sellerProductCoordinates }),
@@ -1193,6 +1350,7 @@ export const useNotificationMonitor = () => {
 				if (isNewOrder(event)) {
 					console.log('[NotificationMonitor] New order received:', event.id)
 					produceAppNotification({ kind: 'order', createdAt: event.created_at || nowSeconds() })
+					notificationFeedActions.upsert(orderEventFeedItem(event, user.pubkey, nowSeconds()))
 				}
 			}
 		})
@@ -1217,6 +1375,7 @@ export const useNotificationMonitor = () => {
 			if (senderPubkey !== user.pubkey && isNewMessage(event, senderPubkey)) {
 				console.log('[NotificationMonitor] New message received from:', senderPubkey)
 				produceAppNotification({ kind: 'message', pubkey: senderPubkey, createdAt: event.created_at || nowSeconds() })
+				notificationFeedActions.upsert(messageFeedItem(event, user.pubkey, nowSeconds()))
 			}
 		})
 
@@ -1250,6 +1409,7 @@ export const useNotificationMonitor = () => {
 						if (isNewPurchaseUpdate(event)) {
 							console.log('[NotificationMonitor] Purchase update received:', typeTag[1], event.id)
 							produceAppNotification({ kind: 'order-update', createdAt: event.created_at || nowSeconds() })
+							notificationFeedActions.upsert(orderEventFeedItem(event, user.pubkey, nowSeconds()))
 						}
 						break
 					case ORDER_MESSAGE_TYPE.ORDER_CREATION:
@@ -1273,6 +1433,7 @@ export const useNotificationMonitor = () => {
 			})
 			subscriptionsRef.current = []
 			isMonitoringRef.current = false
+			notificationFeedActions.clear()
 		}
 	}, [user?.pubkey])
 }

@@ -7,6 +7,7 @@ import {
 	findNavItem,
 	isFullBleedRoute,
 	isEditorWorkspaceRoute,
+	isWidePanelRoute,
 	isNavItemActive,
 	navItemLabel,
 	resolveBackTarget,
@@ -71,13 +72,15 @@ const BROWSE_EXPECTED: ReadonlyArray<ExpectedRow> = [
 const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/pages/home', '🏠', 'Site homepage', true],
 	['/admin/pages', '📄', 'Pages', true],
-	['/admin/routes', '🧭', 'Routes', false],
 	['/admin/lists', '📋', 'Lists', true],
 	['/admin/app-miscelleneous', '⚙️', 'App Miscellaneous', true],
 	['/admin/team', '👥', 'Team', true],
 	['/admin/relays', '📡', 'Relays', true],
 	['/admin/blacklists', '🚫', 'Blacklists', true],
 	['/admin/featured-items', '⭐', 'Featured Items', true],
+	['/admin/plugins', '🧩', 'Plugins', true],
+	['/admin/security', '🛡️', 'Security', true],
+	['/admin/tip-jar', '⚡', 'Tip Jar', true],
 ]
 
 const EXPECTED: ReadonlyArray<ExpectedRow> = [...SELLER_EXPECTED, ...ADMIN_EXPECTED]
@@ -140,7 +143,7 @@ describe('ADMIN_NAV shape', () => {
 	})
 
 	test('section order and headings', () => {
-		expect(ADMIN_NAV.map((section) => section.title)).toEqual(['SITE', 'APP SETTINGS'])
+		expect(ADMIN_NAV.map((section) => section.title)).toEqual(['SITE', 'APP SETTINGS', 'PLUGINS'])
 	})
 
 	test('every admin item is admin-only', () => {
@@ -327,7 +330,19 @@ describe('resolveNavView', () => {
 
 	test('shows every section with visible items to admins', () => {
 		const view = resolveNavView(DASHBOARD_NAV, '/dashboard', noCounts, { isAdmin: true })
-		expect(view.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER', 'SITE', 'APP SETTINGS'])
+		expect(view.map((section) => section.title)).toEqual(['HOME', 'CATALOG', 'ACCOUNT', 'OTHER', 'SITE', 'APP SETTINGS', 'PLUGINS'])
+	})
+
+	test('a plugin row appears only once the site adds that plugin', () => {
+		const paths = (plugins?: ReadonlySet<string>) =>
+			resolveNavView(ADMIN_NAV, '/admin/plugins', noCounts, { isAdmin: true, addedPlugins: plugins })
+				.flatMap((section) => section.items)
+				.map((entry) => entry.path)
+		expect(paths()).toContain('/admin/plugins')
+		expect(paths()).not.toContain('/admin/security')
+		expect(paths(new Set(['plebeian.security-audit']))).toContain('/admin/security')
+		expect(paths()).not.toContain('/admin/tip-jar')
+		expect(paths(new Set(['plebeian.tip-jar']))).toContain('/admin/tip-jar')
 	})
 
 	test('shows every section while the admin check is still loading', () => {
@@ -494,5 +509,14 @@ describe('showsPageTitle', () => {
 		// The old title lists named /dashboard/products/receiving-payments, which is
 		// not a route or a nav item; the model derives the answer from real data.
 		expect(findNavItem(DASHBOARD_NAV, '/dashboard/products/receiving-payments')).toBeUndefined()
+	})
+})
+
+describe('isWidePanelRoute', () => {
+	test('only the Pages screen itself is wide', () => {
+		expect(isWidePanelRoute('/admin/pages')).toBe(true)
+		expect(isWidePanelRoute('/admin/pages/')).toBe(true)
+		expect(isWidePanelRoute('/admin/pages/home')).toBe(false)
+		expect(isWidePanelRoute('/admin/team')).toBe(false)
 	})
 })

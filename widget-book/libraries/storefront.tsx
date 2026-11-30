@@ -10,10 +10,9 @@ import { DividerBlock, SpacerBlock } from '@ui/storefront/blocks/SpacingBlocks'
 import { ProductGridBlock } from '@ui/storefront/blocks/ProductGridBlock'
 import { FeaturedProductBlock } from '@ui/storefront/blocks/FeaturedProductBlock'
 import { ProfileHeaderBlock } from '@ui/storefront/blocks/ProfileHeaderBlock'
-import { ProductCardView } from '@ui/products/product-card-view'
 import type { ProductReadEvent } from '@sdk/commerce/discovery'
 import { STOREFRONT_TUNE_DEFAULTS, type StorefrontBlock, type StorefrontPage } from '@sdk/commerce/storefront/storefrontPage'
-import type { ProductCardViewEvent } from '@ui/products/product-card-view'
+import { DemoCard } from './productCardDemo'
 import type { WidgetLibrary } from '../libraries'
 
 /**
@@ -66,19 +65,9 @@ const plateEvent: ProductReadEvent = {
 	],
 }
 
-/** Literal props-only card, as the batch-3 host will wire `ProductCardView`. */
+/** Literal props-only card, as the platform host wires `ProductCard`. */
 function renderCard(product: ProductReadEvent) {
-	return (
-		<ProductCardView
-			product={{ ...product, id: product.tags.find((tag) => tag[0] === 'd')?.[1] ?? '' } as ProductCardViewEvent}
-			isOwnProduct={false}
-			isInCart={false}
-			cartQuantity={0}
-			isAddingToCart={false}
-			showConfirmation={false}
-			onAddToCart={() => {}}
-		/>
-	)
+	return <DemoCard product={product} />
 }
 
 function Editing({ children }: { children: React.ReactNode }) {

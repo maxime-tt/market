@@ -7,7 +7,6 @@ import {
 	ProductNotFoundState,
 	ProductPurchasePanel,
 } from '@ui/products/product-page-views'
-import { ProductCardView } from '@ui/products/product-card-view'
 import { ProductDisplayView } from '@ui/products/product-display-view'
 import { ProductFilters, defaultProductFilters } from '@ui/products/product-filters'
 import { ProductSearchResults } from '@ui/products/product-search-results'
@@ -26,6 +25,7 @@ import {
 import type { ProductFilterState } from '@ui/products/product-filters'
 import type { ProductSelectionItem } from '@ui/products/product-selection-list'
 import type { ProductStatus } from '@ui/products/product-editor-tabs'
+import { DemoCard } from './productCardDemo'
 import type { WidgetLibrary } from '../libraries'
 
 /**
@@ -180,38 +180,24 @@ export const products: WidgetLibrary = {
 	name: 'products',
 	entries: [
 		{
-			name: 'ProductCardView',
+			name: 'ProductCard',
 			render: () => (
 				<div className="w-72">
-					<ProductCardView
-						product={productEvent}
-						isOwnProduct={false}
-						isInCart={false}
-						cartQuantity={0}
-						isAddingToCart={false}
-						showConfirmation={false}
-						onAddToCart={() => {}}
-						renderImage={renderImage}
-					/>
+					<DemoCard product={productEvent} href={`/products/${productEvent.id}`} />
 				</div>
 			),
 		},
 		{
-			name: 'ProductCardViewInCart',
+			name: 'ProductCardWithMenu',
 			render: () => (
 				<div className="w-72">
-					<ProductCardView
+					<DemoCard
 						product={productEvent}
-						isOwnProduct={false}
-						isInCart
-						cartQuantity={2}
-						isAddingToCart={false}
-						showConfirmation={false}
-						onAddToCart={() => {}}
-						renderImage={renderImage}
-						renderSecondaryAction={
-							<button type="button" className="rounded-lg border px-3 text-sm">
-								Buy now
+						href={`/products/${productEvent.id}`}
+						menuOpen
+						addToListSlot={
+							<button type="button" data-testid="widget-product-card-add-to-list" className="block w-full px-2.5 py-2 text-left text-sm">
+								Add to list
 							</button>
 						}
 					/>

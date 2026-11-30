@@ -56,6 +56,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { CSSProperties, ReactNode } from 'react'
 import { toast } from 'sonner'
 import { StorefrontSetupWizard } from './StorefrontSetupWizard'
+import { builtInLayoutPage, hasBuiltInLayout } from '@sdk/config/storefront/builtInPageLayouts'
 import { ADD_PRODUCT_HREF, storefrontCmsConfigFor } from './storefrontCms'
 import { usePublishStorefrontPage, useStorefrontPage } from './storefrontQuery'
 import { HOME_PAGE_D_TAG, LEGACY_HOME_PUBKEY, useInstanceHomePage } from './instanceHomePage'
@@ -129,18 +130,37 @@ function fromPuckData(data: Data, enabled: boolean, chrome: StorefrontPageChrome
 		content: fillCategoryKeys(data.content) as StorefrontPage['content'],
 	}
 }
-export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pubkey: string; dTag?: string }) {
+export function StorefrontBuilder({
+	pubkey,
+	dTag = STOREFRONT_PAGE_D_TAG,
+	seedFrom,
+}: {
+	pubkey: string
+	dTag?: string
+	/**
+	 * A teammate's key (ADR-0061 §9): when this author has no page at `dTag`
+	 * yet, the editor starts from that teammate's page, and publishing saves
+	 * this author's own copy. Their page is never written.
+	 */
+	seedFrom?: string
+}) {
 	const { data: ownPublished, isLoading: ownLoading } = useStorefrontPage(pubkey, dTag)
+	const seedKey = seedFrom && seedFrom !== pubkey ? seedFrom : ''
+	const { data: sourcePublished, isLoading: sourceLoading } = useStorefrontPage(seedKey, dTag)
 	const publish = usePublishStorefrontPage()
 
 	// The home page is shared by the app key, the owner and the admins, and `/` shows
 	// the newest of theirs (ADR-0028). Edit that one, not just this author's own copy,
 	// so publishing never brings back an older layout someone else replaced.
-	const instanceHome = useInstanceHomePage({ enabled: dTag === HOME_PAGE_D_TAG })
-	const sharedHome = instanceHome.choice && instanceHome.choice.pubkey !== LEGACY_HOME_PUBKEY ? instanceHome.choice : null
+	// A built-in page (ADR-0062) reads the home page too: its default layout
+	// starts in the site's theme, so the first edit looks like the rest of the site.
+	const builtInName = hasBuiltInLayout(dTag) ? dTag : null
+	const instanceHome = useInstanceHomePage({ enabled: dTag === HOME_PAGE_D_TAG || builtInName !== null })
+	const sharedHome =
+		dTag === HOME_PAGE_D_TAG && instanceHome.choice && instanceHome.choice.pubkey !== LEGACY_HOME_PUBKEY ? instanceHome.choice : null
 	const sharedPage = sharedHome?.page
 	const published = useMemo(() => (sharedPage ? { ...ownPublished, page: sharedPage } : ownPublished), [ownPublished, sharedPage])
-	const isLoading = ownLoading || instanceHome.loading
+	const isLoading = ownLoading || instanceHome.loading || (seedKey !== '' && sourceLoading)
 
 	// Derived, never passed: the storefront page is the one whose address is the
 	// reserved default. Everything address-specific in the chrome hangs off this.
@@ -246,7 +266,10 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 		setLiveState({ hasPublished: Boolean(published?.page), live: Boolean(published?.page?.enabled) })
 
 		const draft = loadStorefrontDraft(pubkey, dTag)
-		const existing = draft ?? published?.page
+		// A built-in page nobody has edited yet starts from its default layout
+		// (ADR-0062), in the home page's look, never from the template wizard.
+		const builtInStart = builtInName ? builtInLayoutPage(builtInName, instanceHome.choice?.page.root.props) : null
+		const existing = draft ?? published?.page ?? sourcePublished?.page ?? builtInStart ?? undefined
 
 		// A document with no blocks is indistinguishable from no document at
 		// all as far as the author is concerned — both send them to the setup
@@ -271,7 +294,7 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 			setChrome(existing?.chrome ?? 'app')
 			setMode('wizard')
 		}
-	}, [dTag, isLoading, published, pubkey])
+	}, [dTag, isLoading, published, pubkey, sourcePublished, builtInName, instanceHome.choice])
 
 	const handleWizardComplete = useCallback(
 		(page: StorefrontPage) => {
@@ -618,11 +641,11 @@ export function StorefrontBuilder({ pubkey, dTag = STOREFRONT_PAGE_D_TAG }: { pu
 										</a>
 									</Button>
 								) : (
-									// A custom page has no live URL until a path is bound to
-									// it, and that binding lives in APP SETTINGS → Routes. An
-									// absent link beats a link to somebody else's address.
+									// A custom page has no live URL until it is shown at an
+									// address, which is done on Pages (ADR-0061). An absent
+									// link beats a link to somebody else's address.
 									<span className="text-xs text-muted-foreground" data-testid="storefront-no-live-page">
-										Not published under a path yet — bind one in Routes.
+										Not shown at an address yet. Publish, then use Show on Pages.
 									</span>
 								)}
 								{isStorefront && (

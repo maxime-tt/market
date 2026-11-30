@@ -16,6 +16,7 @@
  */
 
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { Store } from '@tanstack/store'
 import { createElement } from 'react'
 import type { Root } from 'react-dom/client'
 import type { BrowseProduct, BrowseSearchResult } from './browseProductMap'
@@ -106,6 +107,14 @@ mock.module('@platform/web/products/PriceDisplayHost', () => ({
 		isLoading: false,
 		selectedCurrency: 'USD',
 	}),
+	useSelectedPriceLabel: (priceValue?: number) =>
+		typeof priceValue === 'number'
+			? { label: priceValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: 'USD' }
+			: undefined,
+}))
+
+mock.module('@platform/web/profiles/userCardHosts', () => ({
+	Nip05BadgeHost: () => null,
 }))
 
 mock.module('@platform/web/browse/browseIndexFeed', () => ({
@@ -119,6 +128,9 @@ mock.module('@platform/web/browse/browseIndexFeed', () => ({
 
 mock.module('@platform/web/auth/authStore', () => ({
 	useAuth: () => ({ user: null, isAuthenticated: false }),
+	authStore: new Store<{ user: { pubkey: string } | null }>({ user: null }),
+	getCurrentPubkey: () => null,
+	getActiveSignerCapability: () => null,
 }))
 
 mock.module('@platform/web/utils/clipboard', () => ({
@@ -187,7 +199,7 @@ async function mountHost(): Promise<void> {
 
 /** A plain left click on the card's title anchor — the activation `ProductCard` routes through `onSelect`. */
 async function clickCard(id: string, init: MouseEventInit = {}): Promise<Event> {
-	const anchor = container?.querySelector(`[data-testid="widget-product-card-title-${id}"] a`)
+	const anchor = container?.querySelector(`[data-testid="widget-product-card-${id}"] .zn-t a`)
 	if (!anchor) throw new Error(`no title anchor rendered for card ${id}`)
 	const event = new win.MouseEvent('click', { bubbles: true, cancelable: true, ...init })
 	await act(async () => {

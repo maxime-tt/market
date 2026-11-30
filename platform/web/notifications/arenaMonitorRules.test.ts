@@ -10,8 +10,10 @@
 import { describe, expect, test } from 'bun:test'
 import {
 	arenaBidBinding,
+	arenaBidderLeads,
 	arenaBidPositions,
 	arenaCreateIdentity,
+	arenaLotStateBinding,
 	arenaNotificationKey,
 	arenaPhaseWindow,
 	arenaVerdictKey,
@@ -223,5 +225,77 @@ describe('arena verdicts', () => {
 	test('a verdict with no auction id at all binds to nothing', () => {
 		const anonymous = event({ kind: 1445, tags: [], content: JSON.stringify({ outcome: 'winner' }) })
 		expect(arenaVerdictKey(anonymous, watched)).toBe('')
+	})
+})
+
+describe('arena committed ends — the anti-snipe extension', () => {
+	const watched = [{ coordinate: COORDINATE, d: 'lot-1' }]
+
+	const lotState = (
+		over: { auction?: string; schema?: string; endTime?: unknown; extensions?: unknown; kind?: number } = {},
+	): ArenaEventLike =>
+		event({
+			kind: over.kind ?? 1449,
+			pubkey: 'e'.repeat(64),
+			tags: [['auction', over.auction ?? COORDINATE]],
+			content: JSON.stringify({
+				schema: over.schema ?? 'arena.lot.v1',
+				auction_id: over.auction ?? COORDINATE,
+				end_time: over.endTime === undefined ? 1_700_003_000 : over.endTime,
+				original_end_time: 1_700_002_000,
+				extensions: over.extensions === undefined ? 1 : over.extensions,
+			}),
+		})
+
+	test('a lot.v1 committed end binds to the watched lot with its end and its per-bid ordinal', () => {
+		expect(arenaLotStateBinding(lotState(), watched)).toEqual({ coordinate: COORDINATE, endTime: 1_700_003_000, extensionOrdinal: 1 })
+	})
+
+	test('a bare d binds when exactly one watched lot carries it, and never when it is ambiguous', () => {
+		expect(arenaLotStateBinding(lotState({ auction: 'lot-1' }), watched)?.coordinate).toBe(COORDINATE)
+		const twoLots = [watched[0], { coordinate: `1440:${OTHER_BIDDER}:lot-1`, d: 'lot-1' }]
+		expect(arenaLotStateBinding(lotState({ auction: 'lot-1' }), twoLots)).toBeNull()
+	})
+
+	test('a bid admission — the same kind, another schema — is never read as an extension', () => {
+		expect(arenaLotStateBinding(lotState({ schema: 'arena.bidadmit.v1' }), watched)).toBeNull()
+		expect(arenaLotStateBinding(lotState({ schema: 'arena.createadmit.v1' }), watched)).toBeNull()
+	})
+
+	test('an event with no readable end_time states no committed end', () => {
+		expect(arenaLotStateBinding(lotState({ endTime: null }), watched)).toBeNull()
+		expect(arenaLotStateBinding(lotState({ endTime: 'soon' }), watched)).toBeNull()
+	})
+
+	test('a committed end for a lot the user does not watch binds to nothing', () => {
+		expect(arenaLotStateBinding(lotState({ auction: `1440:${SELLER}:other-lot` }), watched)).toBeNull()
+	})
+
+	test('another kind is never read as a committed end', () => {
+		expect(arenaLotStateBinding(verdict(COORDINATE), watched)).toBeNull()
+	})
+
+	test('the ordinal is carried verbatim, and is null when the event states none', () => {
+		expect(arenaLotStateBinding(lotState({ extensions: 2 }), watched)?.extensionOrdinal).toBe(2)
+		expect(arenaLotStateBinding(lotState({ extensions: null }), watched)?.extensionOrdinal).toBeNull()
+	})
+})
+
+describe('arenaBidderLeads — the current top bidder', () => {
+	const positions = { [COORDINATE]: { [BIDDER]: 7_500, [OTHER_BIDDER]: 9_000 } }
+
+	test('the highest summed position leads', () => {
+		expect(arenaBidderLeads(positions, COORDINATE, OTHER_BIDDER)).toBe(true)
+		expect(arenaBidderLeads(positions, COORDINATE, BIDDER)).toBe(false)
+	})
+
+	test('a tie is not a lead, and a bidder with no position never leads', () => {
+		expect(arenaBidderLeads({ [COORDINATE]: { [BIDDER]: 100, [OTHER_BIDDER]: 100 } }, COORDINATE, BIDDER)).toBe(false)
+		expect(arenaBidderLeads(positions, COORDINATE, 'd'.repeat(64))).toBe(false)
+	})
+
+	test('a lot nobody bid on, or one that is not watched, leads to nothing', () => {
+		expect(arenaBidderLeads(positions, `1440:${SELLER}:other-lot`, BIDDER)).toBe(false)
+		expect(arenaBidderLeads({}, COORDINATE, BIDDER)).toBe(false)
 	})
 })

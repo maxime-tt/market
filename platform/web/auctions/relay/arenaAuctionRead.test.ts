@@ -15,6 +15,7 @@ import { describe, expect, test } from 'bun:test'
 import { finalizeEvent, getPublicKey } from 'nostr-tools'
 
 import type { EventFilter, EventStreamItem, NostrEventLike } from '@sdk/core'
+import { matchesFilter } from '@sdk/core'
 import {
 	ARENA_AUCTION_CREATE_KIND,
 	ARENA_AUCTION_REFUND_KIND,
@@ -35,6 +36,7 @@ import {
 	arenaAuctionFilters,
 	arenaCreateAdmitFilter,
 	arenaLotBidFilters,
+	arenaLotCoordinateFilters,
 	arenaLotCreateEventFilters,
 	arenaLotFilters,
 	arenaLotFollowUpFilters,
@@ -52,6 +54,7 @@ import {
 import {
 	ARENA_READ_DRAIN_CEILING_MS,
 	ARENA_READ_DRAIN_QUIET_MS,
+	ARENA_READ_REOPEN_SLACK_SEC,
 	ARENA_READ_UNREACHABLE_GRACE_MS,
 	createArenaAuctionRead,
 	type ArenaAuctionRead,
@@ -520,7 +523,10 @@ describe('the read seam', () => {
 			// What a list needs to show a lot first (ADR-0034): creates, then the
 			// chain's acceptances and refusals, then bids, the clock and verdicts.
 			{ kinds: [1440], limit: 500 },
-			{ kinds: [1449], limit: 200 },
+			// Kind 1449 carries three schemas (a committed end, a bid admission and a
+			// create acceptance) and no filter can separate them, so its one budget is
+			// the relay's own per-filter cap.
+			{ kinds: [1449], limit: 500 },
 			{ kinds: [1450], limit: 200 },
 			{ kinds: [1441], limit: 500 },
 			{ kinds: [1443, 1444], limit: 200 },
@@ -2557,9 +2563,18 @@ const BARE_VERDICT_LOW = verdictEvent({ auctionId: BARE_COORD, validator: 'valid
 const BARE_RECEIPT = receiptEvent({ auctionId: BARE_COORD, bidId: 'bare-bid', kind: ARENA_AUCTION_REFUND_KIND })
 const BARE_LOT_STATE = lotStateEvent({ auctionId: BARE_COORD, height: 3032 })
 
-const COORDINATE_FILTER = {
-	kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-	'#auction': [BARE_COORD],
+/**
+ * The coordinate-tagged kinds for one lot, as the read asks for them: one budget
+ * per kind group (`arenaLotCoordinateFilters`), so a burst of one kind — a lot's
+ * bid admissions (1449) are published per bid per validator — cannot push
+ * another's answers out of a shared budget.
+ */
+function coordinateFilters(coordinate: string): EventFilter[] {
+	return [
+		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#auction': [coordinate], limit: 500 },
+		{ kinds: [ARENA_VERDICT_KIND], '#auction': [coordinate], limit: 500 },
+		{ kinds: [ARENA_LOT_STATE_KIND], '#auction': [coordinate], limit: 500 },
+	]
 }
 
 describe('a lot URL with no seller reads its coordinate once the create arrives', () => {
@@ -2583,9 +2598,13 @@ describe('a lot URL with no seller reads its coordinate once the create arrives'
 
 		// The second REQ, opened because the create named its seller.
 		expect(relay.calls).toHaveLength(2)
-		expect(relay.calls[1]).toContainEqual(COORDINATE_FILTER)
-		// The `#e` bid filter rides in the same second REQ, as before.
-		expect(relay.calls[1]).toContainEqual({ kinds: [1441], '#e': ['bare-root'] })
+		expect(relay.calls[1]).toEqual([
+			// The `#e` bid filter (and the create's own refusal address) ride in the
+			// same second REQ, as before.
+			{ kinds: [1441], '#e': ['bare-root'] },
+			{ kinds: [1450], '#e': ['bare-root'] },
+			...coordinateFilters(BARE_COORD),
+		])
 
 		const view = snapshot.auctions[0]
 		expect(view.coordinate).toBe(BARE_COORD)
@@ -2648,10 +2667,11 @@ describe('a lot URL with no seller reads its coordinate once the create arrives'
 		expect(decoded.ok).toBe(true)
 		if (!decoded.ok) return
 
-		expect(followUp([decoded.event])).toContainEqual({
-			kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-			'#auction': [`1440:${SELLER_B}:${BARE_D}`],
-		})
+		expect(followUp([decoded.event])).toEqual([
+			{ kinds: [1441], '#e': ['other-root'] },
+			{ kinds: [1450], '#e': ['other-root'] },
+			...coordinateFilters(`1440:${SELLER_B}:${BARE_D}`),
+		])
 	})
 })
 
@@ -2668,15 +2688,16 @@ describe('a seller-known lot read never sends the coordinate filter twice', () =
 		await read.snapshot()
 
 		expect(relay.calls).toHaveLength(2)
-		expect(relay.calls[0]).toContainEqual(COORDINATE_FILTER)
+		for (const filter of coordinateFilters(BARE_COORD)) expect(relay.calls[0]).toContainEqual(filter)
 		expect(relay.calls[1]).toEqual([
 			{ kinds: [1441], '#e': ['bare-root'] },
 			{ kinds: [1450], '#e': ['bare-root'] },
 		])
 
-		// Exactly one REQ carries the coordinate, across the whole read.
-		const coordinateFilters = relay.calls.flat().filter((filter) => filter['#auction'] !== undefined)
-		expect(coordinateFilters).toHaveLength(1)
+		// Exactly one REQ carries the coordinate, across the whole read: the base
+		// REQ, one filter per kind group, and nothing from the follow-up.
+		expect(relay.calls[0].filter((filter) => filter['#auction'] !== undefined)).toHaveLength(3)
+		expect(relay.calls[1].some((filter) => filter['#auction'] !== undefined)).toBe(false)
 	})
 
 	test('a create signed by another seller is not this lot: no follow-up from it', () => {
@@ -2720,5 +2741,244 @@ describe('the lot gallery on read', () => {
 		const read = readFrom({ 'wss://a': { events: [createEvent({ id: 'g2' })] } })
 		const snapshot = await read.snapshot()
 		expect(snapshot.auctions[0].content.media).toEqual([])
+	})
+})
+
+
+// =========================================================================
+// A live lot page: what its reopen asks for, and what its budget protects
+// =========================================================================
+
+/**
+ * A relay that answers a REQ the way a store-backed relay does: for **each**
+ * filter it is given, the newest events that match it, up to that filter's
+ * `limit` (or the relay's own cap of 500 when the filter states none).
+ * `matchesFilter` is the SDK's own implementation of what a filter means, so
+ * this is not a second opinion about one. It also records every filter set it
+ * was asked for, which is how a reopen's own question is asserted.
+ */
+function indexedRelay(held: NostrEventLike[]): { open: ArenaRelayOpenFactory; calls: (readonly EventFilter[])[] } {
+	const calls: (readonly EventFilter[])[] = []
+	const open: ArenaRelayOpenFactory =
+		(url: string): ArenaRelayOpen =>
+		(filters: readonly EventFilter[]) => ({
+			async *[Symbol.asyncIterator](): AsyncIterator<EventStreamItem<NostrEventLike>> {
+				calls.push(filters)
+				for (const filter of filters) {
+					const matched = held
+						.filter((event) => matchesFilter(event, filter))
+						.sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
+					for (const event of matched.slice(0, filter.limit ?? 500)) yield { type: 'event', event } as EventStreamItem<NostrEventLike>
+				}
+				yield { type: 'caught-up', info: { eose: [url], pending: [], complete: false } } as EventStreamItem<NostrEventLike>
+			},
+		})
+	return { open, calls }
+}
+
+/** The ids one cycle delivered, in order. */
+function deliveredIds(items: ArenaReadStreamItem[]): string[] {
+	return items
+		.filter((item) => item.type === 'events')
+		.flatMap((item) => item.events)
+		.map((event) => event.id)
+}
+
+describe('a live lot read\u2019s reopen', () => {
+	const D = 'lot-1'
+	const COORD = `1440:${SELLER_A}:${D}`
+	const create = createEvent({ id: 'root-1', d: D, created_at: 1000 })
+	const earlyBid = bidEvent({ id: 'early-bid', auctionId: D, amount: 500, e: 'root-1', created_at: 1100 })
+	/** An hour old by the time the reopen happens: held, and outside the reopen's window. */
+	const oldBid = bidEvent({ id: 'old-bid', auctionId: D, amount: 100, e: 'root-1', created_at: 500 })
+
+	test('asks only for what could be new, and keeps asking for the create', async () => {
+		const held = [create, oldBid, earlyBid]
+		const relay = indexedRelay(held)
+		const read = createArenaAuctionRead({
+			relays: ['wss://limited'],
+			deadlineMs: 200,
+			filters: arenaLotFilters(SELLER_A, D),
+			followUpFilters: arenaLotFollowUpFilters(SELLER_A, D),
+			openRelay: relay.open,
+		})
+
+		const first = await collectToMarker(read.events())
+		expect(first.marker).not.toBeNull()
+		// The first cycle asks for the set as given: nothing has been delivered yet.
+		expect(relay.calls[0]).toEqual(arenaLotFilters(SELLER_A, D))
+		// The create, and its bids by the create's own `#e` — the follow-up the create
+		// opened. (Order across two REQs is the transport's; what is asked is this
+		// read's.)
+		expect(deliveredIds(first.items)).toContain('root-1')
+		expect(deliveredIds(first.items)).toContain('old-bid')
+		expect(deliveredIds(first.items)).toContain('early-bid')
+
+		// A late bid and the chain's committed end land between the cycles — which is
+		// the whole point of a live page.
+		const lateEnd = lotStateEvent({ auctionId: COORD, created_at: 1500, height: 1800 })
+		const lateBid = bidEvent({ id: 'late-bid', auctionId: D, amount: 900, e: 'root-1', created_at: 1600 })
+		held.push(lateEnd, lateBid)
+
+		const beforeReopen = relay.calls.length
+		const second = await collectToMarker(read.events())
+		const baseCall = relay.calls[beforeReopen]
+		expect(baseCall).toBeDefined()
+		if (baseCall === undefined) return
+
+		// Every filter that is not a create asks from before the newest event the read
+		// already holds (1100 here, less the named slack), so the answer is what could
+		// be new rather than everything the page's accumulator already has.
+		for (const filter of baseCall) {
+			if ((filter.kinds ?? []).includes(ARENA_AUCTION_CREATE_KIND)) expect(filter.since).toBeUndefined()
+			else expect(filter.since).toBe(1100 - ARENA_READ_REOPEN_SLACK_SEC)
+		}
+		// …and the create is still asked for, un-windowed: the follow-ups are opened
+		// from the creates a cycle delivered, so narrowing it away would strand them.
+		expect(baseCall).toContainEqual({ kinds: [ARENA_AUCTION_CREATE_KIND], '#d': [D] })
+		const reopened = deliveredIds(second.items)
+		expect(reopened).toContain('root-1')
+		expect(reopened).toContain(lateBid.id)
+		expect(reopened).toContain(lateEnd.id)
+		// What the read already holds and what the window covers: the early bid is
+		// inside the slack (a republish or a relay that indexed late gets another
+		// chance), the hour-old one is outside it and is not re-answered at all.
+		expect(reopened).toContain('early-bid')
+		expect(reopened).not.toContain('old-bid')
+
+		// The reopen's follow-up asks for the lot's later bids by the create's own id,
+		// with the same window the cycle asked its base REQ with — one cycle, one
+		// question, however many REQs it opens.
+		const followUpCall = relay.calls[beforeReopen + 1]
+		expect(followUpCall).toContainEqual({ kinds: [1441], '#e': ['root-1'], since: 1100 - ARENA_READ_REOPEN_SLACK_SEC })
+		expect(followUpCall?.some((filter) => (filter.kinds ?? []).includes(ARENA_AUCTION_CREATE_KIND))).toBe(false)
+	})
+
+	test('the window is not applied to a bounded read: a snapshot asks for its own set', async () => {
+		const relay = indexedRelay([create, earlyBid])
+		const read = createArenaAuctionRead({
+			relays: ['wss://limited'],
+			deadlineMs: 200,
+			filters: arenaLotFilters(SELLER_A, D),
+			openRelay: relay.open,
+		})
+		await read.snapshot()
+		await read.snapshot()
+		expect(relay.calls[1]).toEqual(arenaLotFilters(SELLER_A, D))
+	})
+})
+
+describe('the lot\u2019s coordinate budget', () => {
+	const D = 'lot-1'
+	const COORD = `1440:${SELLER_A}:${D}`
+
+	test('a burst of one kind no longer crowds the committed end out of the answer', async () => {
+		// One lot, 600 refund receipts the chain published for its legs, and the
+		// committed end it published **first**: under one combined coordinate filter
+		// the relay's per-filter cap is spent on the newest 500 receipts, and the end
+		// — older than all of them — is never delivered. The page then states "no
+		// committed end read" for a lot the chain committed an end for. Split per kind
+		// group, the 1449 filter matches only the end.
+		const end = lotStateEvent({ auctionId: COORD, created_at: 1000, height: 1800 })
+		const burst = Array.from({ length: 520 }, (_, index) =>
+			receiptEvent({ auctionId: COORD, bidId: `voided-${index}`, created_at: 1001 + index }),
+		)
+		const held = [createEvent({ id: 'root-1', d: D }), end, ...burst]
+		const relay = indexedRelay(held)
+		const read = createArenaAuctionRead({
+			relays: ['wss://limited'],
+			deadlineMs: 2000,
+			filters: arenaLotFilters(SELLER_A, D),
+			openRelay: relay.open,
+		})
+		const snapshot = await read.snapshot()
+		expect(snapshot.auctions).toHaveLength(1)
+		expect(snapshot.auctions[0].committedEnd?.auctionId).toBe(COORD)
+
+		// The shape this replaced, pinned so the reason for the split is not lost: the
+		// same relay, asked for one filter over every coordinate-tagged kind, answers
+		// the newest 500 receipts — and the end is not among them, so the page states
+		// "no committed end read" for a lot the chain committed an end for.
+		const combined: EventFilter[] = [
+			{ kinds: [ARENA_AUCTION_CREATE_KIND], '#d': [D] },
+			{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND], '#auction': [COORD] },
+		]
+		const combinedRelay = indexedRelay(held)
+		const combinedRead = createArenaAuctionRead({
+			relays: ['wss://limited'],
+			deadlineMs: 2000,
+			filters: combined,
+			openRelay: combinedRelay.open,
+		})
+		const combinedSnapshot = await combinedRead.snapshot()
+		expect(combinedSnapshot.auctions).toHaveLength(1)
+		expect(combinedSnapshot.auctions[0].committedEnd).toBeNull()
+	})
+
+	test('a lot with no coordinates to ask for emits no filter, never an empty selector', () => {
+		expect(arenaLotCoordinateFilters([])).toEqual([])
+	})
+})
+
+// =========================================================================
+// A silent relay is not evidence about the legs
+// =========================================================================
+
+describe('a pending relay and a lot\u2019s position', () => {
+	test('a pending relay does not null a position the legs already give', async () => {
+		const create = createEvent({ id: 'root-1' })
+		const leg = bidEvent({ id: 'bid-1', e: 'root-1', amount: 500, pubkey: 'bidder-1', created_at: 1100 })
+		// `wss://mute` connected and said nothing: it is `pending` — an unknown the
+		// live read re-asks — not a settled gap. (A `snapshot()` cannot see this: its
+		// bounded path counts a silent relay as answered.)
+		const read = readFrom({ 'wss://a': { events: [create, leg] }, 'wss://mute': { silent: true } }, 60)
+		const { items, marker } = await collectToMarker(read.events())
+		const held = items.filter((item) => item.type === 'events').flatMap((item) => item.events)
+		const snapshot = projectArenaEvents(held, marker?.health)
+
+		expect(marker?.health.pending).toEqual(['wss://mute'])
+		expect(snapshot.auctions[0].positions).toEqual({ 'bidder-1': 500 })
+		expect(snapshot.auctions[0].topBid).toEqual({ bidder: 'bidder-1', total: 500 })
+	})
+
+	test('the same legs across a cycle are still a known position at the boundary', async () => {
+		// The collector's own two refreshes: mid-cycle, before any relay has reported,
+		// and again at the boundary. The legs do not change between them — so a
+		// position that goes `null` at the boundary is a claim about the relay, and
+		// that is what made a healthy page flicker to "not known".
+		const create = createEvent({ id: 'root-1' })
+		const leg = bidEvent({ id: 'bid-1', e: 'root-1', amount: 500, pubkey: 'bidder-1', created_at: 1100 })
+		const read = readFrom({ 'wss://a': { events: [create, leg] }, 'wss://mute': { silent: true } }, 60)
+
+		const held: ArenaAuctionEvent[] = []
+		let midCycle: ReturnType<typeof projectArenaEvents> | null = null
+		let boundary: ReturnType<typeof projectArenaEvents> | null = null
+		for await (const item of read.events()) {
+			if (item.type === 'events') {
+				held.push(...item.events)
+				midCycle = projectArenaEvents([...held])
+			}
+			if (item.type === 'caught-up') {
+				boundary = projectArenaEvents([...held], item.health)
+				break
+			}
+		}
+
+		expect(midCycle?.auctions[0].topBid).toEqual({ bidder: 'bidder-1', total: 500 })
+		expect(boundary?.health.pending).toEqual(['wss://mute'])
+		expect(boundary?.auctions[0].positions).toEqual({ 'bidder-1': 500 })
+		expect(boundary?.auctions[0].topBid).toEqual({ bidder: 'bidder-1', total: 500 })
+	})
+
+	test('a relay whose subscription threw still withholds the position, by name', async () => {
+		// The other half: a settled gap is not an unknown. A relay that threw will not
+		// answer this read, so a refund it held cannot be vouched for, and the position
+		// stays unknown rather than a partial sum.
+		const create = createEvent({ id: 'root-1' })
+		const leg = bidEvent({ id: 'bid-1', e: 'root-1', amount: 500, pubkey: 'bidder-1' })
+		const snapshot = await readFrom({ 'wss://a': { events: [create, leg] }, 'wss://broken': { fail: 'connection refused' } }).snapshot()
+		expect(snapshot.health.failed).toEqual(['wss://broken'])
+		expect(snapshot.auctions[0].positions).toEqual({ 'bidder-1': null })
+		expect(snapshot.auctions[0].topBid).toBeNull()
 	})
 })

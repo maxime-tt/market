@@ -282,15 +282,58 @@ export function arenaBidFloor(
 // =========================================================================
 
 /**
- * The bidder's own **position** on the lot: the sum of their live legs, as the
- * read records it (`auctionSurfacesRead.ts` → `ArenaAuctionDetailModel.positions`,
- * `arenaAuctionRead.ts`). The chain adds a bid's `Amount` (a delta) to whatever
- * the bidder already holds, so this is the figure the panel's intended
- * *position* is measured against.
+ * The bidder's own **position** on the lot — the figure the chain adds a bid's
+ * `Amount` (a delta) to, and the number the panel's intended *position* is
+ * measured against.
  *
- * The honest answers, and never a substitute:
+ * ## The chain's rule: only the current high leg is own
  *
- * - the bidder's entry carries a number → that sum;
+ * `chain/app.go`: `own := 0; if au.HighBid != "" && s.Bids[au.HighBid].Bidder
+ * == ev.Pubkey { own = au.HighAmount }`. A bidder's position is nonzero **only
+ * while they hold the chain's current high leg**; every other bidder is exactly
+ * `0`, because a lead change flips every previous leading leg to `outbid` and
+ * returns its money. Sending a delta over a dead leg under-bids the target.
+ *
+ * ## Why `positions` cannot answer it, and admits can
+ *
+ * `positions` is the sum of a bidder's 1441 legs minus legs a kind-1443 refund
+ * receipt names (`arenaRead.ts`). The receipt for an outbid leg is **not on the
+ * wire when the dethroning happens** — the chain only allows that refund once
+ * the status is outbid/lost/void (`chain/settle.go`) — so between a lead change
+ * and the receipt, `positions` still sums the dethroned bidder's dead legs.
+ *
+ * The chain's **admission** fact (kind 1449, `arena.bidadmit.v1`) does answer
+ * it: it is published once per bid, and **only for a bid that still leads or
+ * won** (`chain/verdictpublish.go` `positionOf`), carrying the `position` that
+ * bid belongs to and the bid's own committed `height`. The floor requires the
+ * resulting position to strictly exceed the current top, so **every admitted
+ * bid becomes the new top**: the admit with the greatest `height` names the
+ * chain's current top leg, and its `bidder`/`position` are exactly
+ * (HighBid.bidder, HighAmount).
+ *
+ * ## Predicate vs value: the admit fact says **who** holds, the read sums **how much**
+ *
+ * The admit fact is the predicate — the latest admit names the chain's current
+ * top leg, so only that bidder has a nonzero own and every other bidder is
+ * exactly `0`. The **value** for that bidder is the read's live-leg sum
+ * (`positions`, refund receipts already excluded), an **upper bound** of the
+ * chain's `HighAmount`: the read cannot tell a leg whose admission is merely
+ * unread from one the chain refused, so it may still sum a leg the chain does
+ * not hold. That direction is the safe one — an over-stated own makes the delta
+ * too small, so the chain either refuses the bid or admits a position below the
+ * typed intent, and **no money leaves beyond the intent**. Under-stating own
+ * would be the opposite: the chain adds the delta to its real position and the
+ * bidder pays more than they asked. (The admit's own `position` is only the
+ * fallback when the read has no entry at all — it lags a self-raise whose admit
+ * has not been published.)
+ *
+ * ## The honest answers, and never a substitute
+ *
+ * - the read has an admission fact → own is the read's live-leg sum when the
+ *   latest admit's bidder is this bidder, else `0`. Refunded legs are dead and
+ *   never the latest admit; void legs have no admit at all;
+ * - no admission fact read → the read's own live-leg sum (refunds already
+ *   excluded) is the only estimate left;
  * - the entry carries `null` (a leg whose liveness the read could not vouch
  *   for) → `null`: **not known**;
  * - the bidder has no entry and the read is `settled` → `0` (they hold
@@ -300,14 +343,47 @@ export function arenaBidFloor(
  *   become one, and the whole intent would be published as a delta.
  */
 export function ownArenaPosition(
-	model: Pick<ArenaAuctionDetailModel, 'positions'> | null,
+	model: Pick<ArenaAuctionDetailModel, 'positions' | 'admissions' | 'refundsByBid'> | null,
 	pubkey: string | null,
 	status: ArenaBidCheckInput['status'],
 ): number | null {
 	if (model === null || pubkey === null) return null
 	const entry = model.positions.find((position) => position.bidder === pubkey)
-	if (entry !== undefined) return entry.total
-	return status === 'settled' ? 0 : null
+	if (entry !== undefined && entry.total === null) return null
+	if (entry === undefined && status !== 'settled') return null
+
+	// The chain's own view, when the read delivered a live admission fact. A leg
+	// a refund receipt names is dead (`refundsByBid`); of what is left, the
+	// greatest committed height is the chain's current top leg (a bid's own
+	// height; ties in one block break on the strictly greater position).
+	const admits = Object.values(model.admissions)
+	const live = admits.filter((admission) => model.refundsByBid[admission.bidId] === undefined)
+	if (live.length > 0) {
+		let top = live[0]!
+		for (const admission of live) {
+			if (admission.height > top.height || (admission.height === top.height && admission.position > top.position)) top = admission
+		}
+		// Two different bidders at the same height *and* position is not a state
+		// the chain can commit (each admitted bid strictly exceeds the top); if
+		// the read somehow holds one, the leader is not knowable. `null`, never
+		// `0`: guessing zero hands the chain the whole intent on top of its own
+		// position, which pays more than the bidder meant.
+		for (const admission of live) {
+			if (admission.bidder !== top.bidder && admission.height === top.height && admission.position === top.position) return null
+		}
+		if (top.bidder !== pubkey) return 0
+		// The top holder’s live-leg sum is **exact** — every one of their legs
+		// still leads, so the read’s sum IS `HighAmount`, and unlike the admit
+		// `position` it includes a leg published after its own admit (a self-raise
+		// whose admit has not been read yet). The admit’s position is only the
+		// fallback for a read with no entry.
+		return entry === undefined ? top.position : entry.total
+	}
+
+	// No live admission fact was read: there is no chain view to consult, and
+	// the read's own live-leg sum (refund receipts already excluded) is what
+	// remains. Over-counting is the safe direction here too.
+	return entry === undefined ? 0 : entry.total
 }
 
 /**

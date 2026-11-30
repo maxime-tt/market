@@ -105,3 +105,58 @@ describe('/api/config — the browse-search block', () => {
 		expect(payload.stage).toBe('development')
 	})
 })
+
+// ---------------------------------------------------------------------------
+// The auction-lots block — its own switch, off by default
+// ---------------------------------------------------------------------------
+
+describe('/api/config — the auction-lots block', () => {
+	const ORIGINAL_AUCTION_PROVIDER = process.env.AUCTION_INDEX_PROVIDER
+	const ORIGINAL_AUCTION_UPSTREAM = process.env.AUCTION_INDEX_UPSTREAM_URL
+
+	afterEach(() => {
+		restoreEnv('AUCTION_INDEX_PROVIDER', ORIGINAL_AUCTION_PROVIDER)
+		restoreEnv('AUCTION_INDEX_UPSTREAM_URL', ORIGINAL_AUCTION_UPSTREAM)
+	})
+
+	/** Read the payload's `auctionsSearch` block, narrowed (no unchecked shape assumption). */
+	async function readAuctionsSearch(): Promise<unknown> {
+		const payload: unknown = await getConfig()().json()
+		if (typeof payload !== 'object' || payload === null || !('auctionsSearch' in payload)) {
+			throw new Error('the /api/config payload carries no auctionsSearch block')
+		}
+		return payload.auctionsSearch
+	}
+
+	test('unset means local — nothing changes by default', async () => {
+		delete process.env.AUCTION_INDEX_PROVIDER
+		delete process.env.AUCTION_INDEX_UPSTREAM_URL
+
+		expect(await readAuctionsSearch()).toEqual({ provider: 'local' })
+	})
+
+	test('a selected provider and upstream are published from the environment', async () => {
+		process.env.AUCTION_INDEX_PROVIDER = 'rabbithole'
+		process.env.AUCTION_INDEX_UPSTREAM_URL = 'http://127.0.0.1:9002'
+
+		expect(await readAuctionsSearch()).toEqual({
+			provider: 'rabbithole',
+			// The browser is told the same-origin proxy path, never the loopback address.
+			baseUrl: '/api/auction-search',
+			upstream: 'http://127.0.0.1:9002',
+		})
+	})
+
+	test('the auction switch is independent of the browse-search one', async () => {
+		process.env.BROWSE_SEARCH_PROVIDER = 'rabbithole'
+		delete process.env.AUCTION_INDEX_PROVIDER
+
+		expect(await readAuctionsSearch()).toEqual({ provider: 'local' })
+		// …and the browse block still answers for itself.
+		expect(await readBrowseSearch()).toEqual({
+			provider: 'rabbithole',
+			baseUrl: '/api/browse-search',
+			upstream: 'http://127.0.0.1:7711',
+		})
+	})
+})

@@ -353,12 +353,23 @@ deploy-simple/
 
 ### Optional Variables
 
-| Variable          | Description                              |
-| ----------------- | ---------------------------------------- |
-| `NIP46_RELAY_URL` | NIP-46 relay for remote signing          |
-| `BLOSSOM_SERVER`  | Blossom media server URL                 |
-| `NIP96_SERVER`    | NIP-96 media server URL                  |
-| `LOG_LEVEL`       | Logging level (debug, info, warn, error) |
+| Variable          | Description                                 |
+| ----------------- | ------------------------------------------- |
+| `NIP46_RELAY_URL` | NIP-46 relay for remote signing             |
+| `BLOSSOM_SERVER`  | Blossom media server URL                    |
+| `NIP96_SERVER`    | NIP-96 media server URL                     |
+| `LOG_LEVEL`       | Logging level (debug, info, warn, error)    |
+| `HOST`            | Bind address for the app server (see below) |
+
+### Keep the app port private (`HOST`)
+
+By default the Bun server listens on every interface, so port 3001 (or 3000) is reachable from the internet as well as through Caddy. Set `HOST` in `.env.production` to bind the app to loopback only:
+
+```dotenv
+HOST=127.0.0.1
+```
+
+Then restart the app (`pm2 restart` or a redeploy). Caddy already proxies to `localhost:<PORT>` on the same machine, so the site keeps working; if your Caddy resolves `localhost` to `::1` only, change the upstream to `127.0.0.1:<PORT>`. Check with `ss -tlnp | grep :3001`: it should show `127.0.0.1:3001`, not `0.0.0.0` or `*`. Leaving `HOST` unset or blank keeps the old behaviour. The development scripts are unchanged.
 
 ## Scripts
 

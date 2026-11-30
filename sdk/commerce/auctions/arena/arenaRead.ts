@@ -173,8 +173,17 @@ export function arenaAuctionFilters(): EventFilter[] {
 		{ kinds: [ARENA_AUCTION_CREATE_KIND], limit: 500 },
 		// The state half: a lot's committed end and a create's refusal, one per
 		// validator. A 1449 is published only while a lot is open, so a modest
-		// budget carries the open lots' ends; a 1450 is rare.
-		{ kinds: [ARENA_LOT_STATE_KIND], limit: 200 },
+		// budget carries the open lots' ends; a 1450 is rare. Kind 1449 carries
+		// **three** schemas — a committed end (`arena.lot.v1`), a bid's admission
+		// (`arena.bidadmit.v1`) and a create's acceptance (`arena.createadmit.v1`) —
+		// and no filter can separate them (all three are `auction`-tagged), so one
+		// budget serves all three: it is asked for at the relay's own per-filter cap
+		// (500) rather than the 200 sized for two of them, because a burst of bid
+		// admissions otherwise pushes a still-open lot's committed end out of the
+		// newest slice. The acceptance schema is additionally read by `#e` when a
+		// create has none ({@link unadmittedCreateIds}), so it is not the gate's only
+		// path.
+		{ kinds: [ARENA_LOT_STATE_KIND], limit: 500 },
 		{ kinds: [ARENA_REFUSED_KIND], limit: 200 },
 		{ kinds: [ARENA_AUCTION_BID_KIND], limit: 500 },
 		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },
@@ -240,6 +249,69 @@ export function arenaLotCreateEventFilters(eventIds: readonly string[]): EventFi
 }
 
 /**
+ * The coordinate-tagged kinds for a lot read, **one budget per kind group**.
+ *
+ * A lot's receipts (1443/1444), its verdicts (1445) and its committed ends /
+ * bid admissions (1449) all name the lot's `auction` coordinate, and a relay
+ * caps **each filter's** answer. One filter carrying every coordinate-tagged
+ * kind therefore spends a single budget on whichever kind the chain published
+ * in bursts — the chain publishes a bid admission and a committed end per
+ * validator, so kind 1449 alone arrives in bursts an order of magnitude larger
+ * than the lot's receipts and verdicts — and the oldest of the rest, a committed
+ * end the page states the lot's end from, falls outside the newest slice. Split,
+ * each group has its own budget and a burst of one cannot starve another's
+ * answers.
+ *
+ * Every group is asked for at the relay's own per-filter cap (500), the widest
+ * window one filter can ask for. A missing committed end is at least stated
+ * ("no committed end read"); a missing refund receipt is **not** visible to the
+ * page — it silently inflates the position it should have excluded — and a
+ * verdict is a winner's record.
+ *
+ * An empty coordinate list is no filter, never an empty `'#auction': []` (some
+ * relays read that as "match everything").
+ */
+export function arenaLotCoordinateFilters(coordinates: readonly string[]): EventFilter[] {
+	if (coordinates.length === 0) return []
+	const list = [...coordinates]
+	return [
+		{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#auction': list, limit: 500 },
+		{ kinds: [ARENA_VERDICT_KIND], '#auction': list, limit: 500 },
+		{ kinds: [ARENA_LOT_STATE_KIND], '#auction': list, limit: 500 },
+	]
+}
+
+/**
+ * The filters a **reopen** of a subscription asks for: the set it asked for the
+ * first time, narrowed to the events that could be new.
+ *
+ * A live page reopens its read every cycle (a read ends at its own deadline), so
+ * the same filters are asked again, and everything at or before `since` — the
+ * newest `created_at` the caller already holds, minus the slack it names — is
+ * already in the caller's accumulator. Re-asking for it spends each filter's
+ * budget and the read's own deadline on events the page already has, and a cycle
+ * that ends at its deadline drops the tail of the answer it had not consumed: a
+ * smaller answer is what keeps a late bid or a committed end off that tail.
+ *
+ * A filter that carries a **create kind** is never narrowed. A create is how a
+ * read learns the identity every follow-up filter needs — a bid's `#e` (the
+ * create's own event id) and the lot's `#auction` coordinate — and the follow-up
+ * is opened from the creates a cycle actually delivered. Narrow the create away
+ * and the reopen strands itself: no create, no follow-up, and the lot's later
+ * bids, receipts and committed ends are not asked for at all.
+ *
+ * `since` is a **lower bound on `created_at`**: an event published later but
+ * carrying an older `created_at` (a republish, a skewed publisher clock) falls
+ * outside the window. The caller owns that trade-off, which is why it names the
+ * slack rather than this function inventing one. A `null` window — the first
+ * cycle of a read, or a bounded one — asks for the set unchanged.
+ */
+export function arenaReopenFilters(filters: readonly EventFilter[], since: number | null): readonly EventFilter[] {
+	if (since === null) return filters
+	return filters.map((filter) => ((filter.kinds ?? []).includes(ARENA_AUCTION_CREATE_KIND) ? filter : { ...filter, since }))
+}
+
+/**
  * The subscription filters for **one lot**, so a detail page resolves the lot
  * instead of the whole-arena firehose. The identity is `(seller, d)`: a 1440 is
  * matched by its `d` tag, and the coordinate-tagged kinds (a bid's `a`, a
@@ -262,10 +334,7 @@ export function arenaLotFilters(seller: string | null, d: string, eventId: strin
 	return [
 		{ kinds: [ARENA_AUCTION_CREATE_KIND], '#d': [d] },
 		...bids,
-		{
-			kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-			'#auction': [coordinate],
-		},
+		...arenaLotCoordinateFilters([coordinate]),
 		// The chain clock is not lot-scoped (a 1447 names only its height and
 		// hash), and the detail shows it: keep the same small window the
 		// whole-arena read uses rather than dropping the clock from the page.
@@ -294,11 +363,11 @@ export function arenaLotFilters(seller: string | null, d: string, eventId: strin
  *
  * The read opens the base subscription first ({@link arenaLotFilters}); once a
  * create for this `d` arrives, the returned set is subscribed as a second REQ.
- * With a known seller it is the `#e` filters alone (the coordinate filter is
+ * With a known seller it is the `#e` filters alone (the coordinate filters are
  * never sent twice); with no seller it carries the `#e` filters **and** the
- * coordinate filter, so receipts (1443/1444), verdicts (1445) and the committed
- * end (1449) are read together as they are on a seller-known lot. No create yet
- * → no extra filter, never an empty one.
+ * coordinate-tagged kinds, so receipts (1443/1444), verdicts (1445) and the
+ * committed end (1449) are read together as they are on a seller-known lot. No
+ * create yet → no extra filter, never an empty one.
  */
 export function arenaLotFollowUpFilters(
 	seller: string | null,
@@ -321,13 +390,7 @@ export function arenaLotFollowUpFilters(
 		}
 		const filters = arenaLotCreateEventFilters(ids)
 		if (coordinates.length === 0) return filters
-		return [
-			...filters,
-			{
-				kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-				'#auction': coordinates,
-			},
-		]
+		return [...filters, ...arenaLotCoordinateFilters(coordinates)]
 	}
 }
 
@@ -375,8 +438,9 @@ export function arenaSellerFilters(seller: string): EventFilter[] {
  *   uses ({@link arenaLotCreateEventFilters}).
  * - Every coordinate-tagged kind (a receipt's / verdict's / committed end's
  *   `auction`) names the create's **`(seller, d)` coordinate**, which the create
- *   itself is the first event to make addressable. One filter carries every
- *   distinct coordinate read so far.
+ *   itself is the first event to make addressable. One budget per kind group
+ *   carries every distinct coordinate read so far
+ *   ({@link arenaLotCoordinateFilters}).
  *
  * ## Why these are the only addresses that reach a seller's lots
  *
@@ -409,13 +473,7 @@ export function arenaSellerFollowUpFilters(events: readonly ArenaAuctionEvent[])
 	coordinates.sort()
 	const filters = arenaLotCreateEventFilters(ids)
 	if (coordinates.length === 0) return filters
-	return [
-		...filters,
-		{
-			kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-			'#auction': coordinates,
-		},
-	]
+	return [...filters, ...arenaLotCoordinateFilters(coordinates)]
 }
 
 /**
@@ -1466,21 +1524,32 @@ export function projectArenaEvents(
 		//   (`refundForBid`, built from `arenaReceiptsRead.ts` above). Summing it
 		//   is what made this read report a 645/646 floor over a chain floor of 532.
 		// - a leg with no refund receipt is live **only when the read can vouch for
-		//   the receipt set it read**. A relay still pending, one whose subscription
-		//   threw, or a read the caller aborted leaves a refund unread, so the
-		//   absence of a receipt is not evidence of liveness. The position is then
-		//   `null` — *not known* — never a partial sum, and the lot's top position
-		//   is not known either (which the surfaces already have vocabulary for:
-		//   `topBid === null` → `ArenaBidFloor.kind === 'unknown'` → `read-incomplete`).
+		//   the receipt set it read**. A relay whose subscription threw, or a read
+		//   the caller aborted, leaves a refund unread and is a **settled gap** — the
+		//   read will not ask that question again — so the absence of a receipt is
+		//   then not evidence of liveness. The position is `null` — *not known* —
+		//   never a partial sum, and the lot's top position is not known either
+		//   (which the surfaces already have vocabulary for: `topBid === null` →
+		//   `ArenaBidFloor.kind === 'unknown'` → `read-incomplete`).
+		//
+		//   A relay that is merely **pending** does not withhold a position. It has
+		//   said nothing *yet*: that is an unknown, not a settled absence, and a
+		//   page's read is live — every socket is kept open past EOSE and the REQ is
+		//   reopened on the next cycle, so an unread refund is still a question being
+		//   asked. Scoring it as a gap is what makes a healthy page flicker: the
+		//   legs are the same events between two readings, but the position goes
+		//   `null` the moment the boundary's health names a silent relay — a fact
+		//   about the relay, never about the legs. Only the settled gaps (`failed`,
+		//   `aborted`) withhold.
 		//
 		// Invariant this relies on: the chain publishes a **1443 refund naming the
 		// bid id** for every leg it voids (read here through `arenaReceiptsRead.ts`),
 		// and its coming **admission publication** names every bid it admits and the
 		// bidder's resulting position. Until that publication is on the wire the
-		// receipt is the only evidence of a dead leg, and a complete read is the
-		// only warrant that no refund was missed. Chain side:
+		// receipt is the only evidence of a dead leg, and a read with no failed relay
+		// and no abort is the only warrant that no refund was missed. Chain side:
 		// `~/work/wt-validator` `docs/PLAN-2026-11-19-additive-rebid-chain.md` §6-1.
-		const receiptsComplete = health.pending.length === 0 && health.failed.length === 0 && !health.aborted
+		const receiptsComplete = health.failed.length === 0 && !health.aborted
 		const positions: Record<string, number | null> = {}
 		let bidsWithoutAmount = 0
 		for (const bid of auctionBids) {

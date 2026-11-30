@@ -4,6 +4,8 @@ import { DashboardIconTile } from '@ui/dashboard/dashboard-icon-tile'
 import { ADMIN_NAV } from '@ui/nav/model'
 import { dashboardNavIcon } from '@ui/nav/nav-icons'
 import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
+import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
+import { addedPluginIds } from '@sdk/config/plugins'
 import { createFileRoute, Link } from '@tanstack/react-router'
 
 /**
@@ -29,20 +31,23 @@ export const Route = createFileRoute('/_admin-layout/admin/')({
  */
 const ADMIN_TILE_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'/admin/pages/home': "Edit the site's home page",
-	'/admin/pages': 'Write and edit custom pages',
-	'/admin/routes': 'Manage every address and binding',
+	'/admin/pages': 'Every page on your site',
 	'/admin/app-miscelleneous': 'Miscellaneous app settings',
 	'/admin/team': 'Manage administrators and editors',
 	'/admin/relays': 'Review relay health and selection',
 	'/admin/blacklists': 'Block products, tags or sellers',
 	'/admin/lists': 'Manage your saved lists',
 	'/admin/featured-items': 'Choose items featured on the site',
+	'/admin/plugins': 'Add-ons from the Workshop',
+	'/admin/security': 'Security check-up and fixes',
+	'/admin/tip-jar': 'Tips, spends and credits',
 }
 
 const ADMIN_TILES = ADMIN_NAV.flatMap((section) =>
 	section.items.map((entry) => ({
 		path: entry.path,
 		title: entry.title,
+		plugin: entry.plugin,
 		icon: dashboardNavIcon(entry.path),
 		description: ADMIN_TILE_DESCRIPTIONS[entry.path] ?? '',
 	})),
@@ -50,6 +55,10 @@ const ADMIN_TILES = ADMIN_NAV.flatMap((section) =>
 
 function AdminInnerComponent() {
 	useDashboardTitle('Admin')
+	const { data: config } = useConfigQuery()
+	// A plugin's page has a tile once the site adds that plugin (ADR-0060).
+	const added = addedPluginIds(config?.appSettings)
+	const tiles = ADMIN_TILES.filter((tile) => !tile.plugin || added.has(tile.plugin))
 
 	return (
 		<div className="space-y-6">
@@ -60,7 +69,7 @@ function AdminInnerComponent() {
 				</CardHeader>
 				<CardContent>
 					<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-						{ADMIN_TILES.map((tile) => (
+						{tiles.map((tile) => (
 							<Link key={tile.path} to={tile.path} data-testid="admin-index-tile">
 								<Button variant="outline" className="justify-start py-4 rounded-2xl w-full h-auto normal-case tracking-normal">
 									<div className="flex items-center gap-3">

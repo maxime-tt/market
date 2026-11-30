@@ -37,7 +37,7 @@ export interface AddToListButtonProps {
  * The open menu's contents. Kept separate from the trigger so the read happens only while the menu
  * is mounted, and so the trigger can render on a surface that provides no query client.
  */
-function AddToListMenuBody({ coordinate }: { coordinate: string }) {
+export function AddToListMenuBody({ coordinate }: { coordinate: string }) {
 	const { user } = useStore(authStore)
 	const { data, isLoading, error } = useLists(user?.pubkey)
 	const updateMutation = useUpdateListMutation()

@@ -6,7 +6,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 
-import { ARENA_CHAIN_CLOCK_STALE_AFTER_SEC, arenaChainClock, type ArenaChainClockCommitment } from './arenaClock'
+import { ARENA_CHAIN_CLOCK_STALE_AFTER_SEC, arenaChainClock, arenaChainClockStoodStillSec, type ArenaChainClockCommitment } from './arenaClock'
+import type { ArenaChainClockModel } from './view'
 
 const NOW = 1_700_000_000
 
@@ -176,5 +177,135 @@ describe('arenaChainClock — the monotonic guard', () => {
 		expect(next.time).toBe(NOW - 5)
 		expect(next.ageSec).toBe(25)
 		expect(next.regressionRefused).toBe(false)
+	})
+})
+
+// =========================================================================
+// Staleness and a standstill are different facts
+//
+// `freshness: 'stale'` is the age of the anchored time and cannot say *why* it
+// is old: a chain that stopped producing blocks and a read that stopped
+// delivering them age it identically. `stoodStillSec` is the window the app
+// itself watched — it grows only while a reading is taken and the anchor does
+// not move — which is what a surface may state as "the chain has not advanced".
+// =========================================================================
+
+const S = ARENA_CHAIN_CLOCK_STALE_AFTER_SEC
+
+describe('arenaChainClock — the standstill window', () => {
+	test('an anchor this reading moved starts the window at zero', () => {
+		const previous = arenaChainClock({ stateCommitments: [commitment({ height: 10, time: NOW - 60 })], commitmentForks: [], now: NOW })
+		expect(previous.stoodStillSec).toBe(0)
+		expect(previous.standingSince).toBe(NOW)
+
+		const next = arenaChainClock({ stateCommitments: [commitment({ height: 11, time: NOW })], commitmentForks: [], now: NOW + 30, previous })
+		expect(next.observedAt).toBe(NOW + 30)
+		expect(next.standingSince).toBe(NOW + 30)
+		expect(next.stoodStillSec).toBe(0)
+	})
+
+	test('a stale reading that nothing has been watched on yet is not a standstill', () => {
+		// The page opens on a chain whose newest committed time is already past the
+		// threshold: the age is stale, and the app has witnessed nothing about the
+		// chain — the window is zero, never the age in disguise.
+		const stale = arenaChainClock({
+			stateCommitments: [commitment({ height: 90, time: NOW - S - 5 })],
+			commitmentForks: [],
+			now: NOW,
+		})
+		expect(stale.freshness).toBe('stale')
+		expect(stale.stoodStillSec).toBe(0)
+	})
+
+	test('the same anchor across readings grows the window, while the age grows with it', () => {
+		const held = [commitment({ height: 90, appHash: 'aaaa', time: NOW - S - 5 })]
+		const first = arenaChainClock({ stateCommitments: held, commitmentForks: [], now: NOW })
+		// Fifteen minutes of the page re-reading the chain's committed state, and the
+		// anchor has not moved: the window says so — the one fact that names the
+		// chain, where the age alone says only that the time is old.
+		const watched = arenaChainClock({ stateCommitments: held, commitmentForks: [], now: NOW + 900, previous: first })
+		expect(watched.freshness).toBe('stale')
+		expect(watched.ageSec).toBe(S + 905)
+		expect(watched.stoodStillSec).toBe(900)
+		expect(watched.standingSince).toBe(NOW)
+
+		// A chain that moved in the meantime is not a standstill, however old the
+		// anchor it moved to is: the window restarts at that reading.
+		const moved = arenaChainClock({
+			stateCommitments: [commitment({ height: 91, appHash: 'bbbb', time: NOW + 890 })],
+			commitmentForks: [],
+			now: NOW + 900,
+			previous: watched,
+		})
+		expect(moved.regressionRefused).toBe(false)
+		expect(moved.stoodStillSec).toBe(0)
+		expect(moved.standingSince).toBe(NOW + 900)
+	})
+
+	test('a reading with no anchor states no window at all, never a zero', () => {
+		const none = arenaChainClock({ stateCommitments: [], commitmentForks: [], now: NOW })
+		expect(none.observedAt).toBe(NOW)
+		expect(none.standingSince).toBeNull()
+		expect(none.stoodStillSec).toBeNull()
+		// Every commitment forked: still no agreed anchor, so still no window.
+		const forked = arenaChainClock({ stateCommitments: [commitment({ height: 30 })], commitmentForks: [{ height: 30 }], now: NOW })
+		expect(forked.stoodStillSec).toBeNull()
+	})
+
+	test('re-deriving a reading with a fresher wall clock keeps measuring one window', () => {
+		// The page's own ticking clock re-derives the reading every render; the window
+		// must not restart on each derivation, or it could never pass the threshold.
+		const held = [commitment({ height: 90, time: NOW - S - 5 })]
+		const first = arenaChainClock({ stateCommitments: held, commitmentForks: [], now: NOW })
+		const again = arenaChainClock({ stateCommitments: held, commitmentForks: [], now: NOW + 120, previous: first })
+		const later = arenaChainClock({ stateCommitments: held, commitmentForks: [], now: NOW + 300, previous: again })
+		expect(again.stoodStillSec).toBe(120)
+		expect(later.standingSince).toBe(NOW)
+		expect(later.stoodStillSec).toBe(300)
+	})
+
+	test('a plain model as previous starts a window rather than inventing one', () => {
+		// A model from a source that kept only the base shape carries no instant to
+		// start from: the window begins here, honestly, instead of claiming the time
+		// since a reading it cannot see.
+		const model: ArenaChainClockModel = {
+			time: NOW - 5,
+			height: 50,
+			validatorPubkey: null,
+			relays: [],
+			ageSec: 5,
+			freshness: 'fresh',
+			rulesTime: NOW - 5,
+			rulesHeight: 50,
+			refusedHeights: [],
+			regressionRefused: false,
+		}
+		const next = arenaChainClock({ stateCommitments: [commitment({ height: 50, time: NOW - 5 })], commitmentForks: [], now: NOW + 30, previous: model })
+		expect(next.standingSince).toBe(NOW + 30)
+		expect(next.stoodStillSec).toBe(0)
+	})
+})
+
+describe('arenaChainClockStoodStillSec', () => {
+	test('reads the window off a reading and nothing off a plain model', () => {
+		const reading = arenaChainClock({ stateCommitments: [commitment({ height: 10 })], commitmentForks: [], now: NOW })
+		expect(arenaChainClockStoodStillSec(reading)).toBe(0)
+		expect(arenaChainClockStoodStillSec(null)).toBeNull()
+		// A clock that carries only the base model states no window: `null`, never
+		// `0` — "this clock cannot state a window" and "the anchor just moved" are
+		// different claims, and a surface must not render the second from the first.
+		const plain: ArenaChainClockModel = {
+			time: NOW - 5,
+			height: 10,
+			validatorPubkey: null,
+			relays: [],
+			ageSec: 5,
+			freshness: 'fresh',
+			rulesTime: NOW - 5,
+			rulesHeight: 10,
+			refusedHeights: [],
+			regressionRefused: false,
+		}
+		expect(arenaChainClockStoodStillSec(plain)).toBeNull()
 	})
 })

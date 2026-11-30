@@ -1,6 +1,7 @@
 import { Store } from '@tanstack/store'
 import type { QueryClient } from '@tanstack/react-query'
 import { configActions } from '@platform/web/config/appConfigStore'
+import { applyAuctionSearchConfig } from '@platform/web/config/auctionSearchBinding'
 import { applyBrowseSearchConfig } from '@platform/web/config/browseSearchBinding'
 import { getMainRelay, ndkActions, ndkStore } from '@platform/web/ndk/ndkStore'
 import { authActions, getActiveSignerCapability } from '@platform/web/auth/authStore'
@@ -63,6 +64,7 @@ export function bootApp(queryClient: QueryClient): Promise<void> {
 
 			configActions.setConfig(config)
 			applyBrowseSearchConfig(config)
+			applyAuctionSearchConfig(config)
 			queryClient.setQueryData(configKeys.all, config)
 			console.log('Fetched config:', { stage: config.stage, appRelay: config.appRelay })
 

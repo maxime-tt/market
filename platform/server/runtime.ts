@@ -2,6 +2,7 @@ import { getPublicKey } from 'nostr-tools/pure'
 import { fetchAppSettings } from './appSettings'
 import { parseInstanceConfigEnvironment, resolveInstanceConfig, type InstanceConfig } from '@sdk/config/instance-config'
 import { hexToBytes } from 'nostr-tools/utils'
+import { bindHostFromEnv } from './bindHost'
 
 function isValidHexPubkey(value: string): boolean {
 	return /^[0-9a-fA-F]{64}$/.test(value)
@@ -20,6 +21,8 @@ export const RELAY_URL = process.env.APP_RELAY_URL
 export const NIP46_RELAY_URL = process.env.NIP46_RELAY_URL || 'wss://relay.primal.net'
 export const APP_PRIVATE_KEY = process.env.APP_PRIVATE_KEY
 export const PORT = Number(process.env.PORT || 3000)
+/** Optional bind address (`HOST`); undefined keeps Bun's default of all interfaces. */
+export const HOST = bindHostFromEnv(process.env.HOST)
 
 let APP_PUBLIC_KEY: string | undefined
 let appSettings: Awaited<ReturnType<typeof fetchAppSettings>> = null

@@ -10,8 +10,9 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { AppBarView } from '@ui/appbar/app-bar-view'
 import { SearchField } from '@ui/browse/search-field'
-import { ProductArt, ProductSprite } from '@ui/browse/art'
-import { ProductCard, ProductContextMenu } from '@ui/browse/product-card'
+import { ProductArt, ProductSprite, type MaterialClass, type ProductSymbolId } from '@ui/browse/art'
+import { ProductCard } from '@ui/browse/product-card'
+import { DemoIdentity, DemoPrice } from './productCardDemo'
 import { ProductStrip } from '@ui/browse/product-strip'
 import { AccountPane } from '@ui/browse/account-pane'
 import { ListDetail, ListRow } from '@ui/browse/list-views'
@@ -204,21 +205,22 @@ const ArtSquareRatio = () => <ProductArt material="m3" ratio="1/1" />
 
 // ---- product-card entries ----
 
+/** The host-supplied "Add to list" row the card's context menu renders. */
+const addToListRow = (
+	<button type="button" data-testid="widget-product-card-add-to-list" className="block w-full px-2.5 py-2 text-left text-sm">
+		Add to list
+	</button>
+)
+
 const ProductCardDefault = () => (
 	<ProductCard
 		id="evt-1"
 		title="Handcrafted Ceramic Ball"
-		seller="atelier-norte"
-		sellerPubkey="abcdef01"
-		price={21000}
-		stockNote="76 in stock"
+		href="/?q=ceramic&p=evt-1"
+		identity={<DemoIdentity name="atelier-norte" />}
+		price={<DemoPrice sats={21000} />}
 		material="m1"
 		symbolId="p-bowl"
-		onHeart={() => {}}
-		onThreeDots={() => {}}
-		onAddToList={() => {}}
-		onCopyLink={() => {}}
-		onReport={() => {}}
 	/>
 )
 
@@ -226,15 +228,13 @@ const ProductCardInList = () => (
 	<ProductCard
 		id="evt-2"
 		title="Ceramic Pour-Over Set"
-		seller="kiln-and-co"
-		sellerPubkey="234567"
-		price={34500}
-		stockNote="12 left"
+		href="/?q=ceramic&p=evt-2"
+		identity={<DemoIdentity name="kiln-and-co" tint={1} />}
+		price={<DemoPrice sats={34500} />}
 		material="m5"
 		symbolId="p-jar"
-		inList={true}
-		onHeart={() => {}}
-		onThreeDots={() => {}}
+		menuOpen
+		addToListSlot={addToListRow}
 	/>
 )
 
@@ -242,39 +242,28 @@ const ProductCardAuction = () => (
 	<ProductCard
 		id="evt-5"
 		title="Raku Vase, one of one"
-		seller="Auction · ends 18:00"
-		sellerPubkey="abcd1234"
-		price={88000}
-		stockNote="2h 14m left"
+		href="/?q=raku&p=evt-5"
+		identity={<DemoIdentity name="Auction · ends 18:00" tint={2} />}
+		price={<DemoPrice sats={88000} />}
 		material="m1"
 		symbolId="p-candle"
-		bidCount={18}
-		onHeart={() => {}}
-		onThreeDots={() => {}}
+		badge="18 bids"
 	/>
 )
 
-const ProductCardMenuOpen = () => {
-	const [menuOpen, setMenuOpen] = useState(true)
-	return (
-		<ProductCard
-			id="evt-3"
-			title="Hand-thrown Tumbler, 300 ml"
-			seller="atelier-norte"
-			sellerPubkey="abcdef01"
-			price={12900}
-			stockNote="40 in stock"
-			material="m7"
-			symbolId="p-mug"
-			menuOpen={menuOpen}
-			onHeart={() => {}}
-			onThreeDots={() => setMenuOpen(!menuOpen)}
-			onAddToList={() => {}}
-			onCopyLink={() => {}}
-			onReport={() => {}}
-		/>
-	)
-}
+const ProductCardMenuOpen = () => (
+	<ProductCard
+		id="evt-3"
+		title="Hand-thrown Tumbler, 300 ml"
+		href="/?q=tumbler&p=evt-3"
+		identity={<DemoIdentity name="atelier-norte" />}
+		price={<DemoPrice sats={12900} />}
+		material="m7"
+		symbolId="p-mug"
+		menuOpen
+		addToListSlot={addToListRow}
+	/>
+)
 
 // ---- product-strip entries ----
 
@@ -422,14 +411,11 @@ const CategoryRowItems = ({ offset }: { offset: number }) =>
 			key={p.id}
 			id={`row-${offset}-${i}`}
 			title={p.title}
-			seller={p.seller}
-			sellerPubkey={p.sellerPubkey}
-			price={p.price}
-			stockNote={p.stock}
+			href={`/?q=${encodeURIComponent(p.title)}&p=row-${offset}-${i}`}
+			identity={<DemoIdentity name={p.seller} />}
+			price={<DemoPrice sats={p.price} />}
 			material={p.material}
 			symbolId={p.symbol}
-			onThreeDots={() => {}}
-			onCopyLink={() => {}}
 		/>
 	))
 
@@ -466,21 +452,18 @@ const CategoryRowsError = () => (
 	</div>
 )
 
-// ---- the standard card (the frame's no-top-rule treatment) ----
+// ---- the standard card ----
 
 const ProductCardRow = () => (
 	<div className="max-w-[240px]">
 		<ProductCard
 			id="row-card"
 			title="Bitcoin Hardware Wallet Sleeve"
-			seller="mill-works"
-			sellerPubkey="abcdef01"
-			price={44000}
-			stockNote="18 in stock"
+			href="/?q=wallet&p=row-card"
+			identity={<DemoIdentity name="mill-works" />}
+			price={<DemoPrice sats={44000} />}
 			material="m4"
 			symbolId="p-crate"
-			onThreeDots={() => {}}
-			onCopyLink={() => {}}
 		/>
 	</div>
 )
@@ -505,6 +488,42 @@ const RelayIndicatorExpanded = () => (
 
 // ---- Search results grid ----
 
+/** The listings both grids draw — the same cards, in the frame's order. */
+const SEARCH_CARDS: {
+	id: string
+	title: string
+	seller: string
+	price: number
+	material: MaterialClass
+	symbol: ProductSymbolId
+	badge?: string
+}[] = [
+	{ id: 'evt-1', title: 'Handcrafted Ceramic Ball', seller: 'atelier-norte', price: 21000, material: 'm1', symbol: 'p-bowl' },
+	{ id: 'evt-2', title: 'Ceramic Pour-Over Set', seller: 'kiln-and-co', price: 34500, material: 'm5', symbol: 'p-jar' },
+	{ id: 'evt-3', title: 'Hand-thrown Tumbler, 300 ml', seller: 'atelier-norte', price: 12900, material: 'm7', symbol: 'p-mug' },
+	{ id: 'evt-4', title: 'Stoneware Planter, Matte White', seller: 'terra-studio', price: 28400, material: 'm2', symbol: 'p-bottle' },
+	{ id: 'evt-5', title: 'Wood-fired Tea Bowl', seller: 'kiln-and-co', price: 46000, material: 'm6', symbol: 'p-bowl' },
+	{ id: 'evt-6', title: 'Raku Vase, one of one', seller: 'Auction · ends 18:00', price: 88000, material: 'm1', symbol: 'p-candle', badge: '18 bids' },
+]
+
+const SearchGridCards = ({ count = SEARCH_CARDS.length }: { count?: number }) => (
+	<>
+		{SEARCH_CARDS.slice(0, count).map((card) => (
+			<ProductCard
+				key={card.id}
+				id={card.id}
+				title={card.title}
+				href={`/?q=ceramic&p=${card.id}`}
+				identity={<DemoIdentity name={card.seller} />}
+				price={<DemoPrice sats={card.price} />}
+				material={card.material}
+				symbolId={card.symbol}
+				badge={card.badge}
+			/>
+		))}
+	</>
+)
+
 const SearchResultsGridDefault = () => (
 	<div className="w-[960px]">
 		<SearchResultsGrid
@@ -517,74 +536,7 @@ const SearchResultsGridDefault = () => (
 				{ label: 'Tableware', count: 44 },
 			]}
 		>
-			<ProductCard
-				id="evt-1"
-				title="Handcrafted Ceramic Ball"
-				seller="atelier-norte"
-				sellerPubkey="abcdef01"
-				price={21000}
-				stockNote="76 in stock"
-				material="m1"
-				symbolId="p-bowl"
-				inList={true}
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-2"
-				title="Ceramic Pour-Over Set"
-				seller="kiln-and-co"
-				sellerPubkey="234567"
-				price={34500}
-				stockNote="12 left"
-				material="m5"
-				symbolId="p-jar"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-3"
-				title="Hand-thrown Tumbler, 300 ml"
-				seller="atelier-norte"
-				sellerPubkey="abcdef01"
-				price={12900}
-				stockNote="40 in stock"
-				material="m7"
-				symbolId="p-mug"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-4"
-				title="Stoneware Planter, Matte White"
-				seller="terra-studio"
-				sellerPubkey="89abcdef"
-				price={28400}
-				stockNote="9 left"
-				material="m2"
-				symbolId="p-bottle"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-5"
-				title="Wood-fired Tea Bowl"
-				seller="kiln-and-co"
-				sellerPubkey="234567"
-				price={46000}
-				stockNote="1 of 3"
-				material="m6"
-				symbolId="p-bowl"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-6"
-				title="Raku Vase, one of one"
-				seller="Auction · ends 18:00"
-				sellerPubkey="abcdef01"
-				price={88000}
-				stockNote="2h 14m left"
-				material="m1"
-				symbolId="p-candle"
-				bidCount={18}
-				onSelect={() => {}}
-			/>
+			<SearchGridCards />
 		</SearchResultsGrid>
 	</div>
 )
@@ -601,39 +553,7 @@ const SearchResultsGridActiveFacet = () => (
 				{ label: 'Tableware', count: 44 },
 			]}
 		>
-			<ProductCard
-				id="evt-1"
-				title="Handcrafted Ceramic Ball"
-				seller="atelier-norte"
-				sellerPubkey="abcdef01"
-				price={21000}
-				stockNote="76 in stock"
-				material="m1"
-				symbolId="p-bowl"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-2"
-				title="Ceramic Pour-Over Set"
-				seller="kiln-and-co"
-				sellerPubkey="234567"
-				price={34500}
-				stockNote="12 left"
-				material="m5"
-				symbolId="p-jar"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-3"
-				title="Hand-thrown Tumbler, 300 ml"
-				seller="atelier-norte"
-				sellerPubkey="abcdef01"
-				price={12900}
-				stockNote="40 in stock"
-				material="m7"
-				symbolId="p-mug"
-				onSelect={() => {}}
-			/>
+			<SearchGridCards count={3} />
 		</SearchResultsGrid>
 	</div>
 )
@@ -641,39 +561,7 @@ const SearchResultsGridActiveFacet = () => (
 const SearchResultsGridNoFacets = () => (
 	<div className="w-[960px]">
 		<SearchResultsGrid>
-			<ProductCard
-				id="evt-1"
-				title="Handcrafted Ceramic Ball"
-				seller="atelier-norte"
-				sellerPubkey="abcdef01"
-				price={21000}
-				stockNote="76 in stock"
-				material="m1"
-				symbolId="p-bowl"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-2"
-				title="Ceramic Pour-Over Set"
-				seller="kiln-and-co"
-				sellerPubkey="234567"
-				price={34500}
-				stockNote="12 left"
-				material="m5"
-				symbolId="p-jar"
-				onSelect={() => {}}
-			/>
-			<ProductCard
-				id="evt-3"
-				title="Hand-thrown Tumbler, 300 ml"
-				seller="atelier-norte"
-				sellerPubkey="abcdef01"
-				price={12900}
-				stockNote="40 in stock"
-				material="m7"
-				symbolId="p-mug"
-				onSelect={() => {}}
-			/>
+			<SearchGridCards count={3} />
 		</SearchResultsGrid>
 	</div>
 )
@@ -692,54 +580,25 @@ const COMPARE_QUERY = 'ceramic mug'
 
 // The three products both providers return for the shared query (same query →
 // same set; the panels differ only in their relay verdict).
-const COMPARE_CARDS = [
-	{
-		id: 'cmp-1',
-		title: 'Speckled Stoneware Mug',
-		seller: 'kiln-and-co',
-		sellerPubkey: '234567',
-		price: 12900,
-		stockNote: '40 in stock',
-		material: 'm7' as const,
-		symbolId: 'p-mug' as const,
-	},
-	{
-		id: 'cmp-2',
-		title: 'Hand-thrown Tumbler, 300 ml',
-		seller: 'atelier-norte',
-		sellerPubkey: 'abcdef01',
-		price: 15500,
-		stockNote: '12 left',
-		material: 'm1' as const,
-		symbolId: 'p-mug' as const,
-	},
-	{
-		id: 'cmp-3',
-		title: 'Glazed Tea Cup, 120 ml',
-		seller: 'terra-studio',
-		sellerPubkey: '9f8e7d',
-		price: 9800,
-		stockNote: '7 in stock',
-		material: 'm5' as const,
-		symbolId: 'p-jar' as const,
-	},
+const COMPARE_CARDS: { id: string; title: string; seller: string; price: number; material: MaterialClass; symbol: ProductSymbolId }[] = [
+	{ id: 'cmp-1', title: 'Speckled Stoneware Mug', seller: 'kiln-and-co', price: 12900, material: 'm7', symbol: 'p-mug' },
+	{ id: 'cmp-2', title: 'Hand-thrown Tumbler, 300 ml', seller: 'atelier-norte', price: 15500, material: 'm1', symbol: 'p-mug' },
+	{ id: 'cmp-3', title: 'Glazed Tea Cup, 120 ml', seller: 'terra-studio', price: 9800, material: 'm5', symbol: 'p-jar' },
 ]
 
 function CompareGrid() {
 	return (
 		<SearchResultsGrid>
-			{COMPARE_CARDS.map((c) => (
+			{COMPARE_CARDS.map((card) => (
 				<ProductCard
-					key={c.id}
-					id={c.id}
-					title={c.title}
-					seller={c.seller}
-					sellerPubkey={c.sellerPubkey}
-					price={c.price}
-					stockNote={c.stockNote}
-					material={c.material}
-					symbolId={c.symbolId}
-					onSelect={() => {}}
+					key={card.id}
+					id={card.id}
+					title={card.title}
+					href={`/?q=${encodeURIComponent(COMPARE_QUERY)}&p=${card.id}`}
+					identity={<DemoIdentity name={card.seller} />}
+					price={<DemoPrice sats={card.price} />}
+					material={card.material}
+					symbolId={card.symbol}
 				/>
 			))}
 		</SearchResultsGrid>
@@ -911,14 +770,10 @@ const SellerProfileViewDefault = () => (
 					key={listing.id}
 					id={listing.id}
 					title={listing.title}
-					category={listing.category}
-					seller="atelier-norte · ships from PT"
-					sellerPubkey="abcdef01"
-					price={listing.price}
-					stockNote={listing.stockNote}
+					identity={<DemoIdentity name="atelier-norte" />}
+					price={<DemoPrice sats={listing.price} />}
 					material={listing.material}
 					symbolId={listing.symbolId}
-					onSelect={() => {}}
 				/>
 			))}
 		</SellerProfileView>
@@ -936,44 +791,6 @@ const SellerProfileViewEmpty = () => (
 		<SellerProfileView
 			name="kiln-and-co"
 			empty={<EmptyState title="No listings yet" description="This seller has nothing listed right now." />}
-		/>
-	</div>
-)
-
-const ProductCardWithCategory = () => (
-	<div className="w-[320px]">
-		<ProductCard
-			id="evt-cat-1"
-			title="Handcrafted Ceramic Ball"
-			category="pottery"
-			seller="atelier-norte"
-			sellerPubkey="abcdef01"
-			price={21000}
-			stockNote="14 in stock"
-			material="m1"
-			symbolId="p-bowl"
-			onSelect={() => {}}
-		/>
-	</div>
-)
-
-// ---- product card — the selected state (frame `.card.sel`) ----
-
-const ProductCardSelected = () => (
-	<div className="w-[320px]">
-		<ProductCard
-			id="evt-1"
-			title="Handcrafted Ceramic Ball"
-			seller="atelier-norte"
-			sellerPubkey="abcdef01"
-			price={21000}
-			stockNote="76 in stock"
-			material="m1"
-			symbolId="p-bowl"
-			selected={true}
-			onSelect={() => {}}
-			onThreeDots={() => {}}
-			onCopyLink={() => {}}
 		/>
 	</div>
 )
@@ -1044,16 +861,11 @@ export const browse: WidgetLibrary = {
 		// search provider — compare both providers on the same query
 		{ name: 'search-provider-compare', render: SearchProviderCompare },
 		{ name: 'search-provider-rabbithole-dead', render: SearchProviderRabbitholeDead },
-		// product-card category chip (the seller-profile card's title row)
-		{ name: 'product-card-with-category', render: ProductCardWithCategory },
 		// seller profile (frame YcjyRPZbVo)
 		{ name: 'seller-profile-header-default', render: SellerProfileHeaderDefault },
 		{ name: 'seller-profile-header-minimal', render: SellerProfileHeaderMinimal },
 		{ name: 'seller-profile-view-default', render: SellerProfileViewDefault },
 		{ name: 'seller-profile-view-loading', render: SellerProfileViewLoading },
 		{ name: 'seller-profile-view-empty', render: SellerProfileViewEmpty },
-
-		// the selected card's treatment (frame `.card.sel`)
-		{ name: 'product-card-selected', render: ProductCardSelected },
 	],
 }

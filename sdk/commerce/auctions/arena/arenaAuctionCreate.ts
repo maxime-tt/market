@@ -202,6 +202,51 @@ function immutableFieldsOf(
 }
 
 /**
+ * The chain's cap on the relays a create may announce, mirrored from
+ * `chain/app.go` `MaxCreateRelays` (spec §3.6). The announcement is only a hint
+ * for a client, and the chain refuses a longer list **by name** — "create
+ * announces N relays (max 8)" — so the app must never build one: the refusal
+ * arrives after the seller has signed, which reads as a mysterious "the chain
+ * refused this listing".
+ */
+export const MAX_ANNOUNCED_RELAYS = 8
+
+/** `ws://`/`wss://` with a host — the chain's `validRelayURL` (`chain/app.go`, spec §3.6). */
+function isRelayUrl(raw: string): boolean {
+	let parsed: URL
+	try {
+		parsed = new URL(raw)
+	} catch {
+		return false
+	}
+	return (parsed.protocol === 'ws:' || parsed.protocol === 'wss:') && parsed.host !== ''
+}
+
+/**
+ * The relay list a create announces, made valid for the chain: order-preserving
+ * dedupe, `ws://`/`wss://`-with-host only, at most {@link MAX_ANNOUNCED_RELAYS}.
+ * This mirrors `checkCreateRelays` (`chain/app.go`), which refuses a duplicate, a
+ * non-relay URL and an over-long list.
+ *
+ * Order is preserved deliberately: `relay-policy.ts` `resolveExplicitRelays`
+ * returns `[mainRelay, ...publicRelays]`, so a trim keeps the **instance relay**
+ * — where this instance's lot facts actually live — and drops the tail. Fewer
+ * than the cap is fine; the announcement is optional.
+ */
+export function announcedRelays(relays: readonly string[] | undefined): string[] {
+	const out: string[] = []
+	const seen = new Set<string>()
+	for (const raw of relays ?? []) {
+		const relay = typeof raw === 'string' ? raw.trim() : ''
+		if (relay === '' || seen.has(relay) || !isRelayUrl(relay)) continue
+		seen.add(relay)
+		out.push(relay)
+		if (out.length >= MAX_ANNOUNCED_RELAYS) break
+	}
+	return out
+}
+
+/**
  * Pure: the draft for a create (or, with `editOf`, a supersession). Throws
  * `ArenaCreateRefusalError` — never guesses and never fills a missing field in.
  */
@@ -209,6 +254,11 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 	const value: ArenaCreateValue = validateArenaCreateInput(form, { sellerWallet: options.sellerWallet })
 	const d = value.auctionId
 	const edit = options.editOf ?? null
+	// What the lot announces, already inside the chain's rule. A root announces
+	// the set it was handed; a supersession re-announces its root's, normalised
+	// (a root published before this cap can carry more than the chain accepts,
+	// and an edit must not inherit a list the chain refuses).
+	const announcedRelayList = announcedRelays(edit === null ? options.relays : edit.content.relays)
 
 	const content: ArenaCreateWireContent =
 		edit === null
@@ -228,7 +278,7 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 					sellerWallet: value.sellerWallet,
 					v4vSplit: value.v4vSplit,
 					...(options.mintUrl ? { mintUrl: options.mintUrl } : {}),
-					...(options.relays && options.relays.length > 0 ? { relays: [...options.relays] } : {}),
+					...(announcedRelayList.length > 0 ? { relays: announcedRelayList } : {}),
 				}
 			: {
 					// Display is mutable; money, time and cryptography are not.
@@ -243,7 +293,7 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 					// A supersession announces the SAME mint as its root: the chain refuses a
 					// version that names a different one, and omitting it would lose the terms.
 					...(edit.content.mintUrl ? { mintUrl: edit.content.mintUrl } : {}),
-					...(edit.content.relays && edit.content.relays.length > 0 ? { relays: [...edit.content.relays] } : {}),
+					...(announcedRelayList.length > 0 ? { relays: announcedRelayList } : {}),
 				}
 
 	const tags: string[][] =

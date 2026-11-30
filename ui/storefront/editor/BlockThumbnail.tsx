@@ -23,6 +23,17 @@ const pill = (x: number, y: number, w: number, key?: string) => (
 const repeat = (n: number, render: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => render(i))
 
 const SKETCHES: Record<string, ReactNode> = {
+	FaqList: (
+		<>
+			{line(4, 6, 40)}
+			{repeat(4, (i) => (
+				<g key={i}>
+					{box(4, 14 + i * 10, 88, 8)}
+					{pill(80, 14.5 + i * 10, 8)}
+				</g>
+			))}
+		</>
+	),
 	ProfileHeader: (
 		<>
 			{box(4, 4, 88, 22)}

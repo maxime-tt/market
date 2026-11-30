@@ -23,8 +23,11 @@ function YourPurchasesComponent() {
 	const [orderBy, setOrderBy] = useState<string>('newest')
 	const { data: purchases, isLoading } = useOrdersByBuyer(user?.pubkey || '')
 	// Auction wins are purchases too (owner ruling): projected from the arena read,
-	// because an arena win has no order event and none is fabricated for it.
-	const arenaRead = useArenaSurfacesRead()
+	// because an arena win has no order event and none is fabricated for it. The
+	// read is **live**: a win is settled on-chain after the page may already be
+	// open (the verdict and its receipt arrive later), and the lots index carries
+	// no per-user win, so this surface stays on relays and keeps listening.
+	const arenaRead = useArenaSurfacesRead({ live: true })
 	const arenaWins = useMemo(
 		() => arenaPurchaseRows(arenaRead.snapshot?.auctions ?? [], user?.pubkey ?? ''),
 		[arenaRead.snapshot, user?.pubkey],

@@ -507,6 +507,32 @@ export const ClosingPicksBlockSchema = z.object({
 	}),
 })
 
+/**
+ * Whole-screen blocks (ADR-0062). The main part of a built-in page — here the
+ * FAQ list from `/faqs` — as one block that can go on any page. It brings its
+ * own content and links, so the document stores nothing but its id. A page
+ * may hold each whole-screen block once (`wholeScreenBlockErrors`).
+ */
+export const FaqListBlockSchema = z.object({
+	type: z.literal('FaqList'),
+	props: z.object({ ...blockBase }),
+})
+
+/** Whole-screen block types (ADR-0062): each may appear once per page. */
+export const WHOLE_SCREEN_BLOCK_TYPES = ['FaqList'] as const
+
+const WHOLE_SCREEN_LABELS: Record<(typeof WHOLE_SCREEN_BLOCK_TYPES)[number], string> = {
+	FaqList: 'FAQ list',
+}
+
+/** One message per whole-screen block used more than once on a page. */
+export function wholeScreenBlockErrors(content: readonly { type: string }[]): string[] {
+	return WHOLE_SCREEN_BLOCK_TYPES.flatMap((type) => {
+		const count = content.filter((block) => block.type === type).length
+		return count > 1 ? [`${WHOLE_SCREEN_LABELS[type]} can only be used once on a page. This page has ${count}.`] : []
+	})
+}
+
 export const StorefrontBlockSchema = z.discriminatedUnion('type', [
 	ProfileHeaderBlockSchema,
 	HeroBlockSchema,
@@ -528,6 +554,7 @@ export const StorefrontBlockSchema = z.discriminatedUnion('type', [
 	CategorySectionBlockSchema,
 	AuctionBentoBlockSchema,
 	ClosingPicksBlockSchema,
+	FaqListBlockSchema,
 ])
 
 export type StorefrontBlock = z.infer<typeof StorefrontBlockSchema>
@@ -936,6 +963,7 @@ export function validateStorefrontPageForPublish(page: unknown): { ok: true; pag
 		errors.push(`Block ${index + 1} (${type}): ${detail}`)
 	})
 
+	errors.push(...wholeScreenBlockErrors(content))
 	if (errors.length > 0) return { ok: false, errors }
 
 	return {

@@ -29,8 +29,6 @@ export type {
 } from './storefront/index'
 export { ProductSearchResults } from './products/product-search-results'
 export type { ProductSearchResultEvent, ProductSearchResultsProps } from './products/product-search-results'
-export { ProductCardView } from './products/product-card-view'
-export type { ProductCardViewEvent, ProductCardViewProps } from './products/product-card-view'
 export { CollectionCardView } from './products/collection-card-view'
 export type { CollectionCardViewProps } from './products/collection-card-view'
 export { ProductDisplayView } from './products/product-display-view'

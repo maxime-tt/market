@@ -1,4 +1,5 @@
 import { ProductCardHost } from '@platform/web/products/ProductCardHost'
+import { FaqPageHost } from '@platform/web/faq/FaqPageHost'
 import { nip05ValidationQueryOptions, getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
 import { listByCoordinateQueryOptions } from '@platform/web/lists/listQuery'
 import { productsByPubkeyQueryOptions } from '@platform/web/products/productQuery'
@@ -28,7 +29,7 @@ import { useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useQuery } from '@tanstack/react-query'
 import { useStorefrontContext } from '@ui/storefront/StorefrontContext'
-import { selectAuctionList, useNowSeconds, useSharedAuctionListRead } from './auctionListRead'
+import { blockAuctionList, useAuctionBlockSource, useNowSeconds } from './auctionListRead'
 import {
 	AuctionBentoSlot,
 	CategorySectionSlot,
@@ -266,8 +267,9 @@ function CategoriesSlot({ categories, title }: CategoriesBlockBlockProps) {
  */
 function AuctionListSlot(props: AuctionListBlockProps) {
 	const { pubkey } = useStorefrontContext()
-	// One read shared with the other auction blocks on the page (ADR-0028).
-	const read = useSharedAuctionListRead()
+	// One source shared with the other auction blocks on the page (ADR-0028):
+	// the lots index when the host selected it, else the shared relay read.
+	const source = useAuctionBlockSource()
 	const now = useNowSeconds()
 	const selection = {
 		source: props.source,
@@ -277,17 +279,15 @@ function AuctionListSlot(props: AuctionListBlockProps) {
 		now,
 		sort: props.sort,
 	} as const
-	const selected = read.snapshot
-		? selectAuctionList(read.snapshot, selection)
-		: { items: [], missing: props.source === 'picked' ? props.auctionCoordinates : [] }
+	const selected = blockAuctionList(source, selection)
 
 	return (
 		<AuctionListBlock
 			{...props}
 			auctions={selected.items}
 			missing={selected.missing}
-			status={read.status}
-			relayHealth={read.relayHealth}
+			status={source.status}
+			relayHealth={source.relayHealth}
 			auctionHref={auctionHref}
 			now={now}
 		/>
@@ -321,6 +321,8 @@ export const storefrontBlockSlots: StorefrontDataSlots = {
 	CategorySection: (props) => <CategorySectionSlot {...props} />,
 	AuctionBento: (props) => <AuctionBentoSlot {...props} />,
 	ClosingPicks: (props) => <ClosingPicksSlot {...props} />,
+	// Whole-screen blocks (ADR-0062): the same host the built-in route mounts.
+	FaqList: () => <FaqPageHost />,
 }
 
 /**

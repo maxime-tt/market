@@ -12,10 +12,12 @@ import {
 	setAppSettings,
 } from '../runtime'
 import { getEventHandler } from '../EventHandler'
+import type { PublicAppConfigWithAuctionSearch } from '@platform/auctionSearchConfig'
 import type { PublicAppConfigWithBrowseSearch } from '@platform/browseSearchConfig'
 import { PUBLIC_CONFIG_SCHEMA_VERSION } from '@sdk/core/publicConfig'
 import { AppSettingsSchema } from '@sdk/config/schemas/app'
 import { resolveBrowseSearchSettings } from './browseSearch'
+import { resolveAuctionSearchSettings } from './auctionSearch'
 import { buildRelayHealthRoutes, loadRelayHealthReport, resolvePublicRelays } from './relayHealth'
 import type { BunRoutes } from './types'
 
@@ -34,11 +36,11 @@ function isHexPubkey(value: unknown): value is string {
  * (ADR-0048), so their render and the browser's first render use the same
  * config.
  */
-export function buildPublicConfig(): PublicAppConfigWithBrowseSearch {
+export function buildPublicConfig(): PublicAppConfigWithBrowseSearch & PublicAppConfigWithAuctionSearch {
 	const appSettings = getAppSettings()
 	const stage = determineStage()
 	const instance = getInstanceConfig()
-	const config: PublicAppConfigWithBrowseSearch = {
+	const config: PublicAppConfigWithBrowseSearch & PublicAppConfigWithAuctionSearch = {
 		schemaVersion: PUBLIC_CONFIG_SCHEMA_VERSION,
 		...instance,
 		// The owner may let the relay monitor pick these (ADR-0035).
@@ -57,6 +59,9 @@ export function buildPublicConfig(): PublicAppConfigWithBrowseSearch {
 		// loopback, so the host resolves the provider and the base it must post to.
 		// Unset resolves to `local` — the pre-existing behaviour.
 		browseSearch: resolveBrowseSearchSettings(),
+		// The lots index has its OWN switch: either feature can be deployed
+		// without the other. Unset also resolves to `local` — no route, no dial.
+		auctionsSearch: resolveAuctionSearchSettings(),
 		// Bumping it makes every browser drop its saved relay events once (ADR-0031).
 		eventCacheEpoch: process.env.EVENT_CACHE_EPOCH?.trim() || undefined,
 	}

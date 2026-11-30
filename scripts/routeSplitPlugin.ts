@@ -30,8 +30,9 @@ import {
 	computeSharedBindings,
 } from '../node_modules/@tanstack/router-plugin/dist/esm/core/code-splitter/compilers.js'
 import { defaultCodeSplitGroupings, splitRouteIdentNodes } from '../node_modules/@tanstack/router-plugin/dist/esm/core/constants.js'
-import { decodeIdentifier } from '../node_modules/@tanstack/router-plugin/dist/esm/core/code-splitter/path-ids.js'
-import { getReferenceRouteCompilerPlugins } from '../node_modules/@tanstack/router-plugin/dist/esm/core/code-splitter/plugins/framework-plugins.js'
+// `decodeIdentifier` moved from router-plugin's `code-splitter/path-ids.js` to
+// router-utils' public entry in @tanstack/router-plugin 1.168.7.
+import { decodeIdentifier } from '@tanstack/router-utils'
 
 const ROUTE_FILE = /[\\/]platform[\\/]web[\\/]routes[\\/].+\.tsx$/
 const NOT_A_ROUTE = /(\.test\.tsx|[\\/]__root\.tsx)$/
@@ -55,8 +56,8 @@ export function routeSplitPlugin(): BunPlugin {
 					const out = shared?.size ? compileCodeSplitSharedRoute({ code, sharedBindings: shared, filename: args.path }).code : code
 					return { contents: out, loader: 'tsx' }
 				}
-				const grouping = [...new Set(decodeIdentifier(params.get('tsr-split') ?? ''))].filter((p) =>
-					(splitRouteIdentNodes as string[]).includes(p),
+				const grouping = [...new Set(decodeIdentifier(params.get('tsr-split') ?? ''))].filter(
+					(p): p is (typeof splitRouteIdentNodes)[number] => (splitRouteIdentNodes as readonly string[]).includes(p),
 				)
 				const out = compileCodeSplitVirtualRoute({
 					code,
@@ -81,7 +82,10 @@ export function routeSplitPlugin(): BunPlugin {
 						id: args.path,
 						addHmr: false,
 						sharedBindings: shared.size > 0 ? shared : undefined,
-						compilerPlugins: getReferenceRouteCompilerPlugins({ targetFramework: 'react', addHmr: false }),
+						isProduction: true,
+						// No HMR compiler plugins in a production build (the old
+						// `getReferenceRouteCompilerPlugins({ addHmr: false })` returned none).
+						compilerPlugins: undefined,
 					})
 					if (!compiled) {
 						stats.skipped++

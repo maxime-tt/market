@@ -138,6 +138,10 @@ function AppMiscelleneousComponent() {
 					ownerPk: config.appSettings.ownerPk,
 					// Set on the Relays page (ADR-0035); this form must not drop it.
 					relaySelection: config.appSettings.relaySelection,
+					// Added in the Workshop (ADR-0060); this form must not drop them either.
+					plugins: config.appSettings.plugins,
+					// Set on Pages (ADR-0061): which built-in pages are in the top menu.
+					menuBuiltIns: config.appSettings.menuBuiltIns,
 					publicRelays: parseList(publicRelays),
 					trustedMints: parseList(trustedMints),
 					socialLinks: createSocialLinks({ twitterUrl, newsletterUrl, telegramUrl, githubUrl, nostrUrl }),

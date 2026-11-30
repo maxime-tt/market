@@ -2,30 +2,29 @@
  * #1235 Blocking 5 — cross-leg verdict leak.
  *
  * Review contract item 5 (unit test):
- *   starting a second funding session does not render the previous leg's
- *   confirm quorum for the new bid.
+ *   starting a second funding session does not carry the previous leg's
+ *   published-event id (and therefore its confirm quorum) into the new bid.
  *
  * Invariant chain under test (each link is production code):
  *
  *   1. `nextPublishedBidEventIdOnSessionStart` — `startFundingForBid` resets
- *      the session-scoped published-event-id tracker, so a rebid's progress
- *      dialog receives NO event id until the new leg publishes.
- *   2. `resolveProgressDialogVerdictQuorum` — the dialog binds NO verdicts
- *      while it has no session event id. This matters because
- *      `computeVerdictQuorum`'s `bidEventId === undefined` mode is a legacy
- *      NO-FILTER mode: without the dialog-side gate, the previous leg's
- *      confirm verdicts would still count.
+ *      the session-scoped published-event-id tracker, so a rebid starts with NO
+ *      session event id until the new leg publishes.
+ *   2. `computeVerdictQuorum`'s `bidEventId === undefined` mode is a legacy
+ *      NO-FILTER mode: a consumer that loses the tracker's id and asks with
+ *      `undefined` would still count the previous leg's confirm verdicts. That
+ *      is why the reset in link 1 is load-bearing — it is what keeps a rebid's
+ *      consumer from asking without an id.
  *   3. Once the new session publishes its own id, only verdicts bound to
- *      exactly that id count (`computeVerdictQuorum` binding).
+ *      exactly that id count.
  *
- * The dialog component itself is portal-rendered (Radix), so its DOM output is
- * not assertable in the SSR-based unit suite; `resolveProgressDialogVerdictQuorum`
- * is the exact function the component calls.
+ * The retired 30408 bid-progress dialog's own binding gate
+ * (`resolveProgressDialogVerdictQuorum`) was deleted with the 30408 read
+ * pipeline; the funding-hook half of the invariant above is what remains live.
  */
 
 import { describe, expect, test } from 'bun:test'
 import { nextPublishedBidEventIdOnSessionStart } from '@platform/web/auctions/useAuctionBidFunding'
-import { resolveProgressDialogVerdictQuorum } from '@platform/web/auctions/AuctionBidProgressDialogHost'
 import { parseValidatorVerdictEvent } from '@sdk/commerce/auctions/schemas/validatorEvents'
 import { computeVerdictQuorum } from '@sdk/commerce/auctions/verdictQuorum'
 import type { ParsedValidatorVerdictEvent } from '@sdk/commerce/auctions/events'
@@ -96,43 +95,22 @@ describe('cross-leg verdict leak (#1235 Blocking 5)', () => {
 		expect(nextPublishedBidEventIdOnSessionStart(null)).toBeNull()
 	})
 
-	test('a second session’s dialog binds NO verdicts while the new leg is unpublished — the previous leg’s confirm quorum does not leak', () => {
-		// startFundingForBid reset the tracker; AuctionBidder passes
-		// `publishedBidEventId ?? undefined` to the progress dialog, so the
-		// rebid's dialog opens (ecash_minted / bid_publish_attempted) with NO
-		// session event id.
-		const dialogBidEventId = nextPublishedBidEventIdOnSessionStart(LEG_A_BID_EVENT_ID) ?? undefined
-		expect(dialogBidEventId).toBeUndefined()
-
-		const quorum = resolveProgressDialogVerdictQuorum(parsedLegAConfirmVerdicts, dialogBidEventId, VALIDATOR_PUBKEYS, 1)
-		expect(quorum.hasPositiveVerdict).toBe(false)
-		expect(quorum.hasNegativeVerdict).toBe(false)
-		expect(quorum.hasNeutralVerdict).toBe(false)
-		expect(quorum.representativeVerdict).toBeNull()
-		// Concretely: the dialog cannot render "Bid successfully placed!" for
-		// the not-yet-published rebid.
-		expect(quorum.hasPositiveVerdict).not.toBe(true)
-	})
-
-	test('teeth: with the previous leg’s id (pre-fix behavior), the same verdicts WOULD have confirmed — hence the dialog-side gate', () => {
-		// computeVerdictQuorum without an id is a legacy NO-FILTER mode, so the
-		// gate in resolveProgressDialogVerdictQuorum is load-bearing: had the
-		// stale id been passed (or no id at all), leg A's quorum would count.
-		const quorumViaStaleId = resolveProgressDialogVerdictQuorum(parsedLegAConfirmVerdicts, LEG_A_BID_EVENT_ID, VALIDATOR_PUBKEYS, 1)
-		expect(quorumViaStaleId.hasPositiveVerdict).toBe(true)
-
+	test('teeth: the no-filter mode WOULD count leg A’s quorum — hence the reset that keeps a rebid from asking without an id', () => {
+		// `computeVerdictQuorum` without an id is a legacy NO-FILTER mode, so a
+		// consumer reading verdicts with the tracker's `undefined` result would
+		// count leg A's confirm quorum for the unpublished rebid.
 		const quorumViaLegacyNoFilter = computeVerdictQuorum(parsedLegAConfirmVerdicts, undefined, VALIDATOR_PUBKEYS, 1)
 		expect(quorumViaLegacyNoFilter.hasPositiveVerdict).toBe(true)
 	})
 
 	test('once the new session publishes its own event id, only verdicts bound to THAT id count', () => {
-		const quorum = resolveProgressDialogVerdictQuorum(parsedLegAConfirmVerdicts, LEG_B_BID_EVENT_ID, VALIDATOR_PUBKEYS, 1)
+		const quorum = computeVerdictQuorum(parsedLegAConfirmVerdicts, LEG_B_BID_EVENT_ID, VALIDATOR_PUBKEYS, 1)
 		expect(quorum.hasPositiveVerdict).toBe(false)
 		expect(quorum.confirmCount).toBe(0)
 		expect(quorum.representativeVerdict).toBeNull()
 	})
 
-	test('a confirm quorum for the NEW leg does render once the new session published its id', () => {
+	test('a confirm quorum for the NEW leg does count once the new session published its id', () => {
 		const legBVerdicts = [
 			rawVerdict({ validatorPubkey: AUDITOR_1, bidEventId: LEG_B_BID_EVENT_ID, claim: 'valid_bid_placed', createdAt: 2_000 }),
 		]
@@ -141,7 +119,7 @@ describe('cross-leg verdict leak (#1235 Blocking 5)', () => {
 			.filter((r): r is { ok: true; value: ParsedValidatorVerdictEvent } => r.ok)
 			.map((r) => r.value)
 
-		const quorum = resolveProgressDialogVerdictQuorum(parsed, LEG_B_BID_EVENT_ID, VALIDATOR_PUBKEYS, 1)
+		const quorum = computeVerdictQuorum(parsed, LEG_B_BID_EVENT_ID, VALIDATOR_PUBKEYS, 1)
 		expect(quorum.hasPositiveVerdict).toBe(true)
 	})
 })

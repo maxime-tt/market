@@ -868,10 +868,10 @@ export function getValidatedCurrentPriceFromBids(
 	nut7States?: Map<string, Nut7ProofState>,
 	startingBid: number = 0,
 	// ADR-0011 review R1: callers MUST pass the map gathered via
-	// `fetchDleqKeysetsForBids` (one-shot) or `useDleqKeysetPolling` (React
-	// surfaces). This helper is synchronous and performs no network I/O, so it
-	// cannot acquire evidence itself; omitting the map leaves every DLEQ-bearing
-	// bid PENDING (non-authoritative) by contract, not a wrong-but-valid price.
+	// `fetchDleqKeysetsForBids` (one-shot). This helper is synchronous and
+	// performs no network I/O, so it cannot acquire evidence itself; omitting
+	// the map leaves every DLEQ-bearing bid PENDING (non-authoritative) by
+	// contract, not a wrong-but-valid price.
 	dleqKeysets?: Map<string, MintKeys>,
 ): ValidatedCurrentPriceResult {
 	if (!auction || bids.length === 0) {

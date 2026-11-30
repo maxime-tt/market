@@ -29,9 +29,12 @@ export const Route = createFileRoute('/bids')({
 
 function BidsOverviewComponent() {
 	const { user, isAuthenticated } = useSelector(authStore)
-	// The arena read: one live 1440 read, projected to the lots the bidder bid
-	// on by the host. `now` is projection input, fixed for this render.
-	const read = useArenaSurfacesRead()
+	// The arena read: one **live** 1440 read, projected to the lots the bidder bid
+	// on by the host. This surface is per-user (positions, admissions, verdicts),
+	// which the lots index does not carry — so it stays on relays, and it stays
+	// open so a later bid, admission or refund on one of these lots arrives
+	// without a reload. `now` is projection input, fixed for this render.
+	const read = useArenaSurfacesRead({ live: true })
 	const now = Math.floor(Date.now() / 1000)
 
 	useEffect(() => {

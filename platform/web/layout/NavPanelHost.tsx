@@ -22,6 +22,7 @@ import { useStore } from '@tanstack/react-store'
 import { LogOut } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
+import { addedPluginIds } from '@sdk/config/plugins'
 import { useCollapsedNavSections } from '@platform/web/app/collapsedNavSections'
 import { uiActions } from '@platform/web/app/uiStore'
 import { authActions } from '@platform/web/auth/authStore'
@@ -117,7 +118,11 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 	// active state all come from it (ADR-0049 §1, §2).
 	const navSections = useMemo(() => {
 		if (experience === 'browse') {
-			const items: NavItemWithBadge[] = navItems(config?.appSettings?.showNostrLink, routeTable?.bindings).map((entry) => ({
+			const items: NavItemWithBadge[] = navItems(
+				config?.appSettings?.showNostrLink,
+				routeTable?.bindings,
+				config?.appSettings?.menuBuiltIns,
+			).map((entry) => ({
 				path: entry.kind === 'route' ? entry.to : entry.href,
 				title: entry.label,
 				emoji: '',
@@ -130,6 +135,7 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 		return resolveNavView(navSectionsFor(experience), location.pathname, badgeCounts, {
 			isAdmin: amIAdmin,
 			isAdminLoading,
+			addedPlugins: addedPluginIds(config?.appSettings),
 		})
 		// badgeCounts is rebuilt every render, so depend on its members instead.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,6 +143,8 @@ export function NavPanelHost({ experience, className }: NavPanelHostProps) {
 		experience,
 		location.pathname,
 		config?.appSettings?.showNostrLink,
+		config?.appSettings?.menuBuiltIns,
+		config?.appSettings?.plugins,
 		routeTable,
 		amIAdmin,
 		isAdminLoading,

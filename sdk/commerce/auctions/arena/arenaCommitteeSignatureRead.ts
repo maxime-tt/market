@@ -61,6 +61,13 @@ export interface ParseCommitteeSignatureOptions {
 	 * `committeesig.no_group_key` rather than accepting an unverifiable event.
 	 */
 	groupKey?: string | null
+	/**
+	 * The highest height the caller has observed committed (kind-1447). When
+	 * supplied, a 1451 anchored above it is not yet provable and is refused
+	 * `committeesig.unanchored` — the facilitator's own anchor read
+	 * (`relay.ts` `anchorRefusal`). `null`/absent skips the bound.
+	 */
+	highestCommittedHeight?: number | null
 }
 
 // =========================================================================
@@ -297,6 +304,10 @@ export function parseArenaCommitteeSignatureEvent(
 	if (!HEX.test(tagHash)) refuse(ARENA_COMMITTEE_SIG_REFUSAL_BAD_ANCHOR, 'hash anchor is not a hex string')
 	if (contentHeight !== null && String(height) !== contentHeight.trim()) {
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_ANCHOR_MISMATCH, `tag height ${tagHeight} != content height ${contentHeight}`)
+	}
+	const highestCommitted = options.highestCommittedHeight
+	if (typeof highestCommitted === 'number' && Number.isInteger(highestCommitted) && highestCommitted > 0 && height > highestCommitted) {
+		refuse(ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED, `1451 height ${height} exceeds the highest committed height ${highestCommitted}`)
 	}
 	if (typeof content.block_hash === 'string' && tagHash.toLowerCase() !== content.block_hash.toLowerCase()) {
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_ANCHOR_MISMATCH, `tag hash ${tagHash} != content block_hash ${content.block_hash}`)

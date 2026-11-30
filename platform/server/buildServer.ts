@@ -1,7 +1,10 @@
 import { serve, type Server } from 'bun'
 import { buildBrowseSearchRoutes } from './http/browseSearch'
+import { buildAuctionSearchRoutes } from './http/auctionSearch'
 import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
+import { buildSecurityAuditRoutes } from './http/securityAudit'
+import { buildTipJarRoutes } from './http/tipJar'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
 import { seoRoutes, withCompiledInPageMeta } from './seo/routes'
@@ -9,7 +12,7 @@ import { setServerRenderer, type ServerRenderAppPage } from './seo/ssr'
 import { inviteRoutes } from './http/invite'
 import { staticRoutes } from './http/static'
 import { zapPurchaseRoutes } from './http/zapPurchase'
-import { PORT } from './runtime'
+import { HOST, PORT } from './runtime'
 import { websocketHandler } from './websocket'
 import type { BunRoutes } from './http/types'
 import { buildAnalyticsRoutes } from './http/analytics'
@@ -348,6 +351,10 @@ export function buildServer({
 	// static assets, the ingest endpoint and routed pages now.
 	const routes: BunRoutes = {
 		...configRoutes,
+		// ADR-0060: admin-only Security Audit report, signed with NIP-98.
+		...buildSecurityAuditRoutes(),
+		// ADR-0062: Tip Jar onchain addresses; 404 until the plugin is added.
+		...buildTipJarRoutes(),
 		...zapPurchaseRoutes,
 		...nip05Routes,
 		...staticRoutes,
@@ -355,6 +362,10 @@ export function buildServer({
 		// Browse search proxy — mounted only when the instance selects the
 		// `rabbithole` provider; an empty record (nothing mounted) by default.
 		...buildBrowseSearchRoutes(),
+		// Auction-lots index proxy — its own switch (`AUCTION_INDEX_PROVIDER`),
+		// so it mounts only when the index provider is selected; independent of
+		// the browse-search provider above.
+		...buildAuctionSearchRoutes(),
 		// ADR-0054: index-assisted listing resolution; mounted only for the
 		// `rabbithole` provider, an empty record otherwise.
 		...buildResolveRoutes(),
@@ -383,7 +394,7 @@ export function buildServer({
 	const root = routes['/'] as { GET?: (request: Request) => Response | Promise<Response> } | undefined
 	if (root?.GET) routes['/'] = { ...root, GET: withWebSocketUpgrade(root.GET) } as BunRoutes[string]
 
-	console.log(`App port: ${PORT}`)
+	console.log(HOST ? `App port: ${PORT} on ${HOST}` : `App port: ${PORT}`)
 
 	// Bun's `serve` route record carries per-path generic typing
 	// (`Routes<WebSocketData, R>` parameterised by literal path strings).
@@ -394,6 +405,7 @@ export function buildServer({
 	// has the no-options arity it had before the refactor.
 	return serve<undefined, never>({
 		port: PORT,
+		...(HOST ? { hostname: HOST } : {}),
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		routes: routes as any,
 		development: process.env.NODE_ENV !== 'production',

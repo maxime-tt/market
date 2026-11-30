@@ -45,6 +45,8 @@ import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import { getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { isAuctionIndexEnabled, useAuctionIndexRead, auctionHitD } from '@platform/web/auctions/relay/arenaIndexRead'
+import type { AuctionSummary } from '@platform/web/browse/rabbitholeAuctionsClient'
 import {
 	arenaSurfaceRelayCounts,
 	arenaSurfaceStatus,
@@ -483,6 +485,11 @@ function startSharedRead() {
 }
 
 function subscribeShared(listener: () => void): () => void {
+	// With the lots index selected, every auction block on the page reads the
+	// index (`useAuctionBlockSource`), so the shared relay read is not opened at
+	// all: no subscription, no REQ. The provider is a boot-time switch, so this is
+	// decided once per mount rather than re-read per render.
+	if (isAuctionIndexEnabled()) return () => {}
 	shared.listeners.add(listener)
 	if (shared.idleTimer) {
 		clearTimeout(shared.idleTimer)
@@ -522,4 +529,206 @@ export function useNowSeconds(): number {
 		return () => clearInterval(timer)
 	}, [])
 	return now
+}
+
+// =========================================================================
+// The lots index as a second source (default-off)
+// =========================================================================
+
+/**
+ * The auction blocks' two sources, behind one hook.
+ *
+ * When the host selected the lots index (`AUCTION_INDEX_PROVIDER=rabbithole`),
+ * every auction-backed block on the page reads the index instead of relays: the
+ * shared relay read is not even opened (`subscribeShared` returns without
+ * subscribing), and the blocks project the index's summary frame. With the
+ * provider off, the source is the relay read and every helper below delegates to
+ * the snapshot functions above — the same code path as before this source
+ * existed, which is the default-off guarantee.
+ *
+ * The index and the relay read are called unconditionally (rules of hooks); the
+ * index query is disabled while the provider is `local`, so it dials nothing
+ * then.
+ */
+export interface AuctionBlockSource {
+	/** The index hits, when the index is the page's source; else `null`. */
+	indexHits: readonly AuctionSummary[] | null
+	/** The relay snapshot, when the relay read is the source; else `null`. */
+	snapshot: ArenaAuctionSnapshot | null
+	status: ArenaSurfaceStatus
+	relayHealth: { answered: number; total: number }
+}
+
+export function useAuctionBlockSource(): AuctionBlockSource {
+	const indexEnabled = isAuctionIndexEnabled()
+	const relay = useSharedAuctionListRead()
+	const index = useAuctionIndexRead()
+	if (indexEnabled) {
+		return { indexHits: index.hits, snapshot: null, status: index.status, relayHealth: index.relayHealth }
+	}
+	return { indexHits: null, snapshot: relay.snapshot, status: relay.status, relayHealth: relay.relayHealth }
+}
+
+/**
+ * One index hit → the block's plain card model, or `null` for a lot discovery
+ * must not show. The gate is `admittedCount` — the index's own statement of the
+ * create-admission rule `followedAuctionViews` applies on the relay side — so a
+ * coordinate the chain has not admitted is dropped, not rendered.
+ *
+ * The block model's `endsAt` is the **create-derived** end by contract
+ * (`AuctionListItem`), which the index states directly; the committed end the
+ * index also carries is not this model's field. `startsAt` is `null`: the index
+ * carries no root `created_at`, so the card states no start rather than
+ * inventing one.
+ */
+export function auctionHitToListItem(hit: AuctionSummary, now: number): AuctionListItem | null {
+	if (hit.admittedCount <= 0) return null
+	const endsAt = hit.createDerivedEndsAt
+	const phase: AuctionListItem['phase'] = endsAt === null ? 'unknown' : now < endsAt ? 'open' : 'ended'
+	return {
+		coordinate: hit.coordinate,
+		seller: hit.seller,
+		d: auctionHitD(hit),
+		title: hit.title.trim().length > 0 ? hit.title : null,
+		imageUrl: hit.imageUrl,
+		startingBid: hit.startingBid,
+		topBidTotal: hit.topBidTotal,
+		bidCount: hit.bidCount,
+		endsAt,
+		startsAt: null,
+		phase,
+		verdict: hit.verdict,
+	}
+}
+
+/** Every hit the index may show, in the index's own order. */
+export function auctionHitsToItems(hits: readonly AuctionSummary[], now: number): AuctionListItem[] {
+	const items: AuctionListItem[] = []
+	for (const hit of hits) {
+		const item = auctionHitToListItem(hit, now)
+		if (item !== null) items.push(item)
+	}
+	return items
+}
+
+/**
+ * Pure selection over already-projected items — the index counterpart of
+ * {@link selectAuctionList}.
+ *
+ * The admission gate is **not** applied here: on the relay side it lives in
+ * `followedAuctionViews` before projection, and on the index side in
+ * {@link auctionHitToListItem}. Applying it a second time would be a second rule
+ * to keep in step. The three sources (`mine`, `all`, `picked`) and their orders
+ * are the same as `selectAuctionList`.
+ */
+export function selectAuctionListItems(
+	items: readonly AuctionListItem[],
+	selection: AuctionListSelection,
+): { items: AuctionListItem[]; missing: string[] } {
+	const limit = Math.max(0, selection.limit)
+	if (selection.source === 'mine') {
+		return { items: items.filter((item) => item.seller === selection.seller).slice(0, limit), missing: [] }
+	}
+
+	if (selection.source === 'all') {
+		const live = items.filter((item) => item.phase === 'open')
+		const sort = selection.sort ?? 'ending'
+		if (sort === 'ending') live.sort((a, b) => (a.endsAt ?? Infinity) - (b.endsAt ?? Infinity))
+		else if (sort === 'popular') live.sort(byPopularity)
+		const rest = items.filter((item) => item.phase !== 'open')
+		return { items: [...live, ...rest].slice(0, limit), missing: [] }
+	}
+
+	const byCoordinate = new Map(items.map((item) => [item.coordinate, item]))
+	const selected: AuctionListItem[] = []
+	const missing: string[] = []
+	for (const coordinate of selection.coordinates) {
+		const item = byCoordinate.get(coordinate)
+		if (item === undefined) missing.push(coordinate)
+		else if (selected.length < limit) selected.push(item)
+	}
+	return { items: selected, missing }
+}
+
+/**
+ * The cover lot over items. The index carries no lot description, so the
+ * `summary` a cover block shows is `null` when the index is the source; the lot
+ * itself is chosen by the same rule `selectCoverAuction` uses (live lots by
+ * popularity, else the first item).
+ */
+export function selectCoverAuctionFromItems(
+	items: readonly AuctionListItem[],
+	selection: { source: 'auto' | 'picked'; coordinates: readonly string[]; now: number },
+): { item: AuctionListItem; description: string | null } | null {
+	if (selection.source === 'picked') {
+		const coordinate = selection.coordinates[0]
+		const item = coordinate ? items.find((candidate) => candidate.coordinate === coordinate) : undefined
+		return item ? { item, description: null } : null
+	}
+	const ranked = items.filter((item) => item.phase === 'open').sort(byPopularity)
+	const item = ranked[0] ?? items[0]
+	return item ? { item, description: null } : null
+}
+
+/**
+ * The ticker figures over items. `bidsToday` is `0` — the index aggregates bids
+ * at ingest and carries no per-bid timestamps, so a source that has only items
+ * states no "bids today" figure rather than guessing one.
+ */
+export function auctionTickerStatsFromItems(items: readonly AuctionListItem[], now: number): AuctionTickerStats {
+	const live = items.filter((item) => item.phase === 'open')
+	const closingNext = [...live].sort((a, b) => (a.endsAt ?? Infinity) - (b.endsAt ?? Infinity))[0] ?? null
+	const topBid = live.reduce<number | null>(
+		(best, item) => (item.topBidTotal !== null && (best === null || item.topBidTotal > best) ? item.topBidTotal : best),
+		null,
+	)
+	return { live: live.length, closingNext, topBid, bidsToday: 0 }
+}
+
+/** The bento's lots over items — the index counterpart of `selectBentoLots`. */
+export function selectBentoLotsFromItems(
+	items: readonly AuctionListItem[],
+	selection: { source: 'auto' | 'picked'; coordinates: readonly string[]; now: number },
+): AuctionListItem[] {
+	if (selection.source === 'picked') {
+		return selectAuctionListItems(items, {
+			source: 'picked',
+			seller: '',
+			coordinates: selection.coordinates,
+			limit: 4,
+			now: selection.now,
+		}).items
+	}
+	const projected = items.filter((item) => item.imageUrl)
+	const live = projected.filter((item) => item.phase === 'open').sort(byPopularity)
+	const rest = projected.filter((item) => item.phase !== 'open')
+	return [...live, ...rest].slice(0, 4)
+}
+
+// The source-agnostic seams the slots call. Each keeps the relay path on its
+// original snapshot function — byte-identical when the provider is off — and
+// sends the index path through the item functions above.
+
+export function blockAuctionList(
+	source: AuctionBlockSource,
+	selection: AuctionListSelection,
+): { items: AuctionListItem[]; missing: string[] } {
+	if (source.indexHits !== null) return selectAuctionListItems(auctionHitsToItems(source.indexHits, selection.now), selection)
+	if (source.snapshot !== null) return selectAuctionList(source.snapshot, selection)
+	return { items: [], missing: selection.source === 'picked' ? [...selection.coordinates] : [] }
+}
+
+export function blockCoverAuction(
+	source: AuctionBlockSource,
+	selection: { source: 'auto' | 'picked'; coordinates: readonly string[]; now: number },
+): { item: AuctionListItem; description: string | null } | null {
+	if (source.indexHits !== null) return selectCoverAuctionFromItems(auctionHitsToItems(source.indexHits, selection.now), selection)
+	if (source.snapshot !== null) return selectCoverAuction(source.snapshot, selection)
+	return null
+}
+
+export function blockTickerStats(source: AuctionBlockSource, now: number): AuctionTickerStats | null {
+	if (source.indexHits !== null) return auctionTickerStatsFromItems(auctionHitsToItems(source.indexHits, now), now)
+	if (source.snapshot !== null) return auctionTickerStats(source.snapshot, now)
+	return null
 }

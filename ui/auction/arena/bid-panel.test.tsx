@@ -20,6 +20,8 @@ import {
 	bidFloorLabel,
 	bidSubmissionStepper,
 	isArenaBidSubmissionUnsuccessful,
+	formatPrefill,
+	isTerminalSubmission,
 	submissionLine,
 	type ArenaBidStepper,
 } from './bid-panel'
@@ -74,6 +76,7 @@ function detail(over: Partial<ArenaAuctionDetailModel> = {}): ArenaAuctionDetail
 		positions: [],
 		receipts: [],
 		refundsByBidder: {},
+		refundsByBid: {},
 		settleReceipt: null,
 		createRefusal: null,
 		acceptance: ACCEPTED,
@@ -89,14 +92,17 @@ function checkFor(model = detail(), raw = '1000', bidder = SIGNED_IN): ArenaBidC
 
 function panel(over: Partial<Parameters<typeof ArenaBidPanel>[0]> = {}): string {
 	const model = over.model === undefined ? detail() : over.model
-	const amountInput = over.amountInput ?? '1000'
+	const amountInput = over.amountInput ?? ''
+	const prefill = over.prefill ?? '1000'
 	return renderToStaticMarkup(
 		createElement(ArenaBidPanel, {
 			model,
 			readStatus: 'settled',
-			check: model === null ? null : checkFor(model, amountInput),
+			check: model === null ? null : checkFor(model, amountInput === '' ? prefill : amountInput),
 			blockedReason: null,
 			amountInput,
+			prefill,
+			dirty: true,
 			onAmountChange: () => {},
 			pending: false,
 			submission: { phase: 'idle' },
@@ -170,6 +176,75 @@ describe('ArenaBidPanel — the entry surface', () => {
 })
 
 // =========================================================================
+// T7 — a moving submission owns the field
+// =========================================================================
+
+describe('ArenaBidPanel — a moving submission owns the field', () => {
+	const owned = () => detail({ bidCount: 1, topBidTotal: 1000, positions: [{ bidder: BIDDER, total: 1000 }] })
+	const presumed: ArenaBidSubmissionState = {
+		phase: 'presumed',
+		amount: 1000,
+		eventId: 'ev-1',
+		acceptedBy: ['wss://a'],
+		totalRelays: 1,
+	}
+
+	test('isTerminalSubmission names only the phases in which the field may be edited', () => {
+		for (const phase of ['idle', 'admitted', 'refused', 'unpublished', 'failed'] as const) {
+			expect(isTerminalSubmission(phase)).toBe(true)
+		}
+		for (const phase of ['locking', 'publishing', 'presumed', 'seen', 'unconfirmed', 'not-accepted', 'infrastructure'] as const) {
+			expect(isTerminalSubmission(phase)).toBe(false)
+		}
+	})
+
+	test('while the bid is on the relays neither the floor nor a validation error is judged', () => {
+		const html = panel({ model: owned(), amountInput: '1000', dirty: false, submission: presumed })
+		expect(html).not.toContain('data-slot="arena-bid-invalid"')
+		expect(html).not.toContain('at least 1,020 sats')
+		// The input and the button are inert for the whole in-flight window, not
+		// only until the relay ACK.
+		expect(html).toContain('disabled')
+	})
+
+	test('the retained, already-submitted value is never judged against the post-bid floor', () => {
+		const html = panel({ model: owned(), amountInput: '1000', dirty: false })
+		expect(html).not.toContain('data-slot="arena-bid-invalid"')
+		expect(html).not.toContain('Bids add to your position')
+	})
+
+	test('a genuinely dirty, too-low value still shows the floor message', () => {
+		const html = panel({ model: owned(), amountInput: '1000', dirty: true })
+		expect(html).toContain('data-slot="arena-bid-invalid"')
+		expect(html).toContain('Bids add to your position. Yours is 1,000 sats')
+		expect(html).toContain('Your bid must raise your position above the 1,000 sats you already hold.')
+	})
+
+	test('after admission the floor becomes the placeholder and the value is not retained', () => {
+		const model = detail({ bidCount: 1, topBidTotal: 1000, positions: [{ bidder: BIDDER, total: 1000 }] })
+		const html = panel({
+			model,
+			amountInput: '',
+			prefill: '1020',
+			dirty: true,
+			submission: {
+				phase: 'admitted',
+				amount: 1000,
+				eventId: 'ev-1',
+				admission: { position: 1000, highBid: 'h', height: 3490, blockHash: 'ab' },
+				acceptedBy: ['wss://a'],
+				totalRelays: 1,
+			},
+		})
+		expect(html).toContain('placeholder="1,020"')
+		expect(html).toContain('value=""')
+		expect(html).not.toContain('data-slot="arena-bid-invalid"')
+		// Editing is possible again only now that the submission is terminal.
+		expect(html).not.toContain('id="arena-bid-amount" disabled')
+	})
+})
+
+// =========================================================================
 // The honest blocking states
 // =========================================================================
 
@@ -213,6 +288,8 @@ describe('ArenaBidPanel — an auction that was not read', () => {
 				check: null,
 				blockedReason: 'auction-not-read',
 				amountInput: '',
+				prefill: '',
+				dirty: false,
 				onAmountChange: () => {},
 				pending: false,
 				submission: { phase: 'idle' },
@@ -330,9 +407,16 @@ describe('submissionLine — what the bidder is told between click and relay', (
 		expect(line.detail).not.toContain('infrastructure problem')
 		// Neutral: the app is still reading, so nothing is presented as a failure.
 		expect(line.tone).toBe('neutral')
-		expect(isArenaBidSubmissionUnsuccessful({ phase: 'unconfirmed', amount: 1000, eventId: 'ev-1', acceptedBy: ['wss://a'], totalRelays: 2, watchingSince: 1 })).toBe(
-			false,
-		)
+		expect(
+			isArenaBidSubmissionUnsuccessful({
+				phase: 'unconfirmed',
+				amount: 1000,
+				eventId: 'ev-1',
+				acceptedBy: ['wss://a'],
+				totalRelays: 2,
+				watchingSince: 1,
+			}),
+		).toBe(false)
 	})
 
 	test('only unpublished and failed are unsuccessful — a recorded refusal is a fact, not a retry', () => {
@@ -364,6 +448,13 @@ describe('submissionLine — what the bidder is told between click and relay', (
 })
 
 describe('bidButtonLabel and bidFloorLabel', () => {
+	test('the placeholder is the floor, formatted — the raw prefill stays digit-only', () => {
+		expect(formatPrefill('1020')).toBe('1,020')
+		expect(formatPrefill('1600000')).toBe('1,600,000')
+		expect(formatPrefill('')).toBe('')
+		expect(formatPrefill('abc')).toBe('')
+	})
+
 	test('a missing auction reads as reading terms, not as an enabled bid', () => {
 		expect(bidButtonLabel(null, null, false)).toBe('Reading terms…')
 	})
@@ -392,7 +483,9 @@ describe('CatalogueDetailView — the bid slot', () => {
 					readStatus: 'settled',
 					check: checkFor(),
 					blockedReason: null,
-					amountInput: '1000',
+					amountInput: '',
+					prefill: '1000',
+					dirty: true,
 					onAmountChange: () => {},
 					pending: false,
 					submission: { phase: 'idle' },
@@ -501,7 +594,14 @@ describe('bidSubmissionStepper — each step advances on its own fact', () => {
 	})
 
 	test('a recorded refusal fails the admission step, in its own words', () => {
-		const stepper = bidSubmissionStepper({ phase: 'refused', amount: 1000, eventId: 'ev-1', reason: 'late', locktime: null, reclaimable: false })!
+		const stepper = bidSubmissionStepper({
+			phase: 'refused',
+			amount: 1000,
+			eventId: 'ev-1',
+			reason: 'late',
+			locktime: null,
+			reclaimable: false,
+		})!
 		expect(stepper.steps.find((step) => step.key === 'admit')!.status).toBe('failed')
 		expect(stepper.complete).toBe(false)
 	})

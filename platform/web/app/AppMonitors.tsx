@@ -3,6 +3,7 @@ import { useBlacklistSync } from '@platform/web/app/useBlacklistSync'
 import { useNip05Sync } from '@platform/web/app/useNip05Sync'
 import { useNotificationMonitor } from '@platform/web/notifications/monitor'
 import { useVanitySync } from '@platform/web/app/useVanitySync'
+import { useArenaSettlementCourier } from '@platform/web/wallet/useArenaSettlementCourier'
 
 /**
  * Host wiring: runs the app-wide sync and notification monitors. Renders nothing.
@@ -26,6 +27,10 @@ export function AppMonitors() {
 	// Notification pipeline: watch once an authenticated user is present.
 	useNotificationMonitor()
 	useAuctionWinMonitor()
+	// The app as its own settlement courier: while it is open and holds the escrow
+	// for a bid whose outcome is due, it watches the relay for the kind-1451,
+	// executes the committed swap, publishes the kind-1452 carrier and claims.
+	useArenaSettlementCourier()
 
 	return null
 }

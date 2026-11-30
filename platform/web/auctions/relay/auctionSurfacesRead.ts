@@ -43,7 +43,7 @@ import {
 	type ArenaRelayCounts,
 	type ArenaSurfaceStatus,
 } from '@sdk/commerce/auctions/arena'
-import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { createWebArenaAuctionRead, type ArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 
 // =========================================================================
 // The read
@@ -72,23 +72,93 @@ const EMPTY_STATE: ArenaSurfacesReadState = {
 }
 
 /**
+ * Everything one read has collected, carried across a **reopen**.
+ *
+ * A page that reopens its read (a published bid, the bid panel's settle poll, an
+ * identity transition, a manual retry) must not restart: a fresh read starts with
+ * an empty projection, so the lot would blank to "Reading the auction from
+ * relays…" for as long as the new REQ takes. This object is the read's own
+ * accumulator — events by id, the refusals, what the page is currently showing —
+ * and a collector given it starts from exactly that state.
+ */
+export interface ArenaSurfacesReadAccumulator {
+	/** Decoded events by id — the read's own dedupe key — with each event's relay provenance merged. */
+	readonly events: Map<string, ArenaAuctionEvent>
+	readonly refusals: ArenaRefusedEvent[]
+	/** The state the page is showing, or `null` before the first report. */
+	state: ArenaSurfacesReadState | null
+	/**
+	 * Whether any cycle of this read has reached its **caught-up marker**. Before
+	 * it the page is still reading (`loading`); after it the state is whatever
+	 * the health says, and a reopen keeps saying it instead of falling back to
+	 * `loading` for a boundary the page already crossed.
+	 */
+	boundaryReached: boolean
+}
+
+export function createArenaSurfacesReadAccumulator(): ArenaSurfacesReadAccumulator {
+	return { events: new Map(), refusals: [], state: null, boundaryReached: false }
+}
+
+export interface CollectArenaSurfacesReadOptions {
+	signal?: AbortSignal
+	onProgress?: (state: ArenaSurfacesReadState) => void
+	/**
+	 * Keep the read **live** while the surface is open: consume it past its
+	 * caught-up marker and reopen it when it ends (a read ends at its own
+	 * deadline), so a lot page keeps learning of another bidder's bid, a chain
+	 * anti-snipe extension (kind 1449, `arena.lot.v1`) or a later admission
+	 * without a reload.
+	 *
+	 * The accumulator is what makes the reopen continuous: the events of every
+	 * cycle are merged into the same projection, so the page never restarts and
+	 * the status never falls back to `loading` after the first boundary.
+	 */
+	live?: boolean
+	/** The accumulator to collect into. Omitted → a fresh one, i.e. a one-shot read. */
+	accumulator?: ArenaSurfacesReadAccumulator
+}
+
+/**
+ * How soon a **live** read may reopen after a cycle that ended early.
+ *
+ * A healthy cycle lasts the read's own deadline (the transport keeps every
+ * socket open that long), so this floor never bites there. It exists for the
+ * degenerate shapes — every relay refusing in milliseconds, so every cycle ends
+ * at once — where reopening immediately would spin REQs at the relay.
+ */
+export const ARENA_SURFACES_LIVE_MIN_CYCLE_MS = 1000
+
+/**
  * Consume one live read to its caught-up marker.
  *
- * Ends the subscription: these are page surfaces, not a live feed, and the live
- * read is what keeps the dead-relay distinction that `snapshot()` loses. Never
- * throws for network reasons — a failed relay is health, not an error.
+ * By default it **ends** there: these are page surfaces, not a live feed, and the
+ * live read is what keeps the dead-relay distinction that `snapshot()` loses.
+ * With `live: true` it keeps consuming and reopens the read when it ends, which is
+ * what a lot page needs while it is open. Never throws for network reasons — a
+ * failed relay is health, not an error.
  */
 export async function collectArenaSurfacesRead(
-	read: ReturnType<typeof createWebArenaAuctionRead>,
-	options: { signal?: AbortSignal; onProgress?: (state: ArenaSurfacesReadState) => void } = {},
+	read: ArenaAuctionRead,
+	options: CollectArenaSurfacesReadOptions = {},
 ): Promise<ArenaSurfacesReadState> {
-	const byId = new Map<string, ArenaAuctionEvent>()
-	const refusals: ArenaRefusedEvent[] = []
-	let snapshot = projectArenaEvents([])
+	const live = options.live === true
+	const accumulator = options.accumulator ?? createArenaSurfacesReadAccumulator()
+	const byId = accumulator.events
+	const refusals = accumulator.refusals
+	let snapshot: ArenaAuctionSnapshot = accumulator.state?.snapshot ?? projectArenaEvents([])
 	// The clock is rebuilt on every projection, threaded with its own previous
 	// reading so it can refuse to regress. Wall clock here is the age's reference
 	// (never a substitute for a chain time); the route re-derives it each tick.
-	let chainClock: ArenaChainClockModel | null = null
+	let chainClock: ArenaChainClockModel | null = accumulator.state?.chainClock ?? null
+
+	const merge = (events: readonly ArenaAuctionEvent[]): void => {
+		for (const event of events) {
+			const prior = byId.get(event.id)
+			if (prior === undefined) byId.set(event.id, event)
+			else for (const relay of event.relays) if (!prior.relays.includes(relay)) prior.relays.push(relay)
+		}
+	}
 
 	const refresh = (health: ArenaReadHealth): void => {
 		snapshot = projectArenaEvents([...byId.values()], health, refusals)
@@ -100,61 +170,97 @@ export async function collectArenaSurfacesRead(
 		})
 	}
 
-	try {
-		for await (const item of read.events({ signal: options.signal })) {
-			if (item.type === 'events') {
-				for (const event of item.events) {
-					const prior = byId.get(event.id)
-					if (prior === undefined) byId.set(event.id, event)
-					else for (const relay of event.relays) if (!prior.relays.includes(relay)) prior.relays.push(relay)
-				}
-				refresh(snapshot.health)
-				options.onProgress?.({
-					snapshot,
-					status: 'loading',
-					relayHealth: arenaSurfaceRelayCounts(snapshot.health),
-					chainClock,
-				})
-				continue
-			}
-			if (item.type === 'refused') {
-				refusals.push(...item.refusals)
-				continue
-			}
-			refresh(item.health)
-			break
-		}
+	/** What the read has to report right now. Before the first boundary it is still `loading`. */
+	const current = (): ArenaSurfacesReadState => ({
+		snapshot,
+		status: accumulator.boundaryReached ? arenaSurfaceStatus(snapshot.health) : 'loading',
+		relayHealth: arenaSurfaceRelayCounts(snapshot.health),
+		chainClock,
+	})
 
-		// The read's own budget can leave an acceptance behind: kind 1449 carries
-		// three schemas the relay answers in bursts (so a `limit`-bounded window
-		// over the kind can hold no admission at all), and the relay answers the
-		// arena REQ filter by filter — the admissions arrive last, and a read that
-		// reaches its deadline drops the tail it had not consumed. Both were
-		// measured on the live relay, 2026-11-20. A discovery surface must not gate
-		// a lot the chain accepted on "no fact read", so this asks the read for
-		// exactly the acceptances it is missing — one bounded REQ, by the create's
-		// own id, opened only when something is missing — and projects once more.
+	const report = (): void => {
+		const state = current()
+		accumulator.state = state
+		options.onProgress?.(state)
+	}
+
+	/**
+	 * The read's **boundary**: its caught-up marker. The health is taken here (it
+	 * is the only item that carries one), and so is the one follow-up question —
+	 * the create-admissions the read's own budget left behind. Kind 1449 carries
+	 * three schemas the relay answers in bursts (so a `limit`-bounded window over
+	 * the kind can hold no admission at all), and the relay answers the arena REQ
+	 * filter by filter — the admissions arrive last, and a read that reaches its
+	 * deadline drops the tail it had not consumed. Both were measured on the live
+	 * relay, 2026-11-20. A discovery surface must not gate a lot the chain
+	 * accepted on "no fact read", so this asks the read for exactly the
+	 * acceptances it is missing — one bounded REQ, by the create's own id, opened
+	 * only when something is missing.
+	 */
+	const reachBoundary = async (health: ArenaReadHealth): Promise<void> => {
+		refresh(health)
+		accumulator.boundaryReached = true
+
 		const missing = unadmittedCreateIds([...byId.values()])
 		if (missing.length > 0) {
 			const fetched = await read.missingCreateAdmissions([...byId.values()], { signal: options.signal })
-			for (const event of fetched.events) {
-				const prior = byId.get(event.id)
-				if (prior === undefined) byId.set(event.id, event)
-				else for (const relay of event.relays) if (!prior.relays.includes(relay)) prior.relays.push(relay)
-			}
+			merge(fetched.events)
 			refusals.push(...fetched.refusals)
 			if (fetched.events.length > 0 || fetched.refusals.length > 0) refresh(snapshot.health)
+		}
+	}
+
+	/** An abortable pause, so a teardown never waits out the live cycle floor. */
+	const pause = (ms: number): Promise<void> => {
+		const { promise, resolve } = Promise.withResolvers<void>()
+		const timer = setTimeout(resolve, ms)
+		options.signal?.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer)
+				resolve()
+			},
+			{ once: true },
+		)
+		return promise
+	}
+
+	try {
+		while (true) {
+			const cycleStartedAt = Date.now()
+			for await (const item of read.events({ signal: options.signal })) {
+				if (item.type === 'events') {
+					merge(item.events)
+					refresh(snapshot.health)
+					// Before the boundary the page is reading; after it, a live read keeps
+					// reporting the state health gives — never back to `loading`.
+					if (live || !accumulator.boundaryReached) report()
+					continue
+				}
+				if (item.type === 'refused') {
+					refusals.push(...item.refusals)
+					continue
+				}
+				await reachBoundary(item.health)
+				if (!live) break
+				report()
+			}
+
+			if (!live || options.signal?.aborted) break
+			// A live read ends at its own deadline; reopen it so the surface stays
+			// subscribed for as long as it is open.
+			const elapsed = Date.now() - cycleStartedAt
+			if (elapsed < ARENA_SURFACES_LIVE_MIN_CYCLE_MS) await pause(ARENA_SURFACES_LIVE_MIN_CYCLE_MS - elapsed)
+			// `pause` also resolves on an abort, so ask again: a torn-down read must not reopen.
+			if (options.signal?.aborted) break
 		}
 	} finally {
 		read.close()
 	}
 
-	return {
-		snapshot,
-		status: arenaSurfaceStatus(snapshot.health),
-		relayHealth: arenaSurfaceRelayCounts(snapshot.health),
-		chainClock,
-	}
+	const state = current()
+	accumulator.state = state
+	return state
 }
 
 /**
@@ -163,14 +269,37 @@ export async function collectArenaSurfacesRead(
  * Relays are the app's own query relays (`webRelayPolicy('query')`), the store
  * is the shared read context's, and `now` is deliberately not a dependency: it
  * is projection input, not read input.
+ *
+ * `live: true` keeps the read **open** past its caught-up marker and reopens it
+ * when it ends, so a surface keeps learning of a later bid, a chain anti-snipe
+ * extension or a later admission without a reload. It is for the per-user /
+ * per-chain surfaces the lots index cannot serve (`/bids`, `/purchases`, the
+ * seller's own list); a discovery list stays one-shot, because its lots come
+ * from a source that answers once.
  */
-export function useArenaSurfacesRead(): ArenaSurfacesReadState {
+export interface ArenaSurfacesReadHookOptions {
+	/** Keep the read live while the surface is open (see {@link collectArenaSurfacesRead}). */
+	live?: boolean
+	/**
+	 * Whether to open the read at all. `false` skips the subscription and leaves
+	 * the state at its empty (`loading`) value — for a surface whose source is the
+	 * lots index when the provider is on, so no relay is dialled for a read whose
+	 * answer nothing renders. Defaults to `true`: a caller that does not know
+	 * about the index keeps the read, which is the default-off guarantee.
+	 */
+	enabled?: boolean
+}
+
+export function useArenaSurfacesRead(options: ArenaSurfacesReadHookOptions = {}): ArenaSurfacesReadState {
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_STATE)
+	const live = options.live === true
+	const enabled = options.enabled !== false
 
 	const relays = useMemo(() => [...webRelayPolicy('query')], [])
 	const relaysKey = relays.join('|')
 
 	useEffect(() => {
+		if (!enabled) return
 		const controller = new AbortController()
 		let cancelled = false
 
@@ -181,6 +310,7 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
 
 		void collectArenaSurfacesRead(read, {
 			signal: controller.signal,
+			live,
 			onProgress: (progress) => {
 				if (!cancelled) setState(progress)
 			},
@@ -197,7 +327,7 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
 			controller.abort()
 			read.close()
 		}
-	}, [relays, relaysKey])
+	}, [relays, relaysKey, live, enabled])
 
 	return state
 }
@@ -226,8 +356,9 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
  * and the admin featured-items surface still use the whole arena
  * ({@link useArenaSurfacesRead}); only a seller's own list is scoped.
  */
-export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
+export function useSellerArenaRead(seller: string, options: ArenaSurfacesReadHookOptions = {}): ArenaSurfacesReadState {
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_STATE)
+	const live = options.live === true
 
 	const relays = useMemo(() => [...webRelayPolicy('query')], [])
 	const relaysKey = relays.join('|')
@@ -253,6 +384,7 @@ export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
 
 		void collectArenaSurfacesRead(read, {
 			signal: controller.signal,
+			live,
 			onProgress: (progress) => {
 				if (!cancelled) setState(progress)
 			},
@@ -271,7 +403,7 @@ export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
 		}
 		// `relays` is memoized (stable); `relaysKey` re-subscribes if the set
 		// itself changes; the seller decides which filters are asked for.
-	}, [relays, relaysKey, seller])
+	}, [relays, relaysKey, seller, live])
 
 	return state
 }

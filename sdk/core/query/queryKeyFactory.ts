@@ -29,6 +29,13 @@ export const auctionKeys = {
 	 */
 	byPubkeyAll: (pubkey: string) => [...auctionKeys.all, 'byPubkey', pubkey] as const,
 	byATag: (pubkey: string, dTag: string) => [...auctionKeys.all, 'byATag', pubkey, dTag] as const,
+	/**
+	 * The server-side lots index (`/auctions` on the RabbitHole service), keyed by
+	 * the read's whole signature — the provider included, so switching the index
+	 * off and on again cannot hand a reader the other provider's rows.
+	 */
+	indexSearch: (filters: { query: string; limit?: number; filters?: string[]; sort?: string[]; provider: AuctionIndexProvider }) =>
+		[...auctionKeys.all, 'index-search', filters] as const,
 } as const
 
 /**
@@ -36,6 +43,14 @@ export const auctionKeys = {
  * `AuctionByPubkeyReadOptions` in `@/queries/auctions`.
  */
 export type AuctionByPubkeyScope = 'browsing' | 'owner'
+
+/**
+ * Which provider answers a lots-index read. Declared here, beside the key that
+ * names it, because the provider is the only input the cache identity has that
+ * is not part of the request: the host publishes the same union in
+ * `platform/auctionSearchConfig.ts` and the web switch resolves it from there.
+ */
+export type AuctionIndexProvider = 'local' | 'rabbithole'
 
 export const testLabelKeys = {
 	all: ['testLabels'] as const,

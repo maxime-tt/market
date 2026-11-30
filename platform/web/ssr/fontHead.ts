@@ -2,14 +2,14 @@
  * platform/web/ssr/fontHead.ts — the bundled fonts in a server-rendered page's
  * `<head>` (ADR-0048).
  *
- * The shell adds `/fonts.css` from an inline script (`platform/web/app/index.html`)
+ * The shell adds `/fonts.css` from its first module (`platform/web/app/shellHead.ts`)
  * because Bun's CSS bundler would otherwise inline every face as base64 into
  * the main stylesheet. A page painted from server HTML must not depend on
  * that script: without it (or before the stylesheet it adds is applied) the
  * first paint falls back to Georgia and system sans and then reflows when the
  * client's fonts arrive. So the server writes the stylesheet link itself, and
  * preloads the faces every product and category page shows above the fold,
- * so they usually arrive before the main stylesheet does. The inline script
+ * so they usually arrive before the main stylesheet does. The shell module
  * sees the link and does not add a second one.
  */
 

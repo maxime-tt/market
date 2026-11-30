@@ -565,3 +565,60 @@ describe("the chain's trusted mint", () => {
 		expect('mintUrl' in build().content).toBe(false)
 	})
 })
+
+// ---------- The chain's announced-relay rule ------------------------------
+
+describe("the chain's announced-relay rule", () => {
+	const MINT = 'http://127.0.0.1:3338'
+	const relay = (n: number) => `wss://relay-${String(n).padStart(2, '0')}.test`
+
+	test('a create never announces more than eight relays, and keeps the first', () => {
+		// The staging query set is the instance relay plus ten publics, and the app
+		// handed all of them to the chain: "create announces 11 relays (max 8)".
+		const eleven = Array.from({ length: 11 }, (_, i) => relay(i))
+		const draft = buildArenaCreateDraft(form({}), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			mintUrl: MINT,
+			relays: [...eleven, relay(1), relay(2)],
+		})
+		expect(draft.content.relays).toHaveLength(8)
+		// The instance relay is first (`resolveExplicitRelays`), so a trim keeps it.
+		expect(draft.content.relays?.[0]).toBe(relay(0))
+		expect(new Set(draft.content.relays).size).toBe(8)
+	})
+
+	test('a duplicate or a URL that is not a relay is dropped, not announced', () => {
+		// The chain's `validRelayURL` accepts a path (`wss://host/path`), so only a
+		// non-relay scheme, a missing host, unparseable text and a repeat are dropped.
+		const draft = buildArenaCreateDraft(form({}), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			mintUrl: MINT,
+			relays: ['https://relay.test', 'ws://', 'not a url', RELAY_A, RELAY_A],
+		})
+		expect(draft.content.relays).toEqual([RELAY_A])
+	})
+
+	test('a supersession re-announces its root inside the rule, not verbatim', () => {
+		const root = buildArenaCreateDraft(form({}), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			mintUrl: MINT,
+			relays: [RELAY_A],
+		})
+		// A root published before the app mirrored the cap carries a list the chain
+		// refuses; an edit must not inherit it, or the corrected lot stays refused.
+		const oversized: ArenaCreateWireContent = {
+			...root.content,
+			relays: Array.from({ length: 12 }, (_, i) => relay(i)),
+		}
+		const edited = buildArenaCreateDraft(form({ title: 'Edited title' }), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			editOf: { eventId: 'ab'.repeat(32), content: oversized },
+		})
+		expect(edited.content.relays).toHaveLength(8)
+		expect(edited.content.relays?.[0]).toBe(relay(0))
+	})
+})

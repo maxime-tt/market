@@ -427,7 +427,7 @@ describe('AppBar and the mobile menu', () => {
 	})
 
 	test('a console panel with no OTHER section in its model still gets one Other section with sign-out', async () => {
-		// The admin model is only SITE + APP SETTINGS: no OTHER. The host appends
+		// The admin model is SITE, APP SETTINGS and PLUGINS: no OTHER. The host appends
 		// a trailing Other section so the admin keeps a sign-out row, and there is
 		// still exactly one Other heading.
 		amISeller = true

@@ -13,6 +13,7 @@
  */
 
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { Store } from '@tanstack/store'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { BrowseProduct, BrowseSearchResult } from './browseProductMap'
@@ -53,6 +54,9 @@ mock.module('@platform/web/browse/browseIndexFeed', () => ({
 
 mock.module('@platform/web/auth/authStore', () => ({
 	useAuth: () => ({ user: null, isAuthenticated: false }),
+	authStore: new Store<{ user: { pubkey: string } | null }>({ user: null }),
+	getCurrentPubkey: () => null,
+	getActiveSignerCapability: () => null,
 }))
 
 mock.module('@platform/web/utils/clipboard', () => ({
@@ -72,6 +76,14 @@ mock.module('@platform/web/products/PriceDisplayHost', () => ({
 		isLoading: false,
 		selectedCurrency: 'USD',
 	}),
+	useSelectedPriceLabel: (priceValue?: number) =>
+		typeof priceValue === 'number'
+			? { label: priceValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: 'USD' }
+			: undefined,
+}))
+
+mock.module('@platform/web/profiles/userCardHosts', () => ({
+	Nip05BadgeHost: () => null,
 }))
 
 /** The `onSeeAll` the host wires into each row, by the row's title. */

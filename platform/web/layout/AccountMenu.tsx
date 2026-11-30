@@ -48,6 +48,7 @@ import {
 	SlidersHorizontal,
 	User,
 	Wallet,
+	X,
 } from 'lucide-react'
 import { nip19 } from 'nostr-tools'
 import { lazy, Suspense, useRef, useState, type FC, type ReactNode } from 'react'
@@ -103,6 +104,15 @@ const ARENA_SCOPE = 'arena-chrome'
 /** The menu surface, in widget tokens (the primitive's shadcn skin is merged before these). */
 const CONTENT_CLASS = cn(ARENA_SCOPE, 'w-64 min-w-0 border border-border-default bg-surface-raised p-1 text-text-high shadow-xl')
 
+/**
+ * The menu surface while the notifications panel is open: the cart drawer's widths (`CartSheetContent`:
+ * full width on phones, then 85vw / 55vw / 35vw), and every pixel of height Radix reports as available below
+ * the trigger. The content stops scrolling as a whole; the feed scrolls inside it, between the back row and
+ * "See all".
+ */
+const NOTIFICATIONS_CONTENT_CLASS =
+	'flex h-(--radix-dropdown-menu-content-available-height) w-[100vw] flex-col overflow-hidden sm:w-[85vw] md:w-[55vw] xl:w-[35vw]'
+
 /** One row: the token highlight instead of the primitive's `accent`. */
 const ITEM_CLASS =
 	'cursor-pointer rounded-md px-2 py-2 text-sm text-text-high focus:bg-fill-ink focus:text-on-fill-ink data-[highlighted]:bg-fill-ink data-[highlighted]:text-on-fill-ink'
@@ -121,6 +131,10 @@ const SEPARATOR_CLASS = 'bg-border-strong'
 
 /** Icon size inside a row (the primitive sizes bare `<svg>` to 4, the token colour is set here). */
 const ICON_CLASS = 'size-4 shrink-0 text-text-mid'
+
+/** The panel's close control, matching the cart drawer's X (`SheetContent`): faded until hovered or focused. */
+const CLOSE_CLASS =
+	'mr-1 shrink-0 cursor-pointer rounded-xs p-2 text-text-high opacity-70 transition-opacity hover:opacity-100 focus:opacity-100 data-[highlighted]:bg-transparent data-[highlighted]:opacity-100 focus:ring-2 focus:ring-focus'
 
 /** How each lane reads in the identity header. The machine reports the lane; the copy is the UI's. */
 const SIGNER_TYPE_LABELS: Record<AuthSignerType, string> = {
@@ -288,7 +302,7 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 					data-testid="account-menu-content"
 					align="end"
 					sideOffset={8}
-					className={CONTENT_CLASS}
+					className={cn(CONTENT_CLASS, panel === 'notifications' && isAuthenticated && NOTIFICATIONS_CONTENT_CLASS)}
 					onCloseAutoFocus={(event) => {
 						if (!walletRequested.current) return
 						walletRequested.current = false
@@ -303,27 +317,34 @@ export const AccountMenu: FC<AccountMenuProps> = ({ className }) => {
 						   the screen. */
 						<div
 							data-testid="notifications-panel"
-							className="flex flex-col"
+							className="flex min-h-0 flex-1 flex-col"
 							// A row is a real link; following one is an engagement, so the menu closes. The Clear
 							// buttons are not anchors, so clearing stays in place.
 							onClick={(event) => {
 								if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false)
 							}}
 						>
-							<DropdownMenuItem
-								data-testid="notifications-back"
-								className={ITEM_CLASS}
-								onSelect={(event) => {
-									event.preventDefault()
-									setPanel('root')
-								}}
-							>
-								<ArrowLeft className={ICON_CLASS} aria-hidden />
-								<span>Notifications</span>
-								<RowCount count={unseenTotal} />
-							</DropdownMenuItem>
-							<div className="px-1 pb-1">
-								<NotificationsView depth="panel" />
+							<div className="flex shrink-0 items-center gap-1">
+								<DropdownMenuItem
+									data-testid="notifications-back"
+									className={cn(ITEM_CLASS, 'min-w-0 flex-1')}
+									onSelect={(event) => {
+										event.preventDefault()
+										setPanel('root')
+									}}
+								>
+									<ArrowLeft className={ICON_CLASS} aria-hidden />
+									<span>Notifications</span>
+									<RowCount count={unseenTotal} />
+								</DropdownMenuItem>
+								{/* The cart drawer's close control: a faded X at the top right. Selecting a menu item
+								    closes the menu through `onOpenChange`, which also resets the panel to the root. */}
+								<DropdownMenuItem data-testid="notifications-close" aria-label="Close" className={CLOSE_CLASS}>
+									<X className="size-4" aria-hidden />
+								</DropdownMenuItem>
+							</div>
+							<div data-testid="notifications-panel-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-1">
+								<NotificationsView depth="panel" className="flex-1" />
 							</div>
 							<DropdownMenuItem asChild className={cn(ITEM_CLASS, 'justify-center font-semibold')}>
 								<Link to="/notifications" data-testid="notifications-see-all">

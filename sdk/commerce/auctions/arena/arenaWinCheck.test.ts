@@ -20,7 +20,15 @@ import type { ParsedArenaVerdict } from './arenaAnchor'
 import { enqueueAuctionWin } from '@platform/web/notifications/auctionWin'
 import { createAppNotifications, type AppNotifications } from '@platform/web/notifications/instance'
 import type { AuctionWonPayload } from './win'
-import { auctionWinPayloadFor, checkAuctionWins, type AuctionWinWatchPorts, type WatchableLot } from './arenaWinCheck'
+import {
+	auctionWinPayloadFor,
+	checkAuctionWins,
+	checkWatchedLotWin,
+	readWatchedLotView,
+	type AuctionWinWatchPorts,
+	type WatchableLot,
+	type WatchedLotWatchPorts,
+} from './arenaWinCheck'
 
 const BIDDER = 'bidder-me'
 const OTHER_BIDDER = 'bidder-other'
@@ -201,6 +209,144 @@ describe('checkAuctionWins — a read that has not delivered a verdict does not 
 		expect(scripted.enqueued).toEqual([])
 		expect(scripted.removed).toEqual([ROOT_EVENT_ID])
 		expect(announced.has(ROOT_EVENT_ID)).toBe(false)
+	})
+})
+
+describe('checkWatchedLotWin — the watched lot fires directly, without discovery', () => {
+	/** The watched-lane ports: one scripted read, the real queue producer, and a removal recorder. */
+	function watchedPorts(over: Partial<WatchedLotWatchPorts> = {}): {
+		ports: WatchedLotWatchPorts
+		enqueued: AuctionWonPayload[]
+		removed: string[]
+	} {
+		const enqueued: AuctionWonPayload[] = []
+		const removed: string[] = []
+		const ports: WatchedLotWatchPorts = {
+			readWatchedLot: async () => view(),
+			enqueueWin: (payload) => enqueued.push(payload),
+			removeWinForAuction: (root) => removed.push(root),
+			...over,
+		}
+		return { ports, enqueued, removed }
+	}
+
+	test('a 1445 winner verdict for the watched coordinate queues the win for the winning bidder', async () => {
+		const enqueued: AuctionWonPayload[] = []
+		const scripted = watchedPorts({
+			readWatchedLot: async () => view({ verdicts: [verdict({ bidId: 'b1' })] }),
+			enqueueWin: queueWin(enqueued),
+		})
+
+		await checkWatchedLotWin(LOT, BIDDER, scripted.ports, new Set())
+
+		expect(enqueued).toEqual([
+			{
+				bidderPubkey: BIDDER,
+				auctionRootEventId: ROOT_EVENT_ID,
+				bidEventId: 'b1',
+				verdictEventId: 'v1',
+				bidAmount: 100,
+				lotD: 'lot-1',
+				lotSeller: SELLER,
+			},
+		])
+		expect(notifications.queue.active().map((notification) => notification.type)).toEqual(['auction-won'])
+	})
+
+	test('a 1445 for another coordinate never fires this lane', async () => {
+		// The lane reads exactly the watched lot; a view that is some other lot is
+		// ignored, so a win is never announced under the wrong coordinate.
+		const scripted = watchedPorts({
+			readWatchedLot: async () => view({ coordinate: '1440:seller-two:lot-2', d: 'lot-2', verdicts: [verdict({ bidId: 'b1' })] }),
+		})
+
+		await checkWatchedLotWin(LOT, BIDDER, scripted.ports, new Set())
+
+		expect(scripted.enqueued).toEqual([])
+		expect(scripted.removed).toEqual([])
+	})
+
+	test('a winner verdict naming another bidder’s bid does not fire', async () => {
+		const scripted = watchedPorts({
+			readWatchedLot: async () =>
+				view({
+					bids: [bid('b1', OTHER_BIDDER, 100), bid('b2', BIDDER, 90)],
+					positions: { [OTHER_BIDDER]: 100, [BIDDER]: 90 },
+					verdicts: [verdict({ bidId: 'b1' })],
+				}),
+		})
+
+		await checkWatchedLotWin(LOT, BIDDER, scripted.ports, new Set())
+
+		expect(scripted.enqueued).toEqual([])
+		// A delivered verdict is authoritative: the other bidder's win drops any
+		// reminder queued for this lot.
+		expect(scripted.removed).toEqual([ROOT_EVENT_ID])
+	})
+
+	test('the prompt is queued once for one win, even when the lane re-runs for the same verdict', async () => {
+		const enqueued: AuctionWonPayload[] = []
+		const scripted = watchedPorts({
+			readWatchedLot: async () => view({ verdicts: [verdict({ bidId: 'b1' })] }),
+			enqueueWin: queueWin(enqueued),
+		})
+		const announced = new Set<string>()
+
+		await checkWatchedLotWin(LOT, BIDDER, scripted.ports, announced)
+		await checkWatchedLotWin(LOT, BIDDER, scripted.ports, announced)
+
+		// The queue's own de-duplication by notification id is what makes one win
+		// one prompt, however many times the lane evaluates it.
+		expect(notifications.queue.active()).toHaveLength(1)
+		expect(notifications.queue.active()[0].id).toBe(`auction-won:${ROOT_EVENT_ID}:${BIDDER}`)
+	})
+})
+
+describe('readWatchedLotView — the app relay is asked first, the wide set only on absence', () => {
+	const seen: string[] = []
+	function reads(narrow: ArenaAuctionView | null, wide: ArenaAuctionView | null) {
+		return {
+			narrow: async () => {
+				seen.push('narrow')
+				return narrow
+			},
+			wide: async () => {
+				seen.push('wide')
+				return wide
+			},
+		}
+	}
+
+	beforeEach(() => {
+		seen.length = 0
+	})
+
+	test('a verdict from the narrow (app-relay) read ends it there', async () => {
+		const narrow = view({ verdicts: [verdict()] })
+		const result = await readWatchedLotView(reads(narrow, view({ verdicts: [verdict()] })), LOT)
+
+		expect(result).toBe(narrow)
+		expect(seen).toEqual(['narrow'])
+	})
+
+	test('a narrow read with no verdict falls back to the wide read', async () => {
+		const wide = view({ verdicts: [verdict()] })
+		const result = await readWatchedLotView(reads(view({ verdicts: [] }), wide), LOT)
+
+		expect(result).toBe(wide)
+		expect(seen).toEqual(['narrow', 'wide'])
+	})
+
+	test('a null narrow read falls back and keeps the wide answer', async () => {
+		const wide = view({ verdicts: [verdict()] })
+		expect(await readWatchedLotView(reads(null, wide), LOT)).toBe(wide)
+		expect(seen).toEqual(['narrow', 'wide'])
+	})
+
+	test('when neither read has a verdict the narrow view is kept, not discarded', async () => {
+		const narrow = view({ verdicts: [] })
+		expect(await readWatchedLotView(reads(narrow, null), LOT)).toBe(narrow)
+		expect(seen).toEqual(['narrow', 'wide'])
 	})
 })
 

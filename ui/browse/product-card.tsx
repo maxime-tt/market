@@ -1,14 +1,22 @@
 /**
- * browse/product-card.tsx — Product card view with shot, title, seller row,
- * price row, and context menu (Add to list › / Copy link / Report).
+ * browse/product-card.tsx — the ONE product card.
  *
- * Heart + three-dots in the text block — icon-first ghost buttons, no outline.
+ * The card is the home page's "Shop by category" tile (`.zn-pc`, the bento in
+ * `ui/storefront/blocks/MagazineBlocks.tsx`) promoted to the single treatment
+ * every product surface renders: the Browse search grid, `/products`,
+ * `/search/products`, the storefront grids, featured sections, orders previews,
+ * collections, the category route and seller-profile grids.
  *
- * ONE card treatment: the browse-by-category tile the owner approved as the
- * standard (frame `V3PpdwmvGG`) — **no top rule** above the card, a 16/9 shot and
- * a 14px title. The results grid draws its own rules, so the grid-only tile (the
- * `W8vkrHbRq6` hairline, 3/2 shot, 15px title) was retired rather than kept as a
- * second treatment every call site had to choose between.
+ * It is presentational: hosts resolve the seller identity (avatar + name +
+ * NIP-05 badge) and the single resolved price line and hand them in as nodes.
+ * The title is the card's one real anchor with a stretched hit area
+ * (`after:absolute after:inset-0`), so the shot, the title and the whitespace
+ * all belong to the link, while the seller link, the NIP-05 badge and the
+ * three-dots tool sit above it and stay independent.
+ *
+ * The card owns the context menu open state and the copy-link action by default
+ * (`onThreeDots` / `onCopyLink` override them), and keeps right-click and
+ * long-press opening the menu.
  */
 
 import {
@@ -17,13 +25,13 @@ import {
 	type MouseEvent,
 	type MouseEventHandler,
 	type PointerEventHandler,
+	type ReactNode,
 	type Ref,
-	type TouchEventHandler,
 } from 'react'
 import { cn } from '../utils/cn'
-import { formatPriceUnit, formatSats } from '../utils/format'
 import { UiLink } from '../provider/UiProvider'
 import { ProductArt, type MaterialClass, type ProductSymbolId } from './art'
+import '../storefront/blocks/zine.css'
 
 /**
  * Whether an activation should be left to the browser: modifier-clicks open the
@@ -34,13 +42,6 @@ export function isModifiedActivation(event: Pick<MouseEvent, 'metaKey' | 'ctrlKe
 	return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0
 }
 
-/**
- * How many option axes a family card lists before collapsing the rest into
- * "+N more". A family can vary over one or two axes, but a large one must not
- * push the card apart.
- */
-const OPTION_AXIS_LIMIT = 4
-
 // ---------------------------------------------------------------------------
 // Context menu — floating panel
 // ---------------------------------------------------------------------------
@@ -50,8 +51,18 @@ export interface ProductContextMenuProps {
 	open: boolean
 	/** Callback when "Add to list" is selected. */
 	onAddToList?: () => void
+	/**
+	 * A host-supplied “Add to list” row. When present it replaces the plain
+	 * `onAddToList` button, so the card carries no list-opening machinery.
+	 */
+	addToListSlot?: ReactNode
 	/** Callback when "Copy link" is selected. */
 	onCopyLink?: () => void
+	/**
+	 * The listing's canonical path. When present the menu also offers
+	 * “Open in new tab” as a real anchor, so the browser opens it.
+	 */
+	openHref?: string
 	/** Callback when "Report" is selected. */
 	onReport?: () => void
 	/** Click handler for the product card (fires when clicking outside the menu). */
@@ -64,7 +75,16 @@ export interface ProductContextMenuProps {
  * Context menu — "Add to list ›" / "Copy link" / "Report".
  * Driven by props (open/onAdd/onCopy/onReport); same menu for right-click and long-press.
  */
-export const ProductContextMenu: FC<ProductContextMenuProps> = ({ open, onAddToList, onCopyLink, onReport, onClose, className }) => {
+export const ProductContextMenu: FC<ProductContextMenuProps> = ({
+	open,
+	onAddToList,
+	addToListSlot,
+	onCopyLink,
+	openHref,
+	onReport,
+	onClose,
+	className,
+}) => {
 	if (!open) return null
 
 	return (
@@ -87,41 +107,42 @@ export const ProductContextMenu: FC<ProductContextMenuProps> = ({ open, onAddToL
 			)}
 			onClick={(e) => e.stopPropagation()}
 		>
-			{onAddToList && (
-				<button
-					type="button"
-					data-slot="menu-add-to-list"
-					data-testid="widget-context-menu-add-to-list"
-					className={cn(
-						'flex',
-						'items-center',
-						'justify-between',
-						'gap-2.5',
-						'h-8.5',
-						'px-2.5',
-						'rounded',
-						'text-sm',
-						'text-text-high',
-						'hover:bg-surface-sunken',
-						'cursor-pointer',
-						'transition-colors',
-					)}
-					onClick={onAddToList}
-				>
-					Add to list
-					<svg
-						className="size-3 text-text-mid"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-						strokeLinecap="round"
-						aria-hidden="true"
+			{addToListSlot ??
+				(onAddToList && (
+					<button
+						type="button"
+						data-slot="menu-add-to-list"
+						data-testid="widget-context-menu-add-to-list"
+						className={cn(
+							'flex',
+							'items-center',
+							'justify-between',
+							'gap-2.5',
+							'h-8.5',
+							'px-2.5',
+							'rounded',
+							'text-sm',
+							'text-text-high',
+							'hover:bg-surface-sunken',
+							'cursor-pointer',
+							'transition-colors',
+						)}
+						onClick={onAddToList}
 					>
-						<path d="M9 6l6 6-6 6" />
-					</svg>
-				</button>
-			)}
+						Add to list
+						<svg
+							className="size-3 text-text-mid"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="2"
+							strokeLinecap="round"
+							aria-hidden="true"
+						>
+							<path d="M9 6l6 6-6 6" />
+						</svg>
+					</button>
+				))}
 			<div data-slot="menu-separator" className="h-px my-[5px] mx-2 bg-border-default" />
 			{onCopyLink && (
 				<button
@@ -143,6 +164,29 @@ export const ProductContextMenu: FC<ProductContextMenuProps> = ({ open, onAddToL
 				>
 					Copy link
 				</button>
+			)}
+			{openHref && (
+				<a
+					data-slot="menu-open-new-tab"
+					data-testid="widget-context-menu-open-new-tab"
+					href={openHref}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(
+						'block',
+						'px-2.5',
+						'h-8.5',
+						'rounded',
+						'text-sm',
+						'text-text-high',
+						'hover:bg-surface-sunken',
+						'cursor-pointer',
+						'transition-colors',
+					)}
+					onClick={(e) => e.stopPropagation()}
+				>
+					Open in new tab
+				</a>
 			)}
 			{onReport && (
 				<button
@@ -225,117 +269,47 @@ export const ListingImage: FC<ListingImageProps> = ({ image, material, symbolId,
 export interface ProductCardProps {
 	/** Product id / Nostr event kind-30405 identifier. */
 	id: string
-	/** Product title. */
+	/** Product title — the card's one real anchor text. */
 	title: string
 	/**
-	 * The listing's primary category, rendered as the small chip beside the
-	 * title (the seller-profile frame's `NIP-99:310` slot). Real `t` tag only —
-	 * omit it and no chip renders.
-	 */
-	category?: string
-	/** Seller name / store name. */
-	seller: string
-	/** Seller pubkey prefix (first 8 chars). */
-	sellerPubkey: string
-	/** The seller's resolved profile display name; the pubkey-derived `seller` is the fallback. */
-	sellerName?: string
-	/** The seller's resolved profile picture; the tinted disc is the fallback. */
-	sellerPicture?: string
-	/**
-	 * The listing's first `image` tag, when it carries one — rendered as the
-	 * shot, with the deterministic art as the fallback.
-	 */
-	image?: string
-	/**
-	 * Price in sats. Omitted when the listing carries no `price` tag: the card
-	 * then shows no price at all, because "0 sats" would be a price the author
-	 * never set.
-	 */
-	price?: number
-	/** The listing's own price unit (`price` tag's third element); `SATS`/absent spell as `sats`. */
-	priceCurrency?: string
-	/** The amount as the app's display path resolved it; the raw `price` is the fallback. */
-	priceLabel?: string
-	/** The unit for `priceLabel`; `priceCurrency` is the fallback. */
-	priceUnit?: string
-	// -----------------------------------------------------------------------
-	// Family presentation — set only for a product-family row. A plain listing
-	// leaves all of these undefined and renders exactly as before.
-	// -----------------------------------------------------------------------
-	/** A variation row's own option label, e.g. `42` or `size: 42 / color: red`. */
-	variantLabel?: string
-	/** How many options the family offers — rendered as the option count. */
-	variantCount?: number
-	/**
-	 * How many options are currently purchasable. `0` means "unknown" here, not
-	 * "sold out": most real listings carry no `stock` tag, which the stock rule
-	 * reads as out of stock. Only shown when some but not all are in stock.
-	 */
-	availableVariantCount?: number
-	/** The family's lowest option price. With `priceMax`, renders a price range. */
-	priceMin?: number
-	/** The family's highest option price. */
-	priceMax?: number
-	/** The distinct option axes (spec keys) the family varies over, first-seen order. */
-	specKeys?: string[]
-	/**
-	 * Which side of a product family this row is. A `parent` (a `type=variable`
-	 * container) is not itself purchasable, and it carries NO card-level action:
-	 * the card opens the details page, where the option picker comes before the
-	 * purchase can complete. A `variation` row shows its own option label.
-	 */
-	familyRole?: 'parent' | 'variation'
-	/** Stock note, e.g. "76 in stock", "12 left", "40 in stock", "1 of 3". */
-	stockNote?: string
-	/** Material gradient class (.m1–.m8). */
-	material: MaterialClass
-	/** Product icon symbol (defaults to material-indexed icon). */
-	symbolId?: ProductSymbolId
-	/** Auction bid count — renders bid pill on the shot. */
-	bidCount?: number
-	/** Whether the product is in a saved list (heart filled). */
-	inList?: boolean
-	/** Heart icon is active/filled. */
-	heartActive?: boolean
-	/**
-	 * The card whose detail panel is open (frame `.card.sel`): a 2px ink rule
-	 * above the card — the one rule it draws, since the standard tile has no
-	 * hairline — an ink outline on the shot, and an "· open" note on the seller
-	 * line.
-	 */
-	selected?: boolean
-	/** Context menu open state. */
-	menuOpen?: boolean
-	/** Callback when heart is toggled. */
-	onHeart?: () => void
-	/** Callback when three-dots is clicked (opens context menu). */
-	onThreeDots?: () => void
-	/** Callback when "Add to list" is selected from context menu. */
-	onAddToList?: () => void
-	/** Callback when "Copy link" is selected from context menu. */
-	onCopyLink?: () => void
-	/** Callback when "Report" is selected from context menu. */
-	onReport?: () => void
-	/** Callback when the card is activated — a plain left click on its link, or a click anywhere on a card that has no `href`. */
-	onSelect?: (id: string) => void
-	/**
-	 * The card's real destination — the listing's canonical product path
-	 * (`/products/<category>/<title>-<code>`). Rendered as an anchor on the title
-	 * with a stretched hit area over the whole card, so hover previews,
-	 * middle-click and open-in-new-tab are the browser's normal link behaviour.
-	 * A plain left click fires `onSelect` and then follows the href; modifier-
-	 * clicks are left entirely to the browser. Omit it and the card keeps the
-	 * bare `onSelect` wiring (e.g. a profile's own listing grid, where the click
-	 * opens the listing without a link to state).
+	 * The card's real destination — the listing's canonical product path.
+	 * Rendered as an anchor on the title with a stretched hit area over the whole
+	 * card, so hover previews, middle-click and open-in-new-tab are the browser's
+	 * normal link behaviour. Omit it (e.g. a profile's own listing grid) and the
+	 * card keeps the bare `onSelect` wiring.
 	 */
 	href?: string
-	/** The seller's profile link (`/profile/<pubkey>`), rendered as its own anchor. */
-	sellerHref?: string
-	/** Callback when the card is right-clicked (opens context menu). */
-	onContextMenu?: (e: React.MouseEvent) => void
+	/** The listing's first `image` tag, rendered as the shot; art is the fallback. */
+	image?: string
+	/** The shot's alt text; the title is the fallback. */
+	imageAlt?: string
+	/** Material gradient class (.m1–.m8) for the fallback art tile. */
+	material?: MaterialClass
+	/** Product icon symbol for the fallback art tile. */
+	symbolId?: ProductSymbolId
+	/** Host-resolved seller identity: avatar + name + NIP-05 badge. */
+	identity?: ReactNode
+	/** Host-resolved single price line (selected currency). */
+	price?: ReactNode
+	/** Optional overlay badge (e.g. "Best seller"), top-left of the image. */
+	badge?: ReactNode
+	/** Optional notice node rendered inside the card. */
+	notice?: ReactNode
+	/** Controlled menu open state. Omit it and the card owns the state itself. */
+	menuOpen?: boolean
+	/** Callback when three-dots is clicked. Defaults to toggling the owned state. */
+	onThreeDots?: () => void
+	/** Callback when "Copy link" is selected. Defaults to copying the card's href. */
+	onCopyLink?: () => void
+	/** A host-resolved “Add to list” menu row. Forwarded to the context menu. */
+	addToListSlot?: ReactNode
+	/** Callback when "Report" is selected from context menu. */
+	onReport?: () => void
+	/** Callback when the card is activated — a plain left click on a card with no `href`. */
+	onSelect?: (id: string) => void
 	/** Extra classes for the card root. */
 	className?: string
-	ref?: Ref<HTMLDivElement>
+	ref?: Ref<HTMLElement>
 }
 
 // ---------------------------------------------------------------------------
@@ -378,62 +352,51 @@ export const ThreeDotsIcon: FC<{ open?: boolean; className?: string }> = ({ open
 // ---------------------------------------------------------------------------
 
 /**
- * Product card — the results grid / category row tile.
+ * Product card — the one tile every product surface renders.
  *
- * Anatomy (top to bottom):
- * 1. Shot (3/2 aspect, 6px radius, 1px border, material art)
- *    + optional bid pill (auctions)
- * 2. h3 title
- * 3. Seller row (tinted avatar circle + seller name + heart + three-dots
- *    as icon-first ghost buttons with no outline)
- * 4. Price row (top hairline, sats left, stock note right, 11px text-mid)
- * 5. Context menu (Add to list › / Copy link / Report) — right-click + long-press
+ * Anatomy: the shot (`.zn-ph`, image or material art, optional badge + the
+ * three-dots tool), then the identity/title row (`.zn-b`: title + identity
+ * cluster on the left, the resolved price line on the right).
  */
 export const ProductCard: FC<ProductCardProps> = ({
 	id,
 	title,
-	category,
-	seller,
-	sellerPubkey,
-	sellerName,
-	sellerPicture,
+	href,
 	image,
-	price,
-	priceCurrency,
-	priceLabel,
-	priceUnit,
-	variantLabel,
-	variantCount,
-	availableVariantCount,
-	priceMin,
-	priceMax,
-	specKeys,
-	familyRole,
-	stockNote,
-	material,
+	imageAlt,
+	material = 'm1',
 	symbolId,
-	bidCount,
-	inList,
-	heartActive = inList,
-	selected = false,
-	menuOpen = false,
-	onHeart,
+	identity,
+	price,
+	badge,
+	notice,
+	menuOpen,
 	onThreeDots,
-	onAddToList,
 	onCopyLink,
+	addToListSlot,
 	onReport,
 	onSelect,
-	href,
-	sellerHref,
-	onContextMenu,
 	className,
 	ref,
-	...props
 }) => {
-	const handleCardClick: MouseEventHandler = (e) => {
-		if ((e.target as HTMLElement).closest('[data-slot="tools"], [data-slot="context-menu"]')) return
-		onSelect?.(id)
+	// The card owns the menu open state unless a host controls it via `menuOpen`.
+	const [open, setOpen] = useState(false)
+	const isMenuOpen = menuOpen ?? open
+	const toggleMenu = onThreeDots ?? (() => setOpen((current) => !current))
+
+	const closeMenu = () => {
+		if (onThreeDots) onThreeDots()
+		else setOpen(false)
 	}
+
+	const copyLinkDefault = () => {
+		if (href && typeof navigator !== 'undefined' && navigator.clipboard && typeof window !== 'undefined') {
+			void navigator.clipboard.writeText(new URL(href, window.location.origin).toString())
+		}
+		closeMenu()
+	}
+
+	const handleCopyLink = onCopyLink ?? copyLinkDefault
 
 	/**
 	 * The title anchor's activation. A plain left click reports the pick to the
@@ -449,13 +412,13 @@ export const ProductCard: FC<ProductCardProps> = ({
 
 	const handleRightClick: MouseEventHandler = (e) => {
 		e.preventDefault()
-		onThreeDots?.()
+		toggleMenu()
 	}
 
 	const handleLongPressStart: PointerEventHandler = (e) => {
 		if (e.pointerType !== 'touch') return
 		// 500ms long-press on touch → open menu
-		const timer = setTimeout(() => onThreeDots?.(), 500)
+		const timer = setTimeout(() => toggleMenu(), 500)
 		;(e.currentTarget as HTMLElement & { _longPressTimer?: ReturnType<typeof setTimeout> })._longPressTimer = timer
 	}
 
@@ -468,267 +431,81 @@ export const ProductCard: FC<ProductCardProps> = ({
 		}
 	}
 
-	// Seller avatar tint — uses .m1–.m8 avatar-tint-* classes from art module
-	const avatarTint = sellerPubkey ? parseInt(sellerPubkey, 16) % 3 : 0
-	const avatarTintClass = `avatar-tint-${avatarTint}`
-
-	// Family presentation. A range exists only when both bounds are supplied;
-	// min === max is a single price, never a one-value range.
-	const priceRange = typeof priceMin === 'number' && typeof priceMax === 'number' ? { min: priceMin, max: priceMax } : null
-	const shownPrice = priceRange ? priceRange.min : price
-	const priceUnitLabel = priceUnit ?? formatPriceUnit(priceCurrency)
-	const optionAxes = specKeys ?? []
-	const shownAxes = optionAxes.slice(0, OPTION_AXIS_LIMIT)
-	const hiddenAxisCount = optionAxes.length - shownAxes.length
-
 	return (
 		<article
 			ref={ref}
 			data-slot="product-card"
 			data-testid={`widget-product-card-${id}`}
-			data-selected={selected}
-			className={cn(
-				'relative',
-				// The standard tile carries no top rule (frame V3PpdwmvGG:
-				// `.card{border-top:0;padding-top:16px}`); selection is the one state
-				// that paints a rule above the card.
-				selected ? 'border-t-2 border-fill-ink pt-[9px]' : 'pt-4',
-				'cursor-pointer',
-				'hover:translate-y-[-2px]',
-				'transition-transform',
-				className,
-			)}
-			onClick={href ? undefined : handleCardClick}
+			className={cn('zn-pc', className)}
+			onClick={
+				href
+					? undefined
+					: (e) => {
+							// The seller link, the badge and the card's own tools own their clicks.
+							if ((e.target as HTMLElement).closest('a, button, [data-slot="product-context-menu"]')) return
+							onSelect?.(id)
+						}
+			}
 			onContextMenu={handleRightClick}
 			onPointerDown={handleLongPressStart}
 			onPointerUp={handleLongPressEnd}
 			onPointerCancel={handleLongPressEnd}
-			{...props}
 		>
 			{/* Shot — the listing's own image, else the material gradient + SVG icon */}
-			<div className="relative">
-				<ListingImage
-					image={image}
-					alt={title}
-					material={material}
-					symbolId={symbolId}
-					ratio="16/9"
-					className={cn('text-on-media', selected && 'outline-2 outline-offset-2 outline-fill-ink')}
-				/>
+			<span className="zn-ph">
+				<ListingImage image={image} alt={imageAlt ?? title} material={material} symbolId={symbolId} className="mz-img" />
+				{badge ? <span className="zn-badge">{badge}</span> : null}
+				<button
+					type="button"
+					className="zn-pc__tools"
+					data-slot="tool-three-dots"
+					aria-label="More actions"
+					aria-expanded={isMenuOpen}
+					onClick={(e) => {
+						e.stopPropagation()
+						toggleMenu()
+					}}
+				>
+					<ThreeDotsIcon open={isMenuOpen} />
+				</button>
+			</span>
 
-				{/* Bid pill — auctions */}
-				{bidCount !== undefined && bidCount > 0 && (
-					<div
-						data-slot="bid-pill"
-						data-testid={`widget-product-card-bid-${id}`}
-						className="absolute left-[9px] top-[9px] px-2 py-1 rounded-full bg-fill-accent/90 text-on-fill-accent text-xs font-medium"
-					>
-						{bidCount} bids
-					</div>
-				)}
+			{/* The menu is a sibling of the shot, not a child: the shot clips its
+			    contents (`overflow: hidden`) and the menu must be free to overhang it. */}
+			<ProductContextMenu
+				open={isMenuOpen}
+				addToListSlot={addToListSlot}
+				onCopyLink={handleCopyLink}
+				openHref={href}
+				onReport={onReport}
+				onClose={closeMenu}
+			/>
 
-				{/* Context menu */}
-				<ProductContextMenu
-					open={menuOpen}
-					onAddToList={onAddToList}
-					onCopyLink={onCopyLink}
-					onReport={onReport}
-					onClose={() => onThreeDots?.()}
-					className="right-0"
-				/>
-			</div>
-
-			{/* Title — the card's one real anchor. Its `::after` stretches the hit
-			    area over the whole card (the standard stretched-link pattern), so the
-			    shot, title, price and whitespace all belong to the link, while the
-			    seller link and the tool buttons sit above it and stay independent. */}
-			<h3
-				data-slot="card-title"
-				data-testid={`widget-product-card-title-${id}`}
-				className="mt-[5px] font-medium leading-[1.3] text-text-high text-[14px]"
-			>
-				{href ? (
-					<UiLink
-						href={href}
-						onClick={handleLinkClick}
-						className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-					>
-						{title}
-					</UiLink>
-				) : (
-					title
-				)}
-				{category ? (
-					<span
-						data-slot="card-category"
-						data-testid={`widget-product-card-category-${id}`}
-						className="ml-1.5 inline-block rounded-xs bg-surface-sunken px-1.5 py-px align-middle text-[10px] font-normal leading-tight text-text-mid"
-					>
-						{category}
-					</span>
-				) : null}
-			</h3>
-
-			{/* Seller row — tinted avatar + seller name + heart + three-dots */}
-			<div
-				data-slot="seller-row"
-				data-testid={`widget-product-card-seller-${id}`}
-				className="mt-[11px] flex items-center gap-1.5 text-xs tracking-[0.13em] uppercase text-text-mid"
-			>
-				{/* Avatar — the seller's profile picture when it resolves, else the tinted circle */}
-				{sellerPicture ? (
-					<img
-						data-slot="seller-avatar"
-						src={sellerPicture}
-						alt=""
-						loading="lazy"
-						className="size-3.5 shrink-0 rounded-full object-cover"
-					/>
-				) : (
-					<div
-						data-slot="seller-avatar"
-						className={cn('size-3.5', 'rounded-full', 'shrink-0', 'avatar-tint-' + avatarTint)}
-						aria-hidden="true"
-					/>
-				)}
-				<span data-slot="seller-name" className="truncate flex-1 relative z-10">
-					{sellerHref ? (
-						<UiLink href={sellerHref} onClick={(e) => e.stopPropagation()} className="hover:underline">
-							{sellerName ?? seller}
+			{/* Title + identity cluster — the title is the card's one real anchor;
+			    its `::after` stretches the hit area over the whole card. */}
+			<span className="zn-b">
+				<span className="zn-t">
+					{href ? (
+						<UiLink
+							href={href}
+							onClick={handleLinkClick}
+							className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+						>
+							{title}
 						</UiLink>
 					) : (
-						(sellerName ?? seller)
+						title
 					)}
-					{selected && <span data-slot="card-open-note"> · open</span>}
-				</span>
-				{/* Actions — icon-first ghost buttons, no outline; above the stretched
-				    card link so their activation never opens the product. */}
-				<div data-slot="tools" data-testid={`widget-product-card-tools-${id}`} className="relative z-10 flex gap-0.5 shrink-0">
-					{onHeart && (
-						<button
-							type="button"
-							data-slot="tool-heart"
-							data-testid={`widget-product-card-heart-${id}`}
-							aria-label={heartActive ? 'In a list' : 'Add to list'}
-							aria-pressed={heartActive}
-							className={cn(
-								'size-6.5',
-								'rounded-[6px]',
-								'grid',
-								'place-items-center',
-								'text-text-mid',
-								'hover:text-text-high',
-								'hover:bg-surface-sunken',
-								'transition-colors',
-								'cursor-pointer',
-								heartActive && 'text-fill-ink',
-							)}
-							onClick={(e) => {
-								e.stopPropagation()
-								onHeart()
-							}}
-						>
-							<HeartIcon active={heartActive} />
-						</button>
-					)}
-					{onThreeDots && (
-						<button
-							type="button"
-							data-slot="tool-three-dots"
-							data-testid={`widget-product-card-menu-${id}`}
-							aria-label="More actions"
-							aria-expanded={menuOpen}
-							className={cn(
-								'size-6.5',
-								'rounded-[6px]',
-								'grid',
-								'place-items-center',
-								'text-text-mid',
-								'hover:text-text-high',
-								'hover:bg-surface-sunken',
-								'transition-colors',
-								'cursor-pointer',
-								menuOpen && 'text-text-high bg-surface-sunken',
-							)}
-							onClick={(e) => {
-								e.stopPropagation()
-								onThreeDots()
-							}}
-						>
-							<ThreeDotsIcon open={menuOpen} />
-						</button>
-					)}
-				</div>
-			</div>
-
-			{/* Price row — top hairline (the frames' `.prow`: `border-top:1px solid
-			    var(--border-default)`), sats left, stock note right, with the standard
-			    tile's margins (frame V3PpdwmvGG: `margin-top:7px;padding-top:6px`). */}
-			<div
-				data-slot="price-row"
-				data-testid={`widget-product-card-price-${id}`}
-				className={cn('flex', 'items-center', 'justify-between', 'border-t', 'border-border-default', 'mt-[7px] pt-[6px]')}
-			>
-				{priceRange && priceRange.min !== priceRange.max ? (
-					// A family whose options differ in price states the RANGE, not the
-					// parent's single price: "12 – 18 EUR".
-					<b className="text-sm">
-						{formatSats(priceRange.min)} – {formatSats(priceRange.max)}{' '}
-						<small className="font-normal text-text-mid">{priceUnitLabel}</small>
-					</b>
-				) : typeof shownPrice === 'number' ? (
-					<b className="text-sm">
-						{priceRange ? formatSats(shownPrice) : (priceLabel ?? formatSats(shownPrice))}{' '}
-						<small className="font-normal text-text-mid">{priceUnitLabel}</small>
-					</b>
-				) : (
-					<span />
-				)}
-				{stockNote && <small className="text-xs text-text-mid">{stockNote}</small>}
-			</div>
-
-			{/* Family options as INFORMATION, not as an action: the count and the axes
-			    tell a buyer this product has choices, and the card itself opens the
-			    details page where the picker and the purchase live. */}
-			{(typeof variantCount === 'number' && variantCount > 0) || variantLabel ? (
-				<div
-					data-slot="card-options"
-					data-testid={`widget-product-card-options-${id}`}
-					className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-text-mid"
-				>
-					{variantLabel && (
-						<span data-slot="variant-label" className="rounded-xs bg-surface-sunken px-1.5 py-px text-text-high">
-							{variantLabel}
+					{identity ? (
+						<span data-slot="card-identity" className="zn-id">
+							{identity}
 						</span>
-					)}
-					{typeof variantCount === 'number' && variantCount > 0 && (
-						<>
-							<span data-slot="variant-count">{variantCount} options</span>
-							{shownAxes.map((axis) => (
-								<span key={axis} data-slot="variant-axis" className="rounded-xs bg-surface-sunken px-1.5 py-px">
-									{axis}
-								</span>
-							))}
-							{hiddenAxisCount > 0 && <span data-slot="variant-more">+{hiddenAxisCount} more</span>}
-						</>
-					)}
-					{/* A stockless family reads as 0 available — that is the stock rule's
-					    "unknown", so only a partial real count is worth showing. */}
-					{typeof variantCount === 'number' &&
-						typeof availableVariantCount === 'number' &&
-						availableVariantCount > 0 &&
-						availableVariantCount < variantCount && <span data-slot="variant-available">{availableVariantCount} in stock</span>}
-				</div>
-			) : null}
+					) : null}
+				</span>
+				{price ? <span className="zn-p">{price}</span> : null}
+			</span>
 
-			{/* NO purchase action on a browse card, and no separate options button
-			    either. Owner's ruling: a buy button on the browse page is the old
-			    Plebeian UX and it does not work — almost nobody adds to cart from a
-			    grid tile without opening the product, so the card's job is to lead to
-			    the DETAILS page, which is the purchase surface. The option count and
-			    the axes above are the family signal; the picker and the purchase both
-			    live in the panel. Do not re-add a card-level buy or "view options"
-			    control. */}
+			{notice}
 		</article>
 	)
 }

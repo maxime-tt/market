@@ -305,6 +305,13 @@ export interface ArenaAuctionDetailModel extends ArenaAuctionCardModel {
 	 * never a `null` height on the position.
 	 */
 	refundsByBidder: Record<string, number>
+	/**
+	 * The earliest anchored refund height per **bid event id** (the receipt's
+	 * `bidId`). A refund receipt names one bid event, not a bidder: it voids that
+	 * leg only, so a bidder with a refunded leg and a live leg keeps the pill on
+	 * the refunded row alone. Absent means no refund receipt names that bid.
+	 */
+	refundsByBid: Record<string, number>
 	/** The lot-level settle: the earliest-anchored 1444, or `null` when none was read. */
 	settleReceipt: ArenaReceiptModel | null
 	/**

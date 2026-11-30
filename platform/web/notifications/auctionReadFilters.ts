@@ -30,8 +30,17 @@
 import { isAddressableKind } from 'nostr-tools/kinds'
 import { buildLiveActivityDTag } from '@sdk/core/nostr/nip53'
 
-/** Single-letter tag names these reads narrow on. */
-export type AuctionScopeTagName = '#a' | '#A' | '#e' | '#E' | '#d'
+/**
+ * Tag names these reads narrow on.
+ *
+ * `#auction` is the arena's own multi-character tag: a 1445 verdict, a 1443/1444 receipt and a 1449
+ * committed end name their lot with it (a 1440 is never addressed by `a`/`A`, so those clauses
+ * cannot find them). It is **not** a single-letter tag, so the relay's single-letter tag index
+ * cannot answer it — but measured on the live relay 2026-11-27 (`nak req -k 1449 -t
+ * 'auction=1440:<seller>:<d>' wss://relay.playday.it`) the clause does answer with exactly that
+ * lot's events, and the app's own win monitor already subscribes `#auction` for verdicts.
+ */
+export type AuctionScopeTagName = '#a' | '#A' | '#e' | '#E' | '#d' | '#auction'
 
 /** One `#<tag>: [values]` clause of a relay REQ; no clause is emitted for an empty value list. */
 export interface AuctionScopeTagFilter {

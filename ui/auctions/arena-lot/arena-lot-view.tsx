@@ -31,8 +31,21 @@ import {
 	shortKey,
 } from '@ui/auction/arena/model'
 import type { ArenaAuctionDetailModel, ArenaLotMediaItem, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
-import { arenaRequiredRaise, bidBlockedCopy, type ArenaBidBlockedReason, type ArenaBidCheck, type ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
-import { bidButtonLabel, bidFloorLabel, bidSubmissionStepper, submissionLine } from '@ui/auction/arena/bid-panel'
+import {
+	arenaRequiredRaise,
+	bidBlockedCopy,
+	type ArenaBidBlockedReason,
+	type ArenaBidCheck,
+	type ArenaBidSubmissionState,
+} from '@sdk/commerce/auctions/arena'
+import {
+	bidButtonLabel,
+	bidFloorLabel,
+	bidSubmissionStepper,
+	formatPrefill,
+	isTerminalSubmission,
+	submissionLine,
+} from '@ui/auction/arena/bid-panel'
 import { HlsVideo } from './hls-video'
 
 // =========================================================================
@@ -45,8 +58,12 @@ export interface ArenaLotBidProps {
 	viewer: string | null
 	check: ArenaBidCheck | null
 	blockedReason: ArenaBidBlockedReason | null
-	/** The typed bid — the **position** the bidder means to hold, not the delta published. */
+	/** The typed bid — the **position** the bidder means to hold, not the delta published. Empty when untouched. */
 	amountInput: string
+	/** The floor offered as the field's placeholder, in sats; `''` when unknown. */
+	prefill: string
+	/** Whether the typed value differs from the value the last submission used. */
+	dirty: boolean
 	onAmountChange: (value: string) => void
 	pending: boolean
 	submission: ArenaBidSubmissionState
@@ -54,6 +71,12 @@ export interface ArenaLotBidProps {
 	onSubmit: () => void
 	/** Publish this exact **position** at once (the swipe), through the same check and path. */
 	onSubmitAmount: (raw: string) => void
+	/**
+	 * The host-owned Lightning top-up dialog (the existing deposit host), or
+	 * `null`. It portals itself; rendering it here keeps the platform seam out
+	 * of this props-only view while the bid controller owns the invoice.
+	 */
+	depositModal?: ReactNode
 }
 
 export interface ArenaLotViewProps {
@@ -68,6 +91,8 @@ export interface ArenaLotViewProps {
 	sellerIdentity?: ReactNode
 	/** Host-owned display name for a pubkey; falls back to a short key. */
 	renderName?: (pubkey: string) => ReactNode
+	/** Host-owned avatar for a pubkey; falls back to the letter circle. */
+	renderAvatar?: (pubkey: string) => ReactNode
 	/** The bid controller, or `null` to render the page read-only. */
 	bid?: ArenaLotBidProps | null
 	/** Host-rendered verdict panel, shown under the leaderboard. */
@@ -175,31 +200,44 @@ function avatarColour(pubkey: string): string {
 }
 
 /**
- * Each bid with the bidder's running position after it, newest first.
+ * Each bid with the position it carried when it was made, ordered by value.
  *
- * A leg a kind-1443 refund receipt names is **dead** — the chain voided it — so
- * it adds nothing: the running position after it is what it was before, and the
- * newest row for a bidder shows the same number the read's own `positions` and
- * the panel's floor use. An unreadable `amount` still yields `null` (`arenaBidRows`
- * cannot invent a size), which is why the feed says "unreadable" rather than a
- * number for that row.
+ * The chain's admission fact (`arena.bidadmit.v1`) carries `position` — the
+ * position the bid belongs to: the sum of its bidder's leading legs at
+ * admission, computed by the chain's own `applyBid`. That fact IS the number
+ * this row shows, so nothing is re-derived here: a re-bid after being outbid is
+ * a fresh position (283, never 271 + 283), a leader's self-raise accumulates,
+ * and a bid with no admission fact has no chain position, so it shows its bare
+ * `amount` and says `unconfirmed`.
+ *
+ * A refund is a **later** fact: it names one bid event, and it does not change
+ * the value that row carried. The row says `refunded`, and `refundsByBid` keeps
+ * the receipt on the one leg it names. An unreadable `amount` on an unadmitted
+ * bid still yields `null` (`arenaBidRows` cannot invent a size).
+ *
+ * Rows sort by `value` descending (nulls last), then `createdAt` descending —
+ * the biggest position first, newest first among equals.
  */
-export function arenaBidRows(
-	model: ArenaAuctionDetailModel,
-): Array<{ eventId: string; bidder: string; createdAt: number; amount: number | null; position: number | null }> {
-	const refundedBidIds = new Set(model.receipts.filter((r) => r.outcome === 'refund').map((r) => r.bidId))
-	const running = new Map<string, number>()
-	const rows = [...model.bids]
-		.sort((a, b) => a.createdAt - b.createdAt)
-		.map((b) => {
-			const amount = typeof b.amount === 'number' && Number.isFinite(b.amount) ? b.amount : null
-			const added = refundedBidIds.has(b.eventId) ? 0 : amount
-			const prev = running.get(b.bidder) ?? 0
-			const position = added === null ? null : prev + added
-			if (position !== null) running.set(b.bidder, position)
-			return { eventId: b.eventId, bidder: b.bidder, createdAt: b.createdAt, amount, position }
-		})
-	return rows.reverse()
+export interface ArenaLotBidRow {
+	eventId: string
+	bidder: string
+	createdAt: number
+	amount: number | null
+	value: number | null
+	refunded: boolean
+	state: 'refunded' | 'refused' | 'confirmed' | 'unconfirmed'
+}
+
+export function arenaBidRows(model: ArenaAuctionDetailModel): ArenaLotBidRow[] {
+	const rows = [...model.bids].map((b): ArenaLotBidRow => {
+		const amount = typeof b.amount === 'number' && Number.isFinite(b.amount) ? b.amount : null
+		const admission = model.admissions[b.eventId]
+		const value = admission !== undefined ? admission.position : amount
+		const refunded = model.refundsByBid[b.eventId] !== undefined
+		const state = refunded ? 'refunded' : model.bidRefusals[b.eventId] ? 'refused' : admission !== undefined ? 'confirmed' : 'unconfirmed'
+		return { eventId: b.eventId, bidder: b.bidder, createdAt: b.createdAt, amount, value, refunded, state }
+	})
+	return rows.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || b.createdAt - a.createdAt)
 }
 
 function sats(n: number): string {
@@ -415,6 +453,7 @@ export function ArenaLotView({
 	chainClockLabel = null,
 	sellerIdentity,
 	renderName,
+	renderAvatar,
 	bid: bidProp = null,
 	verdicts,
 	chat,
@@ -437,6 +476,7 @@ export function ArenaLotView({
 	}
 
 	const name = (pubkey: string) => (renderName ? renderName(pubkey) : shortKey(pubkey))
+	const avatar = (pubkey: string) => (renderAvatar ? renderAvatar(pubkey) : <Avatar pubkey={pubkey} />)
 	// **The gate, at the one place the page can enforce it.** A lot the chain has
 	// not accepted (`arena.createadmit.v1`, kind 1449 — the phase `unaccepted`) is
 	// not followed: nothing is offered on it that moves money, so the bid
@@ -487,6 +527,10 @@ export function ArenaLotView({
 
 	const rows = arenaBidRows(model)
 	const topRowId = leader === null ? null : (rows.find((r) => r.bidder === leader.bidder)?.eventId ?? null)
+	// Only a read that has ENDED can say a bid has no admission fact. While it is
+	// still loading, every row would flash `unconfirmed` for a bid the chain may
+	// already have admitted — the same false claim S1 removes from the panel.
+	const admissionFactsSettled = status === 'settled' || status === 'incomplete'
 	const viewer = bidProp?.viewer ?? null
 	const viewerPos = viewer === null ? null : (positions.find((p) => p.bidder === viewer) ?? null)
 
@@ -495,18 +539,21 @@ export function ArenaLotView({
 	// 5% fallback). It is a suggestion — the floor and every position-to-delta
 	// conversion are the check's.
 	const ladderStep =
-		model.topBidTotal !== null && model.minIncrementBps !== null
-			? arenaRequiredRaise(model.topBidTotal, model.minIncrementBps)
-			: null
+		model.topBidTotal !== null && model.minIncrementBps !== null ? arenaRequiredRaise(model.topBidTotal, model.minIncrementBps) : null
 	const ladder = bid === null ? [] : arenaLadder(bid.check, ladderStep)
 	const hardBlocked = bid !== null && bid.blockedReason !== null
 	// Closed for good: the controls would offer nothing, so only the reason shows.
 	// Other blocks (sign in, own lot) keep the controls visible but inert.
 	const closedForGood = bid !== null && (bid.blockedReason === 'ended' || bid.blockedReason === 'concluded')
-	const controlsDisabled = bid === null || hardBlocked || bid.pending
+	// A submission that is still moving owns the field: the value it retained is
+	// the position that bid is raising, so the controls stay inert and no floor or
+	// validation copy may be computed against it.
+	const terminal = bid === null || isTerminalSubmission(bid.submission.phase)
+	const judge = bid !== null && bid.dirty && terminal
+	const controlsDisabled = bid === null || hardBlocked || bid.pending || !terminal
 	const submitDisabled = controlsDisabled || bid.check === null || !bid.check.allowed
 	const invalidCopy =
-		bid !== null && bid.check !== null && !bid.check.allowed && !hardBlocked ? bidBlockedCopy(bid.check.reason, bid.check) : null
+		bid !== null && judge && bid.check !== null && !bid.check.allowed && !hardBlocked ? bidBlockedCopy(bid.check.reason, bid.check) : null
 	const line = bid === null ? null : submissionLine(bid.submission)
 	const stepper = bid === null ? null : bidSubmissionStepper(bid.submission)
 	const next = ladder[0] ?? null
@@ -570,7 +617,7 @@ export function ArenaLotView({
 					<div className="arn-seller" data-testid="arena-lot-seller">
 						{sellerIdentity ?? (
 							<>
-								<Avatar pubkey={model.seller} />
+								{avatar(model.seller)}
 								<span>
 									<b>{shortKey(model.seller)}</b>
 									<small>Seller</small>
@@ -703,6 +750,7 @@ export function ArenaLotView({
 									<label className="arn-amount" data-invalid={invalidCopy !== null && bid.amountInput.trim() !== ''}>
 										<input
 											value={bid.amountInput}
+											placeholder={formatPrefill(bid.prefill) !== '' ? formatPrefill(bid.prefill) : undefined}
 											onChange={(e) => bid.onAmountChange(e.target.value)}
 											inputMode="numeric"
 											autoComplete="off"
@@ -718,9 +766,11 @@ export function ArenaLotView({
 									</button>
 								</form>
 
-								<p className="arn-floor" id="arn-floor">
-									{bidFloorLabel(model, bid.check)}
-								</p>
+								{judge && (
+									<p className="arn-floor" id="arn-floor">
+										{bidFloorLabel(model, bid.check)}
+									</p>
+								)}
 								{invalidCopy !== null && (
 									<p className="arn-invalid" role="alert">
 										{invalidCopy}
@@ -808,17 +858,27 @@ export function ArenaLotView({
 								{rows.length === 0 && <li className="arn-empty">{ended ? 'No bids were read for this lot.' : 'The arena is quiet…'}</li>}
 								{rows.map((r) => (
 									<li key={r.eventId} className={r.eventId === topRowId ? 'arn-bid is-top' : 'arn-bid'}>
-										<Avatar pubkey={r.bidder} />
+										{avatar(r.bidder)}
 										<span className="arn-bid__name">
 											{name(r.bidder)}
 											{r.bidder === viewer && <em className="arn-pill arn-pill--you">you</em>}
-											{model.refundsByBidder[r.bidder] !== undefined && (
-												<em className="arn-pill" title={refundReceiptLabel(model.refundsByBidder[r.bidder]!)}>
+											{r.refunded && (
+												<em className="arn-pill" title={refundReceiptLabel(model.refundsByBid[r.eventId]!)}>
 													refunded
 												</em>
 											)}
+											{admissionFactsSettled && r.state === 'unconfirmed' && (
+												<em className="arn-pill" title="No chain admission fact (arena.bidadmit.v1) names this bid yet.">
+													unconfirmed
+												</em>
+											)}
+											{r.state === 'refused' && (
+												<em className="arn-pill" title={model.bidRefusals[r.eventId]!.reason}>
+													refused
+												</em>
+											)}
 										</span>
-										<span className="arn-bid__amt">{r.position === null ? 'unreadable' : sats(r.position)}</span>
+										<span className="arn-bid__amt">{r.value === null ? 'unreadable' : sats(r.value)}</span>
 										<time>{arenaAgo(r.createdAt, now)}</time>
 									</li>
 								))}
@@ -898,7 +958,7 @@ export function ArenaLotView({
 						{positions.map((p, i) => (
 							<li key={p.bidder} className={p.total !== null && i === 0 ? 'arn-lb is-first' : 'arn-lb'}>
 								<span className="arn-lb__rank">{p.total === null ? '–' : i + 1}</span>
-								<Avatar pubkey={p.bidder} />
+								{avatar(p.bidder)}
 								<span className="arn-bid__name">
 									{name(p.bidder)}
 									{p.bidder === viewer && <em className="arn-pill arn-pill--you">you</em>}
@@ -977,11 +1037,16 @@ export function ArenaLotView({
 						</a>
 					) : (
 						<button className="arn-btn" type="button" disabled>
-							{bid === null ? (unaccepted ? 'Not accepted by the chain' : 'Bidding closed') : bidButtonLabel(bid.blockedReason, bid.check, false)}
+							{bid === null
+								? unaccepted
+									? 'Not accepted by the chain'
+									: 'Bidding closed'
+								: bidButtonLabel(bid.blockedReason, bid.check, false)}
 						</button>
 					)}
 				</div>
 			</div>
+			{bid?.depositModal}
 		</div>
 	)
 }

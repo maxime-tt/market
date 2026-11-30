@@ -21,12 +21,7 @@ import { makeCreateAdmitEvent } from '@sdk/commerce/auctions/arena/arenaCreateAd
 import { testLabelActions } from '@sdk/config/test-labels'
 import type { NostrEventLike } from '@sdk/core'
 import { findAuction, toAuctionDetailModel } from '@sdk/commerce/auctions/arena'
-import {
-	decodeArenaEvent,
-	projectArenaEvents,
-	type ArenaAuctionSnapshot,
-	type ArenaReadHealth,
-} from '@sdk/commerce/auctions/arena'
+import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionSnapshot, type ArenaReadHealth } from '@sdk/commerce/auctions/arena'
 import {
 	ArenaAuctionsListHost,
 	arenaAuctionHref,
@@ -126,6 +121,24 @@ const OPEN_AND_ENDED = snapshotOf([
 	createEvent({ d: 'endless-lot', created_at: 2000, durationSec: null }),
 ])
 const ONE_LOT = snapshotOf([createEvent({ d: 'lot-1', created_at: 1000, durationSec: 3600 }), bidEvent('lot-1')])
+
+/**
+ * The read delivered two creates but the chain admitted only one: the
+ * admission-gate fixture. `accepted-lot` carries `arena.createadmit.v1`;
+ * `unaccepted-lot` does not, so its view has `createAdmit === null`.
+ */
+const admissionSnapshot = (): ArenaAuctionSnapshot => {
+	const accepted = createEvent({ d: 'accepted-lot' })
+	const unaccepted = createEvent({ d: 'unaccepted-lot' })
+	return projectArenaEvents(
+		[accepted, makeCreateAdmitEvent(accepted), unaccepted].map((event) => {
+			const result = decodeArenaEvent(event, 'wss://relay.one')
+			if (!result.ok) throw new Error(`fixture refused: ${result.refusal.reason} ${result.refusal.detail}`)
+			return result.event
+		}),
+		healthOf(),
+	)
+}
 
 const NOW = 2000
 const HEALTH = { answered: 1, total: 2 }
@@ -483,22 +496,34 @@ describe('the chain’s create-admission gate', () => {
 	test('an unaccepted coordinate is dropped, and total counts only followed lots', () => {
 		// The read delivered both creates; only one carries the chain's own
 		// acceptance (`arena.createadmit.v1`).
-		const accepted = createEvent({ d: 'accepted-lot' })
-		const unaccepted = createEvent({ d: 'unaccepted-lot' })
-		const snapshot = projectArenaEvents(
-			[accepted, makeCreateAdmitEvent(accepted), unaccepted].map((event) => {
-				const result = decodeArenaEvent(event, 'wss://relay.one')
-				if (!result.ok) throw new Error(`fixture refused: ${result.refusal.reason} ${result.refusal.detail}`)
-				return result.event
-			}),
-			healthOf(),
-		)
+		const snapshot = admissionSnapshot()
 		expect(snapshot.auctions.map((auction) => auction.d).sort()).toEqual(['accepted-lot', 'unaccepted-lot'])
 		expect(snapshot.auctions.find((auction) => auction.d === 'unaccepted-lot')?.createAdmit).toBeNull()
 
 		const { cards, total } = selectArenaListCards(snapshot, { now: NOW, status: 'settled', sort: 'newest', hideEnded: false })
 		expect(cards.map((card) => card.d)).toEqual(['accepted-lot'])
 		expect(total).toBe(1)
+		// The public host renders no card for the coordinate the chain never took.
+		expect(renderHost({ snapshot })).not.toContain('Lot unaccepted-lot')
+	})
+
+	test('the seller scope opts the unaccepted lot in; every other caller keeps the drop', () => {
+		const snapshot = admissionSnapshot()
+
+		const discovered = selectArenaListCards(snapshot, { now: NOW, status: 'settled', sort: 'newest', hideEnded: false })
+		expect(discovered.cards.map((card) => card.d)).toEqual(['accepted-lot'])
+		expect(discovered.total).toBe(1)
+
+		const seller = selectArenaListCards(snapshot, {
+			now: NOW,
+			status: 'settled',
+			sort: 'newest',
+			hideEnded: false,
+			includeUnaccepted: true,
+		})
+		expect(seller.cards.map((card) => card.d)).toEqual(['accepted-lot', 'unaccepted-lot'])
+		expect(seller.cards.find((card) => card.d === 'unaccepted-lot')?.phase).toBe('unaccepted')
+		expect(seller.total).toBe(2)
 	})
 })
 

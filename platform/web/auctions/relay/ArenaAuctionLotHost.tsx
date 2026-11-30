@@ -45,9 +45,16 @@ import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { ndkStore } from '@platform/web/ndk/ndkStore'
 import { authStore } from '@platform/web/auth/authStore'
-import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { createWebArenaParamsRead, ARENA_PARAMS_REFRESH_MS } from '@platform/web/auctions/relay/arenaParamsRead'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
-import { arenaChainClock, arenaLotFilters, arenaLotFollowUpFilters, type ArenaAuctionView } from '@sdk/commerce/auctions/arena'
+import {
+	ARENA_CHAIN_CLOCK_STALE_AFTER_SEC,
+	arenaChainClock,
+	arenaChainClockStoodStillSec,
+	arenaLotFilters,
+	arenaLotFollowUpFilters,
+	type ArenaAuctionView,
+} from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
 import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
 import {
@@ -68,8 +75,9 @@ import { chainClockLabel, shortKey } from '@ui/auction/arena/model'
 import type { ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useAuctionBidController } from '@platform/web/auctions/relay/AuctionBidHost'
 import { arenaChainAdvancing } from '@sdk/commerce/auctions/arena'
-import { UserCardHost } from '@platform/web/profiles/userCardHosts'
+import { AvatarHost, UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { AuctionFulfilmentHost } from '@platform/web/dashboard/AuctionFulfilmentHost'
+import { setWatchedLot } from '@platform/web/auctions/watchedLot'
 import { arenaAuctionCoordinate, lotHref, resolveArenaLot, type ArenaLotLookup } from '@sdk/commerce/auctions/arena'
 import { LiveChatPanel } from '@platform/web/messaging/LiveChatPanel'
 import { AddToListButton } from '@platform/web/lists/AddToListButton'
@@ -184,17 +192,20 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 }
 
 /**
- * The chain's effective `min_increment_bps`, read once from the committed
- * kind-1448 params event (`arenaParamsRead.ts`), exactly as the bid funding path
- * reads the committee key and mint. `null` until the read answers — so the bid
- * floor refuses rather than inventing a raise while the term is unknown.
+ * The chain's effective `min_increment_bps`, from the committed kind-1448 params
+ * event (`arenaParamsRead.ts`), exactly as the bid funding path reads the
+ * committee key and mint. `null` until the read answers — so the bid floor
+ * refuses rather than inventing a raise while the term is unknown.
  *
  * It is a separate read from the auction surfaces because the params are a
  * different event family (1448, not the 1440-series); the read never rejects (a
- * relay that fails resolves to `params: null`), and it is **not** polled: the
- * chain's params change on `arena init`, not on a bid, so one read per page is
- * enough for the display and the pre-check. The floor is re-derived from the
- * same model on every render, but the term it needs is this one value.
+ * relay that fails resolves to `params: null`), and it is **re-read** on a slow
+ * cadence ({@link ARENA_PARAMS_REFRESH_MS}) while the page is open, because
+ * `arena init` can rotate the terms under a page that outlives the init it read
+ * them at. A re-read that fails keeps the term the page already had: a floor it
+ * has named once is not blanked by a relay that went quiet, and `null` stays for
+ * "no term was ever read". The read is never polled on a bid — the funding path
+ * does that itself (see the module doc).
  */
 function useArenaMinIncrementBps(): number | null {
 	const [bps, setBps] = useState<number | null>(null)
@@ -204,16 +215,22 @@ function useArenaMinIncrementBps(): number | null {
 			relays: arenaParamsRelays(getAppRelayUrl(), webRelayPolicy('query')),
 			store: getReadContext().store as unknown as EventStorePort<Event>,
 		})
-		void read()
-			.then((selection) => {
-				if (!cancelled && selection.params !== null) setBps(selection.params.terms.min_increment_bps)
-			})
-			.catch(() => {
-				// A read that rejected is health, never a term: leave `null` so the
-				// floor refuses rather than inventing a raise.
-			})
+		const refresh = (): void => {
+			void read()
+				.then((selection) => {
+					if (!cancelled && selection.params !== null) setBps(selection.params.terms.min_increment_bps)
+				})
+				.catch(() => {
+					// A read that rejected is health, never a term: keep the term the page
+					// already has (`null` only when none was ever read), so a relay that
+					// goes quiet cannot blank a floor the page has been quoting.
+				})
+		}
+		refresh()
+		const timer = setInterval(refresh, ARENA_PARAMS_REFRESH_MS)
 		return () => {
 			cancelled = true
+			clearInterval(timer)
 		}
 	}, [])
 	return bps
@@ -259,6 +276,15 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 	const lookup: ArenaLotLookup = read.snapshot === null ? { kind: 'missing' } : resolveArenaLot(read.snapshot, d, seller)
 
 	const view = lookup.kind === 'found' ? lookup.view : null
+	// Publish the lot this page is showing to the app-wide win monitor
+	// (`useAuctionWinMonitor`), so it can subscribe to this coordinate's kind-1445
+	// verdict and surface the win here the moment the chain publishes it — not
+	// 20–40 s later via its reconciliation. Cleared on unmount/navigation.
+	useEffect(() => {
+		if (view === null) return
+		setWatchedLot({ coordinate: view.coordinate, seller: view.seller, d: view.d, rootEventId: view.rootEventId })
+		return () => setWatchedLot(null)
+	}, [view?.coordinate, view?.rootEventId, view?.seller, view?.d])
 	// `now` is projection input, so it is read once here and handed to every
 	// projection and to the panel below — one instant, one page.
 	//
@@ -312,6 +338,21 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 					}),
 		[read.chainClock, read.snapshot, now],
 	)
+	// **Why** the anchored time is old, when the page can say. `freshness: 'stale'`
+	// is the age of the chain time and nothing more; the standstill window is the
+	// time this page has re-read the chain's committed state and watched the same
+	// anchor (`arenaClock.ts`). Only a window the app itself watched may be stated
+	// as the chain not advancing — and only from a read that can vouch for its own
+	// readings: a `settled` read has every relay accounted for, while a pending one
+	// leaves the page still reading and having witnessed nothing. `null` (no window
+	// to state) therefore renders the clock's own words alone.
+	const standstillSec = read.status === 'settled' ? arenaChainClockStoodStillSec(chainClock) : null
+	const chainClockText =
+		chainClock === null
+			? null
+			: standstillSec !== null && standstillSec >= ARENA_CHAIN_CLOCK_STALE_AFTER_SEC
+				? `${chainClockLabel(chainClock)} — the chain has not advanced for ${Math.round(standstillSec / 60)} min`
+				: chainClockLabel(chainClock)
 
 	// Called before any early return: hooks run in the same order on every render.
 	//
@@ -334,7 +375,7 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 	// The live stream is an **ephemeral display surface**, not an auction fact.
 	// Two independent facts are read and then "anded":
 	//   - presence (protocol): the seller's kind-30311 series says a stream is
-	//     announced / live / offline / ended — ADR-0060;
+	//     announced / live / offline / ended — ADR-0063;
 	//   - media readiness (this app): does the room have the seller's track and
 	//     is Egress producing HLS.
 	// Presence decides *whether* a surface is shown; media readiness decides
@@ -392,9 +433,10 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 				relayHealth={read.relayHealth}
 				now={now}
 				backHref={backHref}
-				chainClockLabel={chainClock === null ? null : chainClockLabel(chainClock)}
+				chainClockLabel={chainClockText}
 				sellerIdentity={view === null ? undefined : <UserCardHost pubkey={view.seller} subtitle="npub" />}
 				renderName={(pubkey) => <BidderName pubkey={pubkey} />}
+				renderAvatar={(pubkey) => <AvatarHost pubkey={pubkey} className="arn-av" />}
 				bid={detail === null ? null : bid}
 				verdicts={
 					verdicts === null ? null : (

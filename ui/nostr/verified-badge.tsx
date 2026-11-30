@@ -22,6 +22,8 @@ export interface VerifiedBadgeProps {
 	nip05?: string | null
 	/** Show the address text next to the badge. Defaults to `true`. */
 	showAddress?: boolean
+	/** Icon size: `md` is the card/identity default, `sm` the compact seller-row badge. */
+	size?: 'sm' | 'md'
 	className?: string
 	ref?: Ref<HTMLDivElement>
 }
@@ -37,9 +39,13 @@ const STATE_LABEL: Record<Nip05VerificationState, string> = {
  * it. The host runs the profile/validation queries and passes the result in, so
  * `ui/` stays free of `@/queries` and `@tanstack/react-query`.
  */
-export function VerifiedBadge({ state, nip05, showAddress = true, className, ref }: VerifiedBadgeProps) {
-	const address = showAddress && nip05 ? elideNip05Address(nip05) : null
+export function VerifiedBadge({ state, nip05, showAddress = true, size = 'md', className, ref }: VerifiedBadgeProps) {
+	const address = nip05 ? elideNip05Address(nip05) : null
 	const label = STATE_LABEL[state]
+	// The address is stated on hover even when the visible row keeps the badge
+	// icon-only, so a compact card still names the NIP-05 it verified.
+	const title = !showAddress && address ? `${label} — ${address}` : label
+	const iconSize = size === 'sm' ? 'size-3.5' : 'size-6'
 
 	return (
 		<div ref={ref} data-slot="verified-badge" data-state={state} className={cn('flex items-end gap-1', className)}>
@@ -48,15 +54,15 @@ export function VerifiedBadge({ state, nip05, showAddress = true, className, ref
 				// is not wrapped in a second labelled element.
 				<Spinner />
 			) : (
-				<span role="img" aria-label={label} title={label} className="inline-flex">
+				<span role="img" aria-label={label} title={title} className="inline-flex">
 					{state === 'verified' ? (
-						<BadgeCheck aria-hidden="true" className="size-6 fill-fill-accent text-fill-accent" />
+						<BadgeCheck aria-hidden="true" className={cn(iconSize, 'fill-fill-accent text-fill-accent')} />
 					) : (
-						<BadgeAlert aria-hidden="true" className="size-6 fill-error text-fill-accent" />
+						<BadgeAlert aria-hidden="true" className={cn(iconSize, 'fill-error text-fill-accent')} />
 					)}
 				</span>
 			)}
-			{address && <span className="text-text-mid">{address}</span>}
+			{showAddress && address && <span className="text-text-mid">{address}</span>}
 		</div>
 	)
 }

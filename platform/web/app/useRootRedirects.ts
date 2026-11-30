@@ -25,12 +25,36 @@ import { useEffect } from 'react'
  * read). A gated path without its role falls back to the browse default; the
  * onboarding door is exempt so a would-be seller can reach it.
  */
+export type AdminGateInput = {
+	/** The app's pubkey from config; until it's known the admin list can't be read. */
+	appPubkeyKnown: boolean
+	/** The admin list has been read at least once (not just "not loading"). */
+	settingsLoaded: boolean
+	isAuthenticated: boolean
+	/** A saved login is being restored (e.g. after a page refresh). */
+	isAuthenticating: boolean
+	isAdminOrOwner: boolean
+}
+
+/**
+ * Whether an `/admin/*` visit should be sent home. Only a signed-in person who
+ * is definitely not an admin or the owner leaves. While the config, the admin
+ * list or a saved login is still loading — the normal state right after a
+ * refresh — we wait; a signed-out visitor stays and the page shows its own
+ * access message, so a refresh never bounces an admin to the home page.
+ */
+export function adminGateDecision(input: AdminGateInput): 'stay' | 'wait' | 'home' {
+	if (!input.appPubkeyKnown || !input.settingsLoaded || input.isAuthenticating) return 'wait'
+	if (!input.isAuthenticated) return 'stay'
+	return input.isAdminOrOwner ? 'stay' : 'home'
+}
+
 export function useRootRedirects() {
 	const config = useStore(configStore, (s) => s.config)
-	const { isAuthenticated } = useStore(authStore)
+	const { isAuthenticated, isAuthenticating } = useStore(authStore)
 	const navigate = useNavigate()
 	const location = useLocation()
-	const { amIAdmin, isLoading: isLoadingAdmin } = useAmIAdmin(config?.appPublicKey)
+	const { amIAdmin, amIOwner, isLoading: isLoadingAdmin, adminSettings } = useAmIAdmin(config?.appPublicKey)
 	const { amISeller, isLoading: isLoadingSeller } = useAmISeller(config?.appPublicKey)
 
 	// The router's location, not `window.location`: the same value in the
@@ -50,8 +74,15 @@ export function useRootRedirects() {
 
 	useEffect(() => {
 		if (isLoadingAdmin || isLoadingSeller) return
-		if (experience === 'admin' && !amIAdmin) {
-			navigate({ to: '/' })
+		if (experience === 'admin') {
+			const leave = adminGateDecision({
+				appPubkeyKnown: !!config?.appPublicKey,
+				settingsLoaded: adminSettings !== undefined,
+				isAuthenticated,
+				isAuthenticating,
+				isAdminOrOwner: amIAdmin || amIOwner,
+			})
+			if (leave === 'home') navigate({ to: '/' })
 		} else if (experience === 'seller' && !door && !isAuthenticated) {
 			// ADR-0049 §3.7: a signed-out visitor stays put and the console renders
 			// its sign-in gate. Bouncing to the onboarding door would ask someone
@@ -64,5 +95,18 @@ export function useRootRedirects() {
 			// hidden until the flag exists.
 			navigate({ to: SELLER_DOOR_PATH })
 		}
-	}, [experience, door, isAuthenticated, amIAdmin, amISeller, isLoadingAdmin, isLoadingSeller, navigate])
+	}, [
+		experience,
+		door,
+		isAuthenticated,
+		isAuthenticating,
+		amIAdmin,
+		amIOwner,
+		adminSettings,
+		config?.appPublicKey,
+		amISeller,
+		isLoadingAdmin,
+		isLoadingSeller,
+		navigate,
+	])
 }

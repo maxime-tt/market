@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { configActions } from '@sdk/config/app-config'
+import { applyAuctionSearchConfig } from '@platform/web/config/auctionSearchBinding'
 import { applyBrowseSearchConfig } from '@platform/web/config/browseSearchBinding'
 import type { PublicAppConfig } from '@sdk/config/instance-config'
 import { parsePublicConfigEnvelope } from '@sdk/core/publicConfig'
@@ -32,6 +33,7 @@ const fetchConfig = async (): Promise<PublicAppConfig> => {
 	cachedConfig = config
 	configActions.setConfig(config)
 	applyBrowseSearchConfig(config)
+	applyAuctionSearchConfig(config)
 	return config
 }
 

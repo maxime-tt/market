@@ -1,15 +1,17 @@
 /**
- * platform/web/auctions/auctionsQuery.ts — the React binding for the auction read layer.
+ * platform/web/auctions/auctionsQuery.ts — the platform read bindings the auction publish, order
+ * and chat surfaces still need.
  *
- * The framework-free readers and getters live in `@sdk/commerce/auctions/auctionRead`; this module
- * owns the three things that cannot: React Query (query options, hooks), the host's read context
- * (`createApplesauceReadContext` / the raw event store), and the two gates that belong to a surface
- * rather than to a read model — the ADR-0009 test-label gate on the discovery feed, and the
- * spec-validity admission gate that the SDK reader applies itself.
+ * The retired 30408 discovery/detail read pipeline (the auction feed, the per-auction bid /
+ * settlement / path-release / verdict subscriptions, and the list-page batched reads) left with the
+ * surfaces that consumed it: the arena 1440 series reads through
+ * `platform/web/auctions/relay/arenaAuctionRead.ts` + `useArenaLotRead`. What remains here is the
+ * set the 30408 publish bindings have to re-derive from relays before they sign anything (the
+ * winner chain: auction, bids, settlements, path releases, verdicts), plus the two reads no arena
+ * surface owns — the kind-16 auction claim order and the NIP-17 private claim.
  *
- * Public API is unchanged from the pre-drain `src/queries/auctions.tsx`: every reader keeps its
- * positional signature (including the `fetchFn` test seam), every query key is literal-identical,
- * and every getter is re-exported from the SDK module at the bottom.
+ * The framework-free readers live in `@sdk/commerce/auctions/auctionRead`; this module owns the
+ * host's read context (`createApplesauceReadContext` / the raw event store) and React Query.
  *
  * Sanctioned deviation (D1 slice 8): the private-auction-claim read stays here. It needs the raw
  * active signer and a 6 s timeout the `EventReadContext` port cannot express, so the four
@@ -17,15 +19,7 @@
  * owns the `@/lib` NDK edge) instead of adding a new src-importing platform file.
  */
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-	applesauceIo,
-	createApplesauceReadContext,
-	getRawEventStore,
-	useSubscriptionEvents,
-	type NostrFilter,
-} from '@platform/web/readContext'
-import { excludeTestLabeledEvents } from '@platform/web/config/testLabelsBinding'
+import { applesauceIo, createApplesauceReadContext, getRawEventStore, type NostrFilter } from '@platform/web/readContext'
 import {
 	decryptPrivateAuctionClaimMessageForActiveSigner,
 	getAuctionClaimPublicMarkerFields,
@@ -33,36 +27,29 @@ import {
 	type PrivateAuctionClaimMessage,
 } from '@platform/web/readContext'
 import {
-	buildAuctionBidFilters,
-	collapseAuctionVersions,
+	buildAuctionPathReleaseFilter,
 	fetchAuction as fetchAuctionRead,
 	fetchAuctionBids as fetchAuctionBidsRead,
-	fetchAuctionBidsByBidder as fetchAuctionBidsByBidderRead,
-	fetchAuctionBidsForList as fetchAuctionBidsForListRead,
-	fetchAuctionByATag as fetchAuctionByATagRead,
 	fetchAuctionClaimOrders as fetchAuctionClaimOrdersRead,
 	fetchAuctionPathReleases as fetchAuctionPathReleasesRead,
-	fetchAuctionPathReleasesForList as fetchAuctionPathReleasesForListRead,
 	fetchAuctionSettlements as fetchAuctionSettlementsRead,
-	fetchAuctionSettlementsForList as fetchAuctionSettlementsForListRead,
 	fetchAuctionVerdicts as fetchAuctionVerdictsRead,
-	fetchAuctionWithRetry as fetchAuctionWithRetryRead,
-	fetchAuctions as fetchAuctionsRead,
-	fetchAuctionsByPubkey as fetchAuctionsByPubkeyRead,
-	mergeAndSortBids,
+	getAuctionId,
+	getBidAmount,
+	getBidStatus,
 	recordAuctionDeletion as recordAuctionDeletionInStore,
-	toStableUniqueStrings,
-	type AuctionByPubkeyReadOptions,
 } from '@sdk/commerce/auctions/auctionRead'
-import { AUCTION_BID_KIND, AUCTION_KIND } from '@sdk/commerce/auctions/constants'
-import { filterBlacklistedEvents } from '@sdk/config/blacklist'
 import { createEventReadContext, streamFromFetch, type EventFilter, type EventReadContext } from '@sdk/core/event-store'
 import type { NostrEventLike } from '@sdk/core/nostr/eventLike'
 import { NIP59_GIFT_WRAP_KIND } from '@sdk/core/nostr/nip59'
-import { auctionKeys, type AuctionByPubkeyScope } from '@sdk/core/query/queryKeyFactory'
+import { auctionKeys } from '@sdk/core/query/queryKeyFactory'
 
-/** Every getter (and every pure helper) the read model exports, re-exported for existing consumers. */
-export * from '@sdk/commerce/auctions/auctionRead'
+/**
+ * The getters consumers take through this module rather than the SDK path directly (the publish
+ * bindings and the live chat panel import them from here). The retired 30408 read pipeline's own
+ * getters are not re-exported any more: nothing outside the retired surfaces read them.
+ */
+export { buildAuctionPathReleaseFilter, getAuctionId, getBidAmount, getBidStatus }
 
 /**
  * The kind-1025 path-release and kind-1024 settlement parsers, re-exported so the auction publish
@@ -97,36 +84,8 @@ export const recordAuctionDeletion = async (deletion: NostrEventLike): Promise<v
 	await recordAuctionDeletionInStore(getRawEventStore(), deletion)
 }
 
-export const fetchAuctions = async (limit: number = 200): Promise<NostrEventLike[]> => {
-	// Discovery surface (the auction feed): the SDK reader applies blacklist → local deletes →
-	// version collapse → spec validity; the ADR-0009 test-label gate is this surface's, applied to
-	// the collapsed set (it is coordinate-based, so every version of a labeled auction drops together).
-	return excludeTestLabeledEvents(await fetchAuctionsRead(createApplesauceReadContext(), limit))
-}
-
 export const fetchAuction = (id: string, verifySignatures = false): Promise<NostrEventLike | null> =>
 	fetchAuctionRead(createApplesauceReadContext(), id, verifySignatures)
-
-export const fetchAuctionWithRetry = (id: string, verifySignatures = false, attempts = 3, delayMs = 500) =>
-	fetchAuctionWithRetryRead(createApplesauceReadContext(), id, verifySignatures, attempts, delayMs)
-
-export const fetchAuctionsByPubkey = (pubkey: string, limit: number = 100, options: AuctionByPubkeyReadOptions = {}) =>
-	fetchAuctionsByPubkeyRead(createApplesauceReadContext(), pubkey, limit, options)
-
-export const fetchAuctionByATag = (pubkey: string, dTag: string) => fetchAuctionByATagRead(createApplesauceReadContext(), pubkey, dTag)
-
-export const fetchAuctionBidsForList = (auctionRootEventIds: string[], limit: number = 1000) =>
-	fetchAuctionBidsForListRead(createApplesauceReadContext(), auctionRootEventIds, limit)
-
-export const fetchAuctionSettlementsForList = (
-	auctionRootEventIds: string[],
-	auctionCoordinates: string[],
-	limit: number = 200,
-	fetchFn?: EventFetcher,
-) => fetchAuctionSettlementsForListRead(readContextFor(fetchFn), auctionRootEventIds, auctionCoordinates, limit)
-
-export const fetchAuctionPathReleasesForList = (auctionCoordinates: string[], limit: number = 200, fetchFn?: EventFetcher) =>
-	fetchAuctionPathReleasesForListRead(readContextFor(fetchFn), auctionCoordinates, limit)
 
 export const fetchAuctionBids = (
 	auctionEventId: string,
@@ -134,9 +93,6 @@ export const fetchAuctionBids = (
 	auctionCoordinates?: string,
 	verifySignatures = false,
 ) => fetchAuctionBidsRead(createApplesauceReadContext(), auctionEventId, limit, auctionCoordinates, verifySignatures)
-
-export const fetchAuctionBidsByBidder = (pubkey: string, limit: number | null = 500, verifySignatures = false, since?: number) =>
-	fetchAuctionBidsByBidderRead(createApplesauceReadContext(), pubkey, limit, verifySignatures, since)
 
 export const fetchAuctionSettlements = (
 	auctionEventId: string,
@@ -161,291 +117,6 @@ export const fetchAuctionVerdicts = (
 	validatorPubkeys?: string[],
 	fetchFn?: EventFetcher,
 ) => fetchAuctionVerdictsRead(readContextFor(fetchFn), auctionEventId, limit, auctionCoordinates, validatorPubkeys)
-
-// ---------------------------------------------------------------------------
-// Query options and hooks — keys are literal-identical to the pre-drain module.
-// ---------------------------------------------------------------------------
-
-export const auctionsQueryOptions = (limit: number = 200) =>
-	queryOptions({
-		queryKey: auctionKeys.all,
-		queryFn: () => fetchAuctions(limit),
-		staleTime: 30000,
-		refetchOnMount: 'always',
-	})
-
-export const auctionsByPubkeyQueryOptions = (pubkey: string, limit: number = 100, options: AuctionByPubkeyReadOptions = {}) => {
-	const scope: AuctionByPubkeyScope = options.includeInvalid ? 'owner' : 'browsing'
-	return queryOptions({
-		queryKey: auctionKeys.byPubkey(pubkey, scope),
-		queryFn: () => fetchAuctionsByPubkey(pubkey, limit, options),
-		enabled: !!pubkey,
-	})
-}
-
-export const auctionQueryOptions = (id: string, verifySignatures = false, retryUnavailable = false) =>
-	queryOptions({
-		queryKey: [...auctionKeys.details(id), verifySignatures ? 'verified' : 'unverified'],
-		queryFn: () => (retryUnavailable ? fetchAuctionWithRetry(id, verifySignatures) : fetchAuction(id, verifySignatures)),
-		staleTime: 300000,
-		enabled: !!id,
-	})
-
-export const auctionByATagQueryOptions = (pubkey: string, dTag: string) =>
-	queryOptions({
-		queryKey: auctionKeys.byATag(pubkey, dTag),
-		queryFn: () => fetchAuctionByATag(pubkey, dTag),
-		staleTime: 300000,
-		enabled: !!(pubkey && dTag),
-	})
-
-/**
- * Query options for the batched list-page bid fetch. The query key is keyed by
- * the *sorted* set of auction ids so different list orderings don't bust the
- * cache. The interval is intentionally slower than the per-detail subscription
- * — list pages don't need second-level freshness for every card.
- */
-export const auctionBidsForListQueryOptions = (auctionRootEventIds: string[], limit: number = 1000) => {
-	const stableKey = toStableUniqueStrings(auctionRootEventIds)
-	return queryOptions({
-		queryKey: auctionKeys.bidsForList(stableKey),
-		queryFn: () => fetchAuctionBidsForList(stableKey, limit),
-		enabled: stableKey.length > 0,
-		staleTime: 15000,
-		refetchInterval: 15000,
-	})
-}
-
-export const auctionSettlementsForListQueryOptions = (auctionRootEventIds: string[], auctionCoordinates: string[], limit: number = 200) => {
-	const stableRootIds = toStableUniqueStrings(auctionRootEventIds)
-	const stableCoordinates = toStableUniqueStrings(auctionCoordinates)
-	return queryOptions({
-		queryKey: auctionKeys.settlementsForList(stableRootIds, stableCoordinates),
-		queryFn: () => fetchAuctionSettlementsForList(stableRootIds, stableCoordinates, limit),
-		enabled: stableRootIds.length > 0 || stableCoordinates.length > 0,
-		staleTime: 15000,
-		refetchInterval: 15000,
-	})
-}
-
-export const auctionPathReleasesForListQueryOptions = (auctionCoordinates: string[], limit: number = 200) => {
-	const stableCoordinates = toStableUniqueStrings(auctionCoordinates)
-	return queryOptions({
-		queryKey: auctionKeys.pathReleasesForList(stableCoordinates),
-		queryFn: () => fetchAuctionPathReleasesForList(stableCoordinates, limit),
-		enabled: stableCoordinates.length > 0,
-		staleTime: 15000,
-		refetchInterval: 15000,
-	})
-}
-
-/*
- * One batched bid query for the whole list.
- * See `auctionBidsForListQueryOptions` for rationale.
- */
-export const useAuctionBidsForList = (auctionRootEventIds: string[], limit: number = 1000) =>
-	useQuery({
-		...auctionBidsForListQueryOptions(auctionRootEventIds, limit),
-	})
-
-export const useAuctionSettlementsForList = (auctionRootEventIds: string[], auctionCoordinates: string[], limit: number = 200) =>
-	useQuery({
-		...auctionSettlementsForListQueryOptions(auctionRootEventIds, auctionCoordinates, limit),
-	})
-
-export const useAuctionPathReleasesForList = (auctionCoordinates: string[], limit: number = 200) =>
-	useQuery({
-		...auctionPathReleasesForListQueryOptions(auctionCoordinates, limit),
-	})
-
-export const auctionBidsQueryOptions = (auctionEventId: string, limit: number = 500, auctionCoordinates?: string) =>
-	queryOptions({
-		queryKey: [...auctionKeys.bids(auctionEventId || auctionCoordinates || ''), auctionCoordinates || ''],
-		queryFn: () => fetchAuctionBids(auctionEventId, limit, auctionCoordinates),
-		enabled: !!(auctionEventId || auctionCoordinates),
-		staleTime: 5000,
-		refetchInterval: 5000,
-	})
-
-export const auctionBidsByBidderQueryOptions = (pubkey: string, limit: number = 500) =>
-	queryOptions({
-		queryKey: auctionKeys.byBidder(pubkey),
-		queryFn: () => fetchAuctionBidsByBidder(pubkey, limit),
-		enabled: !!pubkey,
-		staleTime: 5000,
-		refetchInterval: 5000,
-	})
-
-export const auctionSettlementsQueryOptions = (
-	auctionEventId: string,
-	limit: number = 100,
-	auctionCoordinates?: string,
-	verifySignatures = false,
-) =>
-	queryOptions({
-		queryKey: [
-			...auctionKeys.settlements(auctionEventId || auctionCoordinates || ''),
-			auctionCoordinates || '',
-			verifySignatures ? 'verified' : 'unverified',
-		],
-		queryFn: () => fetchAuctionSettlements(auctionEventId, limit, auctionCoordinates, undefined, verifySignatures),
-		enabled: !!(auctionEventId || auctionCoordinates),
-		staleTime: 5000,
-		refetchInterval: 5000,
-	})
-
-export const auctionPathReleasesQueryOptions = (auctionEventId: string, limit: number = 200, auctionCoordinates?: string) =>
-	queryOptions({
-		queryKey: [...auctionKeys.pathReleases(auctionEventId || auctionCoordinates || ''), auctionCoordinates || ''],
-		queryFn: () => fetchAuctionPathReleases(auctionEventId, limit, auctionCoordinates),
-		enabled: !!auctionCoordinates?.trim(),
-		staleTime: 5000,
-		refetchInterval: 5000,
-	})
-
-export const auctionVerdictsQueryOptions = (
-	auctionEventId: string,
-	limit: number = 500,
-	auctionCoordinates?: string,
-	validatorPubkeys?: string[],
-) =>
-	queryOptions({
-		// The auditor set is part of the key: two views of the same auction with
-		// different configured auditors must never share cached verdicts.
-		queryKey: [
-			...auctionKeys.verdicts(auctionEventId || auctionCoordinates || ''),
-			auctionCoordinates || '',
-			validatorPubkeys ? toStableUniqueStrings(validatorPubkeys) : [],
-		],
-		queryFn: () => fetchAuctionVerdicts(auctionEventId, limit, auctionCoordinates, validatorPubkeys),
-		enabled: !!(auctionEventId || auctionCoordinates),
-		staleTime: 5000,
-		refetchInterval: 5000,
-	})
-
-export const useAuctionBids = (auctionEventId: string, limit: number = 500, auctionCoordinates?: string) =>
-	useQuery({
-		...auctionBidsQueryOptions(auctionEventId, limit, auctionCoordinates),
-	})
-
-export function useStreamingAuctionBids(
-	auctionRootEventId: string,
-	limit: number = 500,
-	auctionCoordinates?: string,
-): { bids: NostrEventLike[]; isStreaming: boolean } {
-	const [bids, setBids] = useState<NostrEventLike[]>([])
-	const [isStreaming, setIsStreaming] = useState(false)
-	const seenIds = useRef(new Set<string>())
-	const pendingBids = useRef<NostrEventLike[]>([])
-	const eoseReceived = useRef(false)
-
-	useEffect(() => {
-		if (!auctionRootEventId && !auctionCoordinates) return
-		// Clear buffers but keep displayed bids — avoids a flash of empty state when
-		// auctionCoordinates arrives after the auction query resolves.
-		seenIds.current.clear()
-		pendingBids.current = []
-		eoseReceived.current = false
-		setIsStreaming(true)
-
-		const filters = buildAuctionBidFilters(auctionRootEventId, auctionCoordinates, limit)
-
-		// Merge pending buffer into state without clearing existing bids — prevents
-		// a flash of empty state when the effect re-runs as auctionCoordinates resolves.
-		const flushPending = () => {
-			const incoming = pendingBids.current
-			pendingBids.current = []
-			setBids((prev) => mergeAndSortBids(prev, incoming))
-		}
-
-		const settle = () => {
-			eoseReceived.current = true
-			flushPending()
-			setIsStreaming(false)
-		}
-
-		const unsubscribe = applesauceIo.subscribe(
-			filters.length === 1 ? filters[0] : filters,
-			(rawEvent) => {
-				const event = rawEvent as NostrEventLike
-				if (seenIds.current.has(event.id)) return
-				seenIds.current.add(event.id)
-				const [filtered] = filterBlacklistedEvents([event])
-				if (!filtered) return
-
-				if (!eoseReceived.current) {
-					pendingBids.current.push(filtered)
-				} else {
-					setBids((prev) => mergeAndSortBids(prev, [filtered]))
-				}
-			},
-			{ onEose: settle },
-		)
-
-		const timeoutId = setTimeout(() => {
-			if (eoseReceived.current) return
-			settle()
-		}, 10000)
-
-		return () => {
-			clearTimeout(timeoutId)
-			unsubscribe()
-		}
-	}, [auctionRootEventId, auctionCoordinates, limit])
-
-	return { bids, isStreaming }
-}
-
-export const useAuctionBidsByBidder = (pubkey: string, limit: number = 500) =>
-	useQuery({
-		...auctionBidsByBidderQueryOptions(pubkey, limit),
-	})
-
-/**
- * Live subscription to a bidder's bid events (kind 1023 by author), routed
- * through the applesauce I/O adapter. Used by the auctions home page
- * "You Previously Bid" grid so it updates without polling.
- */
-export const useAuctionBidsByBidderStream = (pubkey: string, limit: number = 500): { bids: NostrEventLike[]; isStreaming: boolean } => {
-	const filter = useMemo<NostrFilter | null>(
-		() => (pubkey ? { kinds: [AUCTION_BID_KIND], authors: [pubkey], limit } : null),
-		[pubkey, limit],
-	)
-	const { events, isStreaming } = useSubscriptionEvents(filter, !!pubkey)
-	const bids = useMemo(() => filterBlacklistedEvents(events), [events])
-	return { bids, isStreaming }
-}
-
-/**
- * Live subscription to a seller's auction events (kind 30408 by author) with
- * version collapsing, routed through applesauce. Used by the auctions home
- * page "Your Auctions" grid so it updates without polling.
- */
-export const useAuctionsByPubkeyStream = (pubkey: string, limit: number = 100): { auctions: NostrEventLike[]; isStreaming: boolean } => {
-	const filter = useMemo<NostrFilter | null>(() => (pubkey ? { kinds: [AUCTION_KIND], authors: [pubkey], limit } : null), [pubkey, limit])
-	const { events, isStreaming } = useSubscriptionEvents(filter, !!pubkey)
-	// Synchronous: drops deletions the raw store has already seen (own deletes, earlier reads' lookups).
-	const auctions = useMemo(
-		() => collapseAuctionVersions(filterBlacklistedEvents(events).filter((event) => !getRawEventStore().isDeleted(event))),
-		[events],
-	)
-	return { auctions, isStreaming }
-}
-
-export const useAuctionSettlements = (auctionEventId: string, limit: number = 100, auctionCoordinates?: string) =>
-	useQuery({
-		...auctionSettlementsQueryOptions(auctionEventId, limit, auctionCoordinates),
-	})
-
-export const useAuctionPathReleases = (auctionEventId: string, limit: number = 200, auctionCoordinates?: string) =>
-	useQuery({
-		...auctionPathReleasesQueryOptions(auctionEventId, limit, auctionCoordinates),
-	})
-
-export const useAuctionVerdicts = (auctionEventId: string, limit: number = 500, auctionCoordinates?: string, validatorPubkeys?: string[]) =>
-	useQuery({
-		...auctionVerdictsQueryOptions(auctionEventId, limit, auctionCoordinates, validatorPubkeys),
-	})
 
 // ---------------------------------------------------------------------------
 // Auction Claim Order — Kind 16 order events linked to an auction via `a` tag

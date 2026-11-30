@@ -15,8 +15,6 @@ platform/web/routes/_admin-layout/admin/pages.$d.tsx|inline-component|1
 platform/web/routes/_admin-layout/admin/pages.tsx|inline-component|1
 platform/web/routes/_admin-layout/admin/relays.tsx|inline-component|1
 platform/web/routes/_admin-layout/admin/relays.tsx|primitive-import|4
-platform/web/routes/_admin-layout/admin/routes.$path.tsx|inline-component|1
-platform/web/routes/_admin-layout/admin/routes.tsx|inline-component|1
 platform/web/routes/_admin-layout/admin/team.tsx|inline-component|1
 platform/web/routes/_dashboard-layout/dashboard/account/nostr-address.tsx|inline-component|1
 platform/web/routes/_dashboard-layout/dashboard/account/nostr-address.tsx|primitive-import|5
