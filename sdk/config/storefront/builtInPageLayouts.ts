@@ -19,6 +19,7 @@ import {
  */
 export const BUILT_IN_PAGE_LAYOUTS = {
 	faqs: [{ type: 'FaqList', props: { id: 'built-in-faqs-faq-list' } }],
+	products: [{ type: 'ProductBrowser', props: { id: 'built-in-products-product-browser' } }],
 } as const satisfies Record<string, readonly StorefrontBlock[]>
 
 export type BuiltInLayoutName = keyof typeof BUILT_IN_PAGE_LAYOUTS

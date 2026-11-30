@@ -1,6 +1,12 @@
 import { getStorefrontPalette, getStorefrontTheme, storefrontThemeCssVars } from '@sdk/config/storefront/storefrontThemes'
 import { cn } from '@ui/utils/cn'
-import type { StorefrontBlock, StorefrontPage, StorefrontRootProps } from '@sdk/commerce/storefront/storefrontPage'
+import {
+	WHOLE_SCREEN_LABELS,
+	type StorefrontBlock,
+	type StorefrontPage,
+	type StorefrontRootProps,
+	type WholeScreenBlockType,
+} from '@sdk/commerce/storefront/storefrontPage'
 import type { ReactNode } from 'react'
 import { StorefrontProvider, useStorefrontContext } from './StorefrontContext'
 
@@ -66,7 +72,13 @@ import {
  * unfilled falls back to the props-only view in its "no data yet" state, so a
  * host that forgets one degrades visibly instead of throwing.
  */
-export interface StorefrontDataSlots {
+/**
+ * Whole-screen blocks (ADR-0062) carry no props the host needs: each slot
+ * renders the whole screen of the built-in page it comes from.
+ */
+export type StorefrontWholeScreenSlots = Partial<Record<WholeScreenBlockType, () => ReactNode>>
+
+export interface StorefrontDataSlots extends StorefrontWholeScreenSlots {
 	ProductGrid?: (props: ProductGridBlockProps) => ReactNode
 	FeaturedProduct?: (props: FeaturedProductBlockProps) => ReactNode
 	ProfileHeader?: (props: ProfileHeaderBlockProps) => ReactNode
@@ -81,8 +93,6 @@ export interface StorefrontDataSlots {
 	CategorySection?: (props: CategorySectionBlockProps) => ReactNode
 	AuctionBento?: (props: AuctionBentoBlockProps) => ReactNode
 	ClosingPicks?: (props: ClosingPicksBlockProps) => ReactNode
-	/** Whole-screen blocks (ADR-0062) carry no props the host needs; it renders the whole screen. */
-	FaqList?: () => ReactNode
 }
 
 /**
@@ -263,7 +273,8 @@ export function StorefrontBlockView({ block, slots }: { block: StorefrontBlock; 
 				/>
 			)
 		case 'FaqList':
-			return slots?.FaqList ? slots.FaqList() : <WholeScreenPlaceholder label="FAQ list" />
+		case 'ProductBrowser':
+			return <WholeScreenBlockView type={block.type} slots={slots} />
 		default: {
 			// Unreachable while the switch matches the union. The assignment
 			// makes that a compile-time guarantee; the `null` keeps a page that
@@ -275,11 +286,25 @@ export function StorefrontBlockView({ block, slots }: { block: StorefrontBlock; 
 	}
 }
 
-/** A whole-screen block whose host supplied no slot: say what goes here, never a blank gap. */
-function WholeScreenPlaceholder({ label }: { label: string }) {
+/**
+ * A whole-screen block (ADR-0062). In the editor the screen is shown but
+ * inert, so a click selects the block instead of following a link out of the
+ * editor. A host that supplied no slot gets a labelled placeholder, never a
+ * blank gap.
+ */
+function WholeScreenBlockView({ type, slots }: { type: WholeScreenBlockType; slots?: StorefrontDataSlots }) {
+	const { isEditing } = useStorefrontContext()
+	const render = slots?.[type]
+	if (!render) {
+		return (
+			<div className="mx-auto my-6 max-w-5xl rounded-lg border border-dashed border-border px-4 py-10 text-center text-muted-foreground text-sm">
+				{WHOLE_SCREEN_LABELS[type]}
+			</div>
+		)
+	}
 	return (
-		<div className="mx-auto my-6 max-w-5xl rounded-lg border border-dashed border-border px-4 py-10 text-center text-muted-foreground text-sm">
-			{label}
+		<div data-whole-screen={type} className={cn(isEditing && 'pointer-events-none select-none')} inert={isEditing || undefined}>
+			{render()}
 		</div>
 	)
 }

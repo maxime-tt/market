@@ -38,6 +38,7 @@ const PRODUCT_BLOCKS = new Set([
 	'CollectionRow',
 	'CategorySection',
 	'ClosingPicks',
+	'ProductBrowser',
 ])
 const AUCTION_BLOCKS = new Set(['AuctionList', 'CoverAuction', 'AuctionBento', 'Ticker'])
 
