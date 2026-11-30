@@ -92,6 +92,22 @@ interface Participant {
  * seller's camera and microphone are the whole auction stream, so there is no
  * layout to lose.
  */
+/**
+ * The seller's camera track, once the SFU will admit it exists.
+ *
+ * A client's `publish_track` resolves as soon as the track is published
+ * *locally*; the SFU registers it a moment later. Measured on this deployment
+ * that gap is about 200ms, so a single look straight after the client reports
+ * success loses the race and fails the whole start with
+ * `livekit-no-published-video-track` — intermittently, which is the worst way
+ * for it to fail. Poll briefly instead of looking once.
+ *
+ * The deadline is bounded: a seller who never publishes still gets the error,
+ * just after a short wait rather than instantly.
+ */
+const TRACK_WAIT_MS = 4_000
+const TRACK_POLL_MS = 150
+
 async function sellerTracks(config: LiveKitConfig, room: string): Promise<{ videoTrackId: string; audioTrackId?: string }> {
 	const token = await signLiveKitToken(config, {
 		identity: 'auction-egress',
@@ -99,22 +115,26 @@ async function sellerTracks(config: LiveKitConfig, room: string): Promise<{ vide
 		grant: { room, roomAdmin: true, roomRecord: true, canPublish: false, canSubscribe: false },
 		ttlSeconds: 120,
 	})
-	const response = await fetch(`${config.apiUrl.replace(/\/+$/, '')}/twirp/livekit.RoomService/ListParticipants`, {
-		method: 'POST',
-		headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-		body: JSON.stringify({ room }),
-	})
-	if (!response.ok) throw new Error(`livekit-list-participants: ${response.status} ${await response.text()}`)
-	const parsed = (await response.json()) as { participants?: Participant[] }
-	const participants = Array.isArray(parsed.participants) ? parsed.participants : []
-	for (const participant of participants) {
-		const tracks = Array.isArray(participant.tracks) ? participant.tracks : []
-		const video = tracks.find((track) => track.type === 'VIDEO')
-		if (!video) continue
-		const audio = tracks.find((track) => track.type === 'AUDIO')
-		return { videoTrackId: video.sid, audioTrackId: audio?.sid }
+	const deadline = Date.now() + TRACK_WAIT_MS
+	for (;;) {
+		const response = await fetch(`${config.apiUrl.replace(/\/+$/, '')}/twirp/livekit.RoomService/ListParticipants`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+			body: JSON.stringify({ room }),
+		})
+		if (!response.ok) throw new Error(`livekit-list-participants: ${response.status} ${await response.text()}`)
+		const parsed = (await response.json()) as { participants?: Participant[] }
+		const participants = Array.isArray(parsed.participants) ? parsed.participants : []
+		for (const participant of participants) {
+			const tracks = Array.isArray(participant.tracks) ? participant.tracks : []
+			const video = tracks.find((track) => track.type === 'VIDEO')
+			if (!video) continue
+			const audio = tracks.find((track) => track.type === 'AUDIO')
+			return { videoTrackId: video.sid, audioTrackId: audio?.sid }
+		}
+		if (Date.now() >= deadline) throw new Error('livekit-no-published-video-track')
+		await new Promise((resolve) => setTimeout(resolve, TRACK_POLL_MS))
 	}
-	throw new Error('livekit-no-published-video-track')
 }
 
 export function createLiveKitEgressClient(config: LiveKitConfig): LiveKitEgressClient {
