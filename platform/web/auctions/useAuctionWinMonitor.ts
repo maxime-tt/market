@@ -61,6 +61,13 @@ import {
 } from '@platform/web/auctions/auctionWinPromptState'
 
 const POLL_INTERVAL_MS = 20_000
+/**
+ * How long a lot whose verdict has been read is left out of the poll
+ * (ADR-0065). A verdicted lot is over: re-reading every one of them every 20 s
+ * was most of a signed-in bidder's background relay traffic. Its own verdict
+ * subscription still wakes it at once, and the poll re-reads it after this.
+ */
+const SETTLED_RECHECK_MS = 10 * 60_000
 /** A live event is followed up soon, but batched: several relays may emit the same event. */
 const CHECK_DEBOUNCE_MS = 750
 const BID_DISCOVERY_LIMIT = 500
@@ -96,8 +103,12 @@ async function readBidEvents(relays: readonly string[], pubkey: string, deadline
 async function discoverBidLots(pubkey: string): Promise<WatchableLot[]> {
 	// The app relay first; the wider query set only when it delivers no bids. A
 	// deployment whose arena data lives elsewhere still discovers.
-	const narrow = await readBidEvents(narrowRelays(), pubkey, NARROW_READ_DEADLINE_MS)
-	const events = narrow.length > 0 ? narrow : await readBidEvents([...webRelayPolicy('query')], pubkey, DISCOVERY_TIMEOUT_MS)
+	// With an instance relay the arena lives there alone (ADR-0065): public
+	// relays do not store arena kinds, so asking them on every poll is waste.
+	const narrowSet = narrowRelays()
+	const narrow = await readBidEvents(narrowSet, pubkey, NARROW_READ_DEADLINE_MS)
+	const events =
+		narrow.length > 0 || narrowSet.length > 0 ? narrow : await readBidEvents([...webRelayPolicy('query')], pubkey, DISCOVERY_TIMEOUT_MS)
 	const byCoordinate = new Map<string, WatchableLot>()
 	for (const event of events) {
 		const binding = arenaBidBinding(event)
@@ -144,7 +155,9 @@ async function readAuctionLot(lot: WatchableLot): Promise<ArenaAuctionView | nul
 	return readWatchedLotView(
 		{
 			narrow: (l) => readLotOverRelays(narrowRelays(), l, NARROW_READ_DEADLINE_MS),
-			wide: (l) => readLotOverRelays([...webRelayPolicy('query')], l, WIDE_READ_DEADLINE_MS),
+			// The query set only when there is no instance relay (ADR-0065).
+			wide: (l) =>
+				narrowRelays().length > 0 ? Promise.resolve(null) : readLotOverRelays([...webRelayPolicy('query')], l, WIDE_READ_DEADLINE_MS),
 		},
 		lot,
 	)
@@ -226,6 +239,14 @@ export function useAuctionWinMonitor() {
 		let pollInterval: ReturnType<typeof setInterval> | null = null
 		let checkTimer: ReturnType<typeof setTimeout> | null = null
 		const lotSubscriptions = new Map<string, Subscription>()
+		// Lots whose verdict was read, by root event id → when the poll may read them again.
+		const settledUntil = new Map<string, number>()
+		const readUnsettledLot = async (lot: WatchableLot): Promise<ArenaAuctionView | null> => {
+			if ((settledUntil.get(lot.rootEventId) ?? 0) > Date.now()) return null
+			const view = await readAuctionLot(lot)
+			if (view !== null && view.verdicts.length > 0) settledUntil.set(lot.rootEventId, Date.now() + SETTLED_RECHECK_MS)
+			return view
+		}
 		const channelSubscriptions: Array<{ unsubscribe(): void }> = []
 		let bidSubscription: Subscription | null = null
 
@@ -273,7 +294,15 @@ export function useAuctionWinMonitor() {
 				// A 1445 names its lot with the `auction` tag (never `a`); see `arenaLotFilters`.
 				const subscription = io.subscribe(watchedLotVerdictFilter(lot.coordinate))
 				track(subscription)
-				channelSubscriptions.push(subscription.events.subscribe({ next: () => scheduleCheck() }))
+				channelSubscriptions.push(
+					subscription.events.subscribe({
+						next: () => {
+							// A new verdict for this lot: read it on the next check, settled or not.
+							settledUntil.delete(lot.rootEventId)
+							scheduleCheck()
+						},
+					}),
+				)
 				lotSubscriptions.set(lot.coordinate, subscription)
 			}
 		}
@@ -303,7 +332,7 @@ export function useAuctionWinMonitor() {
 						syncLotSubscriptions(lots)
 						return lots
 					},
-					readAuctionLot,
+					readAuctionLot: readUnsettledLot,
 					...winQueuePorts(pubkey, () => cancelled),
 				}
 				await checkAuctionWins(pubkey, ports, announcedRoots.current)

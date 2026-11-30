@@ -44,6 +44,7 @@ import type { Event } from '@sdk/core/nostr-io'
 import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { ndkStore } from '@platform/web/ndk/ndkStore'
+import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import { authStore } from '@platform/web/auth/authStore'
 import { createWebArenaParamsRead, ARENA_PARAMS_REFRESH_MS } from '@platform/web/auctions/relay/arenaParamsRead'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
@@ -112,7 +113,7 @@ const EMPTY_READ: ArenaSurfacesReadState = {
  * keeps the read, which is the default-off guarantee.
  */
 export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState {
-	const { d, seller, refreshKey, enabled = true } = init
+	const { d, seller, refreshKey, enabled = true, live: liveWanted = true } = init
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_READ)
 
 	// The relay set is the app's own query relays, read **live** from `ndkStore`
@@ -121,7 +122,10 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 	// from re-rendering for a store change that did not move the list; `relaysKey`
 	// is what makes the effect re-subscribe when the set itself changes.
 	const explicitRelayUrls = useStore(ndkStore, (state) => state.explicitRelayUrls)
-	const relays = useMemo(() => [...explicitRelayUrls], [explicitRelayUrls])
+	// A named lot reads the instance relay alone when there is one (ADR-0065):
+	// the validators publish there and public relays do not store arena kinds.
+	// The whole-arena index (`d === null`) keeps the query set for discovery.
+	const relays = useMemo(() => (d === null ? [...explicitRelayUrls] : webArenaRelays()), [explicitRelayUrls, d])
 	const relaysKey = relays.join('|')
 
 	// What a previous read of this same lot already collected. A reopen — a
@@ -170,7 +174,7 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 			// admission reaches the page without a reload. The whole-arena read
 			// (`d === null`, the index) is deliberately left one-shot: it is the
 			// firehose, and a cycle cut at the read's deadline would never catch up.
-			live: d !== null && relays.length > 0,
+			live: liveWanted && d !== null && relays.length > 0,
 			accumulator,
 			onProgress: (progress) => {
 				if (!cancelled) setState(progress)
@@ -192,7 +196,7 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 		// itself changes; `refreshKey` is the deliberate reopen; the lot identity
 		// decides which filters are asked for; `enabled` is the index switch that
 		// turns the whole read off without a conditional hook call.
-	}, [enabled, relays, relaysKey, refreshKey, d, seller])
+	}, [enabled, liveWanted, relays, relaysKey, refreshKey, d, seller])
 
 	return state
 }
@@ -249,6 +253,13 @@ export interface ArenaLotReadInit {
 	seller: string | null
 	/** Bumped to reopen the read: a published bid, or the page's retry. */
 	refreshKey: number
+	/**
+	 * Whether a named lot's read stays subscribed. Default `true` (the lot
+	 * page). `false` reads it once to its caught-up marker — for a surface that
+	 * only shows a finished lot's title and image, such as the win prompt
+	 * (ADR-0065), so an ended lot is not re-read in a loop behind it.
+	 */
+	live?: boolean
 	/**
 	 * Whether to open the read at all. `false` dials nothing and leaves the state
 	 * at its empty (`loading`) value — for the index route when the lots index is

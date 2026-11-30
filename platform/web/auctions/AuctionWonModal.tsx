@@ -63,7 +63,7 @@ export function AuctionWonDialog({ win }: { win: AuctionWonPayload }) {
 	// lot's own address, so the title, image and seller come from the arena read
 	// and never from the retired pipeline. A read that has not delivered the lot
 	// simply shows the win without its display details.
-	const read = useArenaLotRead({ d: win.lotD, seller: win.lotSeller, refreshKey: 0 })
+	const read = useArenaLotRead({ d: win.lotD, seller: win.lotSeller, refreshKey: 0, live: false })
 	const lot = read.snapshot === null ? null : resolveArenaLot(read.snapshot, win.lotD, win.lotSeller)
 	const view = lot?.kind === 'found' ? lot.view : null
 	const title = view?.content.title ?? 'This auction'
