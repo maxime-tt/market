@@ -53,4 +53,16 @@ test.describe('built-in pages as layouts (ADR-0062)', () => {
 		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
 		await expect(page.getByTestId('storefront-wizard')).toHaveCount(0)
 	})
+
+	test('/community renders its default layout', async ({ merchantPage: page }) => {
+		await page.goto('/community')
+		await expect(page.getByTestId('built-in-layout-community')).toBeVisible({ timeout: 20_000 })
+	})
+
+	test('Edit on Community opens its real layout, not the template wizard', async ({ merchantPage: page }) => {
+		await page.goto('/admin/pages/community')
+		await expect(page.getByTestId('built-in-layout-notice')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-builder')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('storefront-wizard')).toHaveCount(0)
+	})
 })
