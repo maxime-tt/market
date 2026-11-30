@@ -19,6 +19,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { bech32 } from '@scure/base'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure'
 import { nip19 } from 'nostr-tools'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { setPluginAdded, isPluginAdded } from '@sdk/config/plugins'
 import { configKeys } from '@sdk/core/query/queryKeyFactory'
 import { verifyNostrEventSignature } from '@sdk/core/nostr/eventSignature'
@@ -257,6 +259,8 @@ export async function requestTipInvoice(input: TipInvoiceInput, fetchImpl: typeo
 export interface TipServerStatus {
 	onchain: boolean
 	network: string | null
+	/** Host that sees every tip address (the Esplora the server asks). */
+	lookups?: string | null
 }
 
 export function useTipServerStatus(enabled: boolean) {
@@ -272,14 +276,17 @@ export function useTipServerStatus(enabled: boolean) {
 	})
 }
 
-async function nip98(url: string, method: string): Promise<string> {
+/** NIP-98 header; with a body, its SHA-256 goes in `payload` so the server can bind it. */
+async function nip98(url: string, method: string, body?: string): Promise<string> {
+	const tags = [
+		['u', url],
+		['method', method],
+	]
+	if (body !== undefined) tags.push(['payload', bytesToHex(sha256(new TextEncoder().encode(body)))])
 	const event = await signNostrEvent({
 		kind: 27235,
 		created_at: Math.floor(Date.now() / 1000),
-		tags: [
-			['u', url],
-			['method', method],
-		],
+		tags,
 		content: '',
 	})
 	return `Nostr ${btoa(JSON.stringify(event))}`
@@ -293,13 +300,10 @@ export async function requestOnchainAddress(input: {
 }): Promise<{ address: string; uri: string; amount: number | null }> {
 	const url = new URL('/api/tip/onchain-address', window.location.origin).toString()
 	const headers: Record<string, string> = { 'content-type': 'application/json' }
+	const payload = JSON.stringify({ amount: input.amountSats ?? undefined, message: input.message, anon: input.anonymous })
 	// Signing names the tipper; an anonymous tip sends no signature at all.
-	if (!input.anonymous && input.signedIn) headers.authorization = await nip98(url, 'POST')
-	const response = await fetch(url, {
-		method: 'POST',
-		headers,
-		body: JSON.stringify({ amount: input.amountSats ?? undefined, message: input.message, anon: input.anonymous }),
-	})
+	if (!input.anonymous && input.signedIn) headers.authorization = await nip98(url, 'POST', payload)
+	const response = await fetch(url, { method: 'POST', headers, body: payload })
 	const body = (await response.json().catch(() => ({}))) as { address?: string; uri?: string; amount?: number | null; error?: string }
 	if (!response.ok || !body.address || !body.uri) {
 		const reason =
@@ -313,8 +317,16 @@ export async function requestOnchainAddress(input: {
 	return { address: body.address, uri: body.uri, amount: body.amount ?? null }
 }
 
-async function fetchOnchainRows(): Promise<OnchainTipRow[]> {
-	const response = await fetch('/api/tip/onchain')
+/**
+ * Paid onchain rows. Public readers get a message only once the owner has
+ * approved it; `review` signs the request (owner or tip key) to see held ones.
+ */
+async function fetchOnchainRows(review = false): Promise<OnchainTipRow[]> {
+	const url = new URL('/api/tip/onchain', window.location.origin).toString()
+	const headers: Record<string, string> = {}
+	if (review && getActiveSignerCapability()) headers.authorization = await nip98(url, 'GET').catch(() => '')
+	if (!headers.authorization) delete headers.authorization
+	const response = await fetch(url, { headers })
 	if (!response.ok) return []
 	const body = (await response.json()) as { rows?: OnchainTipRow[] }
 	return Array.isArray(body.rows) ? body.rows : []
@@ -332,14 +344,31 @@ export interface TipBook {
 
 const verify = (event: SignedEventLike) => verifyNostrEventSignature(event as unknown as Event)
 
-export async function fetchTipBook(tipPubkey: string, providerPubkey: string | null, ownerPk: string | null): Promise<TipBook> {
+/** Owner or tip key: show or hide one onchain tip's message on the server too. */
+export async function approveOnchainMessage(address: string, approve: boolean): Promise<void> {
+	const url = new URL('/api/tip/onchain-approve', window.location.origin).toString()
+	const payload = JSON.stringify({ address, approve })
+	const response = await fetch(url, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', authorization: await nip98(url, 'POST', payload) },
+		body: payload,
+	})
+	if (!response.ok) throw new Error('The server did not accept the approval')
+}
+
+export async function fetchTipBook(
+	tipPubkey: string,
+	providerPubkey: string | null,
+	ownerPk: string | null,
+	review = false,
+): Promise<TipBook> {
 	const trusted = trustedLedgerKeys(tipPubkey, ownerPk)
 	const read = getReadContext()
 	// fetch: bounded reads for one public page, refreshed on a timer; not a live subscription.
 	const [receipts, ledgerEvents, onchain] = await Promise.all([
 		providerPubkey ? read.fetch([tipReceiptsFilter(tipPubkey, providerPubkey)]) : Promise.resolve([]),
 		trusted.length ? read.fetch([tipLedgerFilter(trusted)]) : Promise.resolve([]),
-		fetchOnchainRows().catch(() => [] as OnchainTipRow[]),
+		fetchOnchainRows(review).catch(() => [] as OnchainTipRow[]),
 	])
 	const lightning = (receipts as SignedEventLike[])
 		.map((event) => parseTipReceipt(event, { tipPubkey, providerPubkey, verify }))
@@ -355,12 +384,13 @@ export async function fetchTipBook(tipPubkey: string, providerPubkey: string | n
 	}
 }
 
-export function useTipBook(tipPubkey: string | null, providerPubkey: string | null, ownerPk: string | null) {
+/** `review` (admin page): signs the onchain read once, and does not poll, so the signer is not asked every few seconds. */
+export function useTipBook(tipPubkey: string | null, providerPubkey: string | null, ownerPk: string | null, review = false) {
 	return useQuery({
-		queryKey: tipKeys.book(tipPubkey ?? '', providerPubkey ?? ''),
-		queryFn: () => fetchTipBook(tipPubkey!, providerPubkey, ownerPk),
+		queryKey: [...tipKeys.book(tipPubkey ?? '', providerPubkey ?? ''), review ? 'review' : 'public'],
+		queryFn: () => fetchTipBook(tipPubkey!, providerPubkey, ownerPk, review),
 		enabled: !!tipPubkey,
-		refetchInterval: POLL_MS,
+		refetchInterval: review ? false : POLL_MS,
 		staleTime: 5_000,
 	})
 }
@@ -385,6 +415,8 @@ export function useTipLedgerActions() {
 		},
 		/** `approve` true shows the message on the page; false hides it. */
 		setMessageShown: async (tipId: string, approve: boolean) => {
+			// Onchain messages live on the server, so it must know about the approval as well.
+			if (tipId.startsWith('onchain:')) await approveOnchainMessage(tipId.slice('onchain:'.length), approve)
 			await signAndPublish(buildHideTemplate(tipId, !approve))
 			await refresh()
 		},

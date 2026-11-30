@@ -61,6 +61,11 @@ NPC wallets, and it must not get in their way.
 - Before paying, the browser checks the invoice is for exactly the amount asked.
 - An onchain tip counts from its first confirmation; unconfirmed sats show as
   pending only.
+- NIP-57 limit: the Lightning provider holds the key that signs receipts, so a
+  dishonest or compromised provider could forge receipts for tips that were
+  never paid. Nothing on Nostr can rule that out; the page trusts the provider
+  the tip wallet's Lightning address names, and the owner should pick one they
+  trust (or run their own).
 
 ### Where the sats go
 
@@ -74,10 +79,12 @@ each spend has a page at `/tip/r/<id>` with its backers.
   `Fuelled-by: @name <npub…>`.
 - Every shipped spend goes into `FUELLED_BY.md`.
 - Backers with **10,000 sats or more lifetime** also get a one-line comment
-  beside the code: `// ⚡ Fuelled by @name — 4,200 sats · <site>/tip/r/<id>`.
+  beside the code: `// ⚡ Fuelled by @name (npub1abc…wxyz) — 4,200 sats · <site>/tip/r/<id>`.
+  The short npub is always there, since a handle alone can be claimed by anyone.
 - `scripts/tip-credits.ts` prints these and rewrites `FUELLED_BY.md`. It reads
   only; it never signs or publishes.
-- Names are `@handle` (NIP-05 local part, else profile name) or a short npub.
+- Names are `@handle` (the NIP-05 local part only when the NIP-05 verifies for
+  that key, else the profile name) or a short npub.
   Anonymous sats are counted but never named.
 
 ### Messages
@@ -86,13 +93,30 @@ Profile names show automatically. A tip's message stays off the page until the
 tip wallet or the owner approves it in `/admin/tip-jar`. Messages never go into
 code.
 
+- Lightning messages ride in the zap request, so they are public on Nostr
+  relays by nature; the tip box says so. The page still holds them.
+- Onchain messages live only on the server. `GET /api/tip/onchain` returns a
+  message only once it is approved (`POST /api/tip/onchain-approve`, owner or
+  tip key, NIP-98); a signed read by those keys sees held ones for review.
+
 ### Plugin gating and safety
 
 - The Tip Jar is the `plebeian.tip-jar` plugin in the Workshop (ADR-0060).
   `/api/tip/*` returns 404 and `/tip` says "closed" until it is added.
-- `/api/tip/onchain-address` is rate limited (20 per IP per hour) and keeps at
-  most 15 unpaid addresses; NIP-98 optionally names the tipper. Its store is
-  `data/tip-jar/onchain.json` (mode 600, git-ignored).
+- `/api/tip/onchain-address` is rate limited (20 per IP per hour; idle IPs are
+  forgotten and the table is capped) and keeps at most 15 unpaid addresses,
+  under a wallet's usual gap limit of 20. An unpaid address is re-issued only
+  once it is 7 days old and still empty; before that the server answers "try
+  later", so nobody can take over an address another tipper is looking at.
+- NIP-98 optionally names the tipper. Its `payload` tag must match the body's
+  SHA-256, so a captured header cannot be replayed with another body.
+- The store is `TIP_JAR_FILE` and must be an absolute path outside the release
+  folder, or onchain stays off: each deploy replaces the release folder, and a
+  store inside it would restart at index 0 and hand out old addresses again. On
+  the VPS: `/home/deployer/reckless-data/tip-jar/onchain.json` (mode 600).
+- Address lookups go to `TIP_JAR_ESPLORA_URL` (default mempool.space, which
+  then sees every tip address). A self-hosted Esplora or electrs is preferred;
+  the admin page names the host in use.
 - Everything fits the site's CSP: no inline scripts, no third-party scripts,
   fonts or trackers. LNURL, relays and Esplora are reached over https/wss.
 
@@ -109,5 +133,5 @@ code.
 - Trust rests on the Lightning provider's receipt key and the owner's ledger
   key. A dishonest provider could forge receipts; a dishonest owner could
   record false spends. Both are visible and attributable.
-- Onchain needs a server env change (`TIP_JAR_XPUB`, optional
+- Onchain needs a server env change (`TIP_JAR_XPUB`, `TIP_JAR_FILE`, optional
   `TIP_JAR_ESPLORA_URL`), which needs the operator's approval.

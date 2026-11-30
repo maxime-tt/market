@@ -7,30 +7,48 @@
  * zpub or xpub; never a private key, never on relays) and hands out the next
  * receive address. It remembers which address went to which tipper and
  * message in `TIP_JAR_FILE`, and reads what each address received from an
- * Esplora API (`TIP_JAR_ESPLORA_URL`, default mempool.space).
+ * Esplora API (`TIP_JAR_ESPLORA_URL`, default mempool.space; that host then
+ * sees every tip address, so a self-hosted Esplora or electrs is preferred).
+ *
+ * `TIP_JAR_FILE` must be an absolute path outside the release folder (on the
+ * VPS: /home/deployer/reckless-data/tip-jar/onchain.json). Without it the
+ * onchain rail stays off: a store inside the release would be wiped by every
+ * deploy, and addresses would be handed out again from index 0.
  *
  * Routes answer 404 unless the site has added the plugin in the Workshop.
  *
  * - `GET  /api/tip/status`          whether the onchain rail is set up.
  * - `POST /api/tip/onchain-address` a fresh address. An optional NIP-98
  *   signature names the tipper; without one, or with `anon`, nobody is named.
- * - `GET  /api/tip/onchain`         public rows: address, sats, tipper, message.
+ *   The body is bound to the signature by the NIP-98 `payload` tag.
+ * - `GET  /api/tip/onchain`         paid rows: address, sats, tipper, and the
+ *   message only once the owner has approved it. Signed by the owner or tip
+ *   key (NIP-98), every message is returned so it can be reviewed.
+ * - `POST /api/tip/onchain-approve` owner or tip key only: show or hide one
+ *   row's message (`{ address, approve }`), NIP-98 with `payload`.
  *
- * A wallet only looks 20 unused addresses ahead, so the server never keeps
- * more than `MAX_UNFUNDED` unpaid ones: past that it re-issues the oldest
- * unpaid address (checked empty first) instead of deriving a new one.
+ * A wallet only looks 20 unused addresses ahead (its gap limit), so the
+ * server never keeps more than `MAX_UNFUNDED` unpaid ones. Past that it
+ * re-issues the oldest unpaid address, but only one handed out more than
+ * `REISSUE_AFTER_S` ago and checked empty, so nobody can take over an
+ * address another tipper may still be looking at. Otherwise it answers 503.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, isAbsolute } from 'node:path'
 import { isPluginAdded } from '@sdk/config/plugins'
 import { parseTipWalletKey, tipAddressAt, type TipWalletKey } from '@sdk/core/tip/onchainAddress'
 import { cleanMessage, TIP_JAR_PLUGIN_ID, type OnchainTipRow } from '@sdk/core/tip/tipJar'
 import { getAppSettings } from '../runtime'
-import { verifyNip98 } from './nip98'
+import { verifyNip98, type Nip98Options } from './nip98'
 import type { BunRoutes } from './types'
 
 export const MAX_UNFUNDED = 15
+/** An unpaid address is only handed to someone else after a week. */
+export const REISSUE_AFTER_S = 7 * 24 * 3600
+/** Most IPs the rate limiter remembers at once. */
+const RATE_MAX_KEYS = 10_000
+const MAX_BODY_BYTES = 4_096
 const CACHE_MS = 60_000
 const MAX_AMOUNT_SATS = 100_000_000
 /** Per-IP address requests allowed each hour. */
@@ -43,6 +61,8 @@ export interface StoredAddress {
 	message: string
 	amount: number | null
 	requestedAt: number
+	/** The owner approved the message for the public page. */
+	approved?: boolean
 }
 
 export interface TipJarStore {
@@ -61,10 +81,28 @@ export type FundsReader = (address: string) => Promise<AddressFunds>
 export interface TipJarDeps {
 	isAdded?: () => boolean
 	xpub?: () => string | undefined
-	file?: () => string
+	/** Absolute store path, or null when not configured (onchain stays off). */
+	file?: () => string | null
 	funds?: FundsReader
 	now?: () => number
-	verify?: Parameters<typeof verifyNip98>[1]
+	verify?: Nip98Options['verify']
+	/** Keys allowed to review and approve messages: the owner and the tip key. */
+	admins?: () => string[]
+	/** Where address lookups go, shown to the owner. */
+	esploraHost?: () => string
+}
+
+const DEFAULT_ESPLORA = 'https://mempool.space/api'
+
+/** `TIP_JAR_FILE` when it is an absolute path, else null. */
+export function tipJarFileFromEnv(value = process.env.TIP_JAR_FILE): string | null {
+	const path = value?.trim()
+	if (!path) return null
+	if (!isAbsolute(path)) {
+		console.warn('tip-jar: TIP_JAR_FILE must be an absolute path outside the release folder; onchain tips stay off')
+		return null
+	}
+	return path
 }
 
 function readStore(file: string): TipJarStore {
@@ -87,7 +125,7 @@ function writeStore(file: string, store: TipJarStore): void {
 }
 
 /** Esplora: confirmed and mempool totals, and the first confirmed block time. */
-export function esploraFunds(base = process.env.TIP_JAR_ESPLORA_URL || 'https://mempool.space/api'): FundsReader {
+export function esploraFunds(base = process.env.TIP_JAR_ESPLORA_URL || DEFAULT_ESPLORA): FundsReader {
 	const root = base.replace(/\/+$/, '')
 	return async (address) => {
 		const signal = AbortSignal.timeout(8_000)
@@ -118,9 +156,25 @@ function clientIp(request: Request): string {
 export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 	const isAdded = deps.isAdded ?? (() => isPluginAdded(getAppSettings(), TIP_JAR_PLUGIN_ID))
 	const xpub = deps.xpub ?? (() => process.env.TIP_JAR_XPUB)
-	const file = deps.file ?? (() => process.env.TIP_JAR_FILE || './data/tip-jar/onchain.json')
+	const file = deps.file ?? (() => tipJarFileFromEnv())
 	const funds = deps.funds ?? esploraFunds()
 	const now = deps.now ?? (() => Date.now())
+	const admins =
+		deps.admins ??
+		(() => {
+			const settings = getAppSettings()
+			return [settings?.ownerPk, settings?.tipJar?.pubkey].filter((k): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k))
+		})
+	const esploraHost =
+		deps.esploraHost ??
+		(() => {
+			try {
+				return new URL(process.env.TIP_JAR_ESPLORA_URL || DEFAULT_ESPLORA).host
+			} catch {
+				return 'unknown'
+			}
+		})
+	const verifyOpts = (body?: string): Nip98Options => ({ verify: deps.verify, ...(body !== undefined ? { body } : {}) })
 
 	const cache = new Map<string, { at: number; value: AddressFunds }>()
 	const rate = new Map<string, number[]>()
@@ -160,33 +214,66 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 		}
 	}
 
+	let lastSweep = 0
 	const limited = (request: Request): boolean => {
 		const ip = clientIp(request)
 		const hourAgo = now() - 3_600_000
+		// Forget IPs with no hits in the last hour, at most once a minute.
+		if (now() - lastSweep > 60_000 || rate.size >= RATE_MAX_KEYS) {
+			lastSweep = now()
+			for (const [key, times] of rate) if (!times.some((t) => t > hourAgo)) rate.delete(key)
+			// Still full: drop the oldest entries (Map keeps insertion order).
+			while (rate.size >= RATE_MAX_KEYS) rate.delete(rate.keys().next().value as string)
+		}
 		const hits = (rate.get(ip) ?? []).filter((t) => t > hourAgo)
 		if (hits.length >= RATE_PER_HOUR) return true
 		hits.push(now())
+		rate.delete(ip)
 		rate.set(ip, hits)
 		return false
+	}
+
+	/** Who signed, when the caller is the owner or the tip key; else null. */
+	const adminOf = (request: Request, body?: string): string | null => {
+		if (!request.headers.get('authorization')) return null
+		const auth = verifyNip98(request, verifyOpts(body))
+		return auth.ok && admins().includes(auth.pubkey) ? auth.pubkey : null
+	}
+
+	const readBody = async (request: Request): Promise<string> => {
+		const text = await request.text()
+		if (text.length > MAX_BODY_BYTES) throw new Error('too-large')
+		return text
 	}
 
 	return {
 		'/api/tip/status': {
 			GET: () => {
 				if (!isAdded()) return json({ error: 'plugin-not-added' }, 404)
-				const w = wallet()
-				return json({ onchain: !!w, network: w ? (w.hrp === 'bc' ? 'mainnet' : 'testnet') : null })
+				const w = file() ? wallet() : null
+				return json({
+					onchain: !!w,
+					network: w ? (w.hrp === 'bc' ? 'mainnet' : 'testnet') : null,
+					lookups: w ? esploraHost() : null,
+				})
 			},
 		},
 		'/api/tip/onchain-address': {
 			POST: async (request) => {
 				if (!isAdded()) return json({ error: 'plugin-not-added' }, 404)
-				const w = wallet()
-				if (!w) return json({ error: 'onchain-not-set-up' }, 503)
+				const path = file()
+				const w = path ? wallet() : null
+				if (!path || !w) return json({ error: 'onchain-not-set-up' }, 503)
 				if (limited(request)) return json({ error: 'slow-down' }, 429)
+				let raw: string
+				try {
+					raw = await readBody(request)
+				} catch {
+					return json({ error: 'too-large' }, 413)
+				}
 				let body: { amount?: unknown; message?: unknown; anon?: unknown }
 				try {
-					body = (await request.clone().json()) as typeof body
+					body = (JSON.parse(raw) ?? {}) as typeof body
 				} catch {
 					body = {}
 				}
@@ -196,12 +283,11 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 						: null
 				const message = typeof body.message === 'string' ? cleanMessage(body.message) : ''
 				const anonymous = body.anon === true
-				const auth = anonymous || !request.headers.get('authorization') ? null : verifyNip98(request, deps.verify)
+				const auth = anonymous || !request.headers.get('authorization') ? null : verifyNip98(request, verifyOpts(raw))
 				if (auth && !auth.ok) return json({ error: auth.reason }, 401)
 				const tipper = auth?.ok ? auth.pubkey : null
 
 				return serial(async () => {
-					const path = file()
 					const store = readStore(path)
 					const stamp = Math.floor(now() / 1000)
 					const unfunded: StoredAddress[] = []
@@ -211,8 +297,9 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 					}
 					let row: StoredAddress | null = null
 					if (unfunded.length >= MAX_UNFUNDED) {
-						// Re-issue the oldest unpaid address, but only after a fresh look says it is still empty.
-						for (const candidate of [...unfunded].sort((a, b) => a.requestedAt - b.requestedAt)) {
+						// Re-issue the oldest unpaid address, only once it is a week old and a fresh look says it is still empty.
+						const stale = unfunded.filter((a) => stamp - a.requestedAt >= REISSUE_AFTER_S)
+						for (const candidate of stale.sort((a, b) => a.requestedAt - b.requestedAt)) {
 							const f = await fundsOf(candidate.address, true)
 							if (f && f.sats === 0 && f.pendingSats === 0) {
 								row = candidate
@@ -220,7 +307,7 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 							}
 						}
 						if (!row) return json({ error: 'try-later' }, 503)
-						Object.assign(row, { tipper, message, amount, requestedAt: stamp })
+						Object.assign(row, { tipper, message, amount, requestedAt: stamp, approved: false })
 					} else {
 						const index = store.nextIndex
 						row = { index, address: tipAddressAt(w, index), tipper, message, amount, requestedAt: stamp }
@@ -235,9 +322,13 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 			},
 		},
 		'/api/tip/onchain': {
-			GET: async () => {
+			GET: async (request) => {
 				if (!isAdded()) return json({ error: 'plugin-not-added' }, 404)
-				const store = readStore(file())
+				const path = file()
+				if (!path) return json({ rows: [] })
+				// The owner or tip key sees held messages so it can review them; everyone else only approved ones.
+				const reviewer = adminOf(request)
+				const store = readStore(path)
 				const rows: OnchainTipRow[] = []
 				for (const row of store.addresses) {
 					const f = await fundsOf(row.address)
@@ -247,12 +338,43 @@ export function buildTipJarRoutes(deps: TipJarDeps = {}): BunRoutes {
 						sats: f.sats,
 						pendingSats: f.pendingSats,
 						tipper: row.tipper,
-						message: row.message,
+						message: reviewer || row.approved ? row.message : '',
+						messageHeld: !!row.message && !row.approved,
 						requestedAt: row.requestedAt,
 						confirmedAt: f.confirmedAt,
 					})
 				}
 				return json({ rows })
+			},
+		},
+		'/api/tip/onchain-approve': {
+			POST: async (request) => {
+				if (!isAdded()) return json({ error: 'plugin-not-added' }, 404)
+				const path = file()
+				if (!path) return json({ error: 'onchain-not-set-up' }, 503)
+				let raw: string
+				try {
+					raw = await readBody(request)
+				} catch {
+					return json({ error: 'too-large' }, 413)
+				}
+				if (!adminOf(request, raw)) return json({ error: 'forbidden' }, 403)
+				let body: { address?: unknown; approve?: unknown }
+				try {
+					body = (JSON.parse(raw) ?? {}) as typeof body
+				} catch {
+					return json({ error: 'bad-body' }, 400)
+				}
+				if (typeof body.address !== 'string' || typeof body.approve !== 'boolean') return json({ error: 'bad-body' }, 400)
+				const { address, approve } = body as { address: string; approve: boolean }
+				return serial(async () => {
+					const store = readStore(path)
+					const row = store.addresses.find((a) => a.address === address)
+					if (!row) return json({ error: 'not-found' }, 404)
+					row.approved = approve
+					writeStore(path, store)
+					return json({ address, approved: approve })
+				})
 			},
 		},
 	}

@@ -110,11 +110,17 @@ const receiptHref = (pk: string) => `/tip/${npubOf(pk)}`
 const spendHref = (id: string) => `/tip/r/${id}`
 
 /** Everything every tip page derives from the book. */
-function useTipModel() {
+function useTipModel(review = false) {
 	const cfg = useTipJarConfig()
 	const wallet = useTipWallet(cfg.tipPubkey)
 	const server = useTipServerStatus(cfg.pluginAdded)
-	const book = useTipBook(cfg.pluginAdded ? cfg.tipPubkey : null, wallet.info?.nostrPubkey ?? null, cfg.ownerPk)
+	// review: the owner or tip key reads held onchain messages so it can approve them.
+	const book = useTipBook(
+		cfg.pluginAdded ? cfg.tipPubkey : null,
+		wallet.info?.nostrPubkey ?? null,
+		cfg.ownerPk,
+		review && !!server.data?.onchain,
+	)
 	const tips = useMemo(() => book.data?.tips ?? [], [book.data])
 	const ledger = book.data?.ledger
 	const derived = useMemo(() => {
@@ -399,11 +405,12 @@ const EMPTY_FORM: SpendFormValues = { id: null, title: '', sats: '', pr: '', sta
 
 export function TipAdminHost() {
 	useDashboardTitle('Tip Jar')
-	const m = useTipModel()
-	const { data: config } = useConfigQuery()
-	const { amIAdmin, amIOwner, isLoading: roleLoading } = useUserRole(config?.appPublicKey)
 	const { user } = useStore(authStore)
 	const myPk = user?.pubkey ?? null
+	const tipCfg = useTipJarConfig()
+	const m = useTipModel(!!myPk && (myPk === tipCfg.tipPubkey || myPk === tipCfg.ownerPk))
+	const { data: config } = useConfigQuery()
+	const { amIAdmin, amIOwner, isLoading: roleLoading } = useUserRole(config?.appPublicKey)
 	const saveWallet = useSaveTipWallet()
 	const actions = useTipLedgerActions()
 
@@ -485,6 +492,7 @@ export function TipAdminHost() {
 				provider: m.wallet.info?.nostrPubkey ? shortNpub(m.wallet.info.nostrPubkey) : null,
 				onchain: m.server.isLoading ? 'checking' : m.server.data?.onchain ? 'on' : 'off',
 				network: m.server.data?.network ?? null,
+				lookups: m.server.data?.lookups ?? null,
 			}}
 			pluginAdded={m.cfg.pluginAdded}
 			stats={m.stats}

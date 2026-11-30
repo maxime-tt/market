@@ -254,6 +254,11 @@ export function TipBox(props: TipBoxProps) {
 							value={props.message}
 							onChange={(e) => props.onMessage(e.target.value)}
 						/>
+						{rail === 'lightning' && props.message.trim() && (
+							<p className="fine" style={{ textAlign: 'left', margin: 0 }}>
+								Messages on Lightning tips are public on Nostr. This page shows them once approved.
+							</p>
+						)}
 						<label className="chk">
 							<input type="checkbox" checked={props.credit} disabled={!props.me} onChange={(e) => props.onCredit(e.target.checked)} />
 							Put my name in the code
@@ -1019,6 +1024,8 @@ export interface TipAdminViewProps {
 		provider: string | null
 		onchain: 'on' | 'off' | 'checking'
 		network: string | null
+		/** Host the server asks about tip addresses. */
+		lookups?: string | null
 	}
 	pluginAdded: boolean
 	stats: TipStats
@@ -1120,7 +1127,14 @@ export function TipAdminView(p: TipAdminViewProps) {
 							</div>
 							{p.wallet.onchain === 'off' && (
 								<p className="fine" style={{ textAlign: 'left', margin: 0 }}>
-									Onchain needs your server operator to set <span className="mono">TIP_JAR_XPUB</span> (a zpub, never a private key).
+									Onchain needs your server operator to set <span className="mono">TIP_JAR_XPUB</span> (a zpub, never a private key) and{' '}
+									<span className="mono">TIP_JAR_FILE</span> (an absolute path outside the release folder).
+								</p>
+							)}
+							{p.wallet.onchain === 'on' && p.wallet.lookups && (
+								<p className="fine" style={{ textAlign: 'left', margin: 0 }}>
+									Address lookups go to <span className="mono">{p.wallet.lookups}</span>, which sees every tip address. Set{' '}
+									<span className="mono">TIP_JAR_ESPLORA_URL</span> to your own Esplora to keep them private.
 								</p>
 							)}
 						</div>

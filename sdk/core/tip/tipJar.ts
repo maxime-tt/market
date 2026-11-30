@@ -263,7 +263,10 @@ export interface OnchainTipRow {
 	/** Sats seen in the mempool, not yet confirmed. */
 	pendingSats: number
 	tipper: string | null
+	/** Empty until the owner approves it, unless the reader is the owner. */
 	message: string
+	/** A message exists and is waiting for the owner's approval. */
+	messageHeld?: boolean
 	requestedAt: number
 	confirmedAt: number | null
 }
@@ -687,7 +690,8 @@ export function spendCredits(
 	const funded = spend.sats - spend.unfunded
 	const where = siteUrl ? ` · ${siteUrl.replace(/\/+$/, '')}/tip/r/${spend.id}` : ''
 	const comment = inComment.length
-		? `⚡ Fuelled by ${inComment.map((b) => handleOf(b.tipper)).join(', ')} — ${funded.toLocaleString('en-GB')} sats${where}`
+		? // The short npub sits next to each handle: a handle alone could be claimed by anyone.
+			`⚡ Fuelled by ${inComment.map((b) => `${handleOf(b.tipper)} (${shortNpub(b.tipper)})`).join(', ')} — ${funded.toLocaleString('en-GB')} sats${where}`
 		: null
 	return { trailers, comment, backers }
 }

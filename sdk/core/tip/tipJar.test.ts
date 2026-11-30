@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure'
 import {
+	shortNpub,
 	allocate,
 	awaitingApproval,
 	heldMessages,
@@ -261,7 +262,7 @@ describe('credits', () => {
 			expect.stringMatching(/^Fuelled-by: @alice <npub1/),
 			expect.stringMatching(/^Fuelled-by: @bob <npub1/),
 		])
-		expect(credits.comment).toBe('⚡ Fuelled by @alice — 11,000 sats · https://shop.example/tip/r/feature')
+		expect(credits.comment).toBe(`⚡ Fuelled by @alice (${shortNpub(alicePk)}) — 11,000 sats · https://shop.example/tip/r/feature`)
 		const md = fuelledByMarkdown(allocation, (pk) => (pk === alicePk ? '@alice' : '@bob'))
 		expect(md).toContain('| @alice, @bob, anon |')
 	})

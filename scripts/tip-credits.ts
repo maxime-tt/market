@@ -12,6 +12,7 @@
  * FUELLED_BY.md in the current directory. It never publishes and never signs.
  */
 import { SimplePool } from 'nostr-tools/pool'
+import * as nip05 from 'nostr-tools/nip05'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import {
 	allocate,
@@ -82,19 +83,29 @@ try {
 	const ledger = readLedger((ledgerEvents as SignedEventLike[]).filter(verify), trusted)
 	const allocation = allocate(tips, ledger.spends)
 
-	// Handles: NIP-05 local part, else profile name, else a short npub.
+	// Handles: a NIP-05 local part only when the NIP-05 checks out for that key,
+	// else the profile name, else a short npub. These end up in code and commits.
 	const people = [...new Set(tips.map((t) => t.tipper).filter((p): p is string => !!p))]
 	const profiles = people.length ? await pool.querySync(relays, { kinds: [0], authors: people }) : []
-	const handles = new Map<string, string>()
+	const latest = new Map<string, { nip05?: string; name?: string }>()
 	for (const event of profiles.sort((a, b) => a.created_at - b.created_at)) {
 		try {
-			const p = JSON.parse(event.content) as { nip05?: string; name?: string }
-			const local = p.nip05?.split('@')[0]
-			const name = local && local !== '_' ? local : p.name?.replace(/\s+/g, '')
-			if (name && /^[\p{L}\p{N}._-]{1,40}$/u.test(name)) handles.set(event.pubkey, `@${name}`)
+			latest.set(event.pubkey, JSON.parse(event.content) as { nip05?: string; name?: string })
 		} catch {
 			// unreadable profile: keep the npub
 		}
+	}
+	const handles = new Map<string, string>()
+	const safe = (name: string | undefined) => (name && /^[\p{L}\p{N}._-]{1,40}$/u.test(name) ? name : null)
+	for (const [pubkey, p] of latest) {
+		let name: string | null = null
+		const local = p.nip05?.split('@')[0]
+		if (p.nip05 && local && local !== '_' && safe(local)) {
+			const verified = await nip05.queryProfile(p.nip05).catch(() => null)
+			if (verified?.pubkey === pubkey) name = local
+		}
+		name ??= safe(p.name?.replace(/\s+/g, ''))
+		if (name) handles.set(pubkey, `@${name}`)
 	}
 	const handleOf = (pk: string) => handles.get(pk) ?? shortNpub(pk)
 
