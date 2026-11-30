@@ -40,7 +40,7 @@ const PRODUCT_BLOCKS = new Set([
 	'ClosingPicks',
 	'ProductBrowser',
 ])
-const AUCTION_BLOCKS = new Set(['AuctionList', 'CoverAuction', 'AuctionBento', 'Ticker'])
+const AUCTION_BLOCKS = new Set(['AuctionList', 'CoverAuction', 'AuctionBento', 'Ticker', 'AuctionBoard'])
 
 /** A site path for `href`, or null when it leaves the site (or is not a link). */
 export function sitePathOf(href: string, siteOrigin?: string): string | null {

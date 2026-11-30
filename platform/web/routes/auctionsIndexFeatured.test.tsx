@@ -72,9 +72,7 @@ mock.module('@platform/web/auctions/relay/ArenaAuctionsListHost', () => ({
 // Imported after the mocks.
 let AuctionsRoute: () => ReactNode
 beforeEach(async () => {
-	;({ Route: { options: { component: AuctionsRoute } } } = (await import('./auctions.index')) as unknown as {
-		Route: { options: { component: () => ReactNode } }
-	})
+	;({ AuctionsIndexScreen: AuctionsRoute } = await import('@platform/web/auctions/AuctionsIndexScreen'))
 	routeReadInits.length = 0
 	renderedFeatured.length = 0
 	state.indexEnabled = false

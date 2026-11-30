@@ -650,6 +650,7 @@ export const storefrontCmsConfig: Config = {
 		// settings yet; the block shows what the built-in page shows.
 		FaqList: { label: 'FAQ list', fields: {}, defaultProps: {}, render: renderBlock('FaqList') },
 		ProductBrowser: { label: 'Product browser', fields: {}, defaultProps: {}, render: renderBlock('ProductBrowser') },
+		AuctionBoard: { label: 'All auctions', fields: {}, defaultProps: {}, render: renderBlock('AuctionBoard') },
 
 		// Magazine home blocks (ADR-0028). Titles keep *one word* in asterisks
 		// for the italic accent; the title field sets it ("Colour one word").
