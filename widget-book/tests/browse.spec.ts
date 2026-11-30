@@ -103,8 +103,8 @@ test.describe('browse library', () => {
 		await expect(rowsEntry.getByTestId('widget-category-row-Health & Beauty')).toBeVisible()
 		// the header states the loaded count, never a market total
 		await expect(rowsEntry.getByTestId('widget-category-row-Bitcoin')).toContainText('4 loaded')
-		// the row's cards are the frame's treatment: no top rule
-		await expect(rowsEntry.locator('[data-testid^="widget-product-card-price-"]').first()).toBeVisible()
+		// the row's cards are the one product card
+		await expect(rowsEntry.locator('[data-slot="product-card"]').first()).toBeVisible()
 
 		// the section's own read states
 		await expect(page.getByTestId('widget-category-rows-failed').getByTestId('widget-category-rows-error')).toContainText(
@@ -124,12 +124,13 @@ test.describe('browse library', () => {
 		await expect(entry.getByTestId('widget-app-bar-nav-community')).not.toHaveAttribute('aria-current', 'page')
 	})
 
-	test('the row card treatment renders without a top rule', async ({ page }) => {
+	test('the row card renders as the zine tile', async ({ page }) => {
 		await page.goto('/?library=browse')
 		const card = page.getByTestId('widget-product-card-row-card')
 		await expect(card).toBeVisible()
+		await expect(card).toHaveClass(/zn-pc/)
 		await expect(card).not.toHaveClass(/border-border-strong/)
-		await expect(card.locator('[data-testid^="widget-product-art-"]')).toHaveClass(/aspect-\[16\/9\]/)
+		await expect(card.locator('[data-testid^="widget-product-art-"]')).toHaveClass(/aspect-\[3\/2\]/)
 	})
 
 	test('skeleton-grid entries', async ({ page }) => {
@@ -156,17 +157,10 @@ test.describe('browse library', () => {
 
 	test('seller profile entries', async ({ page }) => {
 		await page.goto('/?library=browse')
-		await expect(page.getByTestId('widget-product-card-with-category')).toBeVisible()
 		await expect(page.getByTestId('widget-seller-profile-header-default')).toBeVisible()
 		await expect(page.getByTestId('widget-seller-profile-header-minimal')).toBeVisible()
 		await expect(page.getByTestId('widget-seller-profile-view-default')).toBeVisible()
 		await expect(page.getByTestId('widget-seller-profile-view-loading')).toBeVisible()
 		await expect(page.getByTestId('widget-seller-profile-view-empty')).toBeVisible()
-	})
-
-	test('selected product card entry', async ({ page }) => {
-		await page.goto('/?library=browse')
-		await expect(page.getByTestId('widget-product-card-selected')).toBeVisible()
-		await expect(page.getByTestId('widget-product-card-selected').locator('[data-slot="card-open-note"]')).toHaveText(/·\s*open/)
 	})
 })

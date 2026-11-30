@@ -80,7 +80,8 @@ import {
 	useProfileNames,
 } from '@platform/web/profiles/profileQuery'
 import { useSelectedPriceLabel } from '@platform/web/products/PriceDisplayHost'
-import { Nip05BadgeHost } from '@platform/web/profiles/userCardHosts'
+import { ProductCardIdentityHost } from '@platform/web/products/ProductCardIdentityHost'
+import { ProductCardPriceHost } from '@platform/web/products/ProductCardPriceHost'
 import { AddToListMenuItem } from '@platform/web/lists/AddToListMenuItem'
 import { productAddress } from '@sdk/commerce/products/productUrls'
 import { copyToClipboard } from '@platform/web/utils/clipboard'
@@ -229,10 +230,6 @@ interface BrowseResultCardProps {
  * maps over its products — a hook cannot be called inside that `map`.
  */
 function BrowseResultCard({ product, menuOpen, href, sellerHref, onSelect, onThreeDots, onCopyLink }: BrowseResultCardProps) {
-	const { data: profileData } = useProfile(product.pubkey)
-	const sellerName = getNormalizedProfileDisplayName(profileData?.profile) ?? undefined
-	const sellerPicture = getNormalizedProfilePicture(profileData?.profile) || undefined
-	const price = useSelectedPriceLabel(product.price, product.currency)
 	// The `id !== eventId` test means the listing carries a real `d` tag; an
 	// id-fallback product has no address to add to a list.
 	const addToListSlot =
@@ -242,28 +239,12 @@ function BrowseResultCard({ product, menuOpen, href, sellerHref, onSelect, onThr
 		<ProductCard
 			id={product.id}
 			title={product.title}
-			seller={product.pubkey.slice(0, 8)}
-			sellerPubkey={product.pubkey}
-			sellerName={sellerName}
-			sellerPicture={sellerPicture}
-			nip05Badge={<Nip05BadgeHost pubkey={product.pubkey} showAddress={false} size="sm" />}
-			addToListSlot={addToListSlot}
 			href={href}
-			sellerHref={sellerHref}
 			image={product.image}
-			price={product.price}
-			priceCurrency={product.currency}
-			priceLabel={price?.label}
-			priceUnit={price?.unit}
-			priceMin={product.priceMin}
-			priceMax={product.priceMax}
-			variantLabel={product.variantLabel}
-			variantCount={product.variantCount}
-			availableVariantCount={product.availableVariantCount}
-			specKeys={product.specKeys}
-			familyRole={product.familyRole}
-			stockNote={typeof product.stock === 'string' ? product.stock : undefined}
 			material={materialForPubkey(product.pubkey)}
+			identity={<ProductCardIdentityHost pubkey={product.pubkey} sellerHref={sellerHref} />}
+			price={<ProductCardPriceHost priceValue={product.price} originalCurrency={product.currency} />}
+			addToListSlot={addToListSlot}
 			menuOpen={menuOpen}
 			onSelect={onSelect}
 			onThreeDots={onThreeDots}

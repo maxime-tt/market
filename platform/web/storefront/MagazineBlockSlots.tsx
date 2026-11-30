@@ -44,6 +44,8 @@ import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useFeaturedCollections, useFeaturedProducts } from '@platform/web/featured/featuredQueries'
 import { newestProductsQueryOptions, productsByTagsQueryOptions } from '@platform/web/products/productQuery'
 import { ProductCardHost } from '@platform/web/products/ProductCardHost'
+import { ProductCardIdentityHost } from '@platform/web/products/ProductCardIdentityHost'
+import { ProductCardPriceHost } from '@platform/web/products/ProductCardPriceHost'
 import { useNearViewport } from '@platform/web/storefront/useNearViewport'
 import { PriceDisplayHost } from '@platform/web/products/PriceDisplayHost'
 import { collectionsQueryOptions } from '@platform/web/collections/collectionQuery'
@@ -382,10 +384,20 @@ export function CategorySectionSlot(props: CategorySectionBlockProps) {
 				products={props.style === 'bento' ? null : shown.map((event) => <ProductCardHost key={event.id} product={event} />)}
 				items={
 					props.style === 'bento'
-						? shown.map((event) => ({
-								...toMagazineProduct(event),
-								seller: <ProfileNameHost pubkey={event.pubkey} disableLink truncate />,
-							}))
+						? shown.map((event) => {
+								const price = getProductPrice(event)
+								const amount = price ? Number.parseFloat(price[1]) : Number.NaN
+								return {
+									...toMagazineProduct(event),
+									seller: <ProductCardIdentityHost pubkey={event.pubkey} />,
+									price: (
+										<ProductCardPriceHost
+											priceValue={Number.isFinite(amount) ? amount : undefined}
+											originalCurrency={price?.[2] || 'SATS'}
+										/>
+									),
+								}
+							})
 						: null
 				}
 				isLoading={products.length === 0 && (read.isLoading || !near)}

@@ -199,7 +199,7 @@ async function mountHost(): Promise<void> {
 
 /** A plain left click on the card's title anchor — the activation `ProductCard` routes through `onSelect`. */
 async function clickCard(id: string, init: MouseEventInit = {}): Promise<Event> {
-	const anchor = container?.querySelector(`[data-testid="widget-product-card-title-${id}"] a`)
+	const anchor = container?.querySelector(`[data-testid="widget-product-card-${id}"] .zn-t a`)
 	if (!anchor) throw new Error(`no title anchor rendered for card ${id}`)
 	const event = new win.MouseEvent('click', { bubbles: true, cancelable: true, ...init })
 	await act(async () => {

@@ -13,8 +13,8 @@ test('renders the products library', async ({ page }) => {
 	await expect(page.getByTestId('library-products')).toBeVisible()
 
 	for (const widget of [
-		'ProductCardView',
-		'ProductCardViewInCart',
+		'ProductCard',
+		'ProductCardWithMenu',
 		'ProductDisplayView',
 		'ProductDisplayViewLoading',
 		'ProductFilters',
@@ -43,19 +43,20 @@ test('renders the products library', async ({ page }) => {
 	}
 })
 
-test('renders the product card with stock and cart affordances', async ({ page }) => {
+test('renders the one product card with its identity and price line', async ({ page }) => {
 	await page.goto('/?library=products')
 
-	const card = page.getByTestId('widget-ProductCardView')
+	const card = page.getByTestId('widget-ProductCard')
 	await expect(card).toContainText('Antminer S21')
-	await expect(card).toContainText('2100 SATS')
-	await expect(card).toContainText('12 in stock')
-	await expect(card.getByRole('button', { name: 'Add to Cart' })).toBeVisible()
+	await expect(card).toContainText('2,100')
+	await expect(card).toContainText('sats')
+	await expect(card.locator('[data-slot="card-identity"]')).toBeVisible()
 	await expect(card.locator('img[alt="Antminer S21"]')).toBeVisible()
 
-	const inCart = page.getByTestId('widget-ProductCardViewInCart')
-	await expect(inCart).toContainText('2')
-	await expect(inCart.getByRole('button', { name: 'Add', exact: true })).toBeVisible()
+	const withMenu = page.getByTestId('widget-ProductCardWithMenu')
+	await expect(withMenu.getByTestId('widget-product-context-menu')).toBeVisible()
+	await expect(withMenu.getByTestId('widget-product-card-add-to-list')).toBeVisible()
+	await expect(withMenu.getByTestId('widget-context-menu-copy-link')).toBeVisible()
 })
 
 test('renders the display row states including loading', async ({ page }) => {

@@ -229,7 +229,7 @@ describe('BrowseIndexHost product links', () => {
 		const expected = browseProductHref(CERAMIC_BALL)
 		expect(expected).toMatch(/^\/products\/pottery\/handcrafted-ceramic-ball-[0-9a-z]{8}$/)
 
-		const anchor = markup.slice(markup.indexOf('data-testid="widget-product-card-title-ceramic-ball"'))
+		const anchor = markup.slice(markup.indexOf('data-testid="widget-product-card-ceramic-ball"'))
 		expect(anchor).toContain(`href="${expected}"`)
 		// The old deep link is gone from every surface.
 		expect(markup).not.toContain('?p=')
@@ -307,11 +307,12 @@ describe('BrowseIndexHost idle index', () => {
 		expect(markup).toContain('data-testid="widget-category-row-Art"')
 		expect(markup).toContain('data-testid="widget-category-row-see-all-Bitcoin"')
 
-		// the row cards are the frame's row presentation: no top rule
+		// the row cards are the one product card — the zine tile
 		const cardStart = markup.indexOf('data-testid="widget-product-card-ceramic-ball"')
+		expect(cardStart).toBeGreaterThan(-1)
 		const cardMarkup = markup.slice(cardStart, cardStart + 700)
-		expect(cardMarkup).toContain('pt-4')
-		expect(cardMarkup).not.toContain('border-t border-border-strong')
+		expect(cardMarkup).toContain('class="zn-pc"')
+		expect(cardMarkup).toContain('zn-ph')
 
 		// the wall strips are the feed's own listings
 		expect(markup).toContain('Handcrafted Ceramic Ball')
@@ -564,9 +565,9 @@ describe('BrowseIndexHost seller identity', () => {
 
 	test('falls back to the pubkey prefix and the tinted disc when no profile resolves', () => {
 		const markup = renderHost()
-		expect(markup).toContain('aaaaaaaa')
-		expect(markup).toContain('data-slot="seller-avatar"')
-		expect(markup).toContain('avatar-tint-')
+		expect(markup).toContain('data-slot="card-identity"')
+		expect(markup).toContain('npub1')
+		expect(markup).toContain('zn-id-d')
 	})
 })
 
@@ -855,7 +856,7 @@ describe('BrowseIndexHost card identity', () => {
 
 	test('opening one card’s menu leaves the other card’s menu closed', async () => {
 		const dom = await mountResults([SHARED_A, SHARED_B])
-		const triggers = Array.from(dom.querySelectorAll<HTMLElement>(`[data-testid="widget-product-card-menu-${SHARED_ID}"]`))
+		const triggers = Array.from(dom.querySelectorAll<HTMLElement>('[data-slot="tool-three-dots"]'))
 		expect(triggers.length).toBe(2)
 		const openTriggers = () => triggers.filter((el) => el.getAttribute('aria-expanded') === 'true')
 		expect(openTriggers().length).toBe(0)

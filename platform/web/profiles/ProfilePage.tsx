@@ -41,6 +41,8 @@ import { ShareProfileDialog } from '@platform/web/profiles/ShareProfileDialog'
 import { EntityActionsMenu } from '@platform/web/permissions/EntityActionsMenu'
 import { SellerProfileView } from '@ui/browse/seller-profile'
 import { ProductCard } from '@ui/browse/product-card'
+import { ProductCardIdentityHost } from '@platform/web/products/ProductCardIdentityHost'
+import { ProductCardPriceHost } from '@platform/web/products/ProductCardPriceHost'
 import { RelayIndicator } from '@ui/browse/relay-error'
 import { SkeletonGrid } from '@ui/browse/skeleton-grid'
 import { EmptyState } from '@ui/shared/empty-state'
@@ -480,12 +482,9 @@ export function ProfilePage({ profileId }: ProfilePageProps) {
 						id={listing.id}
 						title={listing.title}
 						image={listing.image}
-						category={listing.categories[0]}
-						seller={listing.location ? `${displayName} · ships from ${listing.location}` : displayName}
-						sellerPubkey={listing.pubkey}
-						price={listing.price}
-						stockNote={listing.stock}
 						material={materialForPubkey(listing.pubkey)}
+						identity={<ProductCardIdentityHost pubkey={listing.pubkey} />}
+						price={<ProductCardPriceHost priceValue={listing.price} originalCurrency={listing.currency} />}
 						onSelect={() => handleListingSelect(listing)}
 					/>
 				))}

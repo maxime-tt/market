@@ -1,5 +1,6 @@
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { cn } from '@ui/utils/cn'
+import { ProductCard } from '@ui/browse/product-card'
 import { Fragment, type ReactNode } from 'react'
 import { useStorefrontContext } from '../StorefrontContext'
 import { StorefrontLink } from '../StorefrontLink'
@@ -740,19 +741,16 @@ export function CategoryBento({ items, badge }: { items: MagazineProduct[]; badg
 	return (
 		<div className="zn-cg" data-count={items.length}>
 			{items.slice(0, 5).map((product, index) => (
-				<StorefrontLink key={product.key} className="zn-pc" href={product.href}>
-					<span className="zn-ph">
-						<MagazineImage src={product.imageUrl} alt={product.title} />
-					</span>
-					{index === 0 && badge.trim() ? <span className="zn-badge">{badge}</span> : null}
-					<span className="zn-b">
-						<span className="zn-t">
-							{product.title}
-							{product.seller ? <small>{product.seller}</small> : null}
-						</span>
-						<span className="zn-p">{product.price}</span>
-					</span>
-				</StorefrontLink>
+				<ProductCard
+					key={product.key}
+					id={product.key}
+					title={product.title}
+					href={product.href}
+					image={product.imageUrl ?? undefined}
+					identity={product.seller}
+					price={product.price}
+					badge={index === 0 && badge.trim() ? badge : undefined}
+				/>
 			))}
 		</div>
 	)

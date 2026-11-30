@@ -327,7 +327,7 @@ function mapProductFields(event: NostrEventLike): BrowseProduct | undefined {
 /**
  * Map a kind-30402 NostrEventLike into a BrowseProduct using the canonical
  * discovery read model (sdk/commerce/discovery/productReadModel.ts).
- * Exactly as ui/products/product-card-view.tsx does: getProductId,
+ * Exactly as the Browse card host does: getProductId,
  * getProductTitle, getProductPrice, getProductImages, getProductStock,
  * getProductCategories — each over ProductReadEvent.
  *

@@ -24,7 +24,7 @@ export interface ProductGridBlockViewProps extends ProductGridBlockProps {
 	products: ProductReadEvent[] | null
 	isLoading: boolean
 	isError: boolean
-	/** Host-supplied card renderer (e.g. the wired `ProductCardView` host). */
+	/** Host-supplied card renderer (e.g. the wired `ProductCardHost`). */
 	renderProduct: (product: ProductReadEvent) => ReactNode
 }
 
