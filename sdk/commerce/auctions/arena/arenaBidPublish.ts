@@ -480,9 +480,11 @@ export const ARENA_CHAIN_STALLED_AFTER_SEC = 900
  * arena nodes 2026-11-30: they commit about every second (kind-1447 spacing
  * 0-2 s), so a 5 s reopen keeps a missed admission within about 5 s of the
  * chain's own decision (ADR-0063). It was 15 s when the nodes committed every
- * 10 s.
+ * 10 s. Since ADR-0065 the web host also watches the bid's own admission and
+ * refusal facts directly, so this reopen is only a backstop and runs every
+ * 10 s: each reopen restarts the whole lot read, which is not free.
  */
-export const ARENA_BID_SETTLE_POLL_MS = 5_000
+export const ARENA_BID_SETTLE_POLL_MS = 10_000
 
 /**
  * The state a published bid moves to, from the read the host has just consumed.

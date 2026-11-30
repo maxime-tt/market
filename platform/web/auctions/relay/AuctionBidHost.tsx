@@ -10,10 +10,11 @@
  *
  * ## Where the relays come from
  *
- * The bid is offered to **`webRelayPolicy('query')`** — the same set
- * `useArenaSurfacesRead` subscribes to. That is deliberate: a bid published to
- * relays the read does not watch would be invisible to the very view that
- * placed it, and the "presumed → seen" upgrade would be unobtainable. In a
+ * The bid is offered to **`webArenaRelays()`** — the instance relay alone when
+ * there is one, the same set the lot page's read subscribes to (ADR-0065). That
+ * is deliberate: a bid published to relays the read does not watch would be
+ * invisible to the very view that placed it, and the "presumed → seen" upgrade
+ * would be unobtainable. In a
  * normal deployment the policy answers the same configured relays for reads and
  * writes; when it does not, the panel's "x of y relays" line is the honest
  * record of it, not a smoothed-over one.
@@ -64,17 +65,19 @@ import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import { normalizeMintUrl } from '@sdk/commerce/payments/display'
 import { authStore, getActiveSignerCapability } from '@platform/web/auth/authStore'
-import { createWebNostrIo, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { createWebNostrIo } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
 import { resolveEscrowMintUrl } from '@platform/web/chainMint'
-import { getAppRelayUrl, getReadContext } from '@platform/web/readContext'
-import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
+import { getReadContext } from '@platform/web/readContext'
 import type { ArenaBidFunding, ArenaBidFundingTerms, ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
 import { arenaEscrowSendOverCoco } from '@sdk/commerce/auctions/arena'
 import { ArenaBidFundError, assembleArenaBidFunding, type ArenaBidFundConfig, type ArenaBidFundPorts } from '@sdk/commerce/auctions/arena'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
 import { walletOps } from '@platform/web/wallet/walletOps'
 import { uiActions } from '@platform/web/app/uiStore'
+import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
+import { ARENA_LOT_STATE_KIND, ARENA_REFUSED_KIND } from '@sdk/commerce/auctions/constants'
+import { applesauceIo } from '@platform/web/applesauceIo'
 import { DepositLightningModalHost } from '@platform/web/wallet/DepositLightningModalHost'
 import type { AuctionBidFundingFailureReason } from '@platform/web/auctions/useAuctionBidFunding'
 import { ArenaBidPanel } from '@ui/auction/arena/bid-panel'
@@ -165,7 +168,18 @@ async function arenaBidTopUpFor(delta: number): Promise<Pick<ArenaBidDepositRequ
 	}
 	const mint = typeof config.mint_url === 'string' ? config.mint_url : null
 	if (mint === null) return null
-	const shortfall = delta - spendableAtMint(mint)
+	let shortfall = delta - spendableAtMint(mint)
+	// A store that looks short may only be stale (a wallet that came up after
+	// the last read): read the balances once more before asking for an
+	// invoice, so ecash that covers the bid is spent rather than topped up.
+	if (shortfall > 0) {
+		try {
+			await cashuActions.refreshBalances()
+		} catch {
+			// The stale reading stands.
+		}
+		shortfall = delta - spendableAtMint(mint)
+	}
 	return shortfall > 0 ? { amount: shortfall, mint } : null
 }
 
@@ -184,7 +198,7 @@ async function arenaBidTopUpFor(delta: number): Promise<Pick<ArenaBidDepositRequ
  */
 async function readArenaBidFundConfig(): Promise<ArenaBidFundConfig> {
 	const read = createWebArenaParamsRead({
-		relays: arenaParamsRelays(getAppRelayUrl(), webRelayPolicy('query')),
+		relays: webArenaRelays(),
 		store: getReadContext().store as unknown as EventStorePort<Event>,
 	})
 	const { params } = await read()
@@ -260,6 +274,41 @@ export function forgetArenaBidConfig(): void {
 /** Warm the reading in the background; a failure is left for the click to state. */
 export function warmArenaBidConfig(): void {
 	void refreshArenaBidConfig().catch(() => {})
+}
+
+/**
+ * Warm the wallet half of a bid at sign-in (ADR-0065): bring Coco up, make
+ * the auction spend key, register the escrow mint (its keysets are fetched
+ * once, here, not inside the first invoice) and read the balances, so the
+ * click's shortfall check sees the real balance rather than an empty store
+ * and asks for a Lightning top-up only when the ecash truly falls short.
+ * Every step is best effort: the click repeats what it needs and states any
+ * failure in its own words.
+ */
+export async function warmArenaBidWallet(): Promise<void> {
+	try {
+		await walletOps.initialize()
+	} catch {
+		// The click's own path initialises again.
+	}
+	try {
+		await walletOps.ensureAuctionWalletKey()
+	} catch {
+		// Retried on the click.
+	}
+	const manager = cashuStore.state.manager
+	if (manager === null) return
+	try {
+		const config = await cachedArenaBidConfig()
+		if (typeof config.mint_url === 'string') await manager.mint.addMint(config.mint_url, { trusted: true })
+	} catch {
+		// Terms not readable yet, or the mint is already known.
+	}
+	try {
+		await cashuActions.refreshBalances()
+	} catch {
+		// The click reads the balance again.
+	}
 }
 
 const arenaBidFundPorts: ArenaBidFundPorts = {
@@ -404,7 +453,7 @@ export function useAuctionBidController({
 	useEffect(() => {
 		if (!signedIn) return
 		warmArenaBidConfig()
-		void walletOps.ensureAuctionWalletKey().catch(() => {})
+		void warmArenaBidWallet()
 		const id = setInterval(warmArenaBidConfig, ARENA_BID_CONFIG_REFRESH_MS)
 		return () => clearInterval(id)
 	}, [signedIn])
@@ -482,6 +531,21 @@ export function useAuctionBidController({
 		const id = setInterval(() => onRefreshRef.current(), ARENA_BID_SETTLE_POLL_MS)
 		return () => clearInterval(id)
 	}, [unsettled])
+	// The chain's word on this bid, watched directly (ADR-0065). Admission and
+	// refusal facts (kinds 1449/1450) tag the bid id, so one narrow live
+	// subscription on the arena relays hears the verdict the moment the
+	// validators publish it, instead of waiting for the next timed re-read.
+	// Hearing it asks the host for one fresh read, which re-runs the state
+	// machine on the chain's own events; the timer above stays as the backstop.
+	const watchedBidId = unsettled && 'eventId' in submission ? submission.eventId : null
+	useEffect(() => {
+		if (watchedBidId === null) return
+		return applesauceIo.subscribe(
+			{ kinds: [ARENA_LOT_STATE_KIND, ARENA_REFUSED_KIND], '#e': [watchedBidId] },
+			() => onRefreshRef.current(),
+			{ relayUrls: webArenaRelays() },
+		)
+	}, [watchedBidId])
 
 	const submitRaw = useCallback(
 		async (raw: string) => {
@@ -511,7 +575,7 @@ export function useAuctionBidController({
 					setSubmission({ phase: 'failed', amount: check?.amount ?? 0, reason: 'No signer is available.' })
 					return
 				}
-				const relays = [...webRelayPolicy('query')]
+				const relays = webArenaRelays()
 				const io = createWebNostrIo()
 				// ONE clock reading for the locktime floor and for the event's
 				// `created_at`, so the escrow is written against the same instant the

@@ -300,6 +300,8 @@ const readState: { over: Partial<ArenaAuctionDetailModel> } = { over: {} }
 
 /** The wallet balance the escrow pre-check reads. */
 const walletState: { manager: unknown; balances: Record<string, number> } = { manager: null, balances: {} }
+/** Set when a test pays the invoice: only then does a balance read find the sats (a stale-store re-read must not). */
+let invoicePaid = false
 
 // =============================================================================
 // The stubs at the seams (relays, wallet, escrow, publish)
@@ -345,7 +347,7 @@ mock.module('@platform/web/wallet/cashuStore', () => ({
 	cashuActions: {
 		...realCashuStore.cashuActions,
 		refreshBalances: async () => {
-			walletState.balances[MINT] = 1_000_000
+			if (invoicePaid) walletState.balances[MINT] = 1_000_000
 		},
 	},
 }))
@@ -611,6 +613,7 @@ describe('T6 — an empty wallet opens the Lightning top-up for the exact shortf
 		// The deposit host calls `onSuccess` when the mint issues the ecash; the
 		// mock's `refreshBalances` puts the shortfall at the escrow mint.
 		const onSuccess = (latest.depositModal as React.ReactElement<Record<string, unknown>>).props.onSuccess as () => void
+		invoicePaid = true
 		await act(async () => {
 			onSuccess()
 			await flush()
@@ -618,6 +621,22 @@ describe('T6 — an empty wallet opens the Lightning top-up for the exact shortf
 		})
 		expect(['presumed', 'unconfirmed']).toContain(latest.submission.phase)
 		expect((latest.depositModal as React.ReactElement<Record<string, unknown>>).props.open).toBe(false)
+		invoicePaid = false
+		await unmount()
+	})
+
+	test('a stale empty store that the balance read fills spends the ecash, with no invoice (ADR-0065)', async () => {
+		walletState.balances = {}
+		invoicePaid = true
+		await act(async () => {
+			latest.onAmountChange('1000')
+			latest.onSubmit()
+			await flush()
+			await flush()
+		})
+		expect((latest.depositModal as React.ReactElement<Record<string, unknown>>).props.open).toBe(false)
+		expect(['presumed', 'unconfirmed']).toContain(latest.submission.phase)
+		invoicePaid = false
 		await unmount()
 	})
 
