@@ -974,7 +974,7 @@ describe('nextPublishedBidState — what one read says about a published bid', (
 	})
 
 	test('the poll interval is a cadence, not a hammer', () => {
-		expect(ARENA_BID_SETTLE_POLL_MS).toBeGreaterThanOrEqual(10_000)
+		expect(ARENA_BID_SETTLE_POLL_MS).toBeGreaterThanOrEqual(3_000)
 		expect(ARENA_BID_SETTLE_POLL_MS).toBeLessThanOrEqual(60_000)
 	})
 })

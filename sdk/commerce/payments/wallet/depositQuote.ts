@@ -117,6 +117,13 @@ export interface CocoDepositManagerOptions {
 
 const DEFAULT_OBSERVE_INTERVAL_MS = 3_000
 const DEFAULT_OBSERVE_WINDOW_MS = 60_000
+/**
+ * The first re-reads of a fresh window come sooner than the cadence (ADR-0063). A mint that
+ * pays its own invoices (FakeWallet, as on the test server) reports the quote paid within about
+ * a second, and the 3 s cadence made every test top-up wait at least 3 s for its second read.
+ * Two early reads, then the cadence: a real invoice costs two extra reads per window.
+ */
+const OBSERVE_RAMP_MS: readonly number[] = [500, 1_000]
 
 /** One deposit watching one quote. */
 interface DepositObservationSession {
@@ -152,6 +159,8 @@ export const toCocoDepositManager = (
 	let session: DepositObservationSession | null = null
 	let timer: ReturnType<typeof setTimeout> | null = null
 	let observeUntil = 0
+	/** Reads taken in the current observation window, for the early ramp. */
+	let readsThisWindow = 0
 	/** Quotes whose paid observation already went to the wallet — never hand one over twice. */
 	const handedOver = new Set<string>()
 	/** The last state announced per quote, so the wallet's echo of a state we emitted is not repeated. */
@@ -226,16 +235,19 @@ export const toCocoDepositManager = (
 			stopTimer()
 			return
 		}
+		const delay = Math.min(observeIntervalMs, OBSERVE_RAMP_MS[readsThisWindow] ?? observeIntervalMs)
+		readsThisWindow += 1
 		timer = setTimeout(() => {
 			timer = null
 			void step()
-		}, observeIntervalMs)
+		}, delay)
 	}
 
 	/** (Re)start one observation window, beginning with an immediate read. */
 	const arm = async (): Promise<void> => {
 		if (!session) return
 		observeUntil = Date.now() + observeWindowMs
+		readsThisWindow = 0
 		stopTimer()
 		await step()
 	}
