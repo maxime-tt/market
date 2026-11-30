@@ -248,7 +248,8 @@ function mintUrlOf(config: ArenaBidFundConfig): string | null {
 // =========================================================================
 
 /** The lot terms the escrow and its templates are built against. */
-export type ArenaBidFundTerms = Pick<ArenaAuctionDetailModel, 'mode' | 'endsAt' | 'windowSec' | 'sellerWallet' | 'v4vSplit'>
+export type ArenaBidFundTerms = Pick<ArenaAuctionDetailModel, 'mode' | 'endsAt' | 'windowSec' | 'sellerWallet' | 'v4vSplit'> &
+	Partial<Pick<ArenaAuctionDetailModel, 'endSource'>>
 
 export interface AssembleArenaBidFundingInput {
 	/** The auction as read, or `null` when nothing was read (refused, never guessed). */
@@ -365,9 +366,14 @@ export async function assembleArenaBidFunding(
 		throw error
 	}
 
+	// A create-derived end counts from the create's `created_at`; the chain counts
+	// from the block that admitted it, up to one bid-to-consensus latency later.
+	// Over-locking only delays a refund, and under-locking by one second is a bid
+	// the chain drops silently, so a create-derived end gets that headroom (ADR-0064).
+	const floorEnd = model.endSource === 'create-derived' ? (endAt as number) + latencySec : (endAt as number)
 	const minLocktime = arenaBidLocktimeFloor({
 		mode,
-		endAt,
+		endAt: floorEnd,
 		windowSec,
 		now: input.now,
 		settlementSafetySec,

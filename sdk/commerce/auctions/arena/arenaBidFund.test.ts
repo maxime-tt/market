@@ -255,6 +255,27 @@ describe('a funded bid is assembled from the lock and the terms', () => {
 		expect(verifyArenaBidFunding(result.funding, result.fundingTerms)).toBe(floor)
 	})
 
+	test('a create-derived end gets one latency of headroom: the chain counts from the admitting block (ADR-0064)', async () => {
+		// Live 2026-11-30: the create was admitted a second after its created_at,
+		// so the chain's end was END_AT + 1 and a lock at END_AT + 915 was one
+		// second under its floor — dropped at CheckTx with no refusal.
+		const escrow = escrowDouble()
+		await assembleArenaBidFunding(
+			{ model: fixedLot({ mode: 'fixed', endSource: 'create-derived' }), amount: 64, now: NOW },
+			ports({ manager: escrow.manager }),
+		)
+		expect(escrow.sent[0].options.locktime).toBe(END_AT + 15 + 900 + 15)
+	})
+
+	test('a committed end (the chain named it) is used as is, with no extra headroom', async () => {
+		const escrow = escrowDouble()
+		await assembleArenaBidFunding(
+			{ model: fixedLot({ mode: 'fixed', endsAt: END_AT + 1, endSource: 'committed' }), amount: 64, now: NOW },
+			ports({ manager: escrow.manager }),
+		)
+		expect(escrow.sent[0].options.locktime).toBe(END_AT + 1 + 900 + 15)
+	})
+
 	test('the committed v4v split reaches the settle template as its own outputs', async () => {
 		const v4vSplit = [{ role: 'v4v', recipientPubkey: V4V, allocationBps: 500 }]
 		const escrow = escrowDouble()

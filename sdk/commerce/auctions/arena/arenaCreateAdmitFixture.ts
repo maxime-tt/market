@@ -42,8 +42,13 @@ export interface CreateAdmitFixtureOver {
 	acceptedHeight?: number
 	/** The event's `created_at`; defaults to 1000. */
 	createdAt?: number
-	/** The lot end the content names; defaults to 4600. */
-	endTime?: number
+	/**
+	 * The lot end the content names. Defaults to the create's own
+	 * `created_at + durationSec`, as the chain derives it when it admits in the
+	 * same second; `null` (no `end_time`) when the create states no positive
+	 * duration. Pass a later value to model a create admitted in a later block.
+	 */
+	endTime?: number | null
 	/** The lot's closing mode; defaults to `fixed`. */
 	mode?: string
 }
@@ -57,7 +62,7 @@ export function makeCreateAdmitEvent(create: NostrEventLike, over: CreateAdmitFi
 	const seller = over.seller ?? create.pubkey
 	const coordinate = `1440:${seller}:${d}`
 	const acceptedHeight = over.acceptedHeight ?? TEST_CREATE_ADMIT_HEIGHT
-	const endTime = over.endTime ?? 4600
+	const endTime = over.endTime !== undefined ? over.endTime : createDerivedEnd(create)
 	return finalizeEvent(
 		{
 			kind: ARENA_LOT_STATE_KIND,
@@ -76,8 +81,7 @@ export function makeCreateAdmitEvent(create: NostrEventLike, over: CreateAdmitFi
 				root_event_id: over.rootEventId ?? create.id,
 				accepted_height: acceptedHeight,
 				block_hash: TEST_CREATE_ADMIT_HASH,
-				end_time: endTime,
-				original_end_time: endTime,
+				...(endTime === null ? {} : { end_time: endTime, original_end_time: endTime }),
 				mode: over.mode ?? 'fixed',
 			}),
 		},
@@ -127,4 +131,16 @@ export function makeCreateRefusalEvent(create: NostrEventLike, over: CreateRefus
 		},
 		TEST_CREATE_ADMIT_SK,
 	) as unknown as NostrEventLike
+}
+
+/** `created_at + durationSec` of a create, or `null` when it states no positive duration. */
+function createDerivedEnd(create: NostrEventLike): number | null {
+	try {
+		const duration = (JSON.parse(create.content) as { durationSec?: unknown }).durationSec
+		return typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && typeof create.created_at === 'number'
+			? create.created_at + duration
+			: null
+	} catch {
+		return null
+	}
 }
