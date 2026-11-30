@@ -39,6 +39,10 @@ describe('built-in page layouts (ADR-0062)', () => {
 		expect(builtInLayoutBlocks('lists')?.map((block) => block.type)).toEqual(['ListsBrowser'])
 	})
 
+	test('Workshop is one workshop catalogue block', () => {
+		expect(builtInLayoutBlocks('workshop')?.map((block) => block.type)).toEqual(['WorkshopCatalogue'])
+	})
+
 	test('a name without a layout has none', () => {
 		expect(hasBuiltInLayout('nostr')).toBe(false)
 		expect(builtInLayoutPage('nostr')).toBeNull()

@@ -274,6 +274,7 @@ export function StorefrontBlockView({ block, slots }: { block: StorefrontBlock; 
 			)
 		case 'FaqList':
 		case 'ProductBrowser':
+		case 'WorkshopCatalogue':
 		case 'ListsBrowser':
 		case 'PostsFeed':
 		case 'CommunityFeed':

@@ -153,7 +153,7 @@ describe('block guide', () => {
 	})
 	test('every block sits in exactly one group', () => {
 		const grouped: string[] = STOREFRONT_BLOCK_GROUPS.flatMap((group) => group.components)
-		expect(ALL_BLOCK_TYPES).toHaveLength(26)
+		expect(ALL_BLOCK_TYPES).toHaveLength(27)
 		expect(grouped.sort()).toEqual([...ALL_BLOCK_TYPES].sort())
 	})
 })

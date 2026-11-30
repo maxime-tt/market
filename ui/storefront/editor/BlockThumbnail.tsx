@@ -48,6 +48,13 @@ const SKETCHES: Record<string, ReactNode> = {
 			{repeat(4, (i) => box(4, 14 + i * 10, 88, 8, `l${i}`))}
 		</>
 	),
+	WorkshopCatalogue: (
+		<>
+			{line(4, 6, 30)}
+			{box(4, 12, 88, 6, 'search')}
+			{repeat(8, (i) => box(4 + (i % 4) * 22, 22 + Math.floor(i / 4) * 16, 20, 14, `w${i}`))}
+		</>
+	),
 	ProductBrowser: (
 		<>
 			{repeat(4, (i) => box(4 + i * 22, 4, 20, 10, `t${i}`, i === 0))}
