@@ -85,6 +85,8 @@ export const AppSettingsSchema = z.object({
 	tipJar: z
 		.object({
 			pubkey: z.string().regex(/^[0-9a-f]{64}$/),
+			/** Lifetime sats for FUELLED_BY.md and code-comment credit (default 10,000). */
+			creditThresholdSats: z.number().int().min(21).max(100_000_000).optional(),
 		})
 		.optional(),
 })

@@ -16,6 +16,7 @@ import * as nip05 from 'nostr-tools/nip05'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import {
 	allocate,
+	creditThreshold,
 	dedupeTips,
 	fuelledByMarkdown,
 	isHexPubkey,
@@ -50,10 +51,11 @@ const getJson = async <T>(url: string): Promise<T> => {
 const config = await getJson<{
 	appRelay?: string
 	publicRelays?: string[]
-	appSettings?: { ownerPk?: string; tipJar?: { pubkey?: string } }
+	appSettings?: { ownerPk?: string; tipJar?: { pubkey?: string; creditThresholdSats?: number } }
 }>(`${site}/api/config`)
 const tipPubkey = config.appSettings?.tipJar?.pubkey
 if (!isHexPubkey(tipPubkey)) throw new Error('This site has no tip wallet set')
+const threshold = creditThreshold(config.appSettings?.tipJar?.creditThresholdSats)
 const ownerPk = isHexPubkey(config.appSettings?.ownerPk) ? config.appSettings!.ownerPk! : null
 const relays = [...new Set([config.appRelay, ...(config.publicRelays ?? [])].filter((r): r is string => !!r))].slice(0, 6)
 
@@ -110,16 +112,16 @@ try {
 	const handleOf = (pk: string) => handles.get(pk) ?? shortNpub(pk)
 
 	if (write) {
-		await Bun.write('FUELLED_BY.md', fuelledByMarkdown(allocation, handleOf, site))
+		await Bun.write('FUELLED_BY.md', fuelledByMarkdown(allocation, handleOf, site, lifetimeTotals(tips), threshold))
 		console.log(`FUELLED_BY.md written: ${allocation.spends.filter((s) => s.status === 'shipped').length} shipped spends`)
 	} else if (spendId) {
 		const spend = allocation.spends.find((s) => s.id === spendId)
 		if (!spend) throw new Error(`No spend ${spendId}`)
-		const credits = spendCredits(spend, lifetimeTotals(tips), handleOf, site)
+		const credits = spendCredits(spend, lifetimeTotals(tips), handleOf, site, threshold)
 		console.log('# Commit trailers')
 		for (const line of credits.trailers) console.log(line)
-		console.log('\n# Code comment (10k+ sats lifetime backers only)')
-		console.log(credits.comment ? `// ${credits.comment}` : '(none: no backer has reached 10,000 sats yet)')
+		console.log('\n# Code comment (backers at the credit bar or above)')
+		console.log(credits.comment ? `// ${credits.comment}` : '(none: no backer has reached the credit bar yet)')
 	} else {
 		console.log(`tipped ${allocation.tipped} · spent ${allocation.spent} · balance ${allocation.balance} sats`)
 		for (const s of allocation.spends) console.log(`${s.id}\t${s.status}\t${s.sats}\t${s.title}`)

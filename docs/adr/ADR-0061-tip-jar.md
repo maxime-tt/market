@@ -75,17 +75,24 @@ each spend has a page at `/tip/r/<id>` with its backers.
 
 ### Credits in the code
 
-- Every named backer of a shipped spend gets a commit trailer:
+Credit is one opt-in question on the tip box: "Put your name on the code your
+sats pay for?" It starts on No. Tips start at 21 sats on Lightning and 10,000
+sats onchain (smaller onchain amounts are dust or eaten by fees). Every tip,
+however small, gets the full receipt of where its sats went.
+
+- Every backer who said yes gets a commit trailer on the shipped work:
   `Fuelled-by: @name <npub…>`.
-- Every shipped spend goes into `FUELLED_BY.md`.
-- Backers with **10,000 sats or more lifetime** also get a one-line comment
-  beside the code: `// ⚡ Fuelled by @name (npub1abc…wxyz) — 4,200 sats · <site>/tip/r/<id>`.
-  The short npub is always there, since a handle alone can be claimed by anyone.
-- `scripts/tip-credits.ts` prints these and rewrites `FUELLED_BY.md`. It reads
-  only; it never signs or publishes.
+- Backers whose lifetime tips reach the **credit bar** (default 10,000 sats)
+  are also named in `FUELLED_BY.md` and in a one-line comment beside the code:
+  `// ⚡ Fuelled by @name (npub1abc…wxyz) — 4,200 sats · <site>/tip/r/<id>`.
+  Everyone else is counted in `FUELLED_BY.md` ("+3 more"), not named.
+- The owner can lower the bar in `/admin/tip-jar`
+  (`tipJar.creditThresholdSats`, at least 21) as sats buy more over time.
+- `scripts/tip-credits.ts` prints these and rewrites `FUELLED_BY.md`, using the
+  site's bar. It reads only; it never signs or publishes.
 - Names are `@handle` (the NIP-05 local part only when the NIP-05 verifies for
-  that key, else the profile name) or a short npub.
-  Anonymous sats are counted but never named.
+  that key, else the profile name) or a short npub. The short npub is always in
+  the comment, since a handle alone can be claimed by anyone.
 
 ### Messages
 

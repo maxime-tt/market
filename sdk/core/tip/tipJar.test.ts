@@ -12,6 +12,8 @@ import {
 	buildTipZapRequest,
 	cleanMessage,
 	CODE_COMMENT_THRESHOLD_SATS,
+	CREDIT_THRESHOLD_SATS,
+	creditThreshold,
 	fixesFor,
 	fuelledByMarkdown,
 	lifetimeTotals,
@@ -263,8 +265,16 @@ describe('credits', () => {
 			expect.stringMatching(/^Fuelled-by: @bob <npub1/),
 		])
 		expect(credits.comment).toBe(`⚡ Fuelled by @alice (${shortNpub(alicePk)}) — 11,000 sats · https://shop.example/tip/r/feature`)
-		const md = fuelledByMarkdown(allocation, (pk) => (pk === alicePk ? '@alice' : '@bob'))
-		expect(md).toContain('| @alice, @bob, anon |')
+		// FUELLED_BY.md names only backers at the credit bar; the rest are counted.
+		const md = fuelledByMarkdown(allocation, (pk) => (pk === alicePk ? '@alice' : '@bob'), undefined, lifetimeTotals(tips))
+		expect(md).toContain('| @alice, +2 more |')
+		expect(fuelledByMarkdown(allocation, () => '@x')).toContain('| 3 tippers |')
+		// A lower bar, set by the owner, names @bob too.
+		const lowered = spendCredits(allocation.spends[0], lifetimeTotals(tips), (pk) => (pk === alicePk ? '@alice' : '@bob'), undefined, 500)
+		expect(lowered.comment).toContain('@bob')
+		expect(creditThreshold(500)).toBe(500)
+		expect(creditThreshold(5)).toBe(CREDIT_THRESHOLD_SATS)
+		expect(creditThreshold(undefined)).toBe(CREDIT_THRESHOLD_SATS)
 	})
 })
 

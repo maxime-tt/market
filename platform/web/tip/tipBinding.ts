@@ -25,6 +25,8 @@ import { setPluginAdded, isPluginAdded } from '@sdk/config/plugins'
 import { configKeys } from '@sdk/core/query/queryKeyFactory'
 import { verifyNostrEventSignature } from '@sdk/core/nostr/eventSignature'
 import {
+	creditThreshold,
+	CREDIT_THRESHOLD_MIN_SATS,
 	bolt11AmountMsat,
 	buildHideTemplate,
 	buildSpendTemplate,
@@ -74,6 +76,8 @@ export interface TipJarConfig {
 	ownerPk: string | null
 	siteUrl: string
 	siteName: string
+	/** Lifetime sats for FUELLED_BY.md and code-comment credit. */
+	creditThreshold: number
 	/** Where the zap receipt should be published: our relay first, then public ones. */
 	relays: string[]
 }
@@ -90,21 +94,42 @@ export function useTipJarConfig(): TipJarConfig {
 		ownerPk: settings?.ownerPk && isHexPubkey(settings.ownerPk) ? settings.ownerPk : null,
 		siteUrl: config?.siteUrl || (typeof window !== 'undefined' ? window.location.origin : ''),
 		siteName: settings?.displayName || config?.displayName || 'Plebeian',
+		creditThreshold: creditThreshold(settings?.tipJar?.creditThresholdSats),
 		relays: [...new Set(relays)].slice(0, 5),
 	}
 }
 
 /** Save the tip wallet's pubkey into the site settings (owner or admin; the server checks the signature again). */
 export function useSaveTipWallet() {
+	const save = useSaveTipJarSettings()
+	return async (pubkey: string) => {
+		if (!isHexPubkey(pubkey)) throw new Error('That is not a valid npub')
+		await save({ pubkey })
+	}
+}
+
+/** Save the credit bar (lifetime sats for FUELLED_BY.md and code comments). */
+export function useSaveCreditThreshold() {
+	const save = useSaveTipJarSettings()
+	return async (sats: number) => {
+		if (!Number.isInteger(sats) || sats < CREDIT_THRESHOLD_MIN_SATS)
+			throw new Error(`The credit bar must be at least ${CREDIT_THRESHOLD_MIN_SATS} sats`)
+		await save({ creditThresholdSats: sats })
+	}
+}
+
+function useSaveTipJarSettings() {
 	const { data: config } = useConfigQuery()
 	const queryClient = useQueryClient()
-	return async (pubkey: string) => {
+	return async (patch: { pubkey?: string; creditThresholdSats?: number }) => {
 		if (!config?.appSettings || !config.appRelay) throw new Error('Site settings are still loading')
-		if (!isHexPubkey(pubkey)) throw new Error('That is not a valid npub')
+		const pubkey = patch.pubkey ?? config.appSettings.tipJar?.pubkey
+		if (!isHexPubkey(pubkey)) throw new Error('Save the tip wallet first')
 		const settings = {
 			...config.appSettings,
 			handlerId: config.handlerId,
-			tipJar: { pubkey },
+			// Merge, so saving one field never drops the other.
+			tipJar: { ...config.appSettings.tipJar, ...patch, pubkey },
 			// Saving a tip wallet also adds the plugin, so the page goes live in one step.
 			plugins: setPluginAdded(config.appSettings.plugins, TIP_JAR_PLUGIN_ID, true, { version: '0.1.0' }),
 		}

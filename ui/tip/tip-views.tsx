@@ -8,7 +8,7 @@
  */
 import type { ReactNode } from 'react'
 import type { AllocatedSpend, StreamItem, Supporter, SupporterSort, TipRecord, TipStats } from '@sdk/core/tip/tipJar'
-import { CODE_COMMENT_THRESHOLD_SATS, ONCHAIN_MIN_SATS, TIP_MIN_SATS, TIP_PRESETS } from '@sdk/core/tip/tipJar'
+import { CREDIT_THRESHOLD_SATS, ONCHAIN_MIN_SATS, TIP_MIN_SATS, TIP_PRESETS } from '@sdk/core/tip/tipJar'
 import { QRCode } from '../primitives/qr-code'
 import { cn } from '../utils/cn'
 import './tip-jar.css'
@@ -115,6 +115,8 @@ export interface TipBoxProps {
 	/** The signed-in person the tip will credit, if any. */
 	me: TipPerson | null
 	onSignIn?: () => void
+	/** Lifetime sats for FUELLED_BY.md and code-comment credit. */
+	creditThreshold?: number
 	/** "about 2 fixes" line, when the site has an average yet. */
 	buys: string | null
 	busy: boolean
@@ -278,7 +280,7 @@ export function TipBox(props: TipBoxProps) {
 							{rail === 'onchain'
 								? `Onchain tips start at ${fmt(ONCHAIN_MIN_SATS)} sats. Lightning starts at ${TIP_MIN_SATS}.`
 								: credited
-									? 'Your @handle goes in the commit and FUELLED_BY.md for the code your sats pay for.'
+									? `Your @handle goes in the commit for the code your sats pay for. From ${fmt(props.creditThreshold ?? CREDIT_THRESHOLD_SATS)} sats in total, also in FUELLED_BY.md and the code.`
 									: `No account needed. From ${TIP_MIN_SATS} sats, every tip gets a receipt of where its sats went.`}
 						</div>
 					</>
@@ -689,7 +691,7 @@ export function CodeCredit({ file, comment, trailer }: { file: string; comment: 
 	)
 }
 
-const FAQ: [string, string][] = [
+const faq = (threshold: number): [string, string][] => [
 	[
 		'What does my tip pay for?',
 		'Open-source build time: the AI that writes the fixes and features you want. You are not buying anything or a share in anything.',
@@ -702,15 +704,15 @@ const FAQ: [string, string][] = [
 	['What exactly is Routstr?', 'A Bitcoin-paid gateway to AI models. We pay per job in sats, with no card or account.'],
 	[
 		'Where does my name go?',
-		`Every named tipper goes into the commit and FUELLED_BY.md. From ${fmt(CODE_COMMENT_THRESHOLD_SATS)} sats lifetime, into a comment in the code as well.`,
+		`If you say yes, your @handle goes into the commit for the code your sats paid for. From ${fmt(threshold)} sats in total, it also goes into FUELLED_BY.md and a comment in the code.`,
 	],
 	['Can I check your books?', 'Every tip is a signed zap receipt and every spend a signed Nostr event. Anyone can add them up.'],
 ]
 
-export function TipFaq() {
+export function TipFaq({ threshold = CREDIT_THRESHOLD_SATS }: { threshold?: number }) {
 	return (
 		<div className="faq">
-			{FAQ.map(([q, a]) => (
+			{faq(threshold).map(([q, a]) => (
 				<div className="q" key={q}>
 					<h4>{q}</h4>
 					<p>{a}</p>
@@ -726,6 +728,8 @@ export function TipFaq() {
 
 export interface TipPageViewProps {
 	status: 'loading' | 'off' | 'ready'
+	/** Lifetime sats for FUELLED_BY.md and code-comment credit. */
+	creditThreshold?: number
 	siteName: string
 	stats: TipStats
 	balance: number
@@ -830,7 +834,7 @@ export function TipPageView(props: TipPageViewProps) {
 					<h2>
 						Good <span className="s">questions</span>
 					</h2>
-					<TipFaq />
+					<TipFaq threshold={props.creditThreshold} />
 				</section>
 
 				<footer className="foot">
@@ -1022,6 +1026,12 @@ export interface TipAdminViewProps {
 	savedNpub: string | null
 	onSaveNpub: () => void
 	savingNpub: boolean
+	/** Lifetime sats for FUELLED_BY.md and code-comment credit. */
+	creditThreshold: number
+	thresholdInput: string
+	onThresholdInput: (value: string) => void
+	onSaveThreshold: () => void
+	savingThreshold: boolean
 	wallet: {
 		lud16: string | null
 		zaps: 'ok' | 'no-nostr' | 'no-address' | 'checking' | 'error'
@@ -1116,6 +1126,28 @@ export function TipAdminView(p: TipAdminViewProps) {
 								onClick={p.onSaveNpub}
 							>
 								{p.savingNpub ? 'Saving…' : 'Save tip wallet'}
+							</button>
+							<span className="lbl" style={{ margin: 0 }} id="tipjar-bar">
+								Credit bar (sats in total)
+							</span>
+							<p className="sub" style={{ margin: 0, fontSize: 14 }}>
+								Tippers who say yes and reach this are named in FUELLED_BY.md and the code. Everyone who says yes is in the commit. Lower it
+								as sats buy more.
+							</p>
+							<input
+								className="field mono"
+								inputMode="numeric"
+								aria-labelledby="tipjar-bar"
+								value={p.thresholdInput}
+								onChange={(e) => p.onThresholdInput(e.target.value.replace(/[^0-9]/g, ''))}
+							/>
+							<button
+								type="button"
+								className="btn small"
+								disabled={p.savingThreshold || !p.thresholdInput || Number(p.thresholdInput) === p.creditThreshold}
+								onClick={p.onSaveThreshold}
+							>
+								{p.savingThreshold ? 'Saving…' : 'Save credit bar'}
 							</button>
 							<div className="kv">
 								Lightning address <b>{p.wallet.lud16 ?? '—'}</b>
@@ -1259,7 +1291,7 @@ export function TipAdminView(p: TipAdminViewProps) {
 								{row.comment && (
 									<>
 										<span className="lbl" style={{ margin: 0 }}>
-											Code comment ({fmt(CODE_COMMENT_THRESHOLD_SATS)}+ sats lifetime)
+											Code comment ({fmt(p.creditThreshold)}+ sats lifetime)
 										</span>
 										<pre className="copybox">{row.comment}</pre>
 									</>

@@ -54,6 +54,7 @@ import {
 	requestTipInvoice,
 	resolveTipHandle,
 	useSaveTipWallet,
+	useSaveCreditThreshold,
 	useTipBook,
 	useTipJarConfig,
 	useTipLedgerActions,
@@ -251,7 +252,7 @@ export function TipPageHost() {
 		const lifetime = lifetimeTotals(m.tips)
 		for (const spend of [...m.allocation.spends].reverse()) {
 			if (spend.status !== 'shipped') continue
-			const credits = spendCredits(spend, lifetime, m.handleOf, m.cfg.siteUrl)
+			const credits = spendCredits(spend, lifetime, m.handleOf, m.cfg.siteUrl, m.cfg.creditThreshold)
 			if (credits.trailers.length) return { file: spend.title, comment: credits.comment, trailer: credits.trailers[0] }
 		}
 		return {
@@ -274,6 +275,7 @@ export function TipPageHost() {
 		<TipPageView
 			status={status}
 			siteName={m.cfg.siteName}
+			creditThreshold={m.cfg.creditThreshold}
 			stats={m.stats}
 			balance={m.allocation.balance}
 			box={{
@@ -298,6 +300,7 @@ export function TipPageHost() {
 				message,
 				onMessage: setMessage,
 				credit,
+				creditThreshold: m.cfg.creditThreshold,
 				onCredit: setCredit,
 				me,
 				onSignIn: () => uiActions.openDialog('login'),
@@ -389,7 +392,7 @@ function TipReceiptHost({ who }: { who: string }) {
 function TipSpendHost({ id }: { id: string }) {
 	const m = useTipModel()
 	const spend = isSpendId(id) ? (m.allocation.spends.find((s) => s.id === id) ?? null) : null
-	const credits = spend ? spendCredits(spend, lifetimeTotals(m.tips), m.handleOf, m.cfg.siteUrl) : null
+	const credits = spend ? spendCredits(spend, lifetimeTotals(m.tips), m.handleOf, m.cfg.siteUrl, m.cfg.creditThreshold) : null
 	const loading = m.cfg.loading || m.book.isLoading
 	return (
 		<SpendView
@@ -417,6 +420,12 @@ export function TipAdminHost() {
 	const { data: config } = useConfigQuery()
 	const { amIAdmin, amIOwner, isLoading: roleLoading } = useUserRole(config?.appPublicKey)
 	const saveWallet = useSaveTipWallet()
+	const saveThreshold = useSaveCreditThreshold()
+	const [thresholdInput, setThresholdInput] = useState('')
+	useEffect(() => {
+		setThresholdInput(String(m.cfg.creditThreshold))
+	}, [m.cfg.creditThreshold])
+	const [savingThreshold, setSavingThreshold] = useState(false)
 	const actions = useTipLedgerActions()
 
 	const savedNpub = m.cfg.tipPubkey ? npubOf(m.cfg.tipPubkey) : null
@@ -451,7 +460,7 @@ export function TipAdminHost() {
 
 	const lifetime = useMemo(() => lifetimeTotals(m.tips), [m.tips])
 	const rows: AdminSpendRow[] = [...m.allocation.spends].reverse().map((spend) => {
-		const credits = spendCredits(spend, lifetime, m.handleOf, m.cfg.siteUrl)
+		const credits = spendCredits(spend, lifetime, m.handleOf, m.cfg.siteUrl, m.cfg.creditThreshold)
 		return {
 			spend,
 			trailers: credits.trailers,
@@ -484,6 +493,14 @@ export function TipAdminHost() {
 			onNpubInput={setNpubInput}
 			savedNpub={savedNpub}
 			savingNpub={savingNpub}
+			creditThreshold={m.cfg.creditThreshold}
+			thresholdInput={thresholdInput}
+			onThresholdInput={setThresholdInput}
+			savingThreshold={savingThreshold}
+			onSaveThreshold={() => {
+				setSavingThreshold(true)
+				void run(() => saveThreshold(Number.parseInt(thresholdInput, 10)), 'Credit bar saved').finally(() => setSavingThreshold(false))
+			}}
 			onSaveNpub={() => {
 				const pk = pubkeyFromInput(npubInput)
 				if (!pk) return setError('That is not a valid npub')
@@ -566,7 +583,7 @@ export function TipAdminHost() {
 					setModerating(null),
 				)
 			}}
-			fuelledBy={fuelledByMarkdown(m.allocation, m.handleOf, m.cfg.siteUrl)}
+			fuelledBy={fuelledByMarkdown(m.allocation, m.handleOf, m.cfg.siteUrl, lifetime, m.cfg.creditThreshold)}
 			error={error}
 			notice={notice}
 		/>

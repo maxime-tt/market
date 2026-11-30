@@ -54,8 +54,22 @@ export const TIP_MIN_SATS = 21
  */
 export const ONCHAIN_MIN_SATS = 10_000
 
-/** Lifetime tips at or above this get a credit comment in the code itself, not just the commit. */
-export const CODE_COMMENT_THRESHOLD_SATS = 10_000
+/**
+ * Default credit bar: lifetime tips at or above this get named in a code
+ * comment and in FUELLED_BY.md. Below it, a tipper who says yes is named in
+ * the commit trailer only. The owner can lower it in /admin/tip-jar as sats
+ * buy more over time (`tipJar.creditThresholdSats`).
+ */
+export const CREDIT_THRESHOLD_SATS = 10_000
+/** @deprecated use {@link CREDIT_THRESHOLD_SATS} */
+export const CODE_COMMENT_THRESHOLD_SATS = CREDIT_THRESHOLD_SATS
+/** The lowest the owner can set the credit bar. */
+export const CREDIT_THRESHOLD_MIN_SATS = TIP_MIN_SATS
+
+/** A site's credit bar: its setting when valid, else the default. */
+export function creditThreshold(setting: unknown): number {
+	return typeof setting === 'number' && Number.isInteger(setting) && setting >= CREDIT_THRESHOLD_MIN_SATS ? setting : CREDIT_THRESHOLD_SATS
+}
 /** Tip messages are short notes, not essays. */
 export const TIP_MESSAGE_MAX = 140
 export const SPEND_TITLE_MAX = 120
@@ -685,7 +699,7 @@ export const shortNpub = (pubkey: string): string => {
 /**
  * What goes into the code for one spend: a commit trailer line per named
  * backer, and a one-line source comment naming the backers whose lifetime
- * tips reach {@link CODE_COMMENT_THRESHOLD_SATS}. Anonymous sats are counted
+ * tips reach the credit bar ({@link CREDIT_THRESHOLD_SATS} by default). Anonymous sats are counted
  * but never named.
  */
 export function spendCredits(
@@ -693,11 +707,12 @@ export function spendCredits(
 	lifetime: ReadonlyMap<string, number>,
 	handleOf: (pubkey: string) => string,
 	siteUrl?: string,
+	threshold: number = CREDIT_THRESHOLD_SATS,
 ): { trailers: string[]; comment: string | null; backers: { tipper: string | null; sats: number }[] } {
 	const backers = spendBackers(spend)
 	const named = backers.filter((b): b is { tipper: string; sats: number } => !!b.tipper)
 	const trailers = named.map((b) => `Fuelled-by: ${handleOf(b.tipper)} <${npubOf(b.tipper)}>`)
-	const inComment = named.filter((b) => (lifetime.get(b.tipper) ?? 0) >= CODE_COMMENT_THRESHOLD_SATS)
+	const inComment = named.filter((b) => (lifetime.get(b.tipper) ?? 0) >= threshold)
 	const funded = spend.sats - spend.unfunded
 	const where = siteUrl ? ` · ${siteUrl.replace(/\/+$/, '')}/tip/r/${spend.id}` : ''
 	const comment = inComment.length
@@ -707,13 +722,22 @@ export function spendCredits(
 	return { trailers, comment, backers }
 }
 
-/** `FUELLED_BY.md`: every shipped spend, newest first, with who paid for it. */
-export function fuelledByMarkdown(allocation: Allocation, handleOf: (pubkey: string) => string, siteUrl?: string): string {
+/**
+ * `FUELLED_BY.md`: every shipped spend, newest first. Only backers whose
+ * lifetime tips reach the credit bar are named; everyone else is counted.
+ */
+export function fuelledByMarkdown(
+	allocation: Allocation,
+	handleOf: (pubkey: string) => string,
+	siteUrl?: string,
+	lifetime: ReadonlyMap<string, number> = new Map(),
+	threshold: number = CREDIT_THRESHOLD_SATS,
+): string {
 	const lines = [
 		'# Fuelled by',
 		'',
 		'Open-source work on this repository paid for with tips, through the Tip Jar (ADR-0061).',
-		'Tips are spent oldest first; anonymous tips are counted but never named.',
+		`Tips are spent oldest first. Tippers who chose credit and have tipped ${threshold.toLocaleString('en-GB')}+ sats in total are named here; every other tip is counted.`,
 		...(siteUrl ? [`Tip and see the live books at ${siteUrl.replace(/\/+$/, '')}/tip.`] : []),
 		'',
 		'| Shipped | What | Sats | Fuelled by |',
@@ -723,9 +747,10 @@ export function fuelledByMarkdown(allocation: Allocation, handleOf: (pubkey: str
 	for (const spend of shipped) {
 		const date = new Date((spend.shippedAt ?? spend.spentAt) * 1000).toISOString().slice(0, 10)
 		const what = spend.pr ? `[${spend.title.replace(/[|[\]]/g, ' ')}](${spend.pr})` : spend.title.replace(/[|]/g, ' ')
-		const who = spendBackers(spend)
-			.map((b) => (b.tipper ? handleOf(b.tipper) : 'anon'))
-			.join(', ')
+		const backers = spendBackers(spend)
+		const named = backers.filter((b) => b.tipper && (lifetime.get(b.tipper) ?? 0) >= threshold).map((b) => handleOf(b.tipper!))
+		const others = backers.length - named.length
+		const who = [...named, ...(others ? [named.length ? `+${others} more` : `${others} tipper${others === 1 ? '' : 's'}`] : [])].join(', ')
 		lines.push(`| ${date} | ${what} | ${(spend.sats - spend.unfunded).toLocaleString('en-GB')} | ${who || '—'} |`)
 	}
 	if (shipped.length === 0) lines.push('| — | Nothing shipped yet | 0 | — |')
