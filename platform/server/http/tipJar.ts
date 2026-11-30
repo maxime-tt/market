@@ -35,7 +35,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute } from 'node:path'
+import { dirname, isAbsolute, relative } from 'node:path'
 import { isPluginAdded } from '@sdk/config/plugins'
 import { parseTipWalletKey, tipAddressAt, type TipWalletKey } from '@sdk/core/tip/onchainAddress'
 import { cleanMessage, TIP_JAR_PLUGIN_ID, type OnchainTipRow } from '@sdk/core/tip/tipJar'
@@ -101,6 +101,10 @@ export function tipJarFileFromEnv(value = process.env.TIP_JAR_FILE): string | nu
 	if (!isAbsolute(path)) {
 		console.warn('tip-jar: TIP_JAR_FILE must be an absolute path outside the release folder; onchain tips stay off')
 		return null
+	}
+	const rel = relative(process.cwd(), path)
+	if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+		console.warn(`tip-jar: TIP_JAR_FILE ${path} is inside the app folder; a deploy may replace it. Use /home/deployer/reckless-data/tip-jar/onchain.json`)
 	}
 	return path
 }
