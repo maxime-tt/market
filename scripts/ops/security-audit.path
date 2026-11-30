@@ -3,7 +3,7 @@
 Description=Run Security Audit when an admin asks
 
 [Path]
-PathExists=/home/deployer/reckless-data/security-audit/run-requested
+PathExists=/var/lib/security-audit-requests/run-requested
 Unit=security-audit.service
 
 [Install]

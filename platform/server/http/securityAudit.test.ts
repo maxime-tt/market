@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach } from 'bun:test'
-import { mkdtempSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
@@ -14,7 +14,7 @@ import {
 	writeSchedule,
 } from './securityAudit'
 import { nextDueAt, SCHEDULE_INTERVAL_SECONDS, SCHEDULE_SLACK_SECONDS } from '../../extensions/security-audit/schedule'
-import { verifyNip98, NIP98_KIND } from './nip98'
+import { verifyNip98, NIP98_KIND, sha256Hex } from './nip98'
 import { createAdminSessions, MAX_SESSIONS, sessionCookie, sessionToken, SESSION_TTL_SECONDS } from './adminSession'
 
 type Handler = (req: Request) => Response | Promise<Response>
@@ -23,15 +23,12 @@ const sk = generateSecretKey()
 const pk = getPublicKey(sk)
 const base = 'https://reckless.example'
 
-function sign(url: string, method: string, opts: { kind?: number; at?: number; key?: Uint8Array } = {}) {
+function sign(url: string, method: string, opts: { kind?: number; at?: number; key?: Uint8Array; body?: string } = {}) {
 	const event = finalizeEvent(
 		{
 			kind: opts.kind ?? NIP98_KIND,
 			created_at: opts.at ?? Math.floor(Date.now() / 1000),
-			tags: [
-				['u', url],
-				['method', method],
-			],
+			tags: [['u', url], ['method', method], ...(opts.body === undefined ? [] : [['payload', sha256Hex(opts.body)]])],
 			content: '',
 		},
 		opts.key ?? sk,
@@ -179,11 +176,79 @@ describe('security audit progress', () => {
 	const get = (auth?: string) => routes['/api/admin/security'].GET(req('/api/admin/security', 'GET', auth))
 
 	test('progress files sit next to the report, one per kind of run', () => {
-		const p = securityAuditPaths('/data/ca/latest.json')
+		const p = securityAuditPaths('/data/ca/latest.json', '')
+		expect(p.flag).toBe('/data/ca/run-requested')
+		expect(p.schedule).toBe('/data/ca/schedule.json')
 		expect(p.progress).toBe('/data/ca/progress.json')
 		expect(p.outsideProgress).toBe('/data/ca/outside-progress.json')
 		const args = outsideArgs('shop.example.com', p)
 		expect(args.slice(args.indexOf('--progress'), args.indexOf('--progress') + 2)).toEqual(['--progress', '/data/ca/outside-progress.json'])
+	})
+	test('reads both deployment environment settings by default', () => {
+		const oldReport = process.env.SECURITY_AUDIT_FILE
+		const oldRequests = process.env.SECURITY_AUDIT_REQUEST_DIR
+		try {
+			process.env.SECURITY_AUDIT_FILE = '/data/published/latest.json'
+			process.env.SECURITY_AUDIT_REQUEST_DIR = '/data/requests'
+			expect(securityAuditPaths()).toMatchObject({ report: '/data/published/latest.json', flag: '/data/requests/run-requested' })
+			delete process.env.SECURITY_AUDIT_REQUEST_DIR
+			expect(securityAuditPaths().flag).toBe('/data/published/run-requested')
+		} finally {
+			if (oldReport === undefined) delete process.env.SECURITY_AUDIT_FILE
+			else process.env.SECURITY_AUDIT_FILE = oldReport
+			if (oldRequests === undefined) delete process.env.SECURITY_AUDIT_REQUEST_DIR
+			else process.env.SECURITY_AUDIT_REQUEST_DIR = oldRequests
+		}
+	})
+	test('split paths serve trusted full progress and keep web writes out of the report directory', async () => {
+		const published = join(dir, 'published')
+		const requests = join(dir, 'requests')
+		const p = securityAuditPaths(join(published, 'latest.json'), requests)
+		mkdirSync(published)
+		mkdirSync(requests)
+		writeFileSync(p.report, JSON.stringify({ source: 'full' }))
+		writeFileSync(p.progress, progress({ done: 7 }))
+		writeFileSync(join(requests, 'latest.json'), JSON.stringify({ source: 'app' }))
+		writeFileSync(join(requests, 'progress.json'), progress({ done: 9 }))
+		writeFileSync(p.outside, JSON.stringify({ source: 'outside' }))
+		writeFileSync(p.outsideProgress, progress({ scope: 'outside', done: 2, total: 3 }))
+		let outsideState: string | undefined
+		const splitRoutes = buildSecurityAuditRoutes({
+			paths: () => p,
+			isAdmin: (key) => key === pk,
+			isAdded: () => true,
+			siteUrl: () => 'https://shop.example.com',
+			runOutside: async (_domain, paths) => {
+				outsideState = paths.outsideState
+				return 0
+			},
+		}) as unknown as Record<string, Record<string, Handler>>
+		const status = '/api/admin/security'
+		const run = `${status}/run`
+		const schedule = `${status}/schedule`
+		const response = await splitRoutes[run].POST(req(run, 'POST', sign(`${base}${run}`, 'POST')))
+		expect(response.status).toBe(202)
+		expect(await response.json()).toMatchObject({ requested: true, outsideStarted: true })
+		expect(outsideState).toBe(join(requests, 'outside-state'))
+		const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
+		const scheduleResponse = await splitRoutes[schedule].PUT(
+			new Request(`${base}${schedule}`, {
+				method: 'PUT',
+				headers: { cookie, 'x-security-audit': '1', 'content-type': 'application/json' },
+				body: JSON.stringify({ frequency: 'daily' }),
+			}),
+		)
+		expect(scheduleResponse.status).toBe(200)
+		expect(existsSync(join(requests, 'run-requested'))).toBe(true)
+		expect(JSON.parse(readFileSync(join(requests, 'schedule.json'), 'utf8'))).toMatchObject({ frequency: 'daily' })
+		expect(readdirSync(published).sort()).toEqual(['latest.json', 'progress.json'])
+		const body = await (await splitRoutes[status].GET(req(status, 'GET', sign(`${base}${status}`, 'GET')))).json()
+		expect(body).toMatchObject({
+			report: { source: 'full' },
+			progress: { done: 7 },
+			outside: { source: 'outside' },
+			outsideProgress: { done: 2 },
+		})
 	})
 	test('null before any run', async () => {
 		const body = await (await get(sign(`${base}/api/admin/security`, 'GET'))).json()
@@ -471,9 +536,19 @@ describe('automatic check schedule', () => {
 		expect((await (await call('GET', { cookie: `sa_session=${token}` })).json()).frequency).toBe('daily')
 	})
 	test('PUT also works with a NIP-98 signature', async () => {
-		const res = await call('PUT', { authorization: sign(`${base}${path}`, 'PUT'), ...json }, JSON.stringify({ frequency: 'monthly' }))
+		const body = JSON.stringify({ frequency: 'monthly' })
+		const res = await call('PUT', { authorization: sign(`${base}${path}`, 'PUT', { body }), ...json }, body)
 		expect(res.status).toBe(200)
 		expect(JSON.parse(readFileSync(file(), 'utf8')).frequency).toBe('monthly')
+	})
+	test('a signed schedule write requires a matching payload and must not start a session otherwise', async () => {
+		const body = JSON.stringify({ frequency: 'daily' })
+		for (const signed of [undefined, JSON.stringify({ frequency: 'weekly' })]) {
+			const res = await call('PUT', { ...json, authorization: sign(`${base}${path}`, 'PUT', { body: signed }) }, body)
+			expect(res.status).toBe(401)
+			expect(res.headers.get('set-cookie')).toBeNull()
+			expect(existsSync(file())).toBe(false)
+		}
 	})
 	test.each([
 		['an unknown frequency', { frequency: 'hourly' }],

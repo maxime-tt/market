@@ -3,16 +3,15 @@
  *
  * Two kinds of run feed the Security page:
  *
- * - The full audit. A systemd timer runs
- *   `platform/extensions/security-audit/security_audit.py` as root and writes
- *   its report to `SECURITY_AUDIT_FILE`. "Run now" drops a flag file that the
- *   timer's path unit watches. The web process never runs this one: it needs
- *   root to read the host.
+ * - The full audit. The systemd units run a separately installed, root-owned
+ *   scanner and write its report to `SECURITY_AUDIT_FILE`. "Run now" drops a
+ *   flag in `SECURITY_AUDIT_REQUEST_DIR` for the path unit. The web process
+ *   never runs the full audit: it needs root to read the host.
  * - The outside-in check. The same script with `--outside <domain>` looks at
  *   the site the way a visitor does (TLS, security headers, leaked files,
  *   trackers, Nostr relays). It needs no root, so the web process runs it
  *   itself, right after the plugin is added and on every "Run now". It writes
- *   `outside.json` next to the full report.
+ *   `outside.json` in the app-writable request directory.
  *
  * While either runs, the script keeps a small progress file next to its
  * report (`progress.json`, `outside-progress.json`): counts, the current
@@ -29,7 +28,7 @@
  *
  * The owner also picks how often the full audit runs on its own (daily,
  * weekly or monthly). The web process can't touch systemd, so it only writes
- * `schedule.json` next to the report; the root timer fires hourly and the
+ * `schedule.json` in the request directory; the root timer fires hourly and the
  * script's `--when-due` reads that file to decide whether a check is due.
  */
 
@@ -58,16 +57,20 @@ export interface SecurityAuditPaths {
 	schedule: string
 }
 
-export function securityAuditPaths(file = process.env.SECURITY_AUDIT_FILE || './data/security-audit/latest.json'): SecurityAuditPaths {
-	const dir = dirname(file)
+export function securityAuditPaths(
+	file = process.env.SECURITY_AUDIT_FILE || './data/security-audit/latest.json',
+	requestDir = process.env.SECURITY_AUDIT_REQUEST_DIR,
+): SecurityAuditPaths {
+	const reportDir = dirname(file)
+	const appDir = requestDir || reportDir
 	return {
 		report: file,
-		flag: join(dir, 'run-requested'),
-		outside: join(dir, 'outside.json'),
-		outsideState: join(dir, 'outside-state'),
-		progress: join(dir, 'progress.json'),
-		outsideProgress: join(dir, 'outside-progress.json'),
-		schedule: join(dir, 'schedule.json'),
+		flag: join(appDir, 'run-requested'),
+		outside: join(appDir, 'outside.json'),
+		outsideState: join(appDir, 'outside-state'),
+		progress: join(reportDir, 'progress.json'),
+		outsideProgress: join(appDir, 'outside-progress.json'),
+		schedule: join(appDir, 'schedule.json'),
 	}
 }
 
@@ -273,11 +276,33 @@ export function writeSchedule(path: string, frequency: ScheduleFrequency, pubkey
 	}
 }
 
-/** The PUT body: exactly `{"frequency": "daily" | "weekly" | "monthly"}`, small, as JSON. */
-export async function parseScheduleBody(request: Request): Promise<ScheduleFrequency | null> {
-	if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return null
-	const text = await request.text()
-	if (text.length > 256) return null
+/** Read at most 256 bytes; don't buffer an arbitrarily large request. */
+async function readScheduleBody(request: Request): Promise<string | null> {
+	const reader = request.body?.getReader()
+	if (!reader) return ''
+	const bytes = new Uint8Array(256)
+	let size = 0
+	try {
+		while (true) {
+			const { done, value } = await reader.read()
+			if (done) break
+			if (size + value.length > bytes.length) {
+				void reader.cancel().catch(() => {})
+				return null
+			}
+			bytes.set(value, size)
+			size += value.length
+		}
+		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, size))
+	} catch {
+		return null
+	} finally {
+		reader.releaseLock()
+	}
+}
+
+function parseScheduleBody(request: Request, text: string | null): ScheduleFrequency | null {
+	if (text === null || (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() !== 'application/json') return null
 	let body: unknown
 	try {
 		body = JSON.parse(text)
@@ -305,7 +330,7 @@ export function buildSecurityAuditRoutes(deps: SecurityAuditDeps = {}): BunRoute
 	 * starts a session). Anything but GET needs the page's custom header before
 	 * the cookie counts. Either way the pubkey must still be an admin now.
 	 */
-	const guard = (request: Request): Guarded => {
+	const guard = (request: Request, body?: string): Guarded => {
 		const deny = (status: number, error: string, cookie?: string): Guarded => ({
 			ok: false,
 			response: withCookie(Response.json({ error }, { status }), cookie),
@@ -319,7 +344,7 @@ export function buildSecurityAuditRoutes(deps: SecurityAuditDeps = {}): BunRoute
 			sessions.revoke(token)
 			return deny(403, 'not-admin', clearSessionCookie(request))
 		}
-		const auth = verifyNip98(request, deps.verify)
+		const auth = verifyNip98(request, { ...deps.verify, body })
 		if (!auth.ok) return deny(401, auth.reason)
 		if (!isAdmin(auth.pubkey)) return deny(403, 'not-admin')
 		return { ok: true, pubkey: auth.pubkey, setCookie: sessionCookie(sessions.issue(auth.pubkey), request) }
@@ -382,9 +407,11 @@ export function buildSecurityAuditRoutes(deps: SecurityAuditDeps = {}): BunRoute
 				return withCookie(Response.json(readSchedule(paths()), { headers: { 'cache-control': 'no-store' } }), auth.setCookie)
 			},
 			PUT: async (request) => {
-				const auth = guard(request)
+				const raw = await readScheduleBody(request)
+				if (raw === null) return Response.json({ error: 'invalid-frequency' }, { status: 400 })
+				const auth = guard(request, raw)
 				if (!auth.ok) return auth.response
-				const frequency = await parseScheduleBody(request)
+				const frequency = parseScheduleBody(request, raw)
 				if (!frequency) return withCookie(Response.json({ error: 'invalid-frequency' }, { status: 400 }), auth.setCookie)
 				const p = paths()
 				try {
@@ -400,7 +427,7 @@ export function buildSecurityAuditRoutes(deps: SecurityAuditDeps = {}): BunRoute
 				const auth = guard(request)
 				if (!auth.ok) return auth.response
 				const { flag } = paths()
-				// Ask the server's timer for a full audit (picked up only where the operator installed it)…
+				// Ask the server's path unit for a full audit (picked up only where the operator installed it)…
 				let requested = true
 				try {
 					mkdirSync(dirname(flag), { recursive: true })

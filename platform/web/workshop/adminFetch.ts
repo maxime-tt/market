@@ -11,8 +11,8 @@
 
 export type AdminMethod = 'GET' | 'POST' | 'PUT'
 
-/** Signs a NIP-98 event for this exact URL and method; returns the `Authorization` value. */
-export type Nip98Signer = (url: string, method: AdminMethod) => Promise<string>
+/** Signs a NIP-98 event for the URL, method and serialized body if present. */
+export type Nip98Signer = (url: string, method: AdminMethod, body?: string) => Promise<string>
 
 /** Lets the server accept the cookie for anything but GET (it is not a simple cross-site request). */
 export const ADMIN_HEADER = 'x-security-audit'
@@ -26,7 +26,7 @@ export function createAdminFetch(sign: Nip98Signer, fetchImpl: typeof fetch = fe
 		if (body !== undefined) headers['content-type'] = 'application/json'
 		const first = await fetchImpl(url, { method, credentials: 'same-origin', headers, body })
 		if (first.status !== 401) return first
-		const authorization = await sign(url, method)
+		const authorization = await sign(url, method, body)
 		return fetchImpl(url, { method, credentials: 'same-origin', headers: { ...headers, authorization }, body })
 	}
 }

@@ -18,6 +18,8 @@ import { findWorkshopItem } from '@platform/extensions/workshop/catalog'
 import { renderReport, type SecurityAuditReport } from '@platform/extensions/security-audit/report/render.js'
 import { jsonFilename, markdownFilename, reportToMarkdown } from '@platform/extensions/security-audit/report/markdown.js'
 import '@platform/extensions/security-audit/report/report.css'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Download, FileText, Play, ShieldCheck } from 'lucide-react'
@@ -74,15 +76,17 @@ const header = {
 const securityKey = ['security-audit'] as const
 const scheduleKey = ['security-audit', 'schedule'] as const
 
-/** NIP-98: sign the exact URL and method so the server knows an admin is asking (ADR-0060). */
-async function signNip98(url: string, method: AdminMethod): Promise<string> {
+/** NIP-98: bind serialized JSON on signed writes without adding a signer prompt. */
+async function signNip98(url: string, method: AdminMethod, body?: string): Promise<string> {
+	const tags = [
+		['u', url],
+		['method', method],
+	]
+	if (body !== undefined) tags.push(['payload', bytesToHex(sha256(new TextEncoder().encode(body)))])
 	const event = await signNostrEvent({
 		kind: 27235,
 		created_at: Math.floor(Date.now() / 1000),
-		tags: [
-			['u', url],
-			['method', method],
-		],
+		tags,
 		content: '',
 	})
 	return `Nostr ${btoa(JSON.stringify(event))}`

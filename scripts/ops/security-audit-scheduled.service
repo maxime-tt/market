@@ -13,12 +13,17 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /home/deployer/reckless/platform/extensions/security-audit/security_audit.py --state /var/lib/security-audit --publish /home/deployer/reckless-data/security-audit/latest.json --publish-owner deployer --when-due /home/deployer/reckless-data/security-audit/schedule.json --quiet
-# Exit code 2 means "findings to fix", not a failed run.
+WorkingDirectory=/usr/local/libexec/reckless-security-audit
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+UMask=0027
+# Serialize with the on-demand service before checking history for whether this run is due.
+ExecStart=/usr/bin/flock --no-fork /var/lib/security-audit/run.lock /usr/bin/python3 -I -B /usr/local/libexec/reckless-security-audit/security_audit.py --state /var/lib/security-audit --publish /var/lib/security-audit-published/latest.json --when-due /var/lib/security-audit-requests/schedule.json --quiet
+# Exit codes 1 and 2 represent audit findings, not a failed unit.
 SuccessExitStatus=1 2
 TimeoutStartSec=15min
 Nice=10
 IOSchedulingClass=idle
 ProtectHome=read-only
-ReadWritePaths=/var/lib/security-audit /home/deployer/reckless-data/security-audit
+ProtectSystem=strict
+ReadWritePaths=/var/lib/security-audit /var/lib/security-audit-published
 PrivateTmp=true

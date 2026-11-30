@@ -1,5 +1,5 @@
 {
-	"version": "1.4.1",
+	"version": "1.5.0",
 	"checks": [
 		{
 			"id": "ports",
@@ -20,7 +20,7 @@
 			"intensity": 1,
 			"kind": "config",
 			"outside": false,
-			"purpose": "Confirms a firewall is switched on and has rules, so unapproved ports stay closed.",
+			"purpose": "Evaluates host inbound filtering for unapproved TCP and UDP ports; records incomplete coverage.",
 			"attack": ["T1190"]
 		},
 		{
@@ -42,7 +42,7 @@
 			"intensity": 2,
 			"kind": "config",
 			"outside": false,
-			"purpose": "Checks remote login is key-only, root is locked out, and no new keys have appeared.",
+			"purpose": "Checks SSH defaults and sampled conditional policies, and looks for new authorized keys.",
 			"attack": ["T1098.004", "T1021.004", "T1110"]
 		},
 		{
@@ -100,7 +100,7 @@
 			"intensity": 4,
 			"kind": "security",
 			"outside": false,
-			"purpose": "Checks your apps' npm packages against the public database of known security flaws.",
+			"purpose": "Checks npm packages against known advisories when run separately without root.",
 			"attack": ["T1195.002"]
 		},
 		{
@@ -177,7 +177,7 @@
 			"intensity": 2,
 			"kind": "resilience",
 			"outside": false,
-			"purpose": "Confirms recent, encrypted backups exist so you can recover from the worst day.",
+			"purpose": "Checks backup freshness and signs of encryption; does not verify a restore.",
 			"attack": ["T1485", "T1486"]
 		},
 		{

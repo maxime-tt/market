@@ -24,11 +24,29 @@ const AREA_COLOUR = {
 const INTENSITY = ['', 'Light', 'Moderate', 'Thorough', 'Deep', 'Intense']
 const SEVERITIES = ['critical', 'high', 'medium', 'low']
 const TONE_VAR = { excellent: 'ok', good: 'info', fair: 'fair', poor: 'poor', bad: 'bad', skip: 'skip' }
+const record = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+const objects = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [])
+const text = (v) => (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')
+const number = (v, max) => {
+	if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim())) v = Number(v)
+	return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null
+}
+const score = (v) => number(v, 100)
+const count = (v) => Math.trunc(number(v, Number.MAX_SAFE_INTEGER) ?? 0)
+const duration = (v) => number(v, Number.MAX_SAFE_INTEGER) ?? 0
+const values = (v, keys, fn) => Object.fromEntries(keys.map((k) => [k, fn(record(v)[k])]))
+const seconds = (v) => number(v, 8.64e12)
+const timestamp = (v) => {
+	const numeric = seconds(v)
+	if (numeric != null) return Math.floor(numeric)
+	const date = typeof v === 'string' ? Date.parse(v) : NaN
+	return Number.isFinite(date) ? Math.floor(date / 1000) : null
+}
 
 const tone = (s) => (s == null ? 'skip' : s >= 90 ? 'excellent' : s >= 75 ? 'good' : s >= 60 ? 'fair' : s >= 40 ? 'poor' : 'bad')
 const gradeName = (s) => ({ excellent: 'Excellent', good: 'Good', fair: 'Fair', poor: 'Poor', bad: 'Bad', skip: 'Skipped' })[tone(s)]
 const toneVar = (s) => `var(--${TONE_VAR[tone(s)]})`
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const esc = (s) => text(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const mean = (a) => (a.length ? a.reduce((n, x) => n + x, 0) / a.length : null)
 const fmtT = (d) => (d < 1 ? Math.round(d * 1000) + ' ms' : d.toFixed(1) + ' s')
 const svg = (inner, attrs) => `<svg ${attrs}>${inner}</svg>`
@@ -38,39 +56,89 @@ const arc = (cx, cy, r, a0, a1) => {
 	const [x1, y1] = P(cx, cy, r, a1)
 	return `M${x0.toFixed(2)},${y0.toFixed(2)}A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`
 }
-const shortDate = (ts) => new Date(ts * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+const shortDate = (ts) =>
+	ts == null ? 'Unknown date' : new Date(ts * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 const sign = (n) => (n > 0 ? `▲ ${n}` : n < 0 ? `▼ ${-n}` : '±0')
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`
 
 /** Everything the charts need, derived once from the report JSON. */
 export function deriveReport(report) {
-	const S = report.summary
-	const results = report.results || []
+	report = record(report)
+	const summary = record(report.summary)
+	const S = {
+		...summary,
+		overall: score(summary.overall),
+		expected: score(summary.expected),
+		categories: values(summary.categories, AREAS, score),
+		severities: values(summary.severities, SEVERITIES, count),
+		counts: values(summary.counts, ['pass', 'warn', 'fail', 'skip'], count),
+	}
+	const results = objects(report.results).map((r) => {
+		const findings = objects(r.findings)
+		const skipped = r.status === 'skip' || Boolean(text(r.skip_reason))
+		const scored = score(r.score)
+		const unverified =
+			!skipped &&
+			((r.status != null && !['pass', 'warn', 'fail'].includes(r.status)) ||
+				findings.some((f) => f.title === 'Test crashed') ||
+				scored == null)
+		return {
+			...r,
+			id: text(r.id),
+			category: text(r.category),
+			score: skipped || unverified ? null : scored,
+			expected_score: score(r.expected_score),
+			average: score(r.average),
+			previous: score(r.previous),
+			duration: duration(r.duration),
+			expected_duration: duration(r.expected_duration),
+			intensity: Math.trunc(number(r.intensity, 5) ?? 0),
+			skipped,
+			unverified,
+			findings,
+		}
+	})
 	const scored = results.filter((r) => r.score != null)
 	const findings = []
 	results.forEach((r) =>
 		(r.findings || []).forEach((f) => {
-			if (f.severity !== 'info') findings.push({ ...f, test: r.name, testId: r.id })
+			if (f.severity !== 'info')
+				findings.push({ ...f, severity: SEVERITIES.includes(f.severity) ? f.severity : 'unknown', test: r.name, testId: r.id })
 		}),
 	)
-	findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
+	const rank = (s) => (s === 'unknown' ? SEVERITIES.length : SEVERITIES.indexOf(s))
+	findings.sort((a, b) => rank(a.severity) - rank(b.severity))
 	const now = {
-		ts: Math.floor(Date.parse(report.time) / 1000) || Math.floor(Date.now() / 1000),
+		ts: timestamp(report.time),
 		overall: S.overall,
 		categories: S.categories || {},
 		tests: Object.fromEntries(results.map((r) => [r.id, { score: r.score, duration: r.duration }])),
 		sev: S.severities || {},
 		fkeys: findings.map((f) => findingKey(f)),
 	}
-	const runs = [...(report.history || []).slice(-11), now]
+	const history = objects(report.history)
+		.slice(-11)
+		.map((r) => ({
+			ts: seconds(r.ts),
+			overall: score(r.overall),
+			categories: values(r.categories, AREAS, score),
+			sev: r.sev == null ? null : values(r.sev, SEVERITIES, count),
+			tests: Object.fromEntries(
+				Object.entries(record(r.tests)).map(([id, v]) => [id, { score: score(record(v).score), duration: duration(record(v).duration) }]),
+			),
+			fkeys: Array.isArray(r.fkeys) ? r.fkeys.filter((k) => typeof k === 'string') : null,
+		}))
+	const runs = [...history, now]
 	const prev = runs.length > 1 ? runs[runs.length - 2] : null
 	const areas = AREAS.filter((a) => S.categories && S.categories[a] != null).map((a) => {
 		const ts = scored.filter((r) => r.category === a)
+		const expected = mean(ts.map((r) => r.expected_score).filter((s) => s != null))
+		const average = mean(ts.map((r) => r.average ?? r.score))
 		return {
 			a,
 			s: S.categories[a],
-			e: Math.round(mean(ts.map((r) => r.expected_score))),
-			v: Math.round(mean(ts.map((r) => (r.average != null ? r.average : r.score)))),
+			e: expected == null ? null : Math.round(expected),
+			v: average == null ? null : Math.round(average),
 			last: prev && prev.categories ? prev.categories[a] : null,
 		}
 	})
@@ -85,7 +153,7 @@ export function deriveReport(report) {
 }
 
 export function findingKey(f) {
-	return `${f.testId || f.test}:${f.title}`
+	return `${text(f.testId || f.test)}:${text(f.title)}`
 }
 
 /* ------------------------------------------------------------------ pieces */
@@ -100,16 +168,19 @@ function burst(D) {
 	let o = `<defs><linearGradient id="ca-rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--admin-acc)"/><stop offset="1" stop-color="var(--info)"/></linearGradient></defs>`
 	o += `<circle cx="${cx}" cy="${cy}" r="70" fill="none" stroke="var(--admin-line)" stroke-width="14"/>`
 	const frac = Math.max(0.001, Math.min(0.999, S.overall / 100))
-	o += `<path class="draw" d="${arc(cx, cy, 70, a0, a0 + 2 * Math.PI * frac)}" fill="none" stroke="url(#ca-rg)" stroke-width="14" stroke-linecap="round"/>`
-	const [ex, ey] = P(cx, cy, 70, a0 + 2 * Math.PI * Math.min(0.999, S.expected / 100))
-	o += `<circle cx="${ex}" cy="${ey}" r="4" fill="var(--admin-solid)" stroke="var(--admin-fg)" stroke-width="2"><title>Expected ${S.expected}</title></circle>`
+	if (S.overall != null)
+		o += `<path class="draw" d="${arc(cx, cy, 70, a0, a0 + 2 * Math.PI * frac)}" fill="none" stroke="url(#ca-rg)" stroke-width="14" stroke-linecap="round"/>`
+	if (S.expected != null) {
+		const [ex, ey] = P(cx, cy, 70, a0 + 2 * Math.PI * Math.min(0.999, S.expected / 100))
+		o += `<circle cx="${ex}" cy="${ey}" r="4" fill="var(--admin-solid)" stroke="var(--admin-fg)" stroke-width="2"><title>Expected ${S.expected}</title></circle>`
+	}
 	scored.forEach((r, i) => {
 		const s = a0 + (i * 2 * Math.PI) / n + g
 		const e = a0 + ((i + 1) * 2 * Math.PI) / n - g
 		const len = 8 + (r.score / 100) * 10
 		o += `<path d="${arc(cx, cy, 88 + len / 2 - 4, s, Math.min(e, s + 2 * Math.PI - 0.01))}" fill="none" stroke="${toneVar(r.score)}" stroke-width="${len}"><title>${esc(r.name)}: ${r.score}</title></path>`
 	})
-	return `<div class="burst">${svg(o, 'viewBox="0 0 210 210"')}<div class="lab"><b style="color:var(--admin-fg)">${S.overall}</b><span style="color:${toneVar(S.overall)}">${gradeName(S.overall)}</span><small>expected ${S.expected}</small></div></div>`
+	return `<div class="burst">${svg(o, 'viewBox="0 0 210 210"')}<div class="lab"><b style="color:var(--admin-fg)">${S.overall ?? '–'}</b><span style="color:${toneVar(S.overall)}">${S.overall == null ? 'Not verified' : gradeName(S.overall)}</span><small>expected ${S.expected ?? '–'}</small></div></div>`
 }
 
 function mini(vals, colour) {
@@ -126,26 +197,42 @@ function mini(vals, colour) {
 function hero(D) {
 	const { S, scored, runs, prev, open, urgent, prevOpen, totD, totE, results } = D
 	const t = tone(S.overall)
+	const skipped = results.filter((r) => r.skipped).length
+	const unverified = results.filter((r) => r.unverified).length
+	const incomplete = !scored.length || skipped > 0 || unverified > 0 || S.overall == null
+	const scoped = D.report.scope === 'outside' || D.report.root === false
+	const hasWarnings = Boolean(S.counts.fail || S.counts.warn || results.some((r) => r.status === 'warn' || r.status === 'fail'))
 	const head =
 		urgent === 0 && open === 0
-			? `All clear. <em>Nothing</em> needs you.`
+			? incomplete
+				? 'No open findings. Coverage is incomplete.'
+				: scoped || hasWarnings
+					? 'No open findings in this run. Review the test results.'
+					: `All clear. <em>Nothing</em> needs you.`
 			: urgent === 0
 				? `${t === 'excellent' || t === 'good' ? 'Looking good' : 'Mostly fine'}, with <em>${plural(open, 'small thing')}</em> to tidy.`
 				: `${t === 'excellent' || t === 'good' ? 'Looking good, with' : t === 'fair' ? 'Fair, with' : 'Needs attention:'} <em>${plural(urgent, 'thing')}</em> that ${urgent === 1 ? 'needs' : 'need'} you.`
-	const last8 = runs.slice(-9, -1).map((r) => r.overall)
+	const last8 = runs
+		.slice(-9, -1)
+		.map((r) => r.overall)
+		.filter((s) => s != null)
 	const avg = last8.length ? Math.round(mean(last8)) : null
-	const sub = `${plural(scored.length, 'test')} ran in ${totD.toFixed(1)} s${results.length > scored.length ? `; ${results.length - scored.length} more ${results.length - scored.length === 1 ? 'was' : 'were'} skipped` : ''}. Score ${S.overall} against an expected ${S.expected}${avg != null ? `; ${last8.length === 1 ? `last run scored ${avg}` : `your average over the last ${last8.length} runs is ${avg}`}` : ''}.${S.capped ? ' A critical finding caps the score at 59.' : ''} The outer ring is every test, coloured by grade.`
-	const dScore = prev ? S.overall - prev.overall : null
+	const sub = `${plural(scored.length, 'test')} scored in ${totD.toFixed(1)} s${skipped ? `; ${skipped} skipped` : ''}${unverified ? `; ${unverified} not verified` : ''}. Score ${S.overall ?? 'unavailable'} against an expected ${S.expected ?? '–'}${avg != null ? `; ${last8.length === 1 ? `last run scored ${avg}` : `your average over the last ${last8.length} runs is ${avg}`}` : ''}.${S.capped === true ? ' A critical finding caps the score at 59.' : ''} The outer ring is every scored test, coloured by grade.`
+	const dScore = prev?.overall != null && S.overall != null ? S.overall - prev.overall : null
 	const dFind = prevOpen != null ? open - prevOpen : null
 	const pass = S.counts?.pass ?? 0
 	const fc = runs.map((r) => (r.sev ? SEVERITIES.reduce((n, s) => n + (r.sev[s] || 0), 0) : 0))
 	const kpis = [
 		[
 			'Score',
-			`${S.overall}<small>/ ${S.expected} expected</small>`,
-			dScore == null ? 'first run' : `<span class="${dScore >= 0 ? 'up' : 'down'}">${sign(dScore)} vs last run</span>`,
+			`${S.overall ?? '–'}<small>/ ${S.expected ?? '–'} expected</small>`,
+			dScore == null
+				? prev
+					? 'no comparable score'
+					: 'first run'
+				: `<span class="${dScore >= 0 ? 'up' : 'down'}">${sign(dScore)} vs last run</span>`,
 			mini(
-				runs.map((r) => r.overall),
+				runs.map((r) => r.overall).filter((s) => s != null),
 				'var(--admin-acc)',
 			),
 		],
@@ -183,7 +270,7 @@ function radar(D) {
 	const A = D.areas
 	if (A.length < 3) {
 		return `<section class="box sec chart-card"><h2>Shape of your security</h2><div class="desc">Scores by area. The full spider chart needs at least three areas; run the audit on the server for every area.</div>
-		<div class="areas">${A.map((x) => `<div class="box area t-${tone(x.s)}"><div class="n"><span>${esc(x.a)}</span><span>exp ${x.e}</span></div><div class="s">${x.s}</div><div class="bar"><i style="width:${x.s}%"></i><span class="tick" style="left:${x.e}%"></span></div></div>`).join('') || '<div class="muted">No scored areas yet.</div>'}</div></section>`
+		<div class="areas">${A.map((x) => `<div class="box area t-${tone(x.s)}"><div class="n"><span>${esc(x.a)}</span><span>exp ${x.e ?? '–'}</span></div><div class="s">${x.s}</div><div class="bar"><i style="width:${x.s}%"></i>${x.e == null ? '' : `<span class="tick" style="left:${x.e}%"></span>`}</div></div>`).join('') || '<div class="muted">No scored areas yet.</div>'}</div></section>`
 	}
 	const cx = 180
 	const cy = 180
@@ -208,20 +295,22 @@ function radar(D) {
 				.map((v) => v.toFixed(1))
 				.join(','),
 		).join(' ')
-	o += `<polygon points="${poly('v')}" fill="none" stroke="var(--admin-mut)" stroke-width="1.5"/>`
+	if (A.every((x) => x.v != null)) o += `<polygon points="${poly('v')}" fill="none" stroke="var(--admin-mut)" stroke-width="1.5"/>`
 	o += `<g class="grow"><polygon points="${poly('s')}" fill="url(#ca-rf)" stroke="var(--admin-acc)" stroke-width="2.5" stroke-linejoin="round"/>`
 	A.forEach((x, i) => {
 		const [px, py] = P(cx, cy, sc(x.s), ang(i))
-		o += `<circle cx="${px}" cy="${py}" r="4.5" fill="var(--admin-solid)" stroke="var(--admin-acc)" stroke-width="2.5"><title>${esc(x.a)}: ${x.s} (expected ${x.e})</title></circle>`
+		o += `<circle cx="${px}" cy="${py}" r="4.5" fill="var(--admin-solid)" stroke="var(--admin-acc)" stroke-width="2.5"><title>${esc(x.a)}: ${x.s} (expected ${x.e ?? '–'})</title></circle>`
 	})
-	o += `</g><polygon points="${poly('e')}" fill="none" stroke="var(--admin-fg2)" stroke-width="1.5" stroke-dasharray="5 4"/>`
+	o += '</g>'
+	if (A.every((x) => x.e != null))
+		o += `<polygon points="${poly('e')}" fill="none" stroke="var(--admin-fg2)" stroke-width="1.5" stroke-dasharray="5 4"/>`
 	A.forEach((x, i) => {
 		const a = ang(i)
 		const [lx, ly] = P(cx, cy, R + 30, a)
 		const c = Math.cos(a)
 		const anc = Math.abs(c) < 0.2 ? 'middle' : c > 0 ? 'start' : 'end'
-		const d = x.s - x.e
-		o += `<text x="${lx}" y="${ly - 3}" text-anchor="${anc}" class="lbl-b">${esc(x.a)}</text><text x="${lx}" y="${ly + 12}" text-anchor="${anc}" class="lbl"><tspan font-weight="700" style="fill:${toneVar(x.s)}">${x.s}</tspan> · ${d >= 0 ? '+' : ''}${d} vs exp</text>`
+		const d = x.e == null ? null : x.s - x.e
+		o += `<text x="${lx}" y="${ly - 3}" text-anchor="${anc}" class="lbl-b">${esc(x.a)}</text><text x="${lx}" y="${ly + 12}" text-anchor="${anc}" class="lbl"><tspan font-weight="700" style="fill:${toneVar(x.s)}">${x.s}</tspan>${d == null ? '' : ` · ${d >= 0 ? '+' : ''}${d} vs exp`}</text>`
 	})
 	return `<section class="box sec chart-card"><h2>Shape of your security</h2><div class="desc">Each spoke is an area. Further out is safer. The scale starts at 40.</div>
 		${svg(o, 'viewBox="-40 0 440 370" style="max-width:520px;margin:0 auto"')}
@@ -230,6 +319,8 @@ function radar(D) {
 
 function trend(D) {
 	const { runs, S } = D
+	if (runs.some((r) => r.overall == null))
+		return '<section class="box sec chart-card"><h2>Score over time</h2><div class="empty">A score is not available for every run.</div></section>'
 	const H = runs.map((r) => r.overall)
 	const first = H[0]
 	const pill =
@@ -262,7 +353,8 @@ function trend(D) {
 	;[lo, 60, 75, 90, 100]
 		.filter((v, i, a) => v >= lo && a.indexOf(v) === i)
 		.forEach((v) => (o += `<text x="${x0 - 6}" y="${Y(v) + 4}" text-anchor="end" class="lbl" font-size="10">${v}</text>`))
-	o += `<line x1="${x0}" x2="${x1}" y1="${Y(S.expected)}" y2="${Y(S.expected)}" stroke="var(--admin-fg2)" stroke-dasharray="5 4" stroke-width="1.3"/>`
+	if (S.expected != null)
+		o += `<line x1="${x0}" x2="${x1}" y1="${Y(S.expected)}" y2="${Y(S.expected)}" stroke="var(--admin-fg2)" stroke-dasharray="5 4" stroke-width="1.3"/>`
 	const pts = H.map((v, k) => [X(k), Y(v)])
 	if (pts.length > 1) {
 		o += `<path d="M${x0},${yB} L${pts.map((p) => p.join(',')).join(' L')} L${x1},${yB}Z" fill="url(#ca-tg)"/>`
@@ -297,7 +389,7 @@ function trend(D) {
 	})
 	return `<section class="box sec chart-card"><div class="row-h"><div><h2>Score over time</h2><div class="desc">Last ${plural(runs.length, 'run')}, with grade bands behind. Bars show open findings at each run.</div></div>${pill}</div>
 		<div class="hscroll"><div>${svg(o, `viewBox="0 0 ${W} 268"`)}</div></div>
-		<div class="keys"><span style="color:var(--admin-acc)"><i></i>Score</span><span style="color:var(--admin-fg2)"><i class="d"></i>Expected ${S.expected}</span><span style="color:var(--bad)"><i class="f"></i>Critical</span><span style="color:var(--poor)"><i class="f"></i>High</span><span style="color:var(--fair)"><i class="f"></i>Medium</span><span style="color:var(--info)"><i class="f"></i>Low</span></div></section>`
+		<div class="keys"><span style="color:var(--admin-acc)"><i></i>Score</span><span style="color:var(--admin-fg2)"><i class="d"></i>Expected ${S.expected ?? '–'}</span><span style="color:var(--bad)"><i class="f"></i>Critical</span><span style="color:var(--poor)"><i class="f"></i>High</span><span style="color:var(--fair)"><i class="f"></i>Medium</span><span style="color:var(--info)"><i class="f"></i>Low</span></div></section>`
 }
 
 function explainOf(f) {
@@ -311,7 +403,7 @@ function stepsOf(f) {
 }
 
 function findingHtml(f, i) {
-	const facts = Object.entries(f.facts || {})
+	const facts = Object.entries(record(f.facts))
 	const cmd = f.cmd || ''
 	return `<div class="find sv-${esc(f.severity)}${i === 0 ? ' open' : ''}" data-i="${i}" data-test="${esc(f.testId || '')}">
 		<button class="find-h" type="button" data-act="toggle"><span class="pill sv-${esc(f.severity)}">${esc(f.severity)}</span><b>${esc(f.title)}</b><span class="src">${esc(f.test)}</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -343,7 +435,7 @@ function needsYou(D) {
 	]
 	return `<section class="box sec"><div class="row-h"><div><h2>Needs you</h2><div class="desc">Most serious first. Each one has the answer: what it means, how to fix it, or a prompt you can hand to your clanker. Nothing changes until you act.</div></div>
 		${F.length ? `<div class="seg" data-role="fseg">${segs.map(([k, l], i) => `<button type="button" aria-pressed="${i === 0}" data-act="filter" data-f="${k}">${l}</button>`).join('')}</div>` : ''}</div>
-		<div data-role="findings">${F.length ? F.map(findingHtml).join('') : `<div class="empty">Nothing needs you. Every test passed.</div>`}</div></section>`
+		<div data-role="findings">${F.length ? F.map(findingHtml).join('') : `<div class="empty">No open findings in this run. See Every test for coverage.</div>`}</div></section>`
 }
 
 function donutWater(D) {
@@ -483,7 +575,7 @@ function timeWent(D) {
 	const stack = order
 		.map(
 			(r) =>
-				`<div style="flex:${Math.max(r.duration, 0.01)};--k:var(${AREA_COLOUR[r.category] || '--c1'})" title="${esc(r.name)}: ${fmtT(r.duration)}"></div>`,
+				`<div style="flex:${Math.max(r.duration, 0.01)};--k:var(${AREAS.includes(r.category) ? AREA_COLOUR[r.category] : '--c1'})" title="${esc(r.name)}: ${fmtT(r.duration)}"></div>`,
 		)
 		.join('')
 	const qd = quick.reduce((n, r) => n + r.duration, 0)
@@ -532,22 +624,22 @@ function testsTable(D) {
 			const score =
 				s == null
 					? `<span class="muted">–</span>`
-					: `<div class="scorecell t-${tn}"><b class="tnum">${s}</b><div class="bar"><i style="width:${s}%"></i><span class="tick" style="left:${r.expected_score}%"></span>${r.average != null ? `<span class="avg" style="left:${r.average}%"></span>` : ''}</div></div>`
+					: `<div class="scorecell t-${tn}"><b class="tnum">${s}</b><div class="bar"><i style="width:${s}%"></i>${r.expected_score == null ? '' : `<span class="tick" style="left:${r.expected_score}%"></span>`}${r.average != null ? `<span class="avg" style="left:${r.average}%"></span>` : ''}</div></div>`
 			const compared =
 				s == null
-					? `<span class="pill plain">${esc(r.skip_reason || 'Skipped')}</span>`
-					: [r.vs_expected, r.vs_average, (r.speed || '').replace(' than expected', '')]
+					? `<span class="pill plain">${esc(r.skip_reason || (r.unverified ? 'No valid result' : 'Skipped'))}</span>`
+					: [text(r.vs_expected), text(r.vs_average), text(r.speed).replace(' than expected', '')]
 							.filter(Boolean)
 							.map((v) => `<span class="pill ${cls(v)}">${esc(v)}</span>`)
 							.join('')
-			const metrics = Object.entries(r.metrics || {})
+			const metrics = Object.entries(record(r.metrics))
 				.map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`)
 				.join('')
 			return `<tr class="r" data-act="row" data-x="${i}" data-test="${esc(r.id)}"><td class="nm"><b>${esc(r.name)}</b><span>${esc(r.category)}</span></td><td class="hide-m">${esc(r.type)}</td>
 				<td class="hide-m" style="white-space:nowrap"><span class="pips">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= r.intensity ? 'on' : ''}"></i>`).join('')}</span>${INTENSITY[r.intensity] || ''}</td>
-				<td class="hide-m tnum" style="white-space:nowrap">${time}</td><td>${score}</td><td class="hide-m">${s == null ? '' : tspark(D, r)}</td><td><span class="pill t-${tn}">${gradeName(s)}</span></td>
+				<td class="hide-m tnum" style="white-space:nowrap">${time}</td><td>${score}</td><td class="hide-m">${s == null ? '' : tspark(D, r)}</td><td><span class="pill t-${tn}">${r.unverified ? 'Not verified' : gradeName(s)}</span></td>
 				<td class="hide-m"><div style="display:flex;gap:5px;flex-wrap:wrap">${compared}</div></td></tr>
-				<tr class="x" data-x="${i}"><td colspan="8"><div>${esc(r.purpose)}</div><div class="kv"><div>Expected score<b>${r.expected_score}</b></div><div>Your average<b>${r.average ?? '–'}</b></div><div>Last run<b>${r.previous ?? '–'}</b></div><div>Intensity<b>${INTENSITY[r.intensity] || '–'}</b></div><div>Findings<b>${(r.findings || []).filter((f) => f.severity !== 'info').length}</b></div>${metrics}</div></td></tr>`
+				<tr class="x" data-x="${i}"><td colspan="8"><div>${esc(r.purpose)}</div><div class="kv"><div>Expected score<b>${r.expected_score ?? '–'}</b></div><div>Your average<b>${r.average ?? '–'}</b></div><div>Last run<b>${r.previous ?? '–'}</b></div><div>Intensity<b>${INTENSITY[r.intensity] || '–'}</b></div><div>Findings<b>${(r.findings || []).filter((f) => f.severity !== 'info').length}</b></div>${metrics}</div></td></tr>`
 		})
 		.join('')
 	return `<section class="box sec"><div class="row-h"><div><h2>Every test</h2><div class="desc">Name, type, intensity, purpose, time, score and how it compares. Click a row for details.</div></div>
@@ -577,7 +669,7 @@ export function renderReport(root, report, options = {}) {
 	].join('')
 
 	const onClick = (e) => {
-		const el = e.target.closest('[data-act]')
+		const el = e.target?.closest?.('[data-act]')
 		if (!el || !root.contains(el)) return
 		const act = el.getAttribute('data-act')
 		if (act === 'toggle') el.parentNode.classList.toggle('open')
@@ -602,7 +694,9 @@ export function renderReport(root, report, options = {}) {
 				? list.map(findingHtml).join('')
 				: `<div class="empty">None at this level.</div>`
 		} else if (act === 'row') {
-			const x = root.querySelector(`tr.x[data-x="${el.getAttribute('data-x')}"]`)
+			const index = el.getAttribute('data-x')
+			if (!/^\d+$/.test(index ?? '')) return
+			const x = root.querySelector(`tr.x[data-x="${index}"]`)
 			if (x) x.classList.toggle('on')
 		}
 	}
