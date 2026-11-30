@@ -6,7 +6,7 @@ import { finalizeEvent } from 'nostr-tools/pure'
 import { hexToBytes } from 'nostr-tools/utils'
 import { liveKitConfigFromEnv } from './config'
 import { LIVEKIT_AUTH_KIND, parseAuctionCoordinate, verifyLiveKitAuth } from './auth'
-import { buildLiveKitRoutes } from './routes'
+import { buildLiveKitRoutes, type LiveKitRoutesDeps } from './routes'
 import { roomNameForAuction } from './egress'
 import { signLiveKitToken } from './token'
 
@@ -172,7 +172,7 @@ describe('buildLiveKitRoutes > TURN', () => {
 		list: async () => [],
 	}
 	const dirs: string[] = []
-	const tokenRouteFor = (turn: Parameters<typeof buildLiveKitRoutes>[0]['turn']) => {
+	const tokenRouteFor = (turn: LiveKitRoutesDeps['turn']) => {
 		// No `now` override: the NIP-98 auth event is signed with the real clock,
 		// so a frozen clock would fail the auth freshness window instead of the
 		// thing under test.

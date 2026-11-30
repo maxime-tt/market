@@ -22,6 +22,7 @@ export interface LiveKitVideoGrant {
 	roomJoin?: boolean
 	roomCreate?: boolean
 	roomList?: boolean
+	roomAdmin?: boolean
 	roomRecord?: boolean
 	canPublish?: boolean
 	canSubscribe?: boolean
