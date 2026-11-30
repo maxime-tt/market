@@ -77,6 +77,16 @@ export const AppSettingsSchema = z.object({
 	supportContact: z.string().min(1).optional(),
 	relaySelection: RelaySelectionSchema.optional(),
 	plugins: z.array(PluginSettingSchema).max(50).optional(),
+	/**
+	 * Tip Jar (ADR-0061): the dedicated tip wallet's Nostr key. Tips are zaps
+	 * to this key's Lightning address; it, with the owner, signs the spend
+	 * ledger. Kept apart from every auction and shop wallet.
+	 */
+	tipJar: z
+		.object({
+			pubkey: z.string().regex(/^[0-9a-f]{64}$/),
+		})
+		.optional(),
 })
 
 export const ExtendedSettingsSchema = z.object({

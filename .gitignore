@@ -63,3 +63,6 @@ e2e/baseline-results/
 # The served instance's routing table is runtime state, not source: a checkout
 # must never clobber the table an instance is actually serving.
 data/routes.json
+
+# Tip Jar onchain address book (ADR-0061): which address went to which tipper.
+data/tip-jar/

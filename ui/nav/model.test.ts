@@ -80,6 +80,7 @@ const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/featured-items', '⭐', 'Featured Items', true],
 	['/admin/plugins', '🧩', 'Plugins', true],
 	['/admin/security', '🛡️', 'Security', true],
+	['/admin/tip-jar', '⚡', 'Tip Jar', true],
 ]
 
 const EXPECTED: ReadonlyArray<ExpectedRow> = [...SELLER_EXPECTED, ...ADMIN_EXPECTED]
@@ -340,6 +341,8 @@ describe('resolveNavView', () => {
 		expect(paths()).toContain('/admin/plugins')
 		expect(paths()).not.toContain('/admin/security')
 		expect(paths(new Set(['plebeian.security-audit']))).toContain('/admin/security')
+		expect(paths()).not.toContain('/admin/tip-jar')
+		expect(paths(new Set(['plebeian.tip-jar']))).toContain('/admin/tip-jar')
 	})
 
 	test('shows every section while the admin check is still loading', () => {

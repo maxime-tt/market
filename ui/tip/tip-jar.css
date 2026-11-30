@@ -1,0 +1,1190 @@
+/* Tip Jar (ADR-0061): the public /tip page, tipper receipts and the admin page. Scoped to .tipjar; ported from the approved mockup. Fonts come from styles/fonts.css. */
+.tipjar {
+	--bg: #0b0a0f;
+	--bg2: #121019;
+	--card: #16131d;
+	--line: #2a2433;
+	--line2: #3a3145;
+	--fg: #fafafa;
+	--mute: #a39cab;
+	--dim: #7d7686;
+	--pink: #ff3eb5;
+	--pink2: #ff7ccc;
+	--lime: #c6ff3d;
+	--cyan: #4de8ff;
+	--orange: #ffb03d;
+	--red: #ff5a6e;
+	--display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+	--sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+	--serif: 'Instrument Serif', Georgia, serif;
+	--mono: 'JetBrains Mono', ui-monospace, monospace;
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	background: var(--bg);
+	color: var(--fg);
+	font-family: var(--sans);
+	font-size: 16px;
+	line-height: 1.5;
+	min-height: 100vh;
+}
+.tipjar *,
+.tipjar *::before,
+.tipjar *::after {
+	box-sizing: border-box;
+}
+.tipjar button,
+.tipjar input,
+.tipjar textarea,
+.tipjar select {
+	font: inherit;
+	color: inherit;
+}
+.tipjar a {
+	color: inherit;
+}
+.tipjar :focus-visible {
+	outline: 2px solid var(--pink);
+	outline-offset: 2px;
+}
+.tipjar .mono {
+	font-family: var(--mono);
+}
+.tipjar .bgfx {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: -1;
+	background:
+		radial-gradient(900px 500px at 85% -10%, rgba(255, 62, 181, 0.26), transparent 60%),
+		radial-gradient(700px 500px at -10% 30%, rgba(77, 232, 255, 0.1), transparent 60%),
+		radial-gradient(800px 600px at 50% 110%, rgba(198, 255, 61, 0.07), transparent 60%);
+}
+.tipjar .bggrid {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: -1;
+	opacity: 0.35;
+	background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+	background-size: 48px 48px;
+	mask-image: radial-gradient(ellipse at 50% 0%, #000 20%, transparent 60%);
+}
+.tipjar .wrap {
+	max-width: 1240px;
+	margin: 0 auto;
+	padding: 0 28px;
+}
+.tipjar .live {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 12px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	font-weight: 700;
+	color: var(--lime);
+	border: 1px solid rgba(198, 255, 61, 0.35);
+	padding: 6px 12px;
+	border-radius: 999px;
+	background: rgba(198, 255, 61, 0.06);
+}
+.tipjar .dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--lime);
+	animation: tipjar-pulse 1.6s infinite;
+}
+@keyframes tipjar-pulse {
+	0% {
+		box-shadow: 0 0 0 0 rgba(198, 255, 61, 0.7);
+	}
+	70% {
+		box-shadow: 0 0 0 10px rgba(198, 255, 61, 0);
+	}
+	100% {
+		box-shadow: 0 0 0 0 rgba(198, 255, 61, 0);
+	}
+}
+.tipjar .topbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 22px 0 0;
+	gap: 12px;
+}
+.tipjar .kicker {
+	font-family: var(--mono);
+	font-size: 13px;
+	color: var(--pink);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+/* ticker */
+.tipjar .ticker {
+	border-block: 1px solid var(--line);
+	background: rgba(255, 62, 181, 0.06);
+	overflow: hidden;
+	white-space: nowrap;
+	margin-top: 22px;
+}
+.tipjar .ticker .track {
+	display: inline-flex;
+	gap: 48px;
+	padding: 11px 0;
+	animation: tipjar-scroll 45s linear infinite;
+	font-size: 14px;
+}
+.tipjar .ticker span {
+	color: var(--mute);
+}
+.tipjar .ticker b {
+	color: var(--fg);
+}
+.tipjar .ticker em {
+	font-style: normal;
+	color: var(--pink);
+}
+.tipjar .ticker .g {
+	color: var(--lime);
+}
+@keyframes tipjar-scroll {
+	to {
+		transform: translateX(-50%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.tipjar .ticker .track,
+	.tipjar .dot {
+		animation: none;
+	}
+}
+
+/* hero */
+.tipjar .hero {
+	display: grid;
+	grid-template-columns: 1.15fr 0.85fr;
+	gap: 48px;
+	padding: 56px 0 40px;
+	align-items: start;
+}
+.tipjar h1 {
+	font-family: var(--display);
+	font-weight: 800;
+	font-size: 92px;
+	line-height: 0.92;
+	letter-spacing: -0.045em;
+	margin: 18px 0 0;
+}
+.tipjar .s {
+	font-family: var(--serif);
+	font-style: italic;
+	font-weight: 400;
+	color: var(--pink);
+	letter-spacing: -0.02em;
+}
+.tipjar h1 .u {
+	position: relative;
+	white-space: nowrap;
+	z-index: 0;
+}
+.tipjar h1 .u::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 6px;
+	height: 14px;
+	background: var(--lime);
+	z-index: -1;
+	transform: skew(-8deg);
+	opacity: 0.9;
+}
+.tipjar .lede {
+	margin-top: 26px;
+	font-size: 19px;
+	color: var(--mute);
+	max-width: 560px;
+}
+.tipjar .lede b {
+	color: var(--fg);
+}
+.tipjar .stats {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 12px;
+	margin-top: 34px;
+}
+.tipjar .stat {
+	border: 1px solid var(--line);
+	background: var(--card);
+	border-radius: 16px;
+	padding: 14px 16px;
+	min-width: 0;
+}
+.tipjar .stat .n {
+	font-family: var(--display);
+	font-weight: 700;
+	font-size: 26px;
+	letter-spacing: -0.03em;
+	overflow-wrap: anywhere;
+}
+.tipjar .stat .l {
+	font-size: 12px;
+	color: var(--dim);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+}
+.tipjar .stat.p .n {
+	color: var(--pink);
+}
+.tipjar .stat.g .n {
+	color: var(--lime);
+}
+.tipjar .stat.c .n {
+	color: var(--cyan);
+}
+
+/* tip box */
+.tipjar .tipbox {
+	position: relative;
+	border-radius: 24px;
+	padding: 2px;
+	background: conic-gradient(from 200deg, var(--pink), var(--orange), var(--lime), var(--cyan), var(--pink));
+}
+.tipjar .tipin {
+	background: #110e17;
+	border-radius: 22px;
+	padding: 26px;
+}
+.tipjar .sticker {
+	position: absolute;
+	right: -18px;
+	top: -22px;
+	transform: rotate(9deg);
+	background: var(--lime);
+	color: var(--bg);
+	font-family: var(--display);
+	font-weight: 800;
+	font-size: 14px;
+	padding: 10px 14px;
+	border-radius: 12px;
+	box-shadow: 0 8px 24px -8px rgba(198, 255, 61, 0.6);
+	line-height: 1.1;
+	text-align: center;
+	pointer-events: none;
+}
+.tipjar .tabs {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	padding: 4px;
+	margin-bottom: 20px;
+}
+.tipjar .tabs button {
+	border: 0;
+	background: none;
+	cursor: pointer;
+	text-align: center;
+	padding: 10px;
+	border-radius: 10px;
+	font-weight: 700;
+	font-size: 15px;
+	color: var(--mute);
+}
+.tipjar .tabs button[aria-selected='true'] {
+	background: var(--pink);
+	color: var(--bg);
+}
+.tipjar .tabs button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+.tipjar .lbl {
+	display: block;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	color: var(--dim);
+	margin: 0 0 10px;
+	font-weight: 700;
+}
+.tipjar .amts {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+}
+.tipjar .amt {
+	border: 1px solid var(--line2);
+	background: none;
+	cursor: pointer;
+	border-radius: 12px;
+	padding: 12px 8px;
+	text-align: center;
+	font-family: var(--display);
+	font-weight: 700;
+	font-size: 20px;
+}
+.tipjar .amt small {
+	display: block;
+	font-family: var(--sans);
+	font-weight: 500;
+	font-size: 11px;
+	color: var(--dim);
+}
+.tipjar .amt[aria-pressed='true'] {
+	border-color: var(--pink);
+	background: rgba(255, 62, 181, 0.12);
+	box-shadow: 0 0 0 3px rgba(255, 62, 181, 0.15);
+}
+.tipjar .amt.custom {
+	color: var(--fg);
+	min-width: 0;
+	width: 100%;
+	outline: none;
+}
+.tipjar .amt.custom::placeholder {
+	color: var(--dim);
+}
+.tipjar .amt.on,
+.tipjar .amt.custom:focus {
+	border-color: var(--pink);
+	background: rgba(255, 62, 181, 0.12);
+	box-shadow: 0 0 0 3px rgba(255, 62, 181, 0.15);
+}
+.tipjar .field .pfp {
+	width: 30px;
+	height: 30px;
+	font-size: 13px;
+}
+.tipjar .buys {
+	margin: 14px 0 18px;
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: rgba(198, 255, 61, 0.07);
+	border: 1px dashed rgba(198, 255, 61, 0.35);
+	font-size: 14px;
+	color: #dfffa0;
+}
+.tipjar .buys b {
+	color: var(--lime);
+}
+.tipjar .field {
+	border: 1px solid var(--line2);
+	border-radius: 12px;
+	padding: 12px 14px;
+	margin-bottom: 10px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	background: var(--bg);
+	width: 100%;
+}
+.tipjar .field .t {
+	font-size: 14px;
+	min-width: 0;
+}
+.tipjar .field .t small {
+	display: block;
+	color: var(--dim);
+	font-size: 12px;
+}
+.tipjar input.field,
+.tipjar textarea.field {
+	font-size: 15px;
+	outline: none;
+}
+.tipjar input.field::placeholder,
+.tipjar textarea.field::placeholder {
+	color: var(--dim);
+}
+.tipjar input.field:focus,
+.tipjar textarea.field:focus {
+	border-color: var(--pink);
+}
+.tipjar .chk {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	font-size: 14px;
+	color: var(--mute);
+	margin: 12px 0 18px;
+	cursor: pointer;
+}
+.tipjar .chk input {
+	appearance: none;
+	width: 20px;
+	height: 20px;
+	border-radius: 6px;
+	border: 1px solid var(--line2);
+	background: var(--bg);
+	display: grid;
+	place-items: center;
+	margin: 0;
+	flex: none;
+	cursor: pointer;
+}
+.tipjar .chk input:checked {
+	background: var(--pink);
+	border-color: var(--pink);
+}
+.tipjar .chk input:checked::after {
+	content: '✓';
+	color: var(--bg);
+	font-weight: 800;
+	font-size: 13px;
+}
+.tipjar .btn {
+	width: 100%;
+	border: 0;
+	cursor: pointer;
+	border-radius: 14px;
+	padding: 17px;
+	font-family: var(--display);
+	font-weight: 800;
+	font-size: 20px;
+	letter-spacing: -0.01em;
+	background: var(--pink);
+	color: var(--bg);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	box-shadow: 0 10px 40px -10px rgba(255, 62, 181, 0.7);
+	text-decoration: none;
+}
+.tipjar .btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+	box-shadow: none;
+}
+.tipjar .btn.ghost {
+	background: none;
+	color: var(--fg);
+	border: 1px solid var(--line2);
+	box-shadow: none;
+	font-size: 16px;
+	padding: 12px;
+}
+.tipjar .btn.small {
+	width: auto;
+	font-size: 14px;
+	padding: 9px 14px;
+	border-radius: 10px;
+}
+.tipjar .fine {
+	margin-top: 12px;
+	font-size: 12px;
+	color: var(--dim);
+	text-align: center;
+}
+.tipjar .err {
+	margin-top: 12px;
+	font-size: 14px;
+	color: var(--red);
+}
+.tipjar .ok {
+	margin-top: 12px;
+	font-size: 14px;
+	color: var(--lime);
+}
+.tipjar .onchain {
+	display: grid;
+	gap: 12px;
+	justify-items: center;
+	text-align: center;
+}
+.tipjar .qr {
+	background: #fff;
+	padding: 12px;
+	border-radius: 14px;
+	line-height: 0;
+}
+.tipjar .addr {
+	font-family: var(--mono);
+	font-size: 13px;
+	word-break: break-all;
+	color: var(--fg);
+}
+
+/* sections */
+.tipjar section {
+	padding: 56px 0;
+}
+.tipjar h2 {
+	font-family: var(--display);
+	font-weight: 800;
+	font-size: 52px;
+	letter-spacing: -0.04em;
+	line-height: 1;
+	margin: 0;
+}
+.tipjar .sub {
+	color: var(--mute);
+	margin-top: 12px;
+	font-size: 17px;
+	max-width: 620px;
+}
+.tipjar .flow {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	margin-top: 36px;
+}
+.tipjar .step {
+	padding: 22px 18px;
+	border: 1px solid var(--line);
+	background: var(--card);
+	margin-right: -1px;
+}
+.tipjar .step:first-child {
+	border-radius: 18px 0 0 18px;
+}
+.tipjar .step:last-child {
+	border-radius: 0 18px 18px 0;
+}
+.tipjar .step .no {
+	font-family: var(--mono);
+	font-size: 12px;
+	color: var(--dim);
+}
+.tipjar .step .ic {
+	font-size: 30px;
+	margin: 10px 0 6px;
+	font-family: var(--display);
+	font-weight: 800;
+}
+.tipjar .step h3 {
+	font-family: var(--display);
+	font-size: 20px;
+	letter-spacing: -0.02em;
+	margin: 0;
+}
+.tipjar .step p {
+	font-size: 14px;
+	color: var(--mute);
+	margin: 6px 0 0;
+}
+.tipjar .step:nth-child(1) .ic {
+	color: var(--pink);
+}
+.tipjar .step:nth-child(2) .ic {
+	color: var(--orange);
+}
+.tipjar .step:nth-child(3) .ic {
+	color: var(--cyan);
+}
+.tipjar .step:nth-child(4) .ic {
+	color: var(--lime);
+}
+.tipjar .step:nth-child(5) .ic {
+	color: var(--pink2);
+}
+.tipjar .two {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 24px;
+	margin-top: 36px;
+}
+.tipjar .panel {
+	border: 1px solid var(--line);
+	background: var(--card);
+	border-radius: 20px;
+	overflow: hidden;
+	min-width: 0;
+}
+.tipjar .ph {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 18px 20px;
+	border-bottom: 1px solid var(--line);
+}
+.tipjar .ph h3 {
+	font-family: var(--display);
+	font-size: 22px;
+	letter-spacing: -0.02em;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+}
+.tipjar .seg {
+	display: flex;
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	padding: 3px;
+	font-size: 13px;
+	font-weight: 700;
+}
+.tipjar .seg button {
+	border: 0;
+	background: none;
+	cursor: pointer;
+	padding: 6px 12px;
+	border-radius: 8px;
+	color: var(--mute);
+	white-space: nowrap;
+	font-weight: 700;
+}
+.tipjar .seg button[aria-pressed='true'] {
+	background: var(--fg);
+	color: var(--bg);
+}
+.tipjar .empty {
+	padding: 28px 20px;
+	color: var(--mute);
+	font-size: 14px;
+	text-align: center;
+}
+
+/* hall of plebs */
+.tipjar .row {
+	display: grid;
+	grid-template-columns: 36px 44px 1fr auto;
+	gap: 12px;
+	align-items: center;
+	padding: 13px 20px;
+	border-bottom: 1px solid var(--line);
+	text-decoration: none;
+}
+.tipjar .row:last-child {
+	border-bottom: 0;
+}
+.tipjar a.row:hover {
+	background: rgba(255, 255, 255, 0.02);
+}
+.tipjar .rk {
+	font-family: var(--display);
+	font-weight: 800;
+	font-size: 20px;
+	color: var(--dim);
+}
+.tipjar .row.r1 .rk {
+	color: var(--orange);
+}
+.tipjar .row.r2 .rk {
+	color: #d8d8e0;
+}
+.tipjar .row.r3 .rk {
+	color: #d48a5a;
+}
+.tipjar .pfp {
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	object-fit: cover;
+	display: grid;
+	place-items: center;
+	font-family: var(--display);
+	font-weight: 800;
+	color: var(--bg);
+	flex: none;
+}
+.tipjar .pfp.g0 {
+	background: linear-gradient(135deg, var(--pink), var(--orange));
+}
+.tipjar .pfp.g1 {
+	background: linear-gradient(135deg, var(--cyan), #7a5cff);
+}
+.tipjar .pfp.g2 {
+	background: linear-gradient(135deg, var(--lime), #2bb673);
+}
+.tipjar .pfp.g3 {
+	background: linear-gradient(135deg, var(--orange), #ff5a3d);
+}
+.tipjar .pfp.g4 {
+	background: linear-gradient(135deg, #7a5cff, var(--pink));
+}
+.tipjar .nm {
+	font-weight: 700;
+	min-width: 0;
+}
+.tipjar .nm small {
+	display: block;
+	font-weight: 500;
+	color: var(--dim);
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tipjar .tag {
+	display: inline-block;
+	margin-left: 6px;
+	font-size: 11px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	background: rgba(77, 232, 255, 0.12);
+	color: var(--cyan);
+	font-weight: 700;
+	vertical-align: 2px;
+}
+.tipjar .sats {
+	text-align: right;
+	font-family: var(--display);
+	font-weight: 700;
+	font-size: 20px;
+}
+.tipjar .sats small {
+	display: block;
+	font-family: var(--sans);
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--dim);
+}
+.tipjar .bar {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--line);
+	margin-top: 6px;
+	overflow: hidden;
+}
+.tipjar .bar i {
+	display: block;
+	height: 100%;
+	background: linear-gradient(90deg, var(--pink), var(--orange));
+}
+
+/* stream */
+.tipjar .ev {
+	display: grid;
+	grid-template-columns: 44px 1fr auto;
+	gap: 12px;
+	padding: 14px 20px;
+	border-bottom: 1px solid var(--line);
+	align-items: start;
+}
+.tipjar .ev:last-child {
+	border-bottom: 0;
+}
+.tipjar .evi {
+	width: 44px;
+	height: 44px;
+	border-radius: 12px;
+	display: grid;
+	place-items: center;
+	font-family: var(--display);
+	font-weight: 800;
+	font-size: 18px;
+}
+.tipjar .ev.in .evi {
+	background: rgba(255, 62, 181, 0.14);
+	color: var(--pink);
+}
+.tipjar .ev.out .evi {
+	background: rgba(77, 232, 255, 0.12);
+	color: var(--cyan);
+}
+.tipjar .ev.ship .evi {
+	background: rgba(198, 255, 61, 0.12);
+	color: var(--lime);
+}
+.tipjar .ev p {
+	font-size: 14px;
+	color: var(--mute);
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.tipjar .ev p b {
+	color: var(--fg);
+}
+.tipjar .pr {
+	display: inline-block;
+	margin-top: 6px;
+	font-family: var(--mono);
+	font-size: 12px;
+	color: var(--lime);
+	border: 1px solid rgba(198, 255, 61, 0.3);
+	border-radius: 6px;
+	padding: 2px 7px;
+	text-decoration: none;
+}
+.tipjar .ev .tm {
+	font-size: 12px;
+	color: var(--dim);
+	white-space: nowrap;
+}
+.tipjar .ev.fresh {
+	background: linear-gradient(90deg, rgba(255, 62, 181, 0.1), transparent 70%);
+}
+
+/* receipt */
+.tipjar .receipt {
+	display: grid;
+	grid-template-columns: 0.9fr 1.1fr;
+	gap: 24px;
+	margin-top: 36px;
+	align-items: stretch;
+}
+.tipjar .rcard {
+	border-radius: 22px;
+	padding: 28px;
+	background: linear-gradient(160deg, #2a0f22, #120d18 55%);
+	border: 1px solid rgba(255, 62, 181, 0.35);
+	position: relative;
+	overflow: hidden;
+	min-width: 0;
+}
+.tipjar .rcard::before {
+	content: '';
+	position: absolute;
+	right: -60px;
+	top: -60px;
+	width: 220px;
+	height: 220px;
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(255, 62, 181, 0.45), transparent 70%);
+	pointer-events: none;
+}
+.tipjar .who {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	position: relative;
+}
+.tipjar .who .pfp {
+	width: 56px;
+	height: 56px;
+}
+.tipjar .rcard h3 {
+	font-family: var(--display);
+	font-size: 28px;
+	letter-spacing: -0.03em;
+	line-height: 1.05;
+	margin: 22px 0 0;
+	position: relative;
+}
+.tipjar .rcard h3 em {
+	font-style: normal;
+	color: var(--pink);
+}
+.tipjar .meter {
+	margin-top: 22px;
+}
+.tipjar .mrow {
+	display: flex;
+	justify-content: space-between;
+	font-size: 13px;
+	color: var(--mute);
+	margin-bottom: 8px;
+}
+.tipjar .mbar {
+	height: 14px;
+	border-radius: 7px;
+	background: var(--bg);
+	border: 1px solid var(--line2);
+	overflow: hidden;
+	display: flex;
+}
+.tipjar .mbar i {
+	display: block;
+	height: 100%;
+}
+.tipjar .legend {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 16px;
+	font-size: 14px;
+}
+.tipjar .legend > div {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	justify-content: space-between;
+}
+.tipjar .legend span {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.tipjar .legend i {
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+	display: inline-block;
+	flex: none;
+}
+.tipjar .legend b {
+	font-family: var(--mono);
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--fg);
+}
+.tipjar .c0 {
+	background: var(--pink);
+}
+.tipjar .c1 {
+	background: var(--cyan);
+}
+.tipjar .c2 {
+	background: var(--lime);
+}
+.tipjar .c3 {
+	background: var(--orange);
+}
+.tipjar .c4 {
+	background: var(--pink2);
+}
+.tipjar .cw {
+	background: var(--line2);
+}
+.tipjar .code {
+	border-radius: 22px;
+	background: #08070b;
+	border: 1px solid var(--line);
+	overflow: hidden;
+	font-family: var(--mono);
+	font-size: 13.5px;
+	line-height: 1.75;
+	min-width: 0;
+}
+.tipjar .code .bar2 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--line);
+	color: var(--dim);
+	font-size: 12px;
+}
+.tipjar .code .bar2 i {
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: var(--line);
+	display: inline-block;
+}
+.tipjar .code pre {
+	margin: 0;
+	padding: 16px;
+	white-space: pre;
+	overflow-x: auto;
+}
+.tipjar .code .cm {
+	color: #8a8394;
+}
+.tipjar .code .hl {
+	display: block;
+	color: var(--lime);
+	background: rgba(198, 255, 61, 0.09);
+	border-left: 3px solid var(--lime);
+	margin: 0 -16px;
+	padding: 0 13px;
+}
+.tipjar .code .k {
+	color: var(--pink2);
+}
+.tipjar .code .f {
+	color: var(--cyan);
+}
+
+/* faq */
+.tipjar .faq {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 16px;
+	margin-top: 32px;
+}
+.tipjar .q {
+	border: 1px solid var(--line);
+	border-radius: 18px;
+	padding: 20px;
+	background: var(--card);
+}
+.tipjar .q h4 {
+	font-family: var(--display);
+	font-size: 18px;
+	letter-spacing: -0.01em;
+	margin: 0 0 6px;
+}
+.tipjar .q p {
+	font-size: 14px;
+	color: var(--mute);
+	margin: 0;
+}
+.tipjar .foot {
+	padding: 40px 0 60px;
+	color: var(--dim);
+	font-size: 13px;
+	border-top: 1px solid var(--line);
+	margin-top: 30px;
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+}
+.tipjar .notice {
+	margin: 64px auto;
+	max-width: 560px;
+	text-align: center;
+	color: var(--mute);
+}
+.tipjar .notice h1 {
+	font-size: 56px;
+}
+
+/* admin */
+.tipjar.admin {
+	min-height: 0;
+	border-radius: 0;
+}
+.tipjar .admin-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 20px;
+	padding: 28px 0 60px;
+}
+.tipjar .admin-grid .panel.wide {
+	grid-column: 1 / -1;
+}
+.tipjar .pbody {
+	padding: 18px 20px;
+	display: grid;
+	gap: 12px;
+}
+.tipjar .kv {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	font-size: 14px;
+	color: var(--mute);
+}
+.tipjar .kv b {
+	color: var(--fg);
+	font-weight: 600;
+	text-align: right;
+	overflow-wrap: anywhere;
+}
+.tipjar .pill {
+	display: inline-block;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 2px 8px;
+	border-radius: 999px;
+}
+.tipjar .pill.good {
+	background: rgba(198, 255, 61, 0.12);
+	color: var(--lime);
+}
+.tipjar .pill.bad {
+	background: rgba(255, 90, 110, 0.14);
+	color: var(--red);
+}
+.tipjar .pill.wait {
+	background: rgba(255, 176, 61, 0.14);
+	color: var(--orange);
+}
+.tipjar .formrow {
+	display: grid;
+	grid-template-columns: 2fr 1fr;
+	gap: 10px;
+}
+.tipjar .formrow3 {
+	display: grid;
+	grid-template-columns: 2fr 1fr 1fr;
+	gap: 10px;
+}
+.tipjar select.field {
+	appearance: none;
+}
+.tipjar .actions {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.tipjar .copybox {
+	font-family: var(--mono);
+	font-size: 12.5px;
+	background: #08070b;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	padding: 12px 14px;
+	white-space: pre-wrap;
+	word-break: break-all;
+	color: var(--fg);
+	margin: 0;
+}
+.tipjar .msgrow {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 12px;
+	align-items: center;
+	padding: 12px 20px;
+	border-bottom: 1px solid var(--line);
+	font-size: 14px;
+}
+.tipjar .msgrow:last-child {
+	border-bottom: 0;
+}
+.tipjar .msgrow p {
+	margin: 0;
+	color: var(--mute);
+	overflow-wrap: anywhere;
+}
+.tipjar .msgrow p b {
+	color: var(--fg);
+}
+
+@media (max-width: 900px) {
+	.tipjar .stats {
+		grid-template-columns: 1fr 1fr;
+	}
+	.tipjar .ph {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.tipjar .code {
+		font-size: 11px;
+	}
+	.tipjar .hero,
+	.tipjar .two,
+	.tipjar .receipt,
+	.tipjar .admin-grid {
+		grid-template-columns: 1fr;
+	}
+	.tipjar h1 {
+		font-size: 58px;
+	}
+	.tipjar h2 {
+		font-size: 38px;
+	}
+	.tipjar .flow {
+		grid-template-columns: 1fr;
+	}
+	.tipjar .step,
+	.tipjar .step:first-child,
+	.tipjar .step:last-child {
+		border-radius: 0;
+		margin: 0 0 -1px;
+	}
+	.tipjar .step:first-child {
+		border-radius: 18px 18px 0 0;
+	}
+	.tipjar .step:last-child {
+		border-radius: 0 0 18px 18px;
+	}
+	.tipjar .faq {
+		grid-template-columns: 1fr;
+	}
+	.tipjar .sticker {
+		right: 8px;
+	}
+	.tipjar .wrap {
+		padding: 0 18px;
+	}
+	.tipjar .foot {
+		flex-direction: column;
+	}
+	.tipjar .formrow,
+	.tipjar .formrow3 {
+		grid-template-columns: 1fr;
+	}
+}

@@ -302,6 +302,12 @@ export const ADMIN_NAV: readonly NavSection[] = [
 				hidesPageTitle: true,
 				plugin: 'plebeian.security-audit',
 			}),
+			item('/admin/tip-jar', '⚡', 'Tip Jar', {
+				adminOnly: true,
+				fullBleed: true,
+				hidesPageTitle: true,
+				plugin: 'plebeian.tip-jar',
+			}),
 		],
 	},
 ]
