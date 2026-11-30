@@ -78,7 +78,8 @@ Two more things came up:
 5. **Templates are sorted by page type.** Every template has a type: Home,
    About, Shop, Auctions, Community, FAQs, Posts, Links. The library filters by
    type, so it can grow into several About pages, several Community layouts,
-   several Auction pages and so on. New templates are added in code, with a
+   several Auction pages and so on. With "All types" selected, templates
+   are shown in one section per type. New templates are added in code, with a
    preview, and ship with a release.
 6. **Any layout works with any theme.** Blocks only read theme tokens,
    so a layout is shown in the site's current theme, not the theme it was
