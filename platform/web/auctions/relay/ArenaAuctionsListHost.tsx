@@ -10,6 +10,16 @@
  * pure function of props — which is also what makes it testable without a relay:
  * the read's state is handed in, so a test can render every state literally.
  *
+ * ## Two sources behind one prop
+ *
+ * The `indexCards` prop is the switch: **absent** → the relay read (`snapshot` +
+ * `selectArenaListCards`), exactly as this host always worked; **present** → the
+ * lots index, whose cards the route projected
+ * (`platform/web/auctions/relay/arenaIndexRead.ts`) and which the host orders and
+ * filters with `selectArenaIndexCards`. The index is not a relay fan-out, so its
+ * empty and partial sentences are its own (`arenaIndexListEmptyMessage`), never
+ * the relay wording about relays that were never asked.
+ *
  * ## The read is `useArenaSurfacesRead`, and nothing here reconstructs it
  *
  * The cards come from `toAuctionCardModel`, the same projection
@@ -70,6 +80,7 @@ import { auctionEndsAt, toAuctionCardModel } from '@sdk/commerce/auctions/arena'
 import { fetchTestLabels, useTestLabelState } from '@platform/web/config/testLabelsBinding'
 import { filterTestLabeledItems } from '@sdk/config/testLabelFilters'
 import { CatalogueEmpty, CatalogueToolbar, CatalogueView } from '@ui/auctions/catalogue/catalogue-view'
+import { indexCardPhase } from '@platform/web/auctions/relay/arenaIndexRead'
 import type { ArenaAuctionCardModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import { useEffect, type ReactNode } from 'react'
 
@@ -233,6 +244,61 @@ export function selectArenaListCards(snapshot: ArenaAuctionSnapshot | null, sele
 	return { cards: kept, total: cards.length }
 }
 
+/**
+ * The card-level counterpart of {@link orderArenaViews}, for the lots index.
+ *
+ * The index is already a projected summary — there is no view to order, only
+ * cards — so the same sorts run over the card fields directly. `newest` keeps
+ * the index's own order: `AuctionSummary` carries no `created_at`, and the index
+ * already orders by its own freshness, so re-deriving "newest" from a field the
+ * summary does not have would be an invention. `null` ends and `null` prices
+ * order last, exactly as in {@link orderArenaViews}: a lot with no stated end has
+ * no position in a time order, and one with no stated price has none in a price
+ * order.
+ */
+export function orderArenaCards(cards: readonly ArenaAuctionCardModel[], sort: ArenaListSort): ArenaAuctionCardModel[] {
+	const ordered = [...cards]
+	const byCoordinate = (a: ArenaAuctionCardModel, b: ArenaAuctionCardModel) => a.coordinate.localeCompare(b.coordinate)
+	if (sort === 'newest') return ordered
+	if (sort === 'ending-soon') {
+		return ordered.sort((a, b) => {
+			if (a.endsAt === null && b.endsAt === null) return byCoordinate(a, b)
+			if (a.endsAt === null) return 1
+			if (b.endsAt === null) return -1
+			return a.endsAt - b.endsAt || byCoordinate(a, b)
+		})
+	}
+	if (sort === 'highest-starting-bid') {
+		return ordered.sort((a, b) => {
+			if (a.startingBid === null && b.startingBid === null) return byCoordinate(a, b)
+			if (a.startingBid === null) return 1
+			if (b.startingBid === null) return -1
+			return b.startingBid - a.startingBid || byCoordinate(a, b)
+		})
+	}
+	const label = (card: ArenaAuctionCardModel) => card.title?.trim() || card.d
+	return ordered.sort((a, b) => label(a).localeCompare(label(b)) || byCoordinate(a, b))
+}
+
+/**
+ * Filter and sort the index's cards.
+ *
+ * `phase` is recomputed here from the current `now` rather than trusted from the
+ * mapping: the card was mapped when the index answered, and the ticking clock
+ * has moved since — a lot that crossed its end between the answer and this
+ * render must read `ended` (and be hidden by `hideEnded`), not keep the phase it
+ * was born with. `total` is the count before the hide-ended filter, the same
+ * contract {@link selectArenaListCards} carries.
+ */
+export function selectArenaIndexCards(
+	cards: readonly ArenaAuctionCardModel[],
+	selection: { now: number; sort: ArenaListSort; hideEnded: boolean },
+): ArenaListSelectionResult {
+	const dated = cards.map((card) => ({ ...card, phase: indexCardPhase(card.endsAt, selection.now) }))
+	const kept = selection.hideEnded ? dated.filter((card) => card.phase !== 'ended') : dated
+	return { cards: orderArenaCards(kept, selection.sort), total: dated.length }
+}
+
 // =========================================================================
 // The list's own sentences — one per read state, none interchangeable
 // =========================================================================
@@ -281,6 +347,38 @@ export function arenaListEmptyMessage(status: ArenaSurfaceStatus): ArenaListMess
 }
 
 /**
+ * What the list says when the index is the source and has no card to show.
+ *
+ * The relay sentences name relays ("every relay answered"); the index is not a
+ * relay fan-out, so it gets its own words rather than borrowing a sentence about
+ * relays that were never asked. `loading`, `settled` and `error` are the only
+ * states the index read can be in — `incomplete` and `no-relays` describe a
+ * fan-out it does not do — so those fall back to the relay wording rather than
+ * claiming a state the index cannot be in.
+ */
+export function arenaIndexListEmptyMessage(status: ArenaSurfaceStatus): ArenaListMessage {
+	switch (status) {
+		case 'loading':
+			return {
+				title: 'Reading auctions from the index…',
+				detail: 'The index has not answered yet. An empty list here means the read has not finished, not that there are no auctions.',
+			}
+		case 'settled':
+			return {
+				title: 'No auctions in the index.',
+				detail: 'The index answered and holds no live 1440 lot.',
+			}
+		case 'error':
+			return {
+				title: 'The auction index could not be read.',
+				detail: 'The index failed to answer rather than answering empty. Retrying is the only honest next step.',
+			}
+		default:
+			return arenaListEmptyMessage(status)
+	}
+}
+
+/**
  * The band a list shows **above** the lots while the read is not finished, or
  * `null` once it has settled.
  *
@@ -312,6 +410,14 @@ export interface ArenaAuctionsListHostProps {
 	snapshot: ArenaAuctionSnapshot | null
 	status: ArenaSurfaceStatus
 	relayHealth: ArenaRelayCounts
+	/**
+	 * The lots index as this list's source: the cards it produced, or `null`
+	 * while it reads. **Present** (including `null`) selects the index — the host
+	 * orders and filters these cards and ignores `snapshot`; **absent** keeps the
+	 * relay read, exactly as before. The route decides which, from the provider
+	 * switch (`platform/web/auctions/relay/arenaIndexRead.ts`).
+	 */
+	indexCards?: readonly ArenaAuctionCardModel[] | null
 	/** Unix seconds, supplied by the route so the projection is deterministic. */
 	now: number
 	sort: ArenaListSort
@@ -346,6 +452,7 @@ export function ArenaAuctionsListHost({
 	snapshot,
 	status,
 	relayHealth,
+	indexCards,
 	now,
 	sort,
 	hideEnded,
@@ -356,13 +463,20 @@ export function ArenaAuctionsListHost({
 	renderFeatured,
 }: ArenaAuctionsListHostProps) {
 	const { showTestListings } = useTestLabelState()
+	// `undefined` keeps the relay read; `null` is the index still reading. The
+	// distinction is the prop's whole contract, so it is tested here, once.
+	const fromIndex = indexCards !== undefined
 
 	// ADR-0009: the arena read is the live lot source; the label read reconciles
 	// it against the registry. Batch one fetch for the snapshot's coordinates
 	// whenever the set changes (or the reader switches the toggle back off), so
 	// the labels resolve without a per-lot read. Skipped entirely while the reader
 	// is revealing labeled lots — nothing is gated, so nothing needs reading.
-	const coordinatesKey = (snapshot?.auctions ?? []).map((view) => view.coordinate).join('|')
+	//
+	// The index is not gated this way: it carries no per-lot label facts to
+	// reconcile, so with the index as the source the snapshot is not read and no
+	// label read is opened for it.
+	const coordinatesKey = fromIndex ? '' : (snapshot?.auctions ?? []).map((view) => view.coordinate).join('|')
 	useEffect(() => {
 		if (showTestListings) return
 		const coordinates = coordinatesKey === '' ? [] : coordinatesKey.split('|')
@@ -373,20 +487,23 @@ export function ArenaAuctionsListHost({
 		})
 	}, [coordinatesKey, showTestListings])
 
-	const { cards, total } = selectArenaListCards(snapshot, {
-		now,
-		status,
-		sort,
-		hideEnded,
-		showTestListings,
-		divergences: snapshot?.verdictDivergence,
-	})
+	const { cards, total } = fromIndex
+		? selectArenaIndexCards(indexCards ?? [], { now, sort, hideEnded })
+		: selectArenaListCards(snapshot, {
+				now,
+				status,
+				sort,
+				hideEnded,
+				showTestListings,
+				divergences: snapshot?.verdictDivergence,
+			})
 
 	const featuredCard = pickFeaturedCard(cards, now)
-	const partialNotice = arenaListPartialNotice(status)
+	const partialNotice = fromIndex ? null : arenaListPartialNotice(status)
 	const appliedFilterCount = (hideEnded ? 1 : 0) + (sort === 'newest' ? 0 : 1)
-	// Settled, lots exist, none visible: the filter did this, not the relays.
+	// Settled, lots exist, none visible: the filter did this, not the read.
 	const filteredToNothing = status === 'settled' && total > 0 && cards.length === 0
+	const emptyMessage = fromIndex ? arenaIndexListEmptyMessage(status) : arenaListEmptyMessage(status)
 
 	const toolbar = (
 		<CatalogueToolbar
@@ -407,15 +524,19 @@ export function ArenaAuctionsListHost({
 		<CatalogueEmpty
 			state="filtered"
 			title="No auctions match the current filter"
-			detail="Every relay answered and the lots were read — the filter above is hiding them all."
+			detail={
+				fromIndex
+					? 'The index answered and the lots were read — the filter above is hiding them all.'
+					: 'Every relay answered and the lots were read — the filter above is hiding them all.'
+			}
 			actionLabel={appliedFilterCount > 0 ? 'Reset filters' : undefined}
 			onAction={onReset}
 		/>
 	) : (
 		<CatalogueEmpty
 			state={status}
-			title={arenaListEmptyMessage(status).title}
-			detail={arenaListEmptyMessage(status).detail}
+			title={emptyMessage.title}
+			detail={emptyMessage.detail}
 			footnote={relayHealth.total > 0 ? `${relayHealth.answered} of ${relayHealth.total} relays answered` : undefined}
 		/>
 	)

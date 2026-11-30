@@ -66,6 +66,7 @@ mock.module('@platform/web/profiles/profileQuery', () => ({
 
 mock.module('@platform/web/profiles/userCardHosts', () => ({
 	UserCardHost: (props: { pubkey?: string }) => createElement('span', { 'data-testid': 'user-card-stub' }, props.pubkey ?? ''),
+	AvatarHost: (props: { pubkey?: string }) => createElement('span', { 'data-testid': 'avatar-stub' }, props.pubkey ?? ''),
 }))
 
 // The fulfilment panel (mounted by the host on this page) reads claim orders and

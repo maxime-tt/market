@@ -53,13 +53,16 @@ import { UserCardHost } from '@platform/web/profiles/userCardHosts'
 import { ProfileNameHost } from '@platform/web/profiles/ProfileNameHost'
 import { getNormalizedProfileDisplayName, getNormalizedProfilePicture, useProfile } from '@platform/web/profiles/profileQuery'
 import {
-	auctionTickerStats,
+	auctionHitsToItems,
+	blockAuctionList,
+	blockCoverAuction,
+	blockTickerStats,
 	byPopularity,
 	selectAuctionList,
-	selectCoverAuction,
+	selectBentoLotsFromItems,
 	toAuctionListItem,
+	useAuctionBlockSource,
 	useNowSeconds,
-	useSharedAuctionListRead,
 } from './auctionListRead'
 
 /** A listing event as the card host takes it (the read context's event type). */
@@ -95,11 +98,11 @@ export function TickerSlot({
 	showLiveStats: boolean
 	style?: 'strip' | 'band'
 }) {
-	const read = useSharedAuctionListRead()
+	const source = useAuctionBlockSource()
 	const now = useNowSeconds()
 	const entries: TickerEntry[] = []
-	if (showLiveStats && read.snapshot) {
-		const stats = auctionTickerStats(read.snapshot, now)
+	const stats = showLiveStats ? blockTickerStats(source, now) : null
+	if (stats) {
 		if (stats.live > 0) entries.push({ label: '', value: `${stats.live} ${stats.live === 1 ? 'LOT' : 'LOTS'} LIVE` })
 		if (stats.closingNext) {
 			entries.push({
@@ -120,13 +123,11 @@ export function TickerSlot({
 // ---------------------------------------------------------------------------
 
 export function CoverAuctionSlot(props: CoverAuctionBlockProps) {
-	const read = useSharedAuctionListRead()
+	const source = useAuctionBlockSource()
 	const now = useNowSeconds()
-	const cover = read.snapshot
-		? selectCoverAuction(read.snapshot, { source: props.source, coordinates: props.auctionCoordinates, now })
-		: null
+	const cover = blockCoverAuction(source, { source: props.source, coordinates: props.auctionCoordinates, now })
 	// A partial read that has not delivered the lot yet is still loading, not empty.
-	const status = !cover && read.status === 'incomplete' ? 'loading' : read.status
+	const status = !cover && source.status === 'incomplete' ? 'loading' : source.status
 	return (
 		<CoverAuctionBlock
 			{...props}
@@ -431,11 +432,17 @@ export function selectBentoLots(
 }
 
 export function AuctionBentoSlot(props: AuctionBentoBlockProps) {
-	const read = useSharedAuctionListRead()
+	const source = useAuctionBlockSource()
 	const now = useNowSeconds()
-	const items = read.snapshot ? selectBentoLots(read.snapshot, { source: props.source, coordinates: props.auctionCoordinates, now }) : []
-	const liveCount = read.snapshot ? auctionTickerStats(read.snapshot, now).live : 0
-	const status = items.length === 0 && read.status === 'incomplete' ? 'loading' : read.status
+	const selection = { source: props.source, coordinates: props.auctionCoordinates, now }
+	const items =
+		source.indexHits !== null
+			? selectBentoLotsFromItems(auctionHitsToItems(source.indexHits, now), selection)
+			: source.snapshot !== null
+				? selectBentoLots(source.snapshot, selection)
+				: []
+	const liveCount = blockTickerStats(source, now)?.live ?? 0
+	const status = items.length === 0 && source.status === 'incomplete' ? 'loading' : source.status
 	return (
 		<AuctionBentoBlock
 			{...props}
@@ -462,12 +469,17 @@ function SellerChipHost({ pubkey }: { pubkey: string }) {
 }
 
 export function ClosingPicksSlot(props: ClosingPicksBlockProps) {
-	const read = useSharedAuctionListRead()
+	const source = useAuctionBlockSource()
 	const now = useNowSeconds()
-	const closing = read.snapshot
-		? selectAuctionList(read.snapshot, { source: 'all', seller: '', coordinates: [], sort: 'ending', limit: props.closingLimit, now }).items
-		: []
-	const closingStatus = closing.length === 0 && read.status === 'incomplete' ? 'loading' : read.status
+	const closing = blockAuctionList(source, {
+		source: 'all',
+		seller: '',
+		coordinates: [],
+		sort: 'ending',
+		limit: props.closingLimit,
+		now,
+	}).items
+	const closingStatus = closing.length === 0 && source.status === 'incomplete' ? 'loading' : source.status
 	const picks = useShowcaseProducts(props.source, props.productDTags, props.picksLimit)
 	return (
 		<ClosingPicksBlock

@@ -60,7 +60,7 @@ const model: ArenaAuctionDetailModel = {
 		{ bidder: bob, total: 1_100 },
 	],
 	receipts: [],
-	refundsByBidder: { [bob]: 77 },
+	refundsByBidder: {},
 	settleReceipt: null,
 	createRefusal: null,
 	acceptance: { accepted: true, acceptedHeight: 4210, admitEventId: 'admit-event-1' },
@@ -82,6 +82,43 @@ function bid(over: Partial<ArenaLotBidProps> = {}): ArenaLotBidProps {
 		onSubmit: () => {},
 		onSubmitAmount: () => {},
 		...over,
+	}
+}
+
+function bidRow(eventId: string, bidder: string, createdAt: number, amount: number) {
+	return { eventId, bidder, createdAt, amount, relays: [] as string[] }
+}
+
+/** One kind-1443 refund receipt, naming the bid event it voids. */
+function refundReceipt(bidId: string, height: number) {
+	return {
+		eventId: `r-${bidId}`,
+		bidId,
+		outcome: 'refund' as const,
+		height,
+		blockHash: 'beef',
+		settledAt: null,
+		paramsVersion: null,
+		paramsVersionMismatch: null,
+		outputs: [],
+		total: null,
+		destinationCount: 0,
+		outputsWithoutAmount: 0,
+	}
+}
+
+/** One kind-1449 `arena.bidadmit.v1` admission, carrying the chain's own position. */
+function admission(row: { eventId: string; bidder: string; amount: number }, position: number) {
+	return {
+		bidId: row.eventId,
+		bidder: row.bidder,
+		amount: row.amount,
+		position,
+		highBid: row.eventId,
+		height: 100,
+		blockHash: 'beef',
+		eventId: `admit-${row.eventId}`,
+		validatorPubkey: alice,
 	}
 }
 
@@ -127,38 +164,55 @@ describe('arena lot helpers', () => {
 		expect(steps.every((s) => s.delta >= 10)).toBe(true)
 	})
 
-	test('bid rows carry the running position, newest first', () => {
+	test("bid rows carry each bid's own amount, biggest first", () => {
 		const rows = arenaBidRows(model)
-		expect(rows.map((r) => r.eventId)).toEqual(['b3', 'b2', 'b1'])
-		expect(rows[0]!.position).toBe(1_500)
+		expect(rows.map((r) => [r.eventId, r.amount])).toEqual([
+			['b2', 1_100],
+			['b1', 1_000],
+			['b3', 500],
+		])
+		// No admission fact names any leg, so each says `unconfirmed`.
+		expect(rows.map((r) => r.state)).toEqual(['unconfirmed', 'unconfirmed', 'unconfirmed'])
 	})
 
-	test('a refunded leg adds nothing to the running position', () => {
+	test('a refunded-only leg shows its own amount, never a derived zero', () => {
+		// The operator's shape: one leg, refunded. The feed lists the bid's own
+		// amount; a refund receipt does not subtract it down to `0`.
+		const refundedModel = { ...model, bids: [bidRow('a1', alice, 1_200, 271)], receipts: [refundReceipt('a1', 900)], bidCount: 1 }
+		const a1 = arenaBidRows(refundedModel).find((r) => r.eventId === 'a1')!
+		expect(a1.amount).toBe(271)
+		expect(a1.refundHeight).toBe(900)
+		expect(a1.state).toBe('refunded')
+		expect(render({ model: refundedModel })).toContain('arn-bid__amt">271</span>')
+	})
+
+	test('an unconfirmed leg is labelled, and its amount is its own', () => {
+		const pending = { ...model, bids: [bidRow('a2', bob, 1_250, 500)], admissions: {}, bidCount: 1 }
+		const row = arenaBidRows(pending).find((r) => r.eventId === 'a2')!
+		expect(row.state).toBe('unconfirmed')
+		expect(row.amount).toBe(500)
+		expect(render({ model: pending, status: 'settled' })).toContain('unconfirmed')
+		// A loading read has no evidence yet: claiming `unconfirmed` would be the
+		// false absence the submission panel removes.
+		expect(render({ model: pending, status: 'loading' })).not.toContain('unconfirmed')
+	})
+
+	test('rows order by amount descending, unreadable last, newest first on a tie', () => {
+		const low = bidRow('a1', alice, 1_200, 100)
+		const high = bidRow('a2', bob, 1_250, 900)
+		const tie = bidRow('a5', alice, 1_400, 950)
+		const tieNewer = bidRow('a3', bob, 1_450, 950)
+		const unreadable = { ...bidRow('a4', alice, 1_350, 0), amount: null as number | null }
 		const rows = arenaBidRows({
 			...model,
-			receipts: [
-				{
-					eventId: 'r-1',
-					bidId: 'b1',
-					outcome: 'refund',
-					height: 400,
-					blockHash: 'beef',
-					settledAt: 1,
-					paramsVersion: 'pv-1',
-					paramsVersionMismatch: null,
-					outputs: [],
-					total: 1_000,
-					destinationCount: 0,
-					outputsWithoutAmount: 0,
-				},
-			],
+			bids: [low, high, tieNewer, unreadable, tie],
+			admissions: { a1: admission(low, 100), a2: admission(high, 900), a5: admission(tie, 950) },
 		})
-		// b1 (1,000) is dead: alice's position after b3 is her live 500, not 1,500.
-		expect(rows.map((r) => [r.eventId, r.position])).toEqual([
-			['b3', 500],
-			['b2', 1_100],
-			['b1', 0],
-		])
+		expect(rows.map((r) => r.eventId)).toEqual(['a3', 'a5', 'a2', 'a1', 'a4'])
+		// `value` is the chain-admitted position (`null` when none was read), used
+		// only to point the leader's top row at the leg that set their standing.
+		expect(rows.find((r) => r.eventId === 'a2')!.value).toBe(900)
+		expect(rows.find((r) => r.eventId === 'a3')!.value).toBe(null)
 	})
 })
 
@@ -170,7 +224,6 @@ describe('ArenaLotView', () => {
 		expect(html).toContain('Current bid')
 		expect(html).toContain('3:20')
 		expect(html).toContain('1,600')
-		expect(html).toContain('refunded')
 		expect(html).toContain('LIVE')
 	})
 
@@ -342,6 +395,81 @@ describe('ArenaLotView', () => {
 	test('the host-owned Lightning top-up dialog is rendered where the host puts it', () => {
 		const html = render({ bid: bid({ depositModal: createElement('span', { 'data-testid': 'deposit-modal' }) }) })
 		expect(html).toContain('data-testid="deposit-modal"')
+	})
+
+	test('a refunded-only bidder is never the top row', () => {
+		// The refunded-only bidder has the biggest *bid*, but no live position: the
+		// read names the live bidder the leader, and the top row follows the leader.
+		const dead = bidRow('a1', bob, 1_200, 5_000)
+		const live = bidRow('a2', alice, 1_250, 1_000)
+		const html = render({
+			model: {
+				...model,
+				bids: [dead, live],
+				admissions: { a2: admission(live, 1_000) },
+				receipts: [refundReceipt('a1', 900)],
+				refundsByBidder: { [bob]: 900 },
+				positions: [{ bidder: alice, total: 1_000 }],
+				topBidTotal: 1_000,
+				bidCount: 2,
+			},
+		})
+		expect(html.match(/is-top/g)).toHaveLength(1)
+		const top = html.match(/<li class="arn-bid is-top">.*?<\/li>/)?.[0]
+		expect(top).toContain('arn-bid__amt">1,000<')
+		expect(top).not.toContain('5,000')
+	})
+
+	test("the leader's top row is their live leg, never a refunded one", () => {
+		// A refund is a later fact: the leader's refunded leg can carry a bigger
+		// admitted position than the live leg that actually holds their standing.
+		const dead = bidRow('a1', alice, 1_200, 1_000)
+		const live = bidRow('a2', alice, 1_250, 200)
+		const html = render({
+			model: {
+				...model,
+				bids: [dead, live],
+				admissions: { a1: admission(dead, 1_000), a2: admission(live, 200) },
+				receipts: [refundReceipt('a1', 900)],
+				refundsByBidder: { [alice]: 900 },
+				positions: [{ bidder: alice, total: 200 }],
+				topBidTotal: 200,
+				bidCount: 2,
+			},
+		})
+		expect(html.match(/is-top/g)).toHaveLength(1)
+		expect(html.match(/<li class="arn-bid is-top">.*?<\/li>/)?.[0]).toContain('arn-bid__amt">200<')
+	})
+
+	test('a refund pill names only the leg its receipt voids, never every leg of the bidder', () => {
+		const dead = bidRow('a1', alice, 1_200, 1_000)
+		const live = bidRow('a2', alice, 1_250, 200)
+		const html = render({
+			model: {
+				...model,
+				bids: [dead, live],
+				admissions: { a1: admission(dead, 1_000), a2: admission(live, 1_200) },
+				receipts: [refundReceipt('a1', 900)],
+				refundsByBidder: { [alice]: 900 },
+				positions: [{ bidder: alice, total: 1_200 }],
+				topBidTotal: 1_200,
+				bidCount: 2,
+			},
+		})
+		expect(html.match(/title="refunded at height 900"/g)).toHaveLength(1)
+	})
+
+	test('a bidder avatar renders the host picture when one is supplied', () => {
+		// The view never reads a profile: the host resolves the picture and passes
+		// the node down (`ArenaAuctionLotHost` wires `AvatarHost`). The bids feed,
+		// the seller and the leaderboard all use it, so the letter circle is not
+		// reached at all.
+		const html = render({
+			renderAvatar: (pubkey) => createElement('img', { className: 'arn-av', src: `https://img.example/${pubkey.slice(0, 2)}.jpg`, alt: '' }),
+		})
+		expect(html).toContain('src="https://img.example/aa.jpg"')
+		expect(html).toContain('src="https://img.example/bb.jpg"')
+		expect(html).not.toContain('<span class="arn-av"')
 	})
 
 	test('no third-party hosts or Google in the view', () => {

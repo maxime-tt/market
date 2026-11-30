@@ -382,6 +382,17 @@ describe('BrowseIndexHost idle index', () => {
 		const markup = renderHost({ q: '' })
 		expect(markup).toContain('data-slot="skeleton-card"')
 	})
+
+	/**
+	 * The default-off guarantee, at the surface the visitor sees: with the lots
+	 * index off (its default) neither the home nor the results state grows an
+	 * auction row, and no read is mounted for one.
+	 */
+	test('renders no auction row while the lots index is off', () => {
+		feedData = FEED
+		expect(renderHost({ q: '' })).not.toContain('data-slot="auction-lots-row"')
+		expect(renderHost({ q: 'ceramic' })).not.toContain('data-slot="auction-lots-row"')
+	})
 })
 
 // ---------------------------------------------------------------------------

@@ -32,6 +32,12 @@
  * - **The clock never regresses.** A later reading with a lower height (or an
  *   equal height with an older `time`) keeps the earlier reading and sets
  *   `regressionRefused`; the refusal is carried in the value, never silent.
+ * - **An old anchor is not a stalled chain.** The age of the anchored time says
+ *   nothing about *why* it is old — a chain that stopped producing blocks and a
+ *   read that stopped delivering them both age it. So the reading also carries
+ *   the window over which the app itself watched the anchored identity stand
+ *   still ({@link ArenaChainClockReading.stoodStillSec}), and a surface says the
+ *   chain has not advanced from that window, never from the age alone.
  *
  * Pure: no network, no React, no clock of its own — the wall clock is an input.
  */
@@ -81,7 +87,12 @@ export interface ArenaChainClockInput {
 	commitmentForks: readonly ArenaChainClockFork[]
 	/** Wall clock, unix seconds. */
 	now: number
-	/** The previous reading, so the clock can refuse to move backwards. */
+	/**
+	 * The previous reading, so the clock can refuse to move backwards — and so the
+	 * standstill window is carried forward instead of restarting on every build. A
+	 * reading this module returned carries the instants that window needs; a bare
+	 * model starts a fresh window rather than inventing one.
+	 */
 	previous?: ArenaChainClockModel | null
 }
 
@@ -90,6 +101,99 @@ interface ResolvedAnchor {
 	height: number
 	validatorPubkey: string | null
 	relays: string[]
+}
+
+/**
+ * A chain-clock **reading**: the model a surface renders, plus the two instants
+ * that make **staleness** and a **standstill** different facts.
+ *
+ * `freshness: 'stale'` says the anchored chain time is further from wall clock
+ * than {@link ARENA_CHAIN_CLOCK_STALE_AFTER_SEC}. That alone cannot say *why*:
+ * the chain may have stopped producing blocks, or this read may have stopped
+ * delivering the commitments that carry new ones — the age grows either way.
+ *
+ * {@link stoodStillSec} is the other fact, and it is one the app watched itself:
+ * it is how long the **anchored identity** (height and time) has stayed the same
+ * across the readings this clock was threaded through. It grows only while a
+ * reading is taken and the anchor does not move — "we read the chain's committed
+ * state again and it had not advanced" — so a surface may say the chain has
+ * stood still from it, where the bare age says nothing about the chain. A
+ * consumer that cannot vouch for its readings (a relay refused, an aborted read)
+ * must not treat the window as a fact about the chain: it reads its own health
+ * for that, which this module never sees.
+ */
+export interface ArenaChainClockReading extends ArenaChainClockModel {
+	/** The wall-clock instant (unix seconds) this reading was built at. */
+	observedAt: number
+	/**
+	 * The instant (unix seconds) this reading's anchored identity was first seen —
+	 * the start of the window the chain has been watched standing still. `null`
+	 * when this reading carries no anchor.
+	 */
+	standingSince: number | null
+	/**
+	 * Seconds the anchored identity has stood still across this clock's readings
+	 * (`observedAt − standingSince`). `0` when this reading moved the anchor — the
+	 * chain advanced in front of us — and `null` when there is no anchor.
+	 */
+	stoodStillSec: number | null
+}
+
+/** What a previously stored reading carries beyond the plain model. Optional: a bare model has neither. */
+interface ChainClockStandstillCarrier {
+	observedAt?: unknown
+	standingSince?: unknown
+	stoodStillSec?: unknown
+}
+
+/**
+ * The standstill window a stored clock carries, or `null` when there is none to
+ * state: a plain model (one from a source that kept only {@link
+ * ArenaChainClockModel}'s fields), a reading with no anchor, or a malformed
+ * value. `null` — never a zero — because "this reading cannot state a window" and
+ * "the anchor moved just now" are different facts, and a surface that renders the
+ * second from the first would claim the chain advanced when it merely was not
+ * watched.
+ */
+export function arenaChainClockStoodStillSec(clock: ArenaChainClockModel | null): number | null {
+	if (clock === null) return null
+	const value: unknown = (clock as ChainClockStandstillCarrier).stoodStillSec
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function instantOf(previous: ArenaChainClockModel, name: 'observedAt' | 'standingSince'): number | null {
+	const value: unknown = (previous as ChainClockStandstillCarrier)[name]
+	return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** The anchored identity a standstill window runs on: the height, with its time. `null` with no height. */
+function anchorIdentity(time: number | null, height: number | null): string | null {
+	return height === null ? null : `${height}\u0000${time ?? 'no-time'}`
+}
+
+/**
+ * The standstill window for one build. An anchor this reading did not carry
+ * before starts the window now; the same anchor continues the window the
+ * previous reading started — from its first observation, so re-deriving a
+ * reading with a fresher wall clock keeps measuring one window instead of
+ * restarting it.
+ */
+function standstillOf(input: {
+	time: number | null
+	height: number | null
+	previous: ArenaChainClockModel | null
+	now: number
+}): { observedAt: number; standingSince: number | null; stoodStillSec: number | null } {
+	const observedAt = input.now
+	const identity = anchorIdentity(input.time, input.height)
+	if (identity === null) return { observedAt, standingSince: null, stoodStillSec: null }
+	const previous = input.previous
+	const previousIdentity = previous === null ? null : anchorIdentity(previous.time, previous.height)
+	if (previous === null || previousIdentity === null || previousIdentity !== identity) {
+		return { observedAt, standingSince: observedAt, stoodStillSec: 0 }
+	}
+	const standingSince = instantOf(previous, 'standingSince') ?? instantOf(previous, 'observedAt') ?? observedAt
+	return { observedAt, standingSince, stoodStillSec: Math.max(0, observedAt - standingSince) }
 }
 
 function byHeightThenTimeDesc(a: ArenaChainClockCommitment, b: ArenaChainClockCommitment): number {
@@ -110,6 +214,11 @@ function isOlder(a: number | null, b: number | null): boolean {
 	return a < b
 }
 
+/**
+ * Assemble one reading. The standstill window is derived here, once, so every
+ * branch of {@link arenaChainClock} — an advanced anchor, a refused regression, a
+ * held anchor, no anchor at all — carries the same rule.
+ */
 function build(parts: {
 	time: number | null
 	height: number | null
@@ -117,9 +226,11 @@ function build(parts: {
 	relays: string[]
 	refusedHeights: readonly number[]
 	regressionRefused: boolean
+	previous: ArenaChainClockModel | null
 	now: number
-}): ArenaChainClockModel {
+}): ArenaChainClockReading {
 	const ageSec = parts.time === null ? null : parts.now - parts.time
+	const standstill = standstillOf({ time: parts.time, height: parts.height, previous: parts.previous, now: parts.now })
 	return {
 		time: parts.time,
 		height: parts.height,
@@ -133,6 +244,9 @@ function build(parts: {
 		rulesHeight: parts.height,
 		refusedHeights: [...new Set(parts.refusedHeights)].sort((a, b) => b - a),
 		regressionRefused: parts.regressionRefused,
+		observedAt: standstill.observedAt,
+		standingSince: standstill.standingSince,
+		stoodStillSec: standstill.stoodStillSec,
 	}
 }
 
@@ -144,8 +258,12 @@ function build(parts: {
  * move backwards; with no agreed commitment it holds the previous anchor rather
  * than blanking it (it ages and goes stale on its own). With neither, it is
  * honestly unknown: a `null` time, no number invented in its place.
+ *
+ * The reading also carries the app's own **standstill** window
+ * ({@link ArenaChainClockReading}), which tells an old anchor apart from a chain
+ * that was watched not advancing.
  */
-export function arenaChainClock(input: ArenaChainClockInput): ArenaChainClockModel {
+export function arenaChainClock(input: ArenaChainClockInput): ArenaChainClockReading {
 	const forked = new Set(input.commitmentForks.map((fork) => fork.height))
 
 	// The input is authored height desc, time desc (`arenaAuctionRead.ts`), but sort
@@ -185,13 +303,14 @@ export function arenaChainClock(input: ArenaChainClockInput): ArenaChainClockMod
 				relays: [...previous.relays],
 				refusedHeights: [...refusedHeights, ...previous.refusedHeights],
 				regressionRefused: true,
+				previous,
 				now: input.now,
 			})
 		}
 	}
 
 	if (candidate !== null) {
-		return build({ ...candidate, refusedHeights, regressionRefused: false, now: input.now })
+		return build({ ...candidate, refusedHeights, regressionRefused: false, previous, now: input.now })
 	}
 
 	// No agreed commitment this reading: hold the last known anchor rather than
@@ -204,6 +323,7 @@ export function arenaChainClock(input: ArenaChainClockInput): ArenaChainClockMod
 			relays: [...previous.relays],
 			refusedHeights: [...refusedHeights, ...previous.refusedHeights],
 			regressionRefused: false,
+			previous,
 			now: input.now,
 		})
 	}
@@ -215,6 +335,7 @@ export function arenaChainClock(input: ArenaChainClockInput): ArenaChainClockMod
 		relays: [],
 		refusedHeights,
 		regressionRefused: false,
+		previous,
 		now: input.now,
 	})
 }

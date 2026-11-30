@@ -27,6 +27,7 @@ import type { NostrEventLike } from '@sdk/core'
 import { ARENA_AUCTION_CREATE_KIND, ARENA_STATE_COMMITMENT_KIND } from '@sdk/commerce/auctions/constants'
 import { makeCreateAdmitEvent } from '@sdk/commerce/auctions/arena/arenaCreateAdmitFixture'
 import { arenaChainClock, decodeArenaEvent, projectArenaEvents } from '@sdk/commerce/auctions/arena'
+import type { ArenaChainClockCommitment, ArenaChainClockModel, ArenaRelayCounts, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 import type { ArenaSurfacesReadState } from './auctionSurfacesRead'
 
 const SELLER = 'seller-alice'
@@ -65,6 +66,7 @@ mock.module('@platform/web/profiles/profileQuery', () => ({
 
 mock.module('@platform/web/profiles/userCardHosts', () => ({
 	UserCardHost: (props: { pubkey?: string }) => createElement('span', {}, props.pubkey ?? ''),
+	AvatarHost: (props: { pubkey?: string }) => createElement('span', {}, props.pubkey ?? ''),
 }))
 
 // The fulfilment panel the host mounts beside the lot reads claim orders through queries that need
@@ -119,7 +121,15 @@ function commitmentEvent(over: { height?: number; time?: number } = {}): NostrEv
 }
 
 /** A settled read of one lot, with the chain clock the **read** built at `clockNow`. */
-function readState(clockNow: number): ArenaSurfacesReadState {
+function readState(
+	clockNow: number,
+	over: {
+		/** The reading the read's clock was threaded from — what the standstill window measures. */
+		previousClock?: ArenaChainClockModel | null
+		status?: ArenaSurfaceStatus
+		relayHealth?: ArenaRelayCounts
+	} = {},
+): ArenaSurfacesReadState {
 	const create = createEvent()
 	const decoded = [create, makeCreateAdmitEvent(create), commitmentEvent({ height: 10, time: 1_700_000_000 })].map((event) => {
 		const result = decodeArenaEvent(event, 'wss://relay.one')
@@ -129,14 +139,26 @@ function readState(clockNow: number): ArenaSurfacesReadState {
 	const snapshot = projectArenaEvents(decoded)
 	return {
 		snapshot,
-		status: 'settled',
-		relayHealth: { answered: 1, total: 1 },
+		status: over.status ?? 'settled',
+		relayHealth: over.relayHealth ?? { answered: 1, total: 1 },
 		chainClock: arenaChainClock({
 			stateCommitments: snapshot.stateCommitments,
 			commitmentForks: snapshot.commitmentForks,
 			now: clockNow,
+			previous: over.previousClock ?? null,
 		}),
 	}
+}
+
+/** The chain clock of this file's one commitment, read at `now` with nothing before it. */
+function chainClockAt(now: number): ArenaChainClockModel {
+	return arenaChainClock({ stateCommitments: [decodedCommitment()], commitmentForks: [], now })
+}
+
+function decodedCommitment(): ArenaChainClockCommitment {
+	const result = decodeArenaEvent(commitmentEvent({ height: 10, time: 1_700_000_000 }), 'wss://relay.one')
+	if (!result.ok || result.event.type !== 'commitment') throw new Error('the commitment fixture must decode')
+	return result.event.commitment
 }
 
 function render(read: ArenaSurfacesReadState, now: number): string {
@@ -172,6 +194,40 @@ describe('ArenaAuctionLotHost — the chain clock label', () => {
 		const markup = render({ ...readState(1_700_000_000), chainClock: null }, 1_700_000_030)
 		expect(markup).toContain('data-testid="lot-clock"')
 		expect(markup).not.toContain('Chain time as of height')
+	})
+
+	test('names a watched standstill, distinctly from a reading that merely aged', () => {
+		// The read's own clock was threaded from a reading taken at T0, and the page
+		// has now re-derived it 1000 s later with the same anchor: that is the app's
+		// own window — it re-read the chain's committed state and it had not moved —
+		// which is what may be stated as the chain not advancing. The age alone
+		// (`stale`) says nothing about the chain.
+		const first = chainClockAt(1_700_000_000)
+		const markup = render(readState(1_700_001_000, { previousClock: first }), 1_700_001_000)
+		expect(markup).toContain('Chain time as of height 10, 1000 s ago')
+		expect(markup).toContain('stale')
+		expect(markup).toContain('the chain has not advanced for 17 min')
+	})
+
+	test('a page that is still reading states the stale reading and nothing about the chain', () => {
+		// The same clock, one relay still pending: the read is `incomplete`, so it
+		// cannot vouch for what it has or has not seen. The anchored time is old and
+		// said to be (`stale`); the chain is not blamed, because nothing was watched
+		// to a conclusion.
+		const first = chainClockAt(1_700_000_000)
+		const stillReading = readState(1_700_001_000, { previousClock: first, status: 'incomplete', relayHealth: { answered: 1, total: 2 } })
+		const markup = render(stillReading, 1_700_001_000)
+		expect(markup).toContain('Chain time as of height 10, 1000 s ago')
+		expect(markup).toContain('stale')
+		expect(markup).not.toContain('has not advanced')
+	})
+
+	test('a settled reading with no window states no standstill, only the age', () => {
+		// The first reading of a page: nothing has been watched yet, so the window is
+		// zero and there is nothing to say about the chain.
+		const markup = render(readState(1_700_001_000), 1_700_001_000)
+		expect(markup).toContain('Chain time as of height 10, 1000 s ago')
+		expect(markup).not.toContain('has not advanced')
 	})
 })
 

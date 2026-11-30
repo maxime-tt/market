@@ -1,5 +1,6 @@
 import { serve, type Server } from 'bun'
 import { buildBrowseSearchRoutes } from './http/browseSearch'
+import { buildAuctionSearchRoutes } from './http/auctionSearch'
 import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
 import { buildClankerAuditRoutes } from './http/clankerAudit'
@@ -357,6 +358,10 @@ export function buildServer({
 		// Browse search proxy — mounted only when the instance selects the
 		// `rabbithole` provider; an empty record (nothing mounted) by default.
 		...buildBrowseSearchRoutes(),
+		// Auction-lots index proxy — its own switch (`AUCTION_INDEX_PROVIDER`),
+		// so it mounts only when the index provider is selected; independent of
+		// the browse-search provider above.
+		...buildAuctionSearchRoutes(),
 		// ADR-0054: index-assisted listing resolution; mounted only for the
 		// `rabbithole` provider, an empty record otherwise.
 		...buildResolveRoutes(),

@@ -269,14 +269,37 @@ export async function collectArenaSurfacesRead(
  * Relays are the app's own query relays (`webRelayPolicy('query')`), the store
  * is the shared read context's, and `now` is deliberately not a dependency: it
  * is projection input, not read input.
+ *
+ * `live: true` keeps the read **open** past its caught-up marker and reopens it
+ * when it ends, so a surface keeps learning of a later bid, a chain anti-snipe
+ * extension or a later admission without a reload. It is for the per-user /
+ * per-chain surfaces the lots index cannot serve (`/bids`, `/purchases`, the
+ * seller's own list); a discovery list stays one-shot, because its lots come
+ * from a source that answers once.
  */
-export function useArenaSurfacesRead(): ArenaSurfacesReadState {
+export interface ArenaSurfacesReadHookOptions {
+	/** Keep the read live while the surface is open (see {@link collectArenaSurfacesRead}). */
+	live?: boolean
+	/**
+	 * Whether to open the read at all. `false` skips the subscription and leaves
+	 * the state at its empty (`loading`) value — for a surface whose source is the
+	 * lots index when the provider is on, so no relay is dialled for a read whose
+	 * answer nothing renders. Defaults to `true`: a caller that does not know
+	 * about the index keeps the read, which is the default-off guarantee.
+	 */
+	enabled?: boolean
+}
+
+export function useArenaSurfacesRead(options: ArenaSurfacesReadHookOptions = {}): ArenaSurfacesReadState {
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_STATE)
+	const live = options.live === true
+	const enabled = options.enabled !== false
 
 	const relays = useMemo(() => [...webRelayPolicy('query')], [])
 	const relaysKey = relays.join('|')
 
 	useEffect(() => {
+		if (!enabled) return
 		const controller = new AbortController()
 		let cancelled = false
 
@@ -287,6 +310,7 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
 
 		void collectArenaSurfacesRead(read, {
 			signal: controller.signal,
+			live,
 			onProgress: (progress) => {
 				if (!cancelled) setState(progress)
 			},
@@ -303,7 +327,7 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
 			controller.abort()
 			read.close()
 		}
-	}, [relays, relaysKey])
+	}, [relays, relaysKey, live, enabled])
 
 	return state
 }
@@ -332,8 +356,9 @@ export function useArenaSurfacesRead(): ArenaSurfacesReadState {
  * and the admin featured-items surface still use the whole arena
  * ({@link useArenaSurfacesRead}); only a seller's own list is scoped.
  */
-export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
+export function useSellerArenaRead(seller: string, options: ArenaSurfacesReadHookOptions = {}): ArenaSurfacesReadState {
 	const [state, setState] = useState<ArenaSurfacesReadState>(EMPTY_STATE)
+	const live = options.live === true
 
 	const relays = useMemo(() => [...webRelayPolicy('query')], [])
 	const relaysKey = relays.join('|')
@@ -359,6 +384,7 @@ export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
 
 		void collectArenaSurfacesRead(read, {
 			signal: controller.signal,
+			live,
 			onProgress: (progress) => {
 				if (!cancelled) setState(progress)
 			},
@@ -377,7 +403,7 @@ export function useSellerArenaRead(seller: string): ArenaSurfacesReadState {
 		}
 		// `relays` is memoized (stable); `relaysKey` re-subscribes if the set
 		// itself changes; the seller decides which filters are asked for.
-	}, [relays, relaysKey, seller])
+	}, [relays, relaysKey, seller, live])
 
 	return state
 }

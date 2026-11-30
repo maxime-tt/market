@@ -84,7 +84,18 @@ REQUIRE_COVERAGE="${AUCTIONS_GUARD_REQUIRE_COVERAGE:-1}"
 # set falls 77 -> 76 measured, so the floor drops 77 -> 76 with it (same commit,
 # per the E0 fusion rule above). The family still matches the live auction routes
 # (`auctions.index.tsx`, `auctions.$auctionId.tsx`), so no coverage is lost.
-MIN_SCANNED="${AUCTIONS_GUARD_MIN_SCANNED:-76}"
+MIN_SCANNED="${AUCTIONS_GUARD_MIN_SCANNED:-70}"
+
+# 30408 read-pipeline retirement (2026-11-30): the unmounted 30408 read hosts
+# (`AuctionCardHost`, `AuctionBidderHost`, `AuctionBidProgressDialogHost`,
+# `AuctionCountdownHost`, `AuctionDisplayHost`, `AuctionVerdictPanelHost`,
+# `InvalidAuctionNotice`), their lib modules (`auctionBidderStatus`,
+# `auctionFiltering`, `use{DleqKeyset,Nut7}Polling`) and the sdk win-derivation
+# pair (`winNotification.ts`, `nut7Polling.ts`) were deleted, and
+# `auctionsQuery.ts` was trimmed to the publish/order/chat bindings — 13 files
+# out of the scanned set (7 `.tsx` + 4 platform `.ts` + 2 sdk `.ts`). The scanned
+# set falls 83 -> 70 measured, so the floor drops 76 -> 70 with it (same commit,
+# per the E0 fusion rule above).
 
 # I-PARKED wave 3 commit D (2026-10-30): the list card moved verbatim out of
 # `src/components/AuctionCard.tsx` to its platform host + ui view pair

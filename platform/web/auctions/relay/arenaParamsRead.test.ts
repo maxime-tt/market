@@ -393,4 +393,21 @@ describe('readArenaParams', () => {
 		const selection = await readArenaParams({ context: readContextOf([]) })
 		expect(selection).toEqual({ params: null, refusals: [] })
 	})
+
+	test('re-read after `arena init` picks up the rotated terms, not the ones first read', async () => {
+		// The read is the same call the host re-runs on its cadence
+		// (`ARENA_PARAMS_REFRESH_MS`): terms are ordered by anchored height, so a
+		// rotation published at a later height is what a re-read answers with — the
+		// page's stale floor is replaced by the chain's current term, without a
+		// reload.
+		const minted = readArenaParams({ context: readContextOf([rosterSigned({ content: { height: 344 } })]) })
+		const rotated = readArenaParams({
+			context: readContextOf([
+				rosterSigned({ content: { height: 344, min_increment_bps: 250 } }),
+				rosterSigned({ content: { height: 900, min_increment_bps: 900 } }),
+			]),
+		})
+		expect((await minted).params?.terms.min_increment_bps).toBe(ARENA_DEFAULT_MIN_INCREMENT_BPS)
+		expect((await rotated).params?.terms.min_increment_bps).toBe(900)
+	})
 })

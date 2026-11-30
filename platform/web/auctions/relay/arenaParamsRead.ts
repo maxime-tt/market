@@ -33,6 +33,22 @@ import { createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 
 const DEFAULT_DEADLINE_MS = 8000
 
+/**
+ * How long an open page may go before it **re-reads** the chain's terms.
+ *
+ * One read per page was enough while a page's life was short: the terms change
+ * on `arena init`, not on a bid, so a bead of `min_increment_bps` read at mount
+ * is the chain's own value. A page that stays open (a lot watch, a bid panel
+ * polling for a settlement) outlives that assumption — `arena init` can rotate
+ * the terms while it is up, and then the displayed floor and the pre-check keep
+ * quoting a term the chain no longer applies, until a reload. The funding path
+ * is unaffected: it reads the terms fresh at every bid
+ * (`arenaBidFundingRead.ts`), so this cadence is only the bound on how stale a
+ * *displayed* floor may be. Five minutes is far below the time it takes a seller
+ * or bidder to act on the number, and the read is one small REQ per relay.
+ */
+export const ARENA_PARAMS_REFRESH_MS = 5 * 60 * 1000
+
 export interface ArenaParamsReadInit {
 	/** The app's read context, over whatever transport the host configured. */
 	context: EventReadContext<NostrEventLike>

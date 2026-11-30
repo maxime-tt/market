@@ -10,6 +10,7 @@ import { collectionByATagQueryOptions } from '@platform/web/collections/collecti
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useFeaturedAuctions, useFeaturedCollections, useFeaturedProducts, useFeaturedUsers } from '@platform/web/featured/featuredQueries'
 import { useArenaSurfacesRead } from '@platform/web/auctions/relay/auctionSurfacesRead'
+import { featuredCardsFromIndex, isAuctionIndexEnabled, useAuctionIndexRead } from '@platform/web/auctions/relay/arenaIndexRead'
 import { featuredAuctionCards } from '@platform/web/featured/featuredAuctionLots'
 import { productByATagQueryOptions } from '@platform/web/products/productQuery'
 import { useQuery } from '@tanstack/react-query'
@@ -85,7 +86,12 @@ export function FeaturedSections({ className, maxItemsPerSection = 5 }: Featured
 
 	// The featured auctions strip is a view of the arena read: an entry names a live
 	// `1440:<seller>:<d>`, and only the read can say whether that lot is published.
-	const arenaRead = useArenaSurfacesRead()
+	// With the lots index selected the strip resolves those coordinates against
+	// the index instead — the index carries the same summary fields the card
+	// renders — and the relay read is not opened at all.
+	const indexEnabled = isAuctionIndexEnabled()
+	const indexRead = useAuctionIndexRead()
+	const arenaRead = useArenaSurfacesRead({ enabled: !indexEnabled })
 
 	// One wall-clock instant for the strip, shared with the projection so the
 	// countdown and the read are judged against the same `now`.
@@ -94,7 +100,11 @@ export function FeaturedSections({ className, maxItemsPerSection = 5 }: Featured
 	// Limit items per section
 	const displayProducts = featuredProducts?.featuredProducts?.slice(0, maxItemsPerSection) || []
 	const displayAuctions = featuredAuctions?.featuredAuctions?.slice(0, maxItemsPerSection) || []
-	const auctionCards = featuredAuctionCards(displayAuctions, arenaRead, now)
+	const auctionCards = indexEnabled
+		? featuredCardsFromIndex(displayAuctions, indexRead.hits, now)
+		: featuredAuctionCards(displayAuctions, arenaRead, now)
+	const auctionStatus = indexEnabled ? indexRead.status : arenaRead.status
+	const auctionRelayHealth = indexEnabled ? indexRead.relayHealth : arenaRead.relayHealth
 	const displayCollections = featuredCollections?.featuredCollections?.slice(0, maxItemsPerSection) || []
 	const displayUsers = featuredUsers?.featuredUsers?.slice(0, maxItemsPerSection) || []
 
@@ -154,8 +164,8 @@ export function FeaturedSections({ className, maxItemsPerSection = 5 }: Featured
 						</div>
 						<CatalogueCards
 							cards={auctionCards}
-							status={arenaRead.status}
-							relayHealth={arenaRead.relayHealth}
+							status={auctionStatus}
+							relayHealth={auctionRelayHealth}
 							now={now}
 							hrefFor={(card) => arenaAuctionHref(card.d, card.seller)}
 						/>

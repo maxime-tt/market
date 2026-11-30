@@ -73,6 +73,7 @@ import {
 } from '@platform/web/browse/browseProductMap'
 import { spaceScopeRows } from '@platform/web/browse/rabbitholeClient'
 import { feedStrips, useBrowseIndexFeed } from '@platform/web/browse/browseIndexFeed'
+import { AuctionLotsHost } from '@platform/web/browse/AuctionLotsHost'
 import {
 	getNormalizedProfileDisplayName,
 	getNormalizedProfilePicture,
@@ -828,6 +829,11 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 						</CategoryRow>
 					))}
 				</CategoryRows>
+
+				{/* Auction lots — the server-side lots index's own row, below the
+				    category rows. The host is the provider gate: with the index off
+				    (the default) it renders nothing and reads nothing. */}
+				<AuctionLotsHost q="" title="Auction lots" className="mt-8" />
 			</div>
 		</>
 	)
@@ -901,6 +907,11 @@ export function BrowseIndexHost({ q, onNavigate, onWhyPlebeian }: BrowseIndexHos
 						unavailable.length === 0 &&
 						!result.incomplete &&
 						!searchQuery.isError && <EmptyStateBrowse query={q} hints={EMPTY_HINTS} {...emptyCopy} />}
+
+					{/* Auction lots matching the same term — the lots index's own row,
+					    below the product results. Nothing renders while the index is
+					    off (the default). */}
+					<AuctionLotsHost q={q} title="Auction lots" className="mt-8" />
 				</main>
 			)}
 

@@ -27,6 +27,9 @@ import {
 } from '@sdk/commerce/auctions/constants'
 import {
 	arenaAuctionFilters,
+	arenaLotCoordinateFilters,
+	arenaLotFilters,
+	arenaReopenFilters,
 	arenaSellerFilters,
 	arenaSellerFollowUpFilters,
 	decodeArenaEvent,
@@ -98,13 +101,15 @@ describe('arenaSellerFollowUpFilters', () => {
 	test('asks for each create’s own #e (its bids and its refusal) and each lot’s #auction coordinate', () => {
 		const a = decoded(createEvent({ id: 'a1', d: 'lot-a' }))
 		const b = decoded(createEvent({ id: 'b1', d: 'lot-b' }))
+		const coordinates = [`1440:${SELLER_A}:lot-a`, `1440:${SELLER_A}:lot-b`]
 		expect(arenaSellerFollowUpFilters([a, b])).toEqual([
 			{ kinds: [ARENA_AUCTION_BID_KIND], '#e': ['a1', 'b1'] },
 			{ kinds: [ARENA_REFUSED_KIND], '#e': ['a1', 'b1'] },
-			{
-				kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-				'#auction': [`1440:${SELLER_A}:lot-a`, `1440:${SELLER_A}:lot-b`],
-			},
+			// One budget per coordinate-tagged kind group, so a burst of one cannot
+			// starve another's answer (`arenaLotCoordinateFilters`).
+			{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#auction': coordinates, limit: 500 },
+			{ kinds: [ARENA_VERDICT_KIND], '#auction': coordinates, limit: 500 },
+			{ kinds: [ARENA_LOT_STATE_KIND], '#auction': coordinates, limit: 500 },
 		])
 	})
 
@@ -116,10 +121,9 @@ describe('arenaSellerFollowUpFilters', () => {
 		expect(filters).toEqual([
 			{ kinds: [ARENA_AUCTION_BID_KIND], '#e': ['a1'] },
 			{ kinds: [ARENA_REFUSED_KIND], '#e': ['a1'] },
-			{
-				kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
-				'#auction': [COORD_A_1],
-			},
+			{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#auction': [COORD_A_1], limit: 500 },
+			{ kinds: [ARENA_VERDICT_KIND], '#auction': [COORD_A_1], limit: 500 },
+			{ kinds: [ARENA_LOT_STATE_KIND], '#auction': [COORD_A_1], limit: 500 },
 		])
 		for (const filter of filters) expect(noEmptyTagArray(filter)).toBe(true)
 	})
@@ -141,9 +145,12 @@ describe('arenaSellerFollowUpFilters', () => {
 			{ kinds: [ARENA_AUCTION_BID_KIND], '#e': ['a1', 'z9'] },
 			{ kinds: [ARENA_REFUSED_KIND], '#e': ['a1', 'z9'] },
 			{
-				kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND, ARENA_VERDICT_KIND, ARENA_LOT_STATE_KIND],
+				kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND],
 				'#auction': [`1440:${SELLER_A}:lot-a`, `1440:${SELLER_A}:lot-z`],
+				limit: 500,
 			},
+			{ kinds: [ARENA_VERDICT_KIND], '#auction': [`1440:${SELLER_A}:lot-a`, `1440:${SELLER_A}:lot-z`], limit: 500 },
+			{ kinds: [ARENA_LOT_STATE_KIND], '#auction': [`1440:${SELLER_A}:lot-a`, `1440:${SELLER_A}:lot-z`], limit: 500 },
 		])
 	})
 
@@ -160,7 +167,9 @@ describe('arenaSellerFollowUpFilters', () => {
 		const mine = createEvent({ id: 'a1', pubkey: SELLER_A, d: 'lot-1' })
 		expect(base.some((filter) => matchesFilter(mine, filter))).toBe(true)
 		const coordinates = arenaSellerFollowUpFilters([decoded(mine)]).flatMap((filter) => filter['#auction'] ?? [])
-		expect(coordinates).toEqual([COORD_A_1])
+		// One coordinate, asked for once per kind group: three filters, each naming
+		// only this seller's lot.
+		expect(coordinates).toEqual([COORD_A_1, COORD_A_1, COORD_A_1])
 		expect(coordinates.some((coordinate) => coordinate.includes(SELLER_B))).toBe(false)
 	})
 })
@@ -173,3 +182,49 @@ function noEmptyTagArray(filter: EventFilter): boolean {
 	}
 	return true
 }
+
+// =========================================================================
+// The coordinate budgets, and the reopen window
+// =========================================================================
+
+describe('arenaLotCoordinateFilters', () => {
+	test('asks for one budget per coordinate-tagged kind group', () => {
+		// A lot's receipts, its verdicts and its committed ends / bid admissions all
+		// name the lot's `auction` coordinate, and a relay caps each filter's answer:
+		// one filter over all four kinds spends a single budget on whichever kind the
+		// chain published in bursts, and the oldest of the rest — a committed end the
+		// page states the end from — falls out of the newest slice.
+		expect(arenaLotCoordinateFilters([COORD_A_1])).toEqual([
+			{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#auction': [COORD_A_1], limit: 500 },
+			{ kinds: [ARENA_VERDICT_KIND], '#auction': [COORD_A_1], limit: 500 },
+			{ kinds: [ARENA_LOT_STATE_KIND], '#auction': [COORD_A_1], limit: 500 },
+		])
+	})
+
+	test('no coordinate is no filter, never an empty selector', () => {
+		expect(arenaLotCoordinateFilters([])).toEqual([])
+	})
+})
+
+describe('arenaReopenFilters', () => {
+	test('narrows every filter that is not a create, which is asked for unchanged', () => {
+		const filters = arenaLotFilters(SELLER_A, 'lot-1')
+		const narrowed = arenaReopenFilters(filters, 900)
+		// The create filter itself, not a copy: a reopen must still deliver the create,
+		// because a read opens its follow-ups (`#e` bids, the `#auction` coordinate)
+		// from the creates a cycle actually delivered.
+		expect(narrowed[0]).toBe(filters[0])
+		expect(narrowed[0]).not.toHaveProperty('since')
+		// Everything else is the same filter with the window — the coordinate groups
+		// and the clock included: one cycle asks one question.
+		for (const [index, filter] of narrowed.entries()) {
+			if (index === 0) continue
+			expect(filter).toEqual({ ...filters[index], since: 900 })
+		}
+	})
+
+	test('a null window asks for the set unchanged', () => {
+		const filters = arenaLotFilters(SELLER_A, 'lot-1')
+		expect(arenaReopenFilters(filters, null)).toBe(filters)
+	})
+})

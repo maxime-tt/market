@@ -143,6 +143,7 @@ import { bulkLaneFor, createWebRelayReadContext, webRelayConnected } from '@plat
 import {
 	arenaAuctionFilters,
 	arenaCreateAdmitFilter,
+	arenaReopenFilters,
 	decodeArenaEvent,
 	emptyHealth,
 	projectArenaEvents,
@@ -362,6 +363,25 @@ export const ARENA_READ_DRAIN_CEILING_MS = 1000
 const READ_DRAIN_IDLE = Symbol('arena.read.drain-idle')
 
 /**
+ * How far **before** the newest event a read already holds a **reopen** starts
+ * asking ({@link arenaReopenFilters}).
+ *
+ * A live read is reopened every cycle (it ends at its own deadline), and
+ * everything it already delivered is in its caller's accumulator: re-asking for
+ * it spends each filter's budget — a relay caps every filter's answer — and the
+ * read's own deadline re-reading events the page has, and a cycle cut at its
+ * deadline drops the tail of the answer it had not consumed. So a reopen asks
+ * from a little before the newest it holds instead of from the beginning.
+ *
+ * 300 s is not the delivery gap (a cycle is at most ~10 s): it is the window in
+ * which the app still accepts an event published **before** the newest it holds
+ * — a republish, a relay that indexed late, a publisher's skewed clock — so a
+ * reopen re-asks for those a few times before it stops. It is over 30 cycles of
+ * the read's own deadline, and well under the app's 900 s safety scale.
+ */
+export const ARENA_READ_REOPEN_SLACK_SEC = 300
+
+/**
  * One drain step: the pull when the transport hands its item over within
  * `quietMs`, and {@link READ_DRAIN_IDLE} when it does not — nothing is in hand,
  * so the pump stops instead of waiting for the network.
@@ -416,6 +436,13 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 	const relays = [...init.relays]
 	const deadlineMs = init.deadlineMs ?? DEFAULT_DEADLINE_MS
 	const controllers = new Set<AbortController>()
+	/**
+	 * The newest `created_at` this **read instance** has delivered, across cycles —
+	 * what a reopen has already given its caller ({@link ARENA_READ_REOPEN_SLACK_SEC}).
+	 * Per instance, not per cycle: the caller's accumulator survives the reopen,
+	 * and so must this.
+	 */
+	let newestDeliveredAt: number | null = null
 
 	function run(options: { signal?: AbortSignal; bounded?: boolean }): AsyncIterable<ArenaReadStreamItem> {
 		const bounded = options.bounded === true
@@ -598,7 +625,7 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 						// closed door, and the refusal is already a settled fact.
 						const entry = mutable.get(url)
 						if (entry !== undefined && (entry.status === 'refused' || entry.status === 'unreachable' || entry.status === 'error')) continue
-						pump(url, filters)
+						pump(url, arenaReopenFilters(filters, reopenedSince))
 					}
 					// A follow-up opened after the base pumps ended: the read is not done.
 					allDone = false
@@ -698,6 +725,10 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 									else entry.refusals += 1
 								}
 								if (decoded.ok) {
+									// What the next cycle's reopen starts from (see `reopenedSince`).
+									if (newestDeliveredAt === null || decoded.event.createdAt > newestDeliveredAt) {
+										newestDeliveredAt = decoded.event.createdAt
+									}
 									openFollowUps(decoded.event)
 									push({ kind: 'event', relay: url, event: decoded.event })
 									// A relay the transport had given up on that then delivers has
@@ -806,9 +837,24 @@ export function createArenaAuctionRead(init: ArenaAuctionReadInit): ArenaAuction
 					}
 				}, ARENA_READ_UNREACHABLE_GRACE_MS)
 
+				/**
+				 * The filters **this cycle** asks a relay for. The first cycle asks for the
+				 * set it was given; every later one is a **reopen** of that same read, and
+				 * asks from a little before the newest event it already holds
+				 * ({@link ARENA_READ_REOPEN_SLACK_SEC}) instead of re-asking for the whole
+				 * answer the caller's accumulator already has. One window for the whole
+				 * cycle, so every REQ it opens — the follow-ups included — asks the same
+				 * question. A bounded read is never narrowed: it is one answer, and the
+				 * caller of a `snapshot()` wants the set it asked for.
+				 */
+				const heldCeiling =
+					newestDeliveredAt === null ? null : Math.min(newestDeliveredAt, Math.floor(Date.now() / 1000))
+				const reopenedSince =
+					bounded || heldCeiling === null ? null : Math.max(0, heldCeiling - ARENA_READ_REOPEN_SLACK_SEC)
+
 				const baseFilters = init.filters ?? arenaAuctionFilters()
 				openedFilters.add(JSON.stringify(baseFilters))
-				for (const url of relays) pump(url, baseFilters)
+				for (const url of relays) pump(url, arenaReopenFilters(baseFilters, reopenedSince))
 
 				try {
 					while (true) {
