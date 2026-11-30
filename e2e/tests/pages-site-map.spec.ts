@@ -29,7 +29,7 @@ test.describe('the site map on Pages (ADR-0061)', () => {
 		await expect(page).toHaveURL(/\/admin\/pages\/products$/, { timeout: 20_000 })
 	})
 
-	test('a page nothing links to goes in the menu from the tray, and back', async ({ merchantPage: page }) => {
+	test('a page goes in the menu from the tray, and Remove on the map takes it out', async ({ merchantPage: page }) => {
 		await page.goto('/admin/pages')
 		const tray = page.getByTestId('site-map-unlinked')
 		await expect(tray).toBeVisible({ timeout: 25_000 })
@@ -38,13 +38,10 @@ test.describe('the site map on Pages (ADR-0061)', () => {
 		await posts.getByTestId('site-map-add-to-menu').click()
 		await expect(page.getByTestId('site-map').locator('[data-node-key="built-in:posts"]')).toBeVisible({ timeout: 20_000 })
 
-		// Put it back the way it was, from the list.
-		await page.getByTestId('pages-view-list').click()
-		const menu = page.locator('[data-row-key="built-in:posts"]').getByTestId('site-page-menu')
-		await expect(menu).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
-		await menu.click()
-		await expect(page.locator('[data-row-key="built-in:posts"]').getByTestId('site-page-menu')).toHaveAttribute('aria-checked', 'false', {
-			timeout: 20_000,
-		})
+		// Every page in the menu has Remove on the map; it goes back to the tray.
+		const onMap = page.getByTestId('site-map').locator('[data-node-key="built-in:posts"]')
+		await onMap.getByTestId('site-map-remove-from-menu').click()
+		await expect(page.getByTestId('site-map-unlinked').locator('[data-node-key="built-in:posts"]')).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByTestId('site-map').locator('[data-node-key="built-in:posts"]')).toHaveCount(0)
 	})
 })

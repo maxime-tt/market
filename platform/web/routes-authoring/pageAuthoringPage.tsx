@@ -19,7 +19,7 @@ import { StorefrontBuilder } from '@platform/web/storefront/LazyStorefrontBuilde
 import { pageNameNotice, validatePageName } from './pageIdentity'
 import { useTeamPages } from './pageListQuery'
 import { defaultNavLabel, hideIntent, menuIntent, nextNavOrder, showIntent, validateNavLabel } from './pageAddress'
-import { composeSitePages, countSitePages, filterSitePages, type SitePagesFilter } from './sitePages'
+import { composeSitePages, countSitePages, filterSitePages, type SitePageRow, type SitePagesFilter } from './sitePages'
 import { useSiteMenu } from './useSiteMenu'
 import { composeSiteMap, footerSitePaths, linksOf, type SiteMapNode } from './siteMap'
 import type { PageLinks } from './pageLinks'
@@ -47,6 +47,15 @@ import type { RouteIntent } from '@sdk/commerce/storefront/routeIntent'
  * reached the endpoint would be accepted by the ingest's ACL, and a non-admin is
  * refused there regardless of what this page shows.
  */
+
+/** The map's menu button for a row: Remove when it is in, Add when it can go in. */
+function menuButtonOf(row: SitePageRow | undefined): 'on' | 'off' | null {
+	if (!row) return null
+	if (row.menu.state === 'on') return 'on'
+	if (row.menu.state === 'off') return 'off'
+	if (row.menu.state === 'unavailable' && row.canToggleShown && row.target) return 'off'
+	return null
+}
 
 const HEADER = { icon: FileText, title: 'Pages', description: 'Every page on your site' }
 
@@ -139,7 +148,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 				path: node.path ?? row?.proposedPath ?? null,
 				status: node.status,
 				canEdit: Boolean(row?.canEdit && row.editHref),
-				canAddToMenu: Boolean(row && (row.menu.state === 'off' || (row.menu.state === 'unavailable' && row.canToggleShown))),
+				menu: menuButtonOf(row),
 			}
 		}
 		return {
@@ -166,7 +175,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 			status: node.status,
 			from: from.map((edge) => ({ name: nameOf(edge.from), kind: edge.kind })),
 			to: to.map((edge) => ({ name: nameOf(edge.to), kind: edge.kind })),
-			inMenu: !row || row.menu.state === 'fixed' ? null : row.menu.state === 'on',
+			menu: menuButtonOf(row),
 			canEdit: Boolean(row?.canEdit && row.editHref),
 			editNote: row?.editNote ?? null,
 			settings: row?.settings ?? null,
@@ -268,14 +277,15 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 		[rowByKey, write],
 	)
 
-	// "Add to menu" from the map's tray: a custom page not shown yet is shown
-	// at its own address first, then pinned (ADR-0061 §8).
-	const onAddToMenu = useCallback(
-		(key: string) => {
+	// The map's menu buttons. Remove is the list's switch turned off; Add on a
+	// custom page not shown yet shows it at its own address first, then pins
+	// it (ADR-0061 §8).
+	const onMapMenuChange = useCallback(
+		(key: string, inMenu: boolean) => {
 			const row = rowByKey.get(key)
 			if (!row) return
-			if (row.builtIn || row.path) {
-				onMenuChange(row, true)
+			if (!inMenu || row.builtIn || row.path) {
+				onMenuChange(row, inMenu)
 				return
 			}
 			if (!row.target) return
@@ -347,7 +357,7 @@ export function PagesPage({ suggestedName }: { suggestedName?: string }) {
 						pendingKey={pendingKey ?? (siteMenu.busy ? `built-in:${siteMenu.busy}` : null)}
 						onSelect={setSelectedKey}
 						onEdit={editRow}
-						onAddToMenu={onAddToMenu}
+						onMenuChange={onMapMenuChange}
 					/>
 				) : (
 					<SitePagesTable

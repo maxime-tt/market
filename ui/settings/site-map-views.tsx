@@ -1,4 +1,4 @@
-import { ExternalLink, Plus } from 'lucide-react'
+import { ExternalLink, Minus, Plus } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../primitives/button'
 import { cn } from '../utils/cn'
@@ -23,8 +23,12 @@ export interface SiteMapNodeView {
 	path: string | null
 	status: 'live' | 'hidden' | 'draft'
 	canEdit: boolean
-	/** It can go in the top menu from the "not linked" tray. */
-	canAddToMenu: boolean
+	/**
+	 * Its top-menu button: `on` offers Remove from menu, `off` offers Add to
+	 * menu (a custom page not shown yet is shown first); null offers neither
+	 * (Home, reached by the logo, and addresses that are not pages).
+	 */
+	menu: 'on' | 'off' | null
 }
 
 export interface SiteMapPanelView {
@@ -35,7 +39,7 @@ export interface SiteMapPanelView {
 	status: SiteMapNodeView['status']
 	from: { name: string; kind: SiteMapEdgeKindView }[]
 	to: { name: string; kind: SiteMapEdgeKindView }[]
-	inMenu: boolean | null
+	menu: SiteMapNodeView['menu']
 	canEdit: boolean
 	editNote: string | null
 	settings: { label: string; href: string } | null
@@ -51,7 +55,7 @@ export interface SiteMapViewProps {
 	pendingKey: string | null
 	onSelect: (key: string | null) => void
 	onEdit: (key: string) => void
-	onAddToMenu: (key: string) => void
+	onMenuChange: (key: string, inMenu: boolean) => void
 }
 
 const STATUS_DOT = { live: 'bg-success', hidden: 'bg-border-strong', draft: 'bg-warning' } as const
@@ -119,7 +123,7 @@ function LegendItem({ kind, label }: { kind: SiteMapEdgeKindView; label: string 
 	)
 }
 
-export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onSelect, onEdit, onAddToMenu }: SiteMapViewProps) {
+export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onSelect, onEdit, onMenuChange }: SiteMapViewProps) {
 	const canvas = useRef<HTMLDivElement>(null)
 	const [lines, setLines] = useState<Line[]>([])
 	const [size, setSize] = useState({ width: 0, height: 0 })
@@ -158,6 +162,17 @@ export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onS
 		setSize({ width: root.offsetWidth, height: root.offsetHeight })
 	}, [edges])
 
+	// The map is centred on Home; when it is wider than the screen, start
+	// scrolled to the middle so Home is in view, not off to one side.
+	const scroller = useRef<HTMLDivElement>(null)
+	const centred = useRef(false)
+	useLayoutEffect(() => {
+		const element = scroller.current
+		if (!element || centred.current || levels.length === 0) return
+		centred.current = true
+		element.scrollLeft = Math.max(0, (element.scrollWidth - element.clientWidth) / 2)
+	}, [levels])
+
 	useLayoutEffect(() => {
 		measure()
 		const root = canvas.current
@@ -168,8 +183,8 @@ export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onS
 	}, [measure, levels])
 
 	return (
-		<div className="grid items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_17rem]">
-			<div className="min-w-0 overflow-x-auto rounded-lg border border-border-default bg-muted" data-testid="site-map">
+		<div className="space-y-3">
+			<div ref={scroller} className="min-w-0 overflow-x-auto rounded-lg border border-border-default bg-muted" data-testid="site-map">
 				{/* Each level is one row that never wraps, so a line never
 					    runs through a card; a wide site scrolls sideways. */}
 				<div ref={canvas} className="relative w-max min-w-full p-4 md:p-6">
@@ -192,7 +207,7 @@ export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onS
 								<p className="font-semibold text-[11px] text-text-mid uppercase tracking-wider">
 									{LEVEL_LABEL[depth] ?? `${depth} clicks away`}
 								</p>
-								<div className="flex gap-4 md:gap-6">
+								<div className="flex justify-center gap-4 md:gap-6">
 									{level.map((node) => (
 										<MapCard
 											key={node.key}
@@ -201,6 +216,7 @@ export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onS
 											pending={pendingKey === node.key}
 											onSelect={onSelect}
 											onEdit={onEdit}
+											onMenuChange={onMenuChange}
 										/>
 									))}
 								</div>
@@ -210,9 +226,12 @@ export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onS
 				</div>
 			</div>
 
-			<div className="2xl:col-start-2 2xl:row-span-2 2xl:row-start-1">
-				<SiteMapPanel selected={selected} onEdit={onEdit} />
-			</div>
+			<SiteMapPanel
+				selected={selected}
+				pending={selected !== null && pendingKey === selected.key}
+				onEdit={onEdit}
+				onMenuChange={onMenuChange}
+			/>
 
 			{unlinked.length > 0 && (
 				<div className="min-w-0 space-y-2 rounded-lg border border-warning-border bg-warning-muted p-3" data-testid="site-map-unlinked">
@@ -233,18 +252,7 @@ export function SiteMapView({ levels, edges, unlinked, selected, pendingKey, onS
 									<span className="font-medium">{node.name}</span>
 									<code className="text-text-mid text-xs">{node.path ?? STATUS_TEXT[node.status]}</code>
 								</button>
-								{node.canAddToMenu && (
-									<Button
-										variant="ghost"
-										size="sm"
-										disabled={pendingKey === node.key}
-										onClick={() => onAddToMenu(node.key)}
-										data-testid="site-map-add-to-menu"
-									>
-										<Plus className="size-3.5" aria-hidden="true" />
-										Add to menu
-									</Button>
-								)}
+								{node.menu && <MenuButton node={node} pending={pendingKey === node.key} onMenuChange={onMenuChange} />}
 								{node.canEdit && (
 									<Button variant="outline" size="sm" onClick={() => onEdit(node.key)} data-testid="site-map-edit">
 										Edit
@@ -268,12 +276,14 @@ function MapCard({
 	pending,
 	onSelect,
 	onEdit,
+	onMenuChange,
 }: {
 	node: SiteMapNodeView
 	selected: boolean
 	pending: boolean
 	onSelect: (key: string | null) => void
 	onEdit: (key: string) => void
+	onMenuChange: (key: string, inMenu: boolean) => void
 }) {
 	if (node.kind === 'group') {
 		return (
@@ -281,7 +291,7 @@ function MapCard({
 				type="button"
 				onClick={() => onSelect(node.key)}
 				className={cn(
-					'w-40 shrink-0 rounded-xl border border-dashed bg-card px-3 py-2.5 text-left text-sm',
+					'w-44 shrink-0 rounded-xl border border-dashed bg-card px-3 py-2.5 text-left text-sm',
 					selected ? 'border-primary' : 'border-border-default',
 				)}
 				data-node-key={node.key}
@@ -295,7 +305,7 @@ function MapCard({
 	return (
 		<div
 			className={cn(
-				'w-40 shrink-0 rounded-xl border bg-card px-3 pt-2.5 pb-2 shadow-sm transition-shadow',
+				'w-44 shrink-0 rounded-xl border bg-card px-3 pt-2.5 pb-2 shadow-sm transition-shadow',
 				selected ? 'border-primary ring-2 ring-primary/25' : 'border-border-default',
 				pending && 'opacity-60',
 			)}
@@ -324,11 +334,55 @@ function MapCard({
 					</Button>
 				)}
 			</div>
+			{node.menu && (
+				<div className="mt-1.5 border-border-default border-t pt-1.5">
+					<MenuButton node={node} pending={pending} onMenuChange={onMenuChange} compact />
+				</div>
+			)}
 		</div>
 	)
 }
 
-function SiteMapPanel({ selected, onEdit }: { selected: SiteMapPanelView | null; onEdit: (key: string) => void }) {
+/** Add to menu / Remove from menu, the same everywhere a page appears on the map. */
+function MenuButton({
+	node,
+	pending,
+	onMenuChange,
+	compact,
+}: {
+	node: Pick<SiteMapNodeView, 'key' | 'name' | 'menu'>
+	pending: boolean
+	onMenuChange: (key: string, inMenu: boolean) => void
+	compact?: boolean
+}) {
+	const inMenu = node.menu === 'on'
+	return (
+		<Button
+			variant="ghost"
+			size="sm"
+			className={cn(compact && 'h-7 w-full justify-start gap-1 px-1 text-xs', inMenu && 'text-text-mid')}
+			disabled={pending}
+			onClick={() => onMenuChange(node.key, !inMenu)}
+			aria-label={`${inMenu ? 'Remove' : 'Add'} ${node.name} ${inMenu ? 'from' : 'to'} the top menu`}
+			data-testid={inMenu ? 'site-map-remove-from-menu' : 'site-map-add-to-menu'}
+		>
+			{inMenu ? <Minus className="size-3.5" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />}
+			{inMenu ? 'Remove from menu' : 'Add to menu'}
+		</Button>
+	)
+}
+
+function SiteMapPanel({
+	selected,
+	pending,
+	onEdit,
+	onMenuChange,
+}: {
+	selected: SiteMapPanelView | null
+	pending: boolean
+	onEdit: (key: string) => void
+	onMenuChange: (key: string, inMenu: boolean) => void
+}) {
 	if (!selected) {
 		return (
 			<aside className="h-fit rounded-lg border border-border-default bg-card p-4 text-sm text-text-mid" data-testid="site-map-panel">
@@ -347,11 +401,14 @@ function SiteMapPanel({ selected, onEdit }: { selected: SiteMapPanelView | null;
 			</div>
 			<LinkList title="Linked from" links={selected.from} empty="Nothing links here yet" />
 			<LinkList title="Links to" links={selected.to} empty="No links to other pages" />
-			{selected.inMenu !== null && (
-				<p className="text-xs">
-					<span className="font-semibold text-text-mid uppercase tracking-wider">Top menu</span>{' '}
-					<span className={selected.inMenu ? 'text-primary' : 'text-text-mid'}>{selected.inMenu ? 'In the menu' : 'Not in the menu'}</span>
-				</p>
+			{selected.menu && (
+				<div className="flex flex-wrap items-center gap-2 text-xs">
+					<span className="font-semibold text-text-mid uppercase tracking-wider">Top menu</span>
+					<span className={selected.menu === 'on' ? 'text-primary' : 'text-text-mid'}>
+						{selected.menu === 'on' ? 'In the menu' : 'Not in the menu'}
+					</span>
+					<MenuButton node={selected} pending={pending} onMenuChange={onMenuChange} />
+				</div>
 			)}
 			<div className="flex flex-wrap gap-2">
 				{selected.canEdit && (
