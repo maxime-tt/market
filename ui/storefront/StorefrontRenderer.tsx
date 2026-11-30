@@ -274,6 +274,7 @@ export function StorefrontBlockView({ block, slots }: { block: StorefrontBlock; 
 			)
 		case 'FaqList':
 		case 'ProductBrowser':
+		case 'PostsFeed':
 		case 'CommunityFeed':
 		case 'AuctionBoard':
 			return <WholeScreenBlockView type={block.type} slots={slots} />

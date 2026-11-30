@@ -650,6 +650,7 @@ export const storefrontCmsConfig: Config = {
 		// settings yet; the block shows what the built-in page shows.
 		FaqList: { label: 'FAQ list', fields: {}, defaultProps: {}, render: renderBlock('FaqList') },
 		ProductBrowser: { label: 'Product browser', fields: {}, defaultProps: {}, render: renderBlock('ProductBrowser') },
+		PostsFeed: { label: 'Posts feed', fields: {}, defaultProps: {}, render: renderBlock('PostsFeed') },
 		CommunityFeed: { label: 'Community feed', fields: {}, defaultProps: {}, render: renderBlock('CommunityFeed') },
 		AuctionBoard: { label: 'All auctions', fields: {}, defaultProps: {}, render: renderBlock('AuctionBoard') },
 
