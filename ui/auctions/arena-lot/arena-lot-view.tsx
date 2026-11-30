@@ -1,3 +1,4 @@
+import { thumbnailSrc } from '@ui/utils/thumbnail'
 /**
  * `ui/auctions/arena-lot/arena-lot-view.tsx` — the single-lot auction page in
  * the layout of Plebeian Auctions Arena (the "C · Arena" template of
@@ -367,7 +368,12 @@ function LotGallery({ media, title, live }: { media: ArenaLotMediaItem[]; title:
 				{current === null ? (
 					<div className="arn-screen__empty">No image published</div>
 				) : current.type === 'image' ? (
-					<img key={current.url} src={current.url} alt={count > 1 ? `${alt}, photo ${index + 1} of ${count}` : alt} />
+					<img
+						key={current.url}
+						src={thumbnailSrc(current.url, 1280)}
+						decoding="async"
+						alt={count > 1 ? `${alt}, photo ${index + 1} of ${count}` : alt}
+					/>
 				) : (
 					<video
 						key={current.url}
@@ -408,7 +414,7 @@ function LotGallery({ media, title, live }: { media: ArenaLotMediaItem[]; title:
 							onClick={() => select(i)}
 						>
 							{item.type === 'image' ? (
-								<img src={item.url} alt="" loading="lazy" />
+								<img src={thumbnailSrc(item.url, 160)} alt="" loading="lazy" decoding="async" />
 							) : (
 								<span className={`arn-thumb__tile is-${item.type}`}>
 									<i aria-hidden="true">{item.type === 'live' ? '' : '▶'}</i>

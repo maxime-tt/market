@@ -1,3 +1,4 @@
+import { thumbnailSrc } from '@ui/utils/thumbnail'
 import { isSafeMediaSrc } from '@sdk/commerce/storefront/storefrontPage'
 import { cn } from '@ui/utils/cn'
 import { ProductCard } from '@ui/browse/product-card'
@@ -123,7 +124,7 @@ export function MagazineImage({
 	return (
 		<img
 			className="mz-img"
-			src={src}
+			src={thumbnailSrc(src, eager ? 1280 : 640)}
 			alt={alt}
 			loading={eager ? 'eager' : 'lazy'}
 			decoding="async"
