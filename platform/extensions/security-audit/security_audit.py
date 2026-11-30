@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Security Audit v1.4.1: a weekly local security audit for a sovereign AI host.
+Security Audit v1.5.0: a weekly local security audit for a sovereign AI host.
 
 Part of the Security Audit plugin for Plebeian (platform/extensions/security-audit).
 
@@ -31,6 +31,8 @@ Exit codes: 0 all passing, 1 warnings, 2 failures.
 import argparse
 import base64
 import datetime as dt
+from functools import lru_cache
+import glob
 import hashlib
 import html
 import ipaddress
@@ -39,6 +41,7 @@ import os
 import platform
 import random
 import re
+import shlex
 import shutil
 import signal
 import tempfile
@@ -62,7 +65,7 @@ except ImportError:  # the guide is optional; findings then keep their short fix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 STATE_DIR = os.path.expanduser(os.environ.get("SECURITY_AUDIT_HOME", "~/.security-audit"))
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
@@ -70,6 +73,7 @@ DEFAULT_CONFIG = {
     "_help": "Security Audit config. Edit lists to match this machine. Empty lists skip that test.",
     "instance_name": socket.gethostname(),
     "allowed_ports": [22, 80, 443],
+    "ssh_contexts": [],  # optional user, host, addr, laddr, lport (and rdomain) for sshd -T -C
     "egress_allow_hosts": ["relay.damus.io", "nos.lol", "relay.primal.net", "github.com"],
     "app_dirs": [],
     "scan_paths": [],
@@ -169,7 +173,10 @@ def tag_facts(finding):
 
 
 class Skip(Exception):
-    pass
+    def __init__(self, reason, findings=None, metrics=None):
+        super().__init__(reason)
+        self.findings = findings or []
+        self.metrics = metrics or {}
 
 
 def load_json(path, default):
@@ -392,80 +399,527 @@ def t_ports(ctx):
     return findings, {"public listeners": len(seen), "allowed": len(allowed)}
 
 
-def t_firewall(ctx):
-    rc, out = run(["ufw", "status"])
-    if rc is not None and "Status: active" in out:
-        rules = len([l for l in out.splitlines() if "ALLOW" in l or "DENY" in l])
-        return [], {"firewall": "ufw active", "rules": rules}
-    if rc is not None and "inactive" in out:
-        return [F("critical", "Firewall is off", "ufw is installed but inactive.",
-                  "Allow SSH first, then enable ufw.", "sudo ufw allow OpenSSH && sudo ufw enable")], {"firewall": "ufw inactive"}
-    rc, out = run(["nft", "list", "ruleset"])
-    if rc == 0 and out.strip():
-        return [], {"firewall": "nftables", "rules": out.count("\n")}
-    if rc is not None and "Operation not permitted" in out:
-        raise Skip("needs root to read firewall rules")
-    rc, out = run(["iptables", "-S"])
-    if rc == 0 and len(out.splitlines()) > 3:
-        return [], {"firewall": "iptables", "rules": len(out.splitlines())}
-    if not IS_ROOT:
-        raise Skip("needs root to read firewall rules")
-    return [F("critical", "No firewall rules found", "Neither ufw, nftables nor iptables has rules.",
-              "Install and enable ufw.", "sudo apt install ufw && sudo ufw allow OpenSSH && sudo ufw enable")], {"firewall": "none"}
-
-
-def t_ssh(ctx):
-    rc, out = run(["sshd", "-T"]) if IS_ROOT else (None, "")
-    conf = {}
-    if rc == 0:
-        for l in out.splitlines():
-            k, _, v = l.partition(" ")
-            conf[k.lower()] = v.strip().lower()
+def _fw_port_ranges(value):
+    """Only literal numeric ports, ranges and anonymous sets; named/dynamic sets are unknown."""
+    if isinstance(value, dict) and set(value) == {"set"}:
+        if not isinstance(value["set"], list):
+            raise ValueError("invalid firewall port set")
+        return tuple(r for item in value["set"] for r in _fw_port_ranges(item))
+    if isinstance(value, dict) and set(value) == {"range"}:
+        low, high = value["range"]
+    elif isinstance(value, str) and ":" in value:
+        low, high = value.split(":")
+        low, high = low or 0, high or 65535
+    elif isinstance(value, str) and "," in value:
+        return tuple(r for item in value.split(",") for r in _fw_port_ranges(item))
     else:
-        files = ["/etc/ssh/sshd_config"] + sorted(
-            os.path.join("/etc/ssh/sshd_config.d", f) for f in (os.listdir("/etc/ssh/sshd_config.d")
-                                                               if os.path.isdir("/etc/ssh/sshd_config.d") else []))
-        found = False
-        for fp in files:
+        low = high = value
+    if not all(type(n) is int or (isinstance(n, str) and n.isdecimal()) for n in (low, high)):
+        raise ValueError("unsupported firewall port match")
+    low, high = int(low), int(high)
+    if not 0 <= low <= high <= 65535:
+        raise ValueError("invalid firewall port range")
+    return ((low, high),)
+
+
+def _fw_nft_match(expr):
+    left, op, right = expr["left"], expr["op"], expr["right"]
+    if op not in ("==", "!=", "in"):
+        return (("unknown", None, False),)
+    negated = op == "!="
+    if left == {"meta": {"key": "iifname"}} and right == "lo":
+        return (("loopback", None, negated),)
+    if left == {"meta": {"key": "l4proto"}}:
+        values = right.get("set") if isinstance(right, dict) else [right]
+        if isinstance(values, list) and all(isinstance(v, (str, int)) and not str(v).startswith("@") for v in values):
+            return (("protocol", tuple(map(str, values)), negated),)
+    if left == {"meta": {"key": "nfproto"}} and right in ("ipv4", "ipv6"):
+        return (("family", int(right[-1]), negated),)
+    if left == {"ct": {"key": "state"}}:
+        values = right.get("set") if isinstance(right, dict) else [right]
+        if isinstance(values, list) and all(v in ("new", "established", "related", "invalid", "untracked") for v in values):
+            return (("state", tuple(values), negated),)
+    payload = left.get("payload") if isinstance(left, dict) else None
+    if isinstance(payload, dict) and payload.get("protocol") in ("icmp", "icmpv6"):
+        return (("protocol", (payload["protocol"],), False), ("unknown", None, False))
+    if payload == {"protocol": "ip", "field": "protocol"} and isinstance(right, (str, int)) and not str(right).startswith("@"):
+        return (("family", 4, False), ("protocol", (str(right),), negated))
+    if isinstance(payload, dict) and payload.get("field") == "dport" and payload.get("protocol") in ("tcp", "udp"):
+        proto = ("protocol", (payload["protocol"],), False)
+        try:
+            return (proto, ("port", _fw_port_ranges(right), negated))
+        except (TypeError, ValueError, RecursionError):
+            return (proto, ("unknown", None, False))
+    return (("unknown", None, False),)
+
+
+def _fw_nft_rules(out):
+    tables, roots, pending = {}, {}, []
+    items = json.loads(out)["nftables"]
+    if not isinstance(items, list):
+        raise ValueError("invalid nft ruleset")
+    for item in items:
+        if not isinstance(item, dict) or len(item) != 1:
+            raise ValueError("invalid nft ruleset object")
+        if "chain" in item:
+            chain = item["chain"]
+            family = chain["family"]
+            if family not in ("ip", "ip6", "inet"):
+                continue
+            table = tables.setdefault((family, chain["table"]), {})
+            name = chain["name"]
+            policy = None
+            if chain.get("hook") == "input":
+                if chain.get("type") != "filter" or chain.get("policy", "accept") not in ("accept", "drop"):
+                    raise ValueError("unsupported nft input base chain")
+                policy = chain.get("policy", "accept")
+                roots.setdefault((family, chain["table"]), []).append(name)
+            table[name] = (policy, [])
+        elif "rule" in item:
+            pending.append(item["rule"])
+        elif not set(item) <= {"metainfo", "table", "set", "map", "element", "flowtable", "counter", "quota",
+                               "ct helper", "ct timeout", "ct expectation", "limit", "synproxy", "secmark"}:
+            raise ValueError("unrecognized nft ruleset object")
+    for rule in pending:
+        table = tables.get((rule["family"], rule["table"]))
+        if table is None:
+            if rule["family"] in ("ip", "ip6", "inet"):
+                raise ValueError("nft chain definitions missing")
+            continue
+        tests, action = [], ("next", None)
+        # Only a rule's match statements before the verdict can constrain that verdict.
+        for expr in rule["expr"]:
+            if len(expr) != 1:
+                action = ("unknown", None)
+                break
+            kind, value = next(iter(expr.items()))
+            if kind == "match":
+                tests.extend(_fw_nft_match(value))
+            elif kind in ("counter", "log", "comment"):
+                continue
+            elif kind in ("limit", "quota"):
+                tests.append(("unknown", None, False))
+            elif kind in ("accept", "drop", "reject", "return", "continue"):
+                action = ({"reject": "drop", "continue": "next"}.get(kind, kind), None)
+                break
+            elif kind in ("jump", "goto"):
+                action = (kind, value["target"])
+                break
+            else:
+                action = ("unknown", None)
+                break
+        table[rule["chain"]][1].append((tests, action))
+    return [(key[0], tables[key], names) for key, names in roots.items()]
+
+
+def _fw_iptables_rule(tokens, chains):
+    tests, action, negated = [], ("next", None), False
+    pos = 0
+    while pos < len(tokens):
+        opt = tokens[pos]
+        pos += 1
+        if opt == "!":
+            negated = not negated
+            continue
+        if pos >= len(tokens):
+            tests.append(("unknown", None, False))
+            break
+        val = tokens[pos]
+        test = None
+        if opt in ("-p", "--protocol"):
+            if val not in ("all", "0"):
+                test = ("protocol", (val,), negated)
+        elif opt in ("-i", "--in-interface") and val == "lo":
+            test = ("loopback", None, negated)
+        elif opt in ("--ctstate", "--state") and set(val.split(",")) <= {"NEW", "ESTABLISHED", "RELATED", "INVALID", "UNTRACKED"}:
+            test = ("state", tuple(v.lower() for v in val.split(",")), negated)
+        elif opt in ("--dport", "--dports", "--destination-port", "--destination-ports"):
             try:
-                for l in open(fp):
-                    l = l.strip()
-                    if l and not l.startswith("#"):
-                        k, _, v = l.partition(" ")
-                        conf.setdefault(k.lower(), v.strip().lower())
-                found = True
-            except OSError:
-                pass
-        if not found:
-            raise Skip("OpenSSH server not installed")
+                test = ("port", _fw_port_ranges(val), negated)
+            except (TypeError, ValueError, RecursionError):
+                test = ("unknown", None, False)
+        elif opt in ("-s", "--source", "-d", "--destination") and val in ("0.0.0.0/0", "::/0"):
+            test = ("constant", True, negated)
+        elif opt in ("-m", "--match") and val in ("tcp", "udp", "multiport", "conntrack", "state", "comment"):
+            pass
+        elif opt == "--comment":
+            pass
+        elif opt in ("-j", "--jump", "-g", "--goto"):
+            terms = {"ACCEPT": "accept", "DROP": "drop", "REJECT": "drop", "RETURN": "return",
+                     "LOG": "next", "NFLOG": "next"}
+            if val in terms:
+                action = (terms[val], None)
+            elif val in chains:
+                action = ("goto" if opt in ("-g", "--goto") else "jump", val)
+            else:
+                action = ("unknown", None)
+            break
+        else:
+            tests.append(("unknown", None, False))
+            # Some unsupported options take no operand. Do not consume the next option.
+            if val.startswith("-") or val == "!":
+                negated = False
+                continue
+        if test is not None:
+            tests.append(test)
+        negated = False
+        pos += 1
+    return tests, action
+
+
+def _fw_iptables_rules(out, family):
+    chains, pending, in_filter, complete = {}, [], False, False
+    for line in out.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("*"):
+            if in_filter:
+                raise ValueError("missing iptables filter COMMIT")
+            in_filter = line == "*filter"
+        elif in_filter and line == "COMMIT":
+            in_filter, complete = False, True
+        elif in_filter and line.startswith(":"):
+            name, policy, _ = line[1:].split(None, 2)
+            if policy not in ("ACCEPT", "DROP", "-"):
+                raise ValueError("unsupported iptables policy")
+            chains[name] = (None if policy == "-" else policy.lower(), [])
+        elif in_filter and line.startswith("-A "):
+            pending.append(shlex.split(line))
+        elif in_filter:
+            raise ValueError("unsupported iptables save format")
+        elif not line.startswith(("-A ", ":")) and line != "COMMIT":
+            raise ValueError("unexpected iptables save output")
+    if in_filter or (complete and not chains.get("INPUT", (None,))[0]):
+        raise ValueError("incomplete iptables filter table")
+    if not complete:
+        return []
+    for _, name, *tokens in pending:
+        chains[name][1].append(_fw_iptables_rule(tokens, chains))
+    return [(family, chains, ["INPUT"])]
+
+
+def _fw_chain_eval(chains, roots, version, proto, port, state):
+    """Possible verdicts for a non-loopback packet at the host INPUT hook."""
+    def matches(tests):
+        result = True
+        for kind, value, negated in tests:
+            if kind == "unknown":
+                result = None
+                continue
+            ok = {"loopback": lambda: False, "constant": lambda: value, "state": lambda: state in value,
+                  "family": lambda: value == version,
+                  "protocol": lambda: proto in value or ("6" if proto == "tcp" else "17") in value,
+                  "port": lambda: any(low <= port <= high for low, high in value)}[kind]()
+            if ok == negated:
+                return False
+        return result
+
+    @lru_cache(maxsize=None)
+    def visit(name):
+        policy, rules = chains[name]
+        verdicts, fallthrough = set(), True
+        for tests, (action, target) in rules:
+            matched = matches(tests)
+            if matched is False or action == "next":
+                continue
+            if action == "unknown":
+                verdicts.add("unsupported")
+            elif action == "return":
+                verdicts.add(policy or "return")
+            elif action in ("jump", "goto"):
+                outcomes = visit(target)
+                verdicts.update(outcomes - {"return"})
+                if "return" in outcomes:
+                    if action == "goto":
+                        verdicts.add(policy or "return")
+                    else:
+                        continue
+            else:
+                verdicts.add(action)
+            if matched is True:
+                fallthrough = False
+                break
+        if fallthrough:
+            verdicts.add(policy or "return")
+        return verdicts
+
+    outcomes = [visit(name) for name in roots]
+    if any("unsupported" in o for o in outcomes):
+        return "unsupported"
+    if {"drop"} in outcomes:
+        return "drop"
+    if all(o == {"accept"} for o in outcomes):
+        return "accept"
+    return "unknown"
+
+
+def _fw_legacy_absent(version):
+    # These procfs entries list registered legacy tables, not nft compatibility tables.
+    # When the legacy subsystem is not loaded its proc entry is absent.
+    path = "/proc/net/" + ("ip_tables_names" if version == 4 else "ip6_tables_names")
+    try:
+        with open(path) as f:
+            return "filter" not in f.read().split()
+    except FileNotFoundError:
+        return os.path.isdir("/proc/net")
+    except OSError:
+        return False
+
+
+def _fw_layers():
+    """Read actual kernel rules. A frontend status line cannot substitute for them."""
+    layers, missing = [], {4: [], 6: []}
+    rc, out = run(["nft", "-j", "list", "ruleset"], timeout=10)
+    try:
+        if rc != 0:
+            raise ValueError
+        layers.extend(_fw_nft_rules(out))
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+        for version in missing:
+            missing[version].append("nftables")
+    for version, prefix, family in ((4, "iptables", "ip"), (6, "ip6tables", "ip6")):
+        if _fw_legacy_absent(version):
+            continue
+        rc, out = run([prefix + "-legacy-save", "-t", "filter"], timeout=10)
+        if rc is None and out == prefix + "-legacy-save not installed":
+            vr, ver = run([prefix, "--version"], timeout=10)
+            if vr == 0 and "(legacy)" in ver:
+                rc, out = run([prefix + "-save", "-t", "filter"], timeout=10)
+        try:
+            if rc != 0:
+                raise ValueError
+            parsed = _fw_iptables_rules(out, family)
+            # The proc listing indicated a filter could exist. Empty output cannot prove otherwise.
+            if not parsed:
+                raise ValueError
+            layers.extend(parsed)
+        except (KeyError, TypeError, ValueError, RecursionError):
+            missing[version].append(prefix + " legacy filter")
+    return layers, missing
+
+
+def t_firewall(ctx):
+    try:
+        allowed = set(ctx.cfg["allowed_ports"])
+        if any(type(p) is not int or not 1 <= p <= 65535 for p in allowed):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise Skip("allowed_ports must be a list of TCP/UDP port numbers")
+    layers, missing = _fw_layers()
+    scope = ("Non-loopback TCP/UDP packets at the host INPUT hook in NEW, UNTRACKED or INVALID state; "
+             "excludes forwarding, container ingress and upstream controls.")
+    metrics = {"scope": scope}
+    findings, incomplete = [], []
+    for version, family in ((4, "ip"), (6, "ip6")):
+        applicable = [(chains, roots) for layer, chains, roots in layers if layer in (family, "inet")]
+        borders = {1, 65536} | allowed | {p + 1 for p in allowed}
+        for chains, _ in applicable:
+            for _, rules in chains.values():
+                for tests, _ in rules:
+                    for kind, value, _ in tests:
+                        if kind == "port":
+                            borders.update(max(1, p) for low, high in value for p in (low, high + 1))
+        ordered = sorted(borders)
+        example, uncertain = None, False
+        rule_count = sum(len(rules) for chains, _ in applicable for _, rules in chains.values())
+        intervals = zip(ordered, ordered[1:])
+        if rule_count * len(ordered) * 6 > 250000:
+            intervals, uncertain = (), True
+        for p, end in intervals:
+            if p in allowed:
+                continue
+            for proto in ("tcp", "udp"):
+                for state in ("new", "untracked", "invalid"):
+                    try:
+                        outcomes = [_fw_chain_eval(chains, roots, version, proto, p, state) for chains, roots in applicable]
+                    except (KeyError, RecursionError):
+                        outcomes = ["unsupported"]
+                    if "unsupported" in outcomes:
+                        uncertain = True
+                    elif "drop" in outcomes:
+                        continue
+                    elif missing[version] or "unknown" in outcomes:
+                        uncertain = True
+                    elif example is None:
+                        example = f"{proto.upper()}/{p}" + (f"–{end - 1}" if end > p + 1 else "") + f" ({state.upper()})"
+        if example:
+            metrics[f"IPv{version} host input"] = "allows unapproved ports"
+            findings.append(F("critical" if not applicable else "high",
+                              "Firewall is off" if not applicable else f"Firewall allows unapproved IPv{version} inbound ports",
+                              f"IPv{version} INPUT rules would admit traffic on {example}, outside allowed_ports. {scope}",
+                              "Review the full rule order. Keep intended SSH access open before restricting new inbound traffic."))
+        else:
+            metrics[f"IPv{version} host input"] = "unverified" if uncertain else "blocks unapproved ports"
+        if uncertain:
+            incomplete.append(f"IPv{version}" + (f" ({', '.join(missing[version])} unreadable)" if missing[version] else " (unsupported or conditional rules)"))
+    if incomplete:
+        reason = "Could not verify the full effective inbound firewall: " + ", ".join(incomplete) + "."
+        if not findings:
+            raise Skip(reason, metrics=metrics)
+        findings.append(F("info", "Firewall coverage is partial", reason))
+    return findings, metrics
+
+
+SSHD_CONFIG = "/etc/ssh/sshd_config"
+SSH_CONTEXT_FIELDS = ("user", "host", "addr", "laddr", "lport")
+
+
+def _ssh_config_has_match(path):
+    """Detect Match, not its semantics. Let sshd determine all effective settings."""
+    seen = set()
+
+    def visit(fp, active):
+        canonical = os.path.realpath(fp)
+        if canonical in active or len(active) > 16 or len(seen) >= 128:
+            raise ValueError("SSH include traversal incomplete")
+        seen.add(canonical)
+        has_match = False
+        if not stat.S_ISREG(os.stat(fp).st_mode):
+            raise ValueError("SSH config is not a regular file")
+        with open(fp, encoding="utf-8") as f:
+            lines = f.read(1024 * 1024 + 1)
+        if len(lines) > 1024 * 1024:
+            raise ValueError("SSH config too large")
+        for line in lines.splitlines():
+            line = line.lstrip()
+            if not line or line.startswith("#"):
+                continue
+            m = re.match(r"^(\w+)(?=[\s=]|$)", line, re.ASCII)
+            if not m:
+                raise ValueError("unrecognized SSH config syntax")
+            keyword = m[1].lower()
+            if keyword == "match":
+                has_match = True
+            if keyword != "include":
+                continue
+            arguments = line[m.end():].lstrip()
+            if arguments.startswith("="):
+                arguments = arguments[1:].lstrip()
+            patterns = shlex.split(arguments, comments=True)
+            if not patterns:
+                raise ValueError("empty SSH Include")
+            for pattern in patterns:
+                # Relative paths in server Includes are relative to /etc/ssh, not to the including file.
+                # If shell quoting/expansion would be needed, do not claim complete source coverage.
+                if not re.fullmatch(r"[\w/.*?\[\]-]+", pattern, re.ASCII) or "\\" in arguments:
+                    raise ValueError("unsupported SSH Include syntax")
+                spec = os.path.join(os.path.dirname(SSHD_CONFIG), pattern)
+                if glob.has_magic(os.path.dirname(spec)):
+                    raise ValueError("could not inspect SSH Include directories")
+                matches = sorted(glob.glob(spec))
+                if not matches:
+                    parent = os.path.dirname(spec)
+                    try:
+                        os.listdir(parent)
+                    except FileNotFoundError:
+                        pass  # OpenSSH permits a glob with no matching file.
+                for child in matches:
+                    has_match = visit(child, active | {canonical}) or has_match
+        return has_match
+
+    return visit(path, set())
+
+
+def _ssh_effective(spec=None):
+    cmd = ["sshd", "-T", "-f", SSHD_CONFIG]
+    if spec is not None:
+        cmd.extend(("-C", spec))
+    rc, out = run(cmd, timeout=10)
+    if rc != 0:
+        return None
+    conf = {}
+    for line in out.splitlines():
+        fields = line.split(None, 1)
+        if len(fields) == 2:
+            conf.setdefault(fields[0].lower(), fields[1].strip().lower())
+    domains = {"passwordauthentication": ("yes", "no"),
+               "permitrootlogin": ("yes", "no", "prohibit-password", "without-password", "forced-commands-only"),
+               "kbdinteractiveauthentication": ("yes", "no"),
+               "x11forwarding": ("yes", "no")}
+    if any(conf.get(k) not in values for k, values in domains.items()) or not conf.get("maxauthtries", "").isdigit():
+        return None
+    return conf
+
+
+def _ssh_context_spec(data):
+    if not isinstance(data, dict) or not set(SSH_CONTEXT_FIELDS) <= set(data) <= {*SSH_CONTEXT_FIELDS, "rdomain"}:
+        raise ValueError("incomplete SSH context")
+    safe = r"[A-Za-z0-9_.:@%\-]{1,255}"
+    if any((not isinstance(v, str) and not (k == "lport" and type(v) is int)) or not re.fullmatch(safe, str(v))
+           for k, v in data.items()):
+        raise ValueError("invalid SSH context field")
+    for k in ("addr", "laddr"):
+        ipaddress.ip_address(data[k])
+    if not str(data["lport"]).isdigit() or not 1 <= int(data["lport"]) <= 65535:
+        raise ValueError("invalid SSH context port")
+    return ",".join(f"{k}={data[k]}" for k in (*SSH_CONTEXT_FIELDS, "rdomain") if k in data)
+
+
+def _ssh_contexts(cfg, conf):
+    """Deterministic synthetic root/user samples plus operator-supplied contexts."""
+    names = ["root"]
+    try:
+        with open("/etc/passwd") as f:
+            for line in f:
+                fields = line.rstrip("\n").split(":")
+                if (len(fields) == 7 and fields[2].isdigit() and 1000 <= int(fields[2]) < 65534
+                        and re.fullmatch(r"[A-Za-z0-9_.@-]{1,255}", fields[0])
+                        and not fields[6].endswith(("/nologin", "/false"))):
+                    names.append(fields[0])
+                    break
+    except OSError:
+        pass  # Samples are not considered exhaustive.
+    ports = conf.get("port", "22")
+    specs = {}
+    for n, user in enumerate(names):
+        for addr, local in (("192.0.2.1", "192.0.2.2"), ("2001:db8::1", "2001:db8::2")):
+            spec = _ssh_context_spec(dict(user=user, host=addr, addr=addr, laddr=local, lport=ports))
+            specs[spec] = ("root" if n == 0 else "local user") + f" IPv{ipaddress.ip_address(addr).version} sample", user
+    configured = cfg.get("ssh_contexts", [])
+    invalid = not isinstance(configured, list) or len(configured) > 16
+    for n, data in enumerate(configured[:16] if isinstance(configured, list) else [], 1):
+        try:
+            spec = _ssh_context_spec(data)
+            specs[spec] = (f"configured context {n}", data["user"])
+        except (ValueError, TypeError):
+            invalid = True
+    return specs, invalid
+
+
+def _ssh_findings(settings):
+    """Aggregate one finding per directive rather than penalizing every matching sample."""
     findings = []
     checks = [
-        ("passwordauthentication", "yes", "no", "high", "Password logins are allowed",
-         "Password logins invite brute-force attacks.", "Set PasswordAuthentication no"),
-        ("permitrootlogin", "yes", "no", "high", "Root can log in over SSH",
-         "Direct root login removes a layer of defence.", "Set PermitRootLogin no"),
-        ("kbdinteractiveauthentication", "yes", "no", "medium", "Keyboard-interactive login is on",
-         "Another password-style path into the machine.", "Set KbdInteractiveAuthentication no"),
-        ("x11forwarding", "no", "no", "low", "X11 forwarding is on",
-         "Rarely needed on a server and widens the attack surface.", "Set X11Forwarding no"),
+        ("passwordauthentication", "high", "Password logins are allowed",
+         "Password authentication is enabled; another authentication method may still be required.", "PasswordAuthentication"),
+        ("permitrootlogin", "high", "Root can log in over SSH",
+         "The root policy does not require a non-root SSH account.", "PermitRootLogin"),
+        ("kbdinteractiveauthentication", "medium", "Keyboard-interactive login is on",
+         "This may allow a password-style SSH challenge.", "KbdInteractiveAuthentication"),
+        ("x11forwarding", "low", "X11 forwarding is on",
+         "Rarely needed on a server and widens the attack surface.", "X11Forwarding"),
     ]
-    for key, default, want, sev, title, detail, fix in checks:
-        val = conf.get(key, default)
-        if key == "permitrootlogin" and val in ("no", "prohibit-password", "without-password"):
-            if val != "no":
-                findings.append(F("low", "Root can log in with a key", "PermitRootLogin is prohibit-password.",
-                                  "Use a normal user with sudo and set PermitRootLogin no."))
-            continue
-        if val != want:
-            findings.append(F(sev, title, detail, fix + " in /etc/ssh/sshd_config, then reload ssh.",
+    for key, sev, title, detail, directive in checks:
+        bad = [(label, conf[key]) for label, user, conf in settings
+               if conf[key] != "no" and (key != "permitrootlogin" or user == "root")]
+        if bad:
+            if key == "permitrootlogin" and all(val != "yes" for _, val in bad):
+                sev, title = "low", "SSH permits restricted root authentication"
+            context = "; ".join(f"{label}: {value}" for label, value in bad)
+            findings.append(F(sev, title, f"{detail} Effective setting ({context}).",
+                              f"Set {directive} no in the applicable SSH configuration and validate before reloading.",
                               "sudo sshd -t && sudo systemctl reload ssh"))
-    try:
-        mat = int(conf.get("maxauthtries", "6"))
-        if mat > 4:
-            findings.append(F("low", f"MaxAuthTries is {mat}", "Each connection may try many keys or passwords.",
-                              "Set MaxAuthTries 3."))
-    except ValueError:
-        pass
+    tries = [(label, int(conf["maxauthtries"])) for label, _, conf in settings if int(conf["maxauthtries"]) > 4]
+    if tries:
+        contexts = "; ".join(f"{label}: {val}" for label, val in tries)
+        findings.append(F("low", f"MaxAuthTries is {max(v for _, v in tries)}",
+                          f"Each connection may try many keys or passwords ({contexts}).", "Set MaxAuthTries 3."))
+    return findings
+
+
+def _ssh_keys(ctx):
+    findings = []
     # authorized keys: compare with baseline
     keys = []
     homes = ["/root"] + [os.path.join("/home", d) for d in (os.listdir("/home") if os.path.isdir("/home") else [])]
@@ -490,7 +944,48 @@ def t_ssh(ctx):
                               "If you didn't add this key, remove it now. If you did, accept the baseline.",
                               f"sudo nano {h}/.ssh/authorized_keys"))
         ctx.new_baseline["ssh_keys"] = keys
-    return findings, {"settings read": len(conf), "authorised keys": len(keys)}
+    return findings, len(keys)
+
+
+def t_ssh(ctx):
+    conf = _ssh_effective()
+    if conf is None:
+        raise Skip("Could not read effective OpenSSH settings with sshd -T; unavailable, inaccessible, or invalid configuration.")
+    reasons = []
+    try:
+        conditional = _ssh_config_has_match(SSHD_CONFIG)
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        conditional = None
+    if conditional is None:
+        reasons.append("the config and its Include files could not be fully inspected for Match")
+    elif conditional:
+        reasons.append("Match branches were sampled, not exhaustively verified")
+    specs, bad_config = _ssh_contexts(ctx.cfg, conf)
+    if bad_config:
+        reasons.append("ssh_contexts contains invalid entries or exceeds the 16-context limit")
+    settings = [("global configuration", "root", conf)] if conditional is False else []
+    successful = 0
+    for spec, (label, user) in specs.items():
+        effective = _ssh_effective(spec)
+        if effective is not None:
+            settings.append((label, user, effective))
+            successful += 1
+    if successful < len(specs):
+        reasons.append("sshd -T -C did not return complete settings for every sampled context")
+    findings = _ssh_findings(settings)
+    proven = any(f["severity"] in ("high", "medium") for f in findings)
+    key_findings, key_count = _ssh_keys(ctx)
+    findings.extend(key_findings)
+    metrics = {"settings read": len(conf), "authorised keys": key_count,
+               "connection samples evaluated": successful, "connection samples attempted": len(specs),
+               "config scope": "Effective settings from sshd -T/-C, not an authentication attempt or running-daemon attestation."}
+    if reasons:
+        reason = "SSH coverage is partial: " + "; ".join(reasons) + "."
+        # Preserve confirmed settings and key findings even when the policy cannot pass.
+        if not proven and not any(f["severity"] == "high" for f in key_findings):
+            raise Skip(reason, findings, metrics)
+        findings.append(F("info", "SSH coverage is partial", reason))
+    return findings, metrics
 
 
 def t_accounts(ctx):
@@ -604,6 +1099,8 @@ def npm_env(cache):
 
 
 def t_deps(ctx):
+    if IS_ROOT:
+        raise Skip("Dependency audit must run separately as an unprivileged user; the root scanner does not invoke package managers")
     dirs = [os.path.expanduser(d) for d in ctx.cfg["app_dirs"]]
     projects = [d for d in dirs if os.path.exists(os.path.join(d, "package-lock.json"))]
     if not dirs:
@@ -1187,7 +1684,7 @@ def header_findings(domain, headers, relay=False):
 def t_backups(ctx):
     dirs = [os.path.expanduser(d) for d in ctx.cfg["backup_dirs"]]
     if not dirs:
-        raise Skip("no backup_dirs configured")
+        raise Skip("Backup locations are not configured; freshness and recovery are not verified")
     findings, newest, count, enc = [], 0, 0, 0
     for d in dirs:
         if not os.path.isdir(d):
@@ -1202,7 +1699,7 @@ def t_backups(ctx):
                 enc += 1
     if count == 0:
         findings.append(F("high", "No backup files found", "", "Run your backup job and check it writes here."))
-        return findings, {"files": 0}
+        return findings, {"files": 0, "restore verification": "not verified"}
     age_h = (time.time() - newest) / 3600
     lim = ctx.cfg["backup_max_age_hours"]
     if age_h > lim * 3:
@@ -1213,7 +1710,8 @@ def t_backups(ctx):
     if not enc:
         findings.append(F("medium", "Backups don't look encrypted", "No .age/.gpg files or restic repo found.",
                           "Encrypt backups (age or restic) so a stolen copy is useless."))
-    return findings, {"files": count, "newest (hours)": round(age_h, 1)}
+    return findings, {"files": count, "newest (hours)": round(age_h, 1),
+                      "restore verification": "not verified (requires a witnessed restore)"}
 
 
 def listening_ports(ss_listen_out):
@@ -1809,11 +2307,11 @@ TESTS = [
     ("ports", t_ports, "Open ports", "Network", "Live scan", 2, 3, 95, 0.5,
      "Finds every service listening on a public interface and checks it against your approved list."),
     ("firewall", t_firewall, "Firewall", "Network", "Configuration check", 1, 3, 100, 0.4,
-     "Confirms a firewall is switched on and has rules, so unapproved ports stay closed."),
+     "Evaluates host inbound filtering for unapproved TCP and UDP ports; records incomplete coverage."),
     ("egress", t_egress, "Outbound traffic", "Network", "Diff against baseline", 2, 2, 90, 0.6,
      "Lists where this machine is talking to and flags destinations it hasn't used before."),
     ("ssh", t_ssh, "SSH hardening", "Host", "Configuration check", 2, 3, 95, 0.6,
-     "Checks remote login is key-only, root is locked out, and no new keys have appeared."),
+     "Checks SSH defaults and sampled conditional policies, and looks for new authorized keys."),
     ("accounts", t_accounts, "Accounts and startup", "Host", "Diff against baseline", 3, 2, 95, 0.8,
      "Spots new users, new admins, new boot services and new scheduled jobs since the last accepted run."),
     ("persistence", t_persistence, "Hidden footholds", "Host", "Content scan", 4, 3, 95, 1.0,
@@ -1821,7 +2319,7 @@ TESTS = [
     ("updates", t_updates, "Security updates", "Software", "Package audit", 3, 3, 90, 6.0,
      "Counts waiting security patches and whether a reboot is needed to activate them."),
     ("deps", t_deps, "App dependencies", "Software", "Dependency audit", 4, 2, 85, 10.0,
-     "Checks your apps' npm packages against the public database of known security flaws."),
+     "Checks npm packages against known advisories when run separately without root."),
     ("integrity", t_integrity, "App file integrity", "Software", "Diff against baseline", 4, 2, 90, 8.0,
      "Fingerprints every app file so any edit made outside a deploy stands out."),
     ("secrets", t_secrets, "Secrets in plain text", "Keys & money", "Content scan", 5, 3, 95, 12.0,
@@ -1835,7 +2333,7 @@ TESTS = [
     ("web", t_web, "Web exposure", "Web", "Network probe", 3, 2, 90, 2.5,
      "Probes for leaked .env, .git and backups, missing security headers, trackers and third-party fonts."),
     ("backups", t_backups, "Backups", "Resilience", "Freshness check", 2, 2, 95, 0.4,
-     "Confirms recent, encrypted backups exist so you can recover from the worst day."),
+     "Checks backup freshness and signs of encryption; does not verify a restore."),
     ("disk", t_disk, "Disk space", "Resilience", "Configuration check", 1, 1, 95, 0.1,
      "Warns before a full disk stops logs, databases and relays from writing."),
 ]
@@ -1938,9 +2436,12 @@ def run_audit(cfg, only=None, quiet=False, progress=None):
             findings, metrics = fn(ctx)
             skipped = None
         except Skip as e:
-            findings, metrics, skipped = [], {}, str(e)
+            findings, metrics, skipped = e.findings, e.metrics, str(e)
         except Exception as e:  # noqa: BLE001
-            findings, metrics, skipped = [F("low", "Test crashed", f"{type(e).__name__}: {e}")], {}, None
+            if tid in ("firewall", "ssh"):
+                findings, metrics, skipped = [], {}, f"Could not verify {name}: {type(e).__name__}."
+            else:
+                findings, metrics, skipped = [F("low", "Test crashed", f"{type(e).__name__}: {e}")], {}, None
         dur = time.perf_counter() - t0
         findings.sort(key=lambda f: SEV_ORDER.index(f["severity"]))
         for f in findings:
@@ -2353,9 +2854,13 @@ def render(results, summ, meta):
         head = f'<em>{urgent or c["fail"]}</em> {"thing needs" if (urgent or c["fail"]) == 1 else "things need"} you this week.'
     elif urgent or tidy:
         head = f'Looking {s["grade"].lower()}, with <em>{urgent + tidy}</em> {"thing" if urgent + tidy == 1 else "things"} to tidy.'
+    elif c["skip"]:
+        head = 'Some checks were <em>not verified</em>.'
     else:
         head = 'All clear. <em>Nothing</em> needs you this week.'
-    sub = (f'{c["pass"] + c["warn"] + c["fail"]} tests ran in {fmt_s(s["total_duration"])}. Overall score {s["overall"]} against an expected {s["expected"]}'
+    sub = (f'{c["pass"] + c["warn"] + c["fail"]} tests scored in {fmt_s(s["total_duration"])}'
+           + (f'; {c["skip"]} skipped' if c["skip"] else "")
+           + f'. Overall score {s["overall"]} against an expected {s["expected"]}'
            + (f', your 8-run average is {s["average"]}' if s["average"] is not None else "") + "."
            + (" A critical finding caps the score at 59 until it's fixed." if s["capped"] else ""))
     allf = sorted(((f, r) for r in results for f in r["findings"] if f["severity"] in ("critical", "high", "medium")),
@@ -2557,9 +3062,12 @@ def render_standalone(payload):
     """The admin-styled report as one self-contained HTML file (no external resources)."""
     rdir = os.path.join(HERE, "report")
     try:
-        css = open(os.path.join(rdir, "report.css")).read()
-        page = open(os.path.join(rdir, "standalone.css")).read()
-        js = open(os.path.join(rdir, "render.js")).read()
+        with open(os.path.join(rdir, "report.css"), encoding="utf-8") as f:
+            css = f.read()
+        with open(os.path.join(rdir, "standalone.css"), encoding="utf-8") as f:
+            page = f.read()
+        with open(os.path.join(rdir, "render.js"), encoding="utf-8") as f:
+            js = f.read()
     except OSError:
         return None
     js = js.replace("export function", "function")
@@ -2569,14 +3077,14 @@ def render_standalone(payload):
     scope = "outside-in checks only" if payload.get("scope") == "outside" else ("full audit" if payload.get("root") else "partial audit (not root)")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Security Audit · {html.escape(payload['instance'])} · {s['overall']} {s['grade']}</title>
+<title>Security Audit · {esc(payload['instance'])} · {esc(s['overall'])} {esc(s['grade'])}</title>
 <style>{page}
 {css}</style></head>
 <body><div class="admin-console" id="console" data-admin-style="glass" data-admin-color="teal" data-admin-mode="light">
 <header class="top"><div class="brand"><span class="logo">C</span>Security Audit</div><div class="meta">{html.escape(payload['instance'])} · {html.escape(when)} · {scope}</div>
 <div class="tools"><button type="button" data-mode>Dark</button><button type="button" onclick="window.print()">Print</button></div></header>
 <main class="wrap"><div id="report"></div>
-<footer>Security Audit {VERSION} · run {html.escape(payload.get('run_id', ''))} · sha256 {payload.get('digest', '')[:16]}… · this file loads nothing from the internet</footer></main></div>
+<footer>Security Audit {VERSION} · run {esc(payload.get('run_id', ''))} · sha256 {esc(str(payload.get('digest', ''))[:16])}… · this file loads nothing from the internet</footer></main></div>
 <script>
 {js}
 const R={data};
@@ -2589,17 +3097,25 @@ renderReport(document.getElementById("report"),R);
 
 
 def write_private(path, data, owner=None):
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        f.write(data)
-    os.chmod(tmp, 0o640)
-    if owner and IS_ROOT:
-        import pwd
-        pw = pwd.getpwnam(owner)
-        os.chown(tmp, pw.pw_uid, pw.pw_gid)
-        os.chown(os.path.dirname(path) or ".", pw.pw_uid, pw.pw_gid)
-    os.replace(tmp, path)
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".audit-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(data)
+            f.flush()
+            os.fchmod(f.fileno(), 0o640)
+            if owner and IS_ROOT:
+                import pwd
+                pw = pwd.getpwnam(owner)
+                os.fchown(f.fileno(), pw.pw_uid, pw.pw_gid)
+                os.chown(directory, pw.pw_uid, pw.pw_gid)
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
 
 
 PROGRESS_STALE_SECONDS = 600
@@ -2614,9 +3130,23 @@ SCHEDULE_SLACK_SECONDS = 3600
 
 def schedule_frequency(path):
     """The owner's chosen frequency from schedule.json; weekly when it's missing or not valid."""
-    data = load_json(path, None) if path else None
+    if not path:
+        return SCHEDULE_DEFAULT
+    # The app can write the inbox. Read only a bounded regular file and never
+    # follow a symlink from that directory as the privileged runner.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as schedule:
+            if not stat.S_ISREG(os.fstat(schedule.fileno()).st_mode):
+                return SCHEDULE_DEFAULT
+            raw = schedule.read(1025)
+        if len(raw) > 1024:
+            return SCHEDULE_DEFAULT
+        data = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return SCHEDULE_DEFAULT
     freq = data.get("frequency") if isinstance(data, dict) else None
-    return freq if freq in SCHEDULE_INTERVALS else SCHEDULE_DEFAULT
+    return freq if isinstance(freq, str) and freq in SCHEDULE_INTERVALS else SCHEDULE_DEFAULT
 
 
 def last_full_run(history):

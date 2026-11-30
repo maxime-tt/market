@@ -201,6 +201,12 @@ describe('oldest-first allocation', () => {
 describe('ledger records', () => {
 	const trusted = trustedLedgerKeys(tipPubkey, ownerPubkey)
 
+	test.each(['http://example.test/review', 'file:///fixture', '/relative'])('does not expose a non-HTTPS spend link (%s)', (url) => {
+		const template = buildSpendTemplate(tipPubkey, { id: 'safe-link', title: 'Link review', sats: 100, status: 'working' }, 100)
+		const event = finalizeEvent({ ...template, tags: [...template.tags, ['r', url]] }, ownerKey)
+		expect(readLedger([event], trusted).spends[0]?.pr).toBeNull()
+	})
+
 	test('a spend round-trips and the newest version wins', () => {
 		const first = finalizeEvent(
 			buildSpendTemplate(tipPubkey, { id: 'timer-fix', title: 'Auction timer', sats: 4_120, status: 'working' }, 100),

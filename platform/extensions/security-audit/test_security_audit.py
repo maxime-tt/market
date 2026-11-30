@@ -549,6 +549,176 @@ class Mask(unittest.TestCase):
         self.assertLessEqual(len(s), 120)
 
 
+class EffectiveFirewall(unittest.TestCase):
+    @staticmethod
+    def chain(name="input", family="inet", hook="input", policy="drop"):
+        chain = dict(family=family, table="test", name=name)
+        if hook:
+            chain.update(type="filter", hook=hook, prio=0, policy=policy)
+        return {"chain": chain}
+
+    @staticmethod
+    def rule(*expr, family="inet", chain="input"):
+        return {"rule": dict(family=family, table="test", chain=chain, expr=list(expr))}
+
+    @staticmethod
+    def dport(value, proto="tcp"):
+        return {"match": {"left": {"payload": {"protocol": proto, "field": "dport"}}, "op": "==", "right": value}}
+
+    def eval(self, *items, nft_rc=0, legacy=None):
+        legacy = legacy or {}
+        def fake_run(cmd, **kwargs):
+            if cmd == ["nft", "-j", "list", "ruleset"]:
+                return nft_rc, json.dumps({"nftables": list(items)})
+            version = {"iptables-legacy-save": 4, "ip6tables-legacy-save": 6}[cmd[0]]
+            return legacy[version]
+        with mock.patch.object(ca, "run", fake_run), mock.patch.object(ca, "_fw_legacy_absent", lambda v: v not in legacy):
+            return ca.t_firewall(ca.Ctx({"allowed_ports": [22, 80, 443]}, {}))
+
+    def test_unhooked_forward_only_and_unrelated_tables_do_not_count(self):
+        findings, _ = self.eval(self.chain(hook="forward"), self.chain("deny", hook=None),
+                                self.rule({"drop": None}, chain="deny"))
+        self.assertEqual([f["title"] for f in findings], ["Firewall is off", "Firewall is off"])
+
+    def test_input_drop_policy_with_intended_exceptions(self):
+        findings, metrics = self.eval(self.chain(), self.rule(self.dport({"set": [22, 443]}), {"accept": None}),
+                                      self.rule(self.dport(443, "udp"), {"accept": None}))
+        self.assertFalse(findings)
+        self.assertEqual(metrics["IPv6 host input"], "blocks unapproved ports")
+
+    def test_default_accept_can_have_effective_terminal_drop(self):
+        findings, _ = self.eval(self.chain(policy="accept"), self.chain("later", hook=None),
+                                self.rule(self.dport(22), {"accept": None}),
+                                self.rule({"jump": {"target": "later"}}),
+                                self.rule({"drop": None}, chain="later"), self.rule({"accept": None}))
+        self.assertEqual(findings, [])
+
+    def test_accept_before_drop_is_not_a_pass_and_range_is_reported(self):
+        findings, _ = self.eval(self.chain(), self.rule(self.dport({"range": [9900, 9920]}), {"accept": None}),
+                                self.rule({"drop": None}))
+        self.assertEqual({f["severity"] for f in findings}, {"high"})
+        self.assertIn("TCP/9900–9920", findings[0]["detail"])
+
+    def test_an_accept_in_one_hook_does_not_override_a_drop_in_another(self):
+        findings, _ = self.eval(self.chain(policy="accept"), self.chain("deny"))
+        self.assertEqual(findings, [])
+
+    def test_ipv4_policy_is_not_ipv6_coverage(self):
+        findings, metrics = self.eval(self.chain(family="ip"))
+        self.assertEqual(metrics["IPv4 host input"], "blocks unapproved ports")
+        self.assertEqual(len(findings), 1)
+        self.assertIn("IPv6", findings[0]["detail"])
+
+    def test_ipv6_legacy_drop_combines_with_ipv4_nft(self):
+        legacy = "*filter\n:INPUT DROP [0:0]\n:forward-unused - [0:0]\n-A INPUT -i lo -j ACCEPT\n-A INPUT -p tcp -m multiport --dports 22,80,443 -j ACCEPT\nCOMMIT\n"
+        findings, _ = self.eval(self.chain(family="ip"), legacy={6: (0, legacy)})
+        self.assertEqual(findings, [])
+
+    def test_iptables_unconditional_return_uses_base_policy_not_a_later_rule(self):
+        legacy = "*filter\n:INPUT ACCEPT [0:0]\n:external - [0:0]\n-A INPUT -g external\n-A INPUT -j DROP\n-A external -j RETURN\nCOMMIT\n"
+        findings, _ = self.eval(self.chain(family="ip"), legacy={6: (0, legacy)})
+        self.assertTrue(any("IPv6" in f["title"] for f in findings))
+
+    def test_untracked_or_invalid_traffic_is_not_assumed_blocked(self):
+        new = {"match": {"left": {"ct": {"key": "state"}}, "op": "==", "right": "new"}}
+        findings, _ = self.eval(self.chain(policy="accept"), self.rule(new, {"drop": None}))
+        self.assertIn("UNTRACKED", findings[0]["detail"])
+
+    def test_unknown_accept_match_does_not_pass(self):
+        with self.assertRaisesRegex(ca.Skip, "conditional"):
+            self.eval(self.chain(), self.rule(self.dport("@allowed"), {"accept": None}))
+
+    def test_permission_errors_and_malformed_rules_do_not_mean_no_firewall(self):
+        for items, rc in (([], 1), ([{"unexpected": {}}], 0), ([self.chain(hook="input", policy="wat")], 0)):
+            with self.subTest(items=items, rc=rc), self.assertRaisesRegex(ca.Skip, "unreadable"):
+                self.eval(*items, nft_rc=rc)
+
+
+class ContextualSSH(unittest.TestCase):
+    secure = ("passwordauthentication no\npermitrootlogin no\nkbdinteractiveauthentication no\n"
+              "x11forwarding no\nmaxauthtries 3\nport 22\n")
+
+    def setup_ssh(self, text, *includes):
+        fixture = Tree()
+        fixture.w("sshd_config", text)
+        for file, config in includes:
+            fixture.w(file, config)
+        patches = [mock.patch.object(ca, "SSHD_CONFIG", os.path.join(fixture.root, "sshd_config")),
+                   mock.patch.object(ca, "_ssh_keys", return_value=([], 0))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def audit(self, reply, **options):
+        with mock.patch.object(ca, "run", side_effect=reply) as runner:
+            try:
+                return ca.t_ssh(ca.Ctx(options, {})), runner.call_args_list
+            except ca.Skip as e:
+                return e, runner.call_args_list
+
+    def test_globbed_include_match_uses_context_specific_settings(self):
+        self.setup_ssh("Include sshd_config.d/*.conf\n", ("sshd_config.d/a.conf", "match\tAddress 192.0.2.0/24\n"))
+        def reply(args, **kwargs):
+            scoped = "-C" in args and "addr=192.0.2.1" in args[-1]
+            return 0, self.secure.replace("passwordauthentication no", "passwordauthentication yes") if scoped else self.secure
+        (findings, metrics), calls = self.audit(reply)
+        self.assertEqual([f["title"] for f in findings], ["Password logins are allowed", "SSH coverage is partial"])
+        self.assertIn("root IPv4 sample", findings[0]["detail"])
+        self.assertGreaterEqual(metrics["connection samples evaluated"], 2)
+        self.assertTrue(any("-C" in call.args[0] for call in calls))
+
+    def test_unmatched_or_incomplete_match_coverage_cannot_pass(self):
+        self.setup_ssh("Match Address 203.0.113.0/24\n    PasswordAuthentication yes\n")
+        result, _ = self.audit(lambda *a, **kw: (0, self.secure))
+        self.assertIsInstance(result, ca.Skip)
+        self.assertIn("Match", str(result))
+        self.assertGreaterEqual(result.metrics["connection samples evaluated"], 2)
+
+    def test_global_is_not_a_positive_finding_when_match_contexts_override(self):
+        self.setup_ssh("Match all\n PasswordAuthentication no\n")
+        result, _ = self.audit(lambda args, **kw: (0, self.secure if "-C" in args else self.secure.replace("passwordauthentication no", "passwordauthentication yes")))
+        self.assertIsInstance(result, ca.Skip)
+        self.assertFalse(result.findings)
+
+    def test_failed_effective_read_must_not_fall_back_to_plain_text(self):
+        self.setup_ssh(self.secure)
+        result, _ = self.audit(lambda *a, **kw: (1, "inaccessible host keys"))
+        self.assertIsInstance(result, ca.Skip)
+        self.assertIn("sshd -T", str(result))
+        self.assertNotIn("host keys", str(result))
+
+    def test_incomplete_context_evaluation_skips(self):
+        self.setup_ssh(self.secure)
+        result, _ = self.audit(lambda args, **kw: (0, "" if "-C" in args and "addr=192.0.2.1" in args[-1] else self.secure))
+        self.assertIsInstance(result, ca.Skip)
+        self.assertIn("did not return complete settings", str(result))
+
+    def test_no_match_and_successful_override_free_samples_can_pass(self):
+        self.setup_ssh("# Comments can mention Match all\n", ("unrelated.conf", "Match Address 192.0.2.0/24\n"))
+        (findings, metrics), _ = self.audit(lambda *a, **kw: (0, self.secure))
+        self.assertFalse(findings)
+        self.assertEqual(metrics["connection samples evaluated"], metrics["connection samples attempted"])
+
+    def test_explicit_context_evaluated_without_exposing_connection_details_in_report(self):
+        self.setup_ssh("Match Address 203.0.113.5\n")
+        instance = {"user": "operator", "host": "admin.example", "addr": "203.0.113.5", "laddr": "203.0.113.22", "lport": 2022}
+        def reply(args, **kwargs):
+            matching = "-C" in args and "addr=203.0.113.5" in args[-1] and "lport=2022" in args[-1]
+            return 0, self.secure.replace("kbdinteractiveauthentication no", "kbdinteractiveauthentication yes") if matching else self.secure
+        (findings, _), _ = self.audit(reply, ssh_contexts=[instance])
+        self.assertIn("configured context 1", findings[0]["detail"])
+        self.assertNotIn(instance["addr"], findings[0]["detail"])
+
+
+class StandaloneEscaping(unittest.TestCase):
+    def test_summary_title_and_footer_escape_payload_values(self):
+        payload = {"instance": "local", "time": "now", "digest": "<img src=x>",
+                   "summary": {"overall": "</title><x>", "grade": "<b>"}}
+        rendered = ca.render_standalone(payload)
+        self.assertIn("&lt;/title&gt;&lt;x&gt; &lt;b&gt;</title>", rendered)
+        self.assertIn("sha256 &lt;img src=x&gt;", rendered)
+
+
 # --------------------------------------------------------------------------- 1.3.1 fixes
 
 SS_LISTEN = """LISTEN 0      4096   0.0.0.0:22   0.0.0.0:*
@@ -624,13 +794,19 @@ class NpmCache(unittest.TestCase):
         with tempfile.TemporaryDirectory() as app, tempfile.TemporaryDirectory() as state:
             with open(os.path.join(app, "package-lock.json"), "w") as fh:
                 fh.write("{}")
-            with mock.patch.object(ca, "run", fake_run), mock.patch.object(ca, "STATE_DIR", state), \
+            with mock.patch.object(ca, "IS_ROOT", False), mock.patch.object(ca, "run", fake_run), mock.patch.object(ca, "STATE_DIR", state), \
                     mock.patch.object(ca.shutil, "which", lambda x: "/usr/bin/npm"):
                 f, m = ca.t_deps(ca.Ctx({"app_dirs": [app]}, {}))
             (cmd, env), = calls
             self.assertIn(os.path.join(state, "npm-cache"), cmd)
             self.assertEqual(env["npm_config_cache"], os.path.join(state, "npm-cache"))
             self.assertEqual(f[0]["title"], "zod: Zod can exhaust memory")
+
+    def test_privileged_runner_does_not_invoke_package_manager(self):
+        with mock.patch.object(ca, "IS_ROOT", True), mock.patch.object(ca, "run") as run:
+            with self.assertRaisesRegex(ca.Skip, "unprivileged"):
+                ca.t_deps(ca.Ctx({"app_dirs": ["/srv/app"]}, {}))
+            run.assert_not_called()
 
 
 class WebHeaders(unittest.TestCase):
@@ -845,6 +1021,15 @@ class WhenDue(unittest.TestCase):
             self.assertEqual(ca.schedule_frequency(self._schedule(d, "{not json")), "weekly")
             self.assertEqual(ca.schedule_frequency(self._schedule(d, {"frequency": "hourly"})), "weekly")
             self.assertEqual(ca.schedule_frequency(self._schedule(d, ["daily"])), "weekly")
+            self.assertEqual(ca.schedule_frequency(self._schedule(d, {"frequency": ["daily"]})), "weekly")
+            self.assertEqual(ca.schedule_frequency(self._schedule(d, {"frequency": "daily", "padding": " " * 1024})), "weekly")
+            target = self._schedule(d, {"frequency": "daily"})
+            link = os.path.join(d, "schedule-link.json")
+            os.symlink(target, link)
+            self.assertEqual(ca.schedule_frequency(link), "weekly")
+            fifo = os.path.join(d, "schedule-fifo.json")
+            os.mkfifo(fifo)
+            self.assertEqual(ca.schedule_frequency(fifo), "weekly")
 
     def test_due_by_interval_with_an_hour_of_slack(self):
         now = 1_800_000_000

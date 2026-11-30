@@ -64,7 +64,7 @@ export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 			'Each finding comes with the answer: what it means in plain words, the exact fix to copy, and a ready-made prompt to hand to your clanker. Nothing on your server changes unless you approve it.',
 		],
 		colour: 'linear-gradient(135deg,#ff3fa4,#b69cff)',
-		version: '1.4.1',
+		version: '1.5.0',
 		adminPath: '/admin/security',
 		runtimes: ['Server', 'Dashboard'],
 		permissions: [

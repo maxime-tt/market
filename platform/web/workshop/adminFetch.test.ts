@@ -4,7 +4,7 @@ import { createAdminFetch, type AdminMethod } from './adminFetch'
 /** A fake server: 401 until a signed request arrives, then the "cookie" works. */
 function setup() {
 	let session = false
-	const signs: Array<[string, AdminMethod]> = []
+	const signs: Array<[string, AdminMethod, string?]> = []
 	const calls: Array<{ url: string; init: RequestInit }> = []
 	const fakeFetch = (async (url: string, init: RequestInit) => {
 		calls.push({ url, init })
@@ -13,8 +13,8 @@ function setup() {
 		else if (!session) return new Response('{"error":"missing-auth"}', { status: 401 })
 		return new Response('{}', { status: init.method === 'POST' ? 202 : 200 })
 	}) as unknown as typeof fetch
-	const sign = async (url: string, method: AdminMethod) => {
-		signs.push([url, method])
+	const sign = async (url: string, method: AdminMethod, body?: string) => {
+		signs.push(body === undefined ? [url, method] : [url, method, body])
 		return 'Nostr e30='
 	}
 	const adminFetch = createAdminFetch(sign, fakeFetch, () => 'https://shop.example')
@@ -70,7 +70,7 @@ describe('adminFetch', () => {
 		expect((put.init.headers as Record<string, string>)['content-type']).toBe('application/json')
 		expire()
 		await adminFetch('/api/admin/security/schedule', 'PUT', { frequency: 'monthly' })
-		expect(signs).toEqual([['https://shop.example/api/admin/security/schedule', 'PUT']])
+		expect(signs).toEqual([['https://shop.example/api/admin/security/schedule', 'PUT', '{"frequency":"monthly"}']])
 		expect(calls.at(-1)!.init.body).toBe('{"frequency":"monthly"}')
 	})
 })

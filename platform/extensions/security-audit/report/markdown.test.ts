@@ -60,10 +60,59 @@ describe('reportToMarkdown', () => {
 		const md = reportToMarkdown(r)
 		for (const s of [fakeNsec, fakeCashu, fakeNwc, hex(64), 'MHcCAQEEIBb4', 'AgEDbG5k', fakeNsec.slice(5, 20), fakeCashu.slice(6, 20)])
 			expect(md).not.toContain(s)
-		expect(md).toContain('nsec1…[redacted]')
-		expect(md).toContain('cashuB…[redacted]')
-		expect(md).toContain('nostr+walletconnect://[redacted]')
-		expect(md).toContain('[private key block redacted]')
+		const html = Bun.markdown.html(md)
+		expect(html).toContain('nsec1…[redacted]')
+		expect(html).toContain('cashuB…[redacted]')
+		expect(html).toContain('nostr+walletconnect://[redacted]')
+		expect(html).toContain('[private key block redacted]')
+	})
+
+	test('exports scalar evidence and metrics without active markup or credential values', () => {
+		const r = sample()
+		const f = r.results[0].findings[0]
+		const evidence = 'https://example.invalid/diagnostic'
+		const marker = 'private-marker'
+		f.detail = 'Repeated detail'
+		f.facts = { Detail: f.detail, URL: evidence, result: false, attempts: 0, token: marker, nested: { marker } }
+		f.attack = ['T1053.003', '[label](https://example.invalid)']
+		f.severity = '<mark>unexpected severity</mark>'
+		f.prompt = '<mark>quoted markup</mark>'
+		r.results[0].metrics = { 'Set-Cookie': marker, Source: `${evidence}?token=${marker}`, result: false }
+		const md = reportToMarkdown(r)
+		const html = Bun.markdown.html(md)
+		expect(md).toContain('### Unknown severity (1)')
+		expect(md).toContain('  - Detail: Repeated detail')
+		expect(md).not.toContain('    - Detail: Repeated detail')
+		expect(md).toContain('    - result: false')
+		expect(md).toContain('    - attempts: 0')
+		expect(md).not.toContain(marker)
+		expect(html).toContain('Source: https://example.invalid/diagnostic?token=[redacted]')
+		expect(html).toContain('URL: https://example.invalid/diagnostic')
+		expect(html).not.toContain('<mark>')
+		expect(html).not.toContain('href="https://example.invalid')
+		expect(html).toContain('href="https://attack.mitre.org/techniques/T1053/003/"')
+	})
+
+	test('does not confuse a crash, a missing result, and a recorded skip', () => {
+		const md = reportToMarkdown({
+			scope: 'outside',
+			results: [
+				{ id: 'missing', name: 'Missing result', status: 'pass', score: null, duration: '1.25' },
+				{
+					id: 'broken',
+					name: 'Crashed check',
+					status: 'warn',
+					score: 80,
+					findings: [{ title: 'Test crashed', detail: 'No result available', severity: 'low' }],
+				},
+				{ id: 'excluded', name: 'Skipped check', status: 'skip', skip_reason: 'Not applicable' },
+			],
+		})
+		expect(md).toContain('## Skipped tests (1)')
+		expect(md).toContain('## Tests not verified (2)')
+		expect(md).toContain('| Missing result (`missing`) | – | Not verified | – | 1.3 s |')
+		expect(md).toContain('- **Crashed check** (`broken`): No result available')
+		expect(md).toContain('Checks outside this report’s scope were not verified')
 	})
 
 	test('keeps already-masked previews and ordinary text', () => {

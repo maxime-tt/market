@@ -8,14 +8,19 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+WorkingDirectory=/usr/local/libexec/reckless-security-audit
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+UMask=0027
 # A run asked for from the Security page leaves this flag; clear it first.
-ExecStartPre=/bin/rm -f /home/deployer/reckless-data/security-audit/run-requested
-ExecStart=/usr/bin/python3 /home/deployer/reckless/platform/extensions/security-audit/security_audit.py --state /var/lib/security-audit --publish /home/deployer/reckless-data/security-audit/latest.json --publish-owner deployer --quiet
-# Exit code 2 means "findings to fix", not a failed run.
+ExecStartPre=/usr/bin/rm -f -- /var/lib/security-audit-requests/run-requested
+# Serialize state, progress and history with the hourly service.
+ExecStart=/usr/bin/flock --no-fork /var/lib/security-audit/run.lock /usr/bin/python3 -I -B /usr/local/libexec/reckless-security-audit/security_audit.py --state /var/lib/security-audit --publish /var/lib/security-audit-published/latest.json --quiet
+# Exit codes 1 and 2 represent audit findings, not a failed unit.
 SuccessExitStatus=1 2
 TimeoutStartSec=15min
 Nice=10
 IOSchedulingClass=idle
 ProtectHome=read-only
-ReadWritePaths=/var/lib/security-audit /home/deployer/reckless-data/security-audit
+ProtectSystem=strict
+ReadWritePaths=/var/lib/security-audit /var/lib/security-audit-published /var/lib/security-audit-requests
 PrivateTmp=true
