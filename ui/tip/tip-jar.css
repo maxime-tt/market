@@ -533,59 +533,170 @@
 	font-size: 17px;
 	max-width: 620px;
 }
-.tipjar .flow {
+.tipjar .flow3 {
+	list-style: none;
+	padding: 0;
+	margin: 36px 0 0;
 	display: grid;
-	grid-template-columns: repeat(5, 1fr);
-	margin-top: 36px;
+	grid-template-columns: 1fr 64px 1fr 64px 1fr;
+	align-items: stretch;
 }
-.tipjar .step {
-	padding: 22px 18px;
+.tipjar .st {
+	--acc: var(--pink);
+	position: relative;
+	padding: 28px 24px 24px;
 	border: 1px solid var(--line);
-	background: var(--card);
-	margin-right: -1px;
+	border-radius: 22px;
+	background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 60%), var(--card);
+	text-align: center;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
 }
-.tipjar .step:first-child {
-	border-radius: 18px 0 0 18px;
+.tipjar .st2 {
+	--acc: var(--cyan);
 }
-.tipjar .step:last-child {
-	border-radius: 0 18px 18px 0;
+.tipjar .st3 {
+	--acc: var(--lime);
 }
-.tipjar .step .no {
+.tipjar .st .orb {
+	width: 88px;
+	height: 88px;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	color: var(--acc);
+	border: 1px solid color-mix(in srgb, var(--acc) 55%, transparent);
+	background: color-mix(in srgb, var(--acc) 10%, #0b0a0f);
+	box-shadow:
+		0 0 0 8px color-mix(in srgb, var(--acc) 6%, transparent),
+		0 0 36px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+.tipjar .st .orb svg {
+	width: 44px;
+	height: 44px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.tipjar .st1 .orb svg {
+	fill: currentColor;
+	stroke-width: 1.5;
+}
+.tipjar .st .no {
 	font-family: var(--mono);
 	font-size: 12px;
 	color: var(--dim);
+	margin-top: 18px;
 }
-.tipjar .step .ic {
-	font-size: 30px;
-	margin: 10px 0 6px;
+.tipjar .st h3 {
 	font-family: var(--display);
-	font-weight: 800;
-}
-.tipjar .step h3 {
-	font-family: var(--display);
-	font-size: 20px;
+	font-size: 24px;
 	letter-spacing: -0.02em;
-	margin: 0;
-}
-.tipjar .step p {
-	font-size: 14px;
-	color: var(--mute);
+	line-height: 1.1;
 	margin: 6px 0 0;
 }
-.tipjar .step:nth-child(1) .ic {
-	color: var(--pink);
+.tipjar .st p {
+	font-size: 14px;
+	color: var(--mute);
+	margin: 10px 0 18px;
+	max-width: 260px;
 }
-.tipjar .step:nth-child(2) .ic {
-	color: var(--orange);
+.tipjar .st .chip {
+	margin-top: auto;
+	font-size: 12px;
+	padding: 7px 12px;
+	border-radius: 999px;
+	color: var(--acc);
+	border: 1px dashed color-mix(in srgb, var(--acc) 50%, transparent);
+	background: color-mix(in srgb, var(--acc) 7%, transparent);
+	white-space: nowrap;
 }
-.tipjar .step:nth-child(3) .ic {
+.tipjar .flow3 .link {
+	display: grid;
+	place-items: center;
+}
+.tipjar .flow3 .track {
+	position: relative;
+	width: 100%;
+	height: 2px;
+	background: repeating-linear-gradient(90deg, var(--line2) 0 6px, transparent 6px 12px);
+	overflow: visible;
+}
+.tipjar .flow3 .track::after {
+	content: '';
+	position: absolute;
+	right: -2px;
+	top: -5px;
+	border: 6px solid transparent;
+	border-left-color: var(--line2);
+	border-right: 0;
+}
+.tipjar .flow3 .track i {
+	position: absolute;
+	top: -4px;
+	left: 0;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--lime);
+	box-shadow: 0 0 12px var(--lime);
+	animation: tipjar-sat 2.4s linear infinite;
+}
+@keyframes tipjar-sat-down {
+	from {
+		top: 0;
+		opacity: 0;
+	}
+	15% {
+		opacity: 1;
+	}
+	85% {
+		opacity: 1;
+	}
+	to {
+		top: calc(100% - 10px);
+		opacity: 0;
+	}
+}
+@keyframes tipjar-sat {
+	from {
+		left: 0;
+		opacity: 0;
+	}
+	15% {
+		opacity: 1;
+	}
+	85% {
+		opacity: 1;
+	}
+	to {
+		left: calc(100% - 10px);
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.tipjar .flow3 .track i {
+		animation: none;
+		left: calc(50% - 5px);
+	}
+}
+.tipjar .seeall {
+	display: flex;
+	justify-content: center;
+	margin-top: 24px;
+}
+.tipjar .alltip .went {
+	font-size: 13px;
+	color: var(--mute);
+}
+.tipjar .alltip .went a {
 	color: var(--cyan);
 }
-.tipjar .step:nth-child(4) .ic {
-	color: var(--lime);
-}
-.tipjar .step:nth-child(5) .ic {
-	color: var(--pink2);
+.tipjar .alltip .went .wait {
+	color: var(--dim);
 }
 .tipjar .two {
 	display: grid;
@@ -1159,20 +1270,29 @@
 	.tipjar h2 {
 		font-size: 38px;
 	}
-	.tipjar .flow {
+	.tipjar .flow3 {
 		grid-template-columns: 1fr;
 	}
-	.tipjar .step,
-	.tipjar .step:first-child,
-	.tipjar .step:last-child {
-		border-radius: 0;
-		margin: 0 0 -1px;
+	.tipjar .flow3 .link {
+		height: 48px;
 	}
-	.tipjar .step:first-child {
-		border-radius: 18px 18px 0 0;
+	.tipjar .flow3 .track {
+		width: 2px;
+		height: 100%;
+		background: repeating-linear-gradient(180deg, var(--line2) 0 6px, transparent 6px 12px);
 	}
-	.tipjar .step:last-child {
-		border-radius: 0 0 18px 18px;
+	.tipjar .flow3 .track::after {
+		right: auto;
+		left: -5px;
+		top: auto;
+		bottom: -2px;
+		border: 6px solid transparent;
+		border-top-color: var(--line2);
+		border-bottom: 0;
+	}
+	.tipjar .flow3 .track i {
+		left: -4px;
+		animation-name: tipjar-sat-down;
 	}
 	.tipjar .faq {
 		grid-template-columns: 1fr;

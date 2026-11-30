@@ -216,6 +216,21 @@ test.describe('Tip Jar', () => {
 		await expect(page.getByText(MESSAGE).first()).toBeVisible({ timeout: 30_000 })
 
 		await page.screenshot({ path: test.info().outputPath('tip-after-spend.png'), fullPage: true })
+		await page.getByRole('heading', { name: /Where your sats/ }).scrollIntoViewIfNeeded()
+		await page.locator('.flow3').screenshot({ path: test.info().outputPath('tip-flow.png') })
+
+		// One link opens every tip, with where its sats went.
+		await page.getByRole('link', { name: /See every tip/ }).click()
+		await expect(page).toHaveURL(/\/tip\/all$/)
+		await expect(page.getByText('1 tip · 10,000 sats', { exact: false })).toBeVisible({ timeout: 20_000 })
+		await expect(page.getByRole('link', { name: 'Faster search on mobile' })).toBeVisible()
+		await expect(page.getByText('5,800 waiting for the next job')).toBeVisible()
+		await page.screenshot({ path: test.info().outputPath('tip-all.png'), fullPage: true })
+		await page.setViewportSize({ width: 390, height: 844 })
+		await page.goto('/tip')
+		await page.getByRole('heading', { name: /Where your sats/ }).scrollIntoViewIfNeeded()
+		await page.locator('.flow3').screenshot({ path: test.info().outputPath('tip-flow-mobile.png') })
+		await page.setViewportSize({ width: 1280, height: 720 })
 
 		await page.goto('/tip/r/faster-search-e2e001')
 		await expect(page.getByText('Faster search on mobile').first()).toBeVisible({ timeout: 20_000 })

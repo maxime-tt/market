@@ -6,7 +6,7 @@
  * hosts live in `platform/web/tip/`. Styles are scoped to `.tipjar` in
  * tip-jar.css, ported from the approved mockup.
  */
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { AllocatedSpend, StreamItem, Supporter, SupporterSort, TipRecord, TipStats } from '@sdk/core/tip/tipJar'
 import { CREDIT_THRESHOLD_SATS, ONCHAIN_MIN_SATS, TIP_MIN_SATS, TIP_PRESETS } from '@sdk/core/tip/tipJar'
 import { QRCode } from '../primitives/qr-code'
@@ -360,28 +360,68 @@ export function TipTicker({ stream, personOf, now }: { stream: StreamItem[]; per
 	)
 }
 
-const STEPS: [string, string, string][] = [
-	['⚡', 'You tip', 'Zap from any Lightning wallet, or send onchain.'],
-	['◎', 'The tip wallet', 'Sats land in a wallet kept only for tips. Every tip is public.'],
-	['⌘', 'Routstr pays the AI', 'AI tokens are bought per job, oldest tips spent first.'],
-	['✓', 'A fix ships', 'Each job is tied to a pull request you can open and read.'],
-	['✎', "You're in the code", 'Your @handle goes into the commit, and we DM your npub a receipt.'],
+/** Line icons for the three steps; drawn in the step's accent colour. */
+const STEP_ICONS = {
+	tip: (
+		<svg viewBox="0 0 48 48" aria-hidden>
+			<path d="M27 4 9 27h13l-3 17 20-25H26l1-15Z" />
+		</svg>
+	),
+	clanker: (
+		<svg viewBox="0 0 48 48" aria-hidden>
+			<path d="M24 5v6" />
+			<circle cx="24" cy="4.5" r="2" />
+			<rect x="9" y="11" width="30" height="24" rx="7" />
+			<circle cx="18" cy="23" r="3" />
+			<circle cx="30" cy="23" r="3" />
+			<path d="M19 30h10M4 20v8M44 20v8M16 35v6M32 35v6" />
+		</svg>
+	),
+	code: (
+		<svg viewBox="0 0 48 48" aria-hidden>
+			<path d="m15 13-10 11 10 11M33 13l10 11-10 11M28 8l-8 32" />
+		</svg>
+	),
+}
+
+const STEPS: { key: keyof typeof STEP_ICONS; title: string; text: string; chip: string }[] = [
+	{ key: 'tip', title: 'You tip', text: 'Zap from any Lightning wallet, from 21 sats. Or send onchain.', chip: '⚡ 10,000 sats' },
+	{
+		key: 'clanker',
+		title: 'We pay the clankers',
+		text: 'Your sats buy AI build time through Routstr, oldest tips first.',
+		chip: '⌘ Routstr job · 4,200 sats',
+	},
+	{
+		key: 'code',
+		title: 'Your name appears in the code',
+		text: 'Say yes and your @handle goes into the commit it paid for.',
+		chip: '// ⚡ Fuelled by @you',
+	},
 ]
 
 export function TipFlow() {
 	return (
-		<div className="flow">
-			{STEPS.map(([icon, title, text], i) => (
-				<div className="step" key={title}>
-					<div className="no">0{i + 1}</div>
-					<div className="ic" aria-hidden>
-						{icon}
-					</div>
-					<h3>{title}</h3>
-					<p>{text}</p>
-				</div>
+		<ol className="flow3">
+			{STEPS.map((step, i) => (
+				<Fragment key={step.key}>
+					{i > 0 && (
+						<li className="link" aria-hidden>
+							<span className="track">
+								<i />
+							</span>
+						</li>
+					)}
+					<li className={cn('st', `st${i + 1}`)}>
+						<div className="orb">{STEP_ICONS[step.key]}</div>
+						<div className="no">0{i + 1}</div>
+						<h3>{step.title}</h3>
+						<p>{step.text}</p>
+						<div className="chip mono">{step.chip}</div>
+					</li>
+				</Fragment>
 			))}
-		</div>
+		</ol>
 	)
 }
 
@@ -745,6 +785,8 @@ export interface TipPageViewProps {
 	now: number
 	receiptHref: (pubkey: string) => string
 	spendHref: (id: string) => string
+	/** Where "See every tip" goes. */
+	allHref?: string
 	/** The receipt shown in "Your receipt, in the code": a real top supporter's, or a sample. */
 	example: { person: TipPerson | null; total: number; spent: number; waiting: number; parts: ReceiptPart[]; sample: boolean }
 	code: { file: string; comment: string | null; trailer: string | null }
@@ -816,6 +858,11 @@ export function TipPageView(props: TipPageViewProps) {
 							spendHref={props.spendHref}
 							pendingOnchain={props.pendingOnchain}
 						/>
+					</div>
+					<div className="seeall">
+						<a className="btn ghost" href={props.allHref ?? '/tip/all'}>
+							See every tip →
+						</a>
 					</div>
 				</section>
 
@@ -916,6 +963,126 @@ export function TipperReceiptView({
 						</div>
 					</section>
 				)}
+			</div>
+		</div>
+	)
+}
+
+// ---------------------------------------------------------------------------
+// /tip/all
+// ---------------------------------------------------------------------------
+
+export type AllTipsSort = 'newest' | 'biggest'
+
+export interface AllTipsRow {
+	tip: TipRecord
+	/** Null for an anonymous tip. */
+	person: TipPerson | null
+	/** Approved message, or empty. */
+	message: string
+	/** What its sats went into, oldest first. */
+	went: { id: string; title: string; sats: number }[]
+	/** Sats of this tip not spent yet. */
+	waiting: number
+}
+
+/** Every tip ever sent, one row each, with where its sats went. */
+export function AllTipsView({
+	status,
+	rows,
+	total,
+	sort,
+	onSort,
+	now,
+	receiptHref,
+	spendHref,
+	className,
+}: {
+	status: 'loading' | 'off' | 'ready'
+	rows: AllTipsRow[]
+	total: number
+	sort: AllTipsSort
+	onSort: (sort: AllTipsSort) => void
+	now: number
+	receiptHref: (pubkey: string) => string
+	spendHref: (id: string) => string
+	className?: string
+}) {
+	return (
+		<div className={cn('tipjar', className)}>
+			<Backdrop />
+			<div className="wrap">
+				<div className="topbar">
+					<a className="kicker" href="/tip">
+						← tip jar
+					</a>
+				</div>
+				<section>
+					<h2>
+						Every <span className="s">tip</span>
+					</h2>
+					<p className="sub">
+						{status === 'loading'
+							? 'Loading…'
+							: status === 'off'
+								? 'This site has no tip jar set up yet.'
+								: `${fmt(rows.length)} ${rows.length === 1 ? 'tip' : 'tips'} · ${fmt(total)} sats, and where every sat went.`}
+					</p>
+					{status === 'ready' && (
+						<div className="panel" style={{ marginTop: 28 }}>
+							<div className="ph">
+								<h3>All tips</h3>
+								<div className="seg" role="group" aria-label="Sort tips">
+									{(
+										[
+											['newest', 'Newest'],
+											['biggest', 'Biggest'],
+										] as const
+									).map(([key, label]) => (
+										<button type="button" key={key} aria-pressed={sort === key} onClick={() => onSort(key)}>
+											{label}
+										</button>
+									))}
+								</div>
+							</div>
+							{rows.length === 0 && <div className="empty">No tips yet. Yours could be the first.</div>}
+							{rows.map((row) => (
+								<div className="ev in alltip" key={row.tip.id}>
+									<div className="evi">{row.tip.rail === 'onchain' ? '₿' : '⚡'}</div>
+									<div>
+										<p>
+											{row.person ? (
+												<a href={receiptHref(row.person.pubkey)}>
+													<b>{row.person.handle}</b>
+												</a>
+											) : (
+												<b>anon</b>
+											)}{' '}
+											{row.tip.rail === 'onchain' ? 'sent' : 'zapped'} <b>{fmt(row.tip.sats)} sats</b>
+											{row.tip.rail === 'onchain' ? ' onchain' : ''}
+										</p>
+										{row.message && <p>“{row.message}”</p>}
+										<p className="went">
+											{row.went.map((w, i) => (
+												<Fragment key={w.id}>
+													{i > 0 && ' · '}
+													<a href={spendHref(w.id)}>{w.title}</a> {fmt(w.sats)}
+												</Fragment>
+											))}
+											{row.waiting > 0 && (
+												<span className="wait">
+													{row.went.length ? ' · ' : ''}
+													{fmt(row.waiting)} waiting for the next job
+												</span>
+											)}
+										</p>
+									</div>
+									<div className="tm">{ago(row.tip.at, now)}</div>
+								</div>
+							))}
+						</div>
+					)}
+				</section>
 			</div>
 		</div>
 	)

@@ -62,11 +62,14 @@ import {
 	useTipWallet,
 } from '@platform/web/tip/tipBinding'
 import {
+	AllTipsView,
 	SpendView,
 	TipAdminView,
 	TipPageView,
 	TipperReceiptView,
 	type AdminSpendRow,
+	type AllTipsRow,
+	type AllTipsSort,
 	type PersonOf,
 	type ReceiptPart,
 	type SpendFormValues,
@@ -350,8 +353,48 @@ export function TipPageHost() {
 export function TipSplatHost() {
 	const params = useParams({ strict: false }) as { _splat?: string }
 	const splat = decodeURIComponent(params._splat ?? '').replace(/^\/+|\/+$/g, '')
+	if (splat === 'all') return <TipAllHost />
 	if (splat.startsWith('r/')) return <TipSpendHost id={splat.slice(2)} />
 	return <TipReceiptHost who={splat} />
+}
+
+/** /tip/all: every tip ever sent, with where its sats went. */
+function TipAllHost() {
+	const m = useTipModel()
+	const now = useNow()
+	const [sort, setSort] = useState<AllTipsSort>('newest')
+	const rows = useMemo((): AllTipsRow[] => {
+		// Where each tip's sats went, from the oldest-first allocation.
+		const went = new Map<string, { id: string; title: string; sats: number }[]>()
+		for (const spend of m.allocation.spends) {
+			for (const c of spend.contributions) {
+				const list = went.get(c.tipId) ?? []
+				list.push({ id: spend.id, title: spend.title, sats: c.sats })
+				went.set(c.tipId, list)
+			}
+		}
+		const list = m.tips.map((tip) => ({
+			tip,
+			person: tip.tipper ? m.personOf(tip.tipper) : null,
+			message: m.hidden.has(tip.id) ? '' : tip.message,
+			went: went.get(tip.id) ?? [],
+			waiting: Math.max(0, tip.sats - (m.allocation.usedByTip.get(tip.id) ?? 0)),
+		}))
+		return list.sort((a, b) => (sort === 'biggest' ? b.tip.sats - a.tip.sats || b.tip.at - a.tip.at : b.tip.at - a.tip.at))
+	}, [m.tips, m.allocation, m.hidden, m.personOf, sort])
+	const status = m.cfg.loading || (m.cfg.tipPubkey && m.book.isLoading) ? 'loading' : m.cfg.pluginAdded && m.cfg.tipPubkey ? 'ready' : 'off'
+	return (
+		<AllTipsView
+			status={status}
+			rows={rows}
+			total={m.tips.reduce((sum, tip) => sum + tip.sats, 0)}
+			sort={sort}
+			onSort={setSort}
+			now={now}
+			receiptHref={receiptHref}
+			spendHref={spendHref}
+		/>
+	)
 }
 
 function TipReceiptHost({ who }: { who: string }) {
