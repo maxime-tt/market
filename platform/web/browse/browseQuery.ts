@@ -64,6 +64,8 @@ export const browseKeys = {
 	sellerListings: (pubkey: string, limit: number) => [...browseKeys.all, 'seller-listings', pubkey, limit] as const,
 	/** A single listing's image, resolved by canonical coordinate for a scope preview. */
 	sampleImage: (coordinate: string) => [...browseKeys.all, 'sample-image', coordinate] as const,
+	/** The index's own category counts — the /products category tiles (per provider). */
+	categoryTiles: (filters: { provider: BrowseSearchProvider }) => [...browseKeys.all, 'category-tiles', filters] as const,
 } as const
 
 // ---------------------------------------------------------------------------
@@ -602,4 +604,85 @@ export function sampleImageQueryOptions(coordinate: string) {
 export function useSampleImage(coordinate: string | null): string | undefined {
 	const { data } = useQuery({ ...sampleImageQueryOptions(coordinate ?? ''), enabled: Boolean(coordinate) && getBrowseSearchProvider() === 'rabbithole' })
 	return data ?? undefined
+}
+
+// ---------------------------------------------------------------------------
+// Category tiles — the index's own counts (the /products tile source)
+// ---------------------------------------------------------------------------
+
+/** One category the index counted: the `category_tags` value as the index spells it (lowercase), and how many scanned listings carry it. */
+export interface IndexCategoryCount {
+	tag: string
+	count: number
+}
+
+/**
+ * The index's own answer for the /products tiles: its category counts, and the
+ * first listing picture it stated under each `category_tags` value.
+ */
+export interface IndexCategoryCounts {
+	counts: IndexCategoryCount[]
+	/** Keyed by the tag as the index spells it; a tag no listing carried a picture for is absent. */
+	images: Readonly<Record<string, string>>
+}
+
+/** How many index rows the tiles' picture pass reads. The COUNTS come from the frame's own buckets, so this only decides how many listings a tile may take its picture from. */
+export const CATEGORY_TILES_SAMPLE_LIMIT = 100
+
+/**
+ * The index's own category counts, as the /products tiles read them.
+ *
+ * WHY the index rather than the page's listing read: the relay read the tiles
+ * used to be built from is a 500-listing scan whose counts are whatever the
+ * relays happened to send first — and on an instance whose relays hold nothing
+ * it is simply empty, so every tile reads 0. The service indexes the market, and
+ * one bounded request answers the counts WITHOUT dialing a relay: the `search`
+ * frame's own buckets (each value with the exact count of scanned documents
+ * carrying it) and the listing pictures it stated.
+ *
+ * Only the RabbitHole provider can answer it — the local stream indexes no
+ * categories — so the query stays DISABLED and the caller keeps its relay-derived
+ * tiles. A failed read rejects the query; the caller falls back to those tiles.
+ */
+export function browseCategoryTilesQueryOptions(enabled: boolean) {
+	return queryOptions({
+		queryKey: browseKeys.categoryTiles({ provider: getBrowseSearchProvider() }),
+		queryFn: async (context): Promise<IndexCategoryCounts> => {
+			// An empty term with `indexOnly` is a valid request: the probe reads the
+			// index's own summary and dials no relay at all.
+			const result = await rabbitholeSearch(
+				{ q: '', limit: CATEGORY_TILES_SAMPLE_LIMIT, indexOnly: true },
+				{ signal: context.signal, baseUrl: getBrowseSearchBaseUrl() },
+			)
+			const counts: IndexCategoryCount[] = []
+			for (const bucket of result.buckets) {
+				// One dimension is the tiles' business: a labeller tag and a seller
+				// are not app categories.
+				if (bucket.dimension !== 'category_tags') continue
+				counts.push({ tag: bucket.value, count: bucket.count })
+			}
+			// The picture each tile shows: the first listing image the frame stated
+			// under that tag, read from the same `image`/`t` tags the relay path
+			// reads (a hit is restated as the event the one mapper understands).
+			const images: Record<string, string> = {}
+			for (const event of result.indexEvents) {
+				const image = getProductImages(event as unknown as ProductReadEvent)[0]?.[1]
+				if (!image) continue
+				for (const category of getProductCategories(event as unknown as ProductReadEvent)) {
+					const tag = category[1]
+					if (tag && !(tag in images)) images[tag] = image
+				}
+			}
+			return { counts, images }
+		},
+		enabled: enabled && getBrowseSearchProvider() === 'rabbithole',
+		// The index's own counts move as listings are published, not as a page is
+		// read: re-asking per navigation would be a full-set scan for nothing.
+		staleTime: 5 * 60 * 1000,
+	})
+}
+
+export function useBrowseCategoryTiles(enabled: boolean): IndexCategoryCounts | undefined {
+	const { data } = useQuery(browseCategoryTilesQueryOptions(enabled))
+	return data
 }

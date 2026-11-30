@@ -174,6 +174,14 @@ interface RabbitHoleSearchFrame {
 	truncated?: boolean
 	/** How many documents the scan reached; short of `candidateCount` exactly when `truncated`. */
 	scanned?: number
+	/**
+	 * The narrowing options the service derived over the SAME documents the page
+	 * was built from — one mechanism for the three dimensions, each value
+	 * carrying the exact count of documents in the scanned set that bear it.
+	 * ADDITIVE: an older service states none, and a caller then has no buckets
+	 * rather than a fabricated one. Validated on read ({@link asBuckets}).
+	 */
+	buckets?: unknown[]
 	searchTimeMs?: number
 	candidatesWithHints?: number
 }
@@ -336,6 +344,55 @@ function asUnresolvedHits(value: unknown): UnresolvedHit[] | undefined {
 		})
 	}
 	return hits
+}
+
+/**
+ * One narrowing option the frame states: the dimension, the value a caller adds
+ * to its query, and the EXACT count of documents in the scanned set carrying it.
+ *
+ * WHY a bucket and not a facet: the service computes these over the documents
+ * the page itself was built from, so the count and the page cannot disagree —
+ * a Meilisearch facet distribution is computed over a candidate SUPERSET (the
+ * service measured +9% on `bitcoin` and +22% on `clothing`) and is a signal that
+ * a value exists, not a number to show a person.
+ */
+export interface RabbitHoleBucket {
+	dimension: 'label_tags' | 'category_tags' | 'seller'
+	value: string
+	count: number
+	share: number
+	/** The display name to show, for a seller bucket. */
+	label?: string
+}
+
+/** The three dimensions, as the wire spells them. */
+const BUCKET_DIMENSIONS: readonly string[] = ['label_tags', 'category_tags', 'seller']
+
+/**
+ * The `search` frame's `buckets`, validated entry by entry for the same reason
+ * the outcome's arrays are: the wire is untrusted and the field is additive. An
+ * entry whose dimension is not one of the three known words is dropped — a
+ * fourth kind must not become one here — and one malformed entry never costs the
+ * caller the rest of the list. `undefined` when the service sent no array.
+ */
+function asBuckets(value: unknown): RabbitHoleBucket[] | undefined {
+	if (!Array.isArray(value)) return undefined
+	const buckets: RabbitHoleBucket[] = []
+	for (const entry of value) {
+		if (typeof entry !== 'object' || entry === null) continue
+		// One cast at the boundary; every field the code then reads is checked.
+		const candidate = entry as { dimension?: unknown; value?: unknown; count?: unknown; share?: unknown; label?: unknown }
+		if (typeof candidate.dimension !== 'string' || !BUCKET_DIMENSIONS.includes(candidate.dimension)) continue
+		if (typeof candidate.value !== 'string' || typeof candidate.count !== 'number') continue
+		buckets.push({
+			dimension: candidate.dimension as RabbitHoleBucket['dimension'],
+			value: candidate.value,
+			count: candidate.count,
+			share: typeof candidate.share === 'number' ? candidate.share : 0,
+			...(typeof candidate.label === 'string' ? { label: candidate.label } : {}),
+		})
+	}
+	return buckets
 }
 
 /**
@@ -920,6 +977,26 @@ export interface RabbitHolePartialResult {
 export interface RabbitHoleResult extends BrowseSearchResult {
 	/** The accepted raw `event` frames, first-seen order, unique by id. */
 	events: NostrEventLike[]
+	/**
+	 * The `search` frame's own narrowing options — the count of documents in the
+	 * scanned set for each value, in the frame's order. `[]` when the read saw no
+	 * `search` frame, and empty (never fabricated) against an older service that
+	 * states none.
+	 */
+	buckets: RabbitHoleBucket[]
+	/**
+	 * The `search` frame's listing hits, restated as the events the ONE mapper
+	 * reads — the index's own answer, stated before (and without) any relay
+	 * dialing, in the frame's own order.
+	 *
+	 * NOT a substitute for {@link RabbitHoleResult.events}: a slim hit has no
+	 * content and only the fields the index carries, so a cached one would be a
+	 * listing the detail reader cannot parse. It exists for callers that read the
+	 * INDEX's own summary of the market — the category tiles take their pictures
+	 * from it — which is not what `events` (relay payloads) can answer on a probe
+	 * that dials no relay at all.
+	 */
+	indexEvents: NostrEventLike[]
 }
 
 export interface RabbitHoleSearchOptions {
@@ -1171,6 +1248,12 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 	 * it spreads straight onto the result; absent keys are simply not stated.
 	 */
 	let pageFacts: Pick<BrowseSearchResult, 'candidateCount' | 'pageRows' | 'overflowCount' | 'truncated' | 'scanned'> = {}
+	/**
+	 * The `search` frame's narrowing options, validated on read. `[]` until a
+	 * frame states them, and `[]` against an older service that states none —
+	 * never invented from the hits in hand.
+	 */
+	let buckets: RabbitHoleBucket[] = []
 	const seenEventIds = new Set<string>()
 	let outcome: RabbitHoleOutcomeFrame | null = null
 	let lineBuffer = ''
@@ -1498,6 +1581,10 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 					...(typeof frame.truncated === 'boolean' ? { truncated: frame.truncated } : {}),
 					...(typeof frame.scanned === 'number' ? { scanned: frame.scanned } : {}),
 				}
+				// The frame's own narrowing options, over the same documents the
+				// page was built from. Read here (not at settle) so an `indexOnly`
+				// probe — which never sees an `outcome` frame — states them too.
+				buckets = asBuckets(frame.buckets) ?? []
 				for (const [rank, hit] of hits.entries()) {
 					// A scope row is not a listing: no `event_id`, no coordinate, no
 					// fan-out. (A hit with no `type` at all is an older frame's
@@ -1665,12 +1752,15 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 				rows,
 				// An `indexOnly` probe dials no relay, so it accepted no payload.
 				events: [...deliveredEvents],
+				// …and dialed no relay, so what IT read is the index's own rows.
+				indexEvents: [...indexEvents],
 				// …and dialed no relay, so it has no per-relay lines and nothing it
 				// failed to reach by delivery. The index's own MARK is different:
 				// it is a fact the frame stated, not a fan-out finding, so a
 				// listing the index confirmed gone is still named here.
 				relays: [],
 				unavailable: unavailableListings(undefined, true),
+				buckets,
 				...pageFacts,
 			}
 		const truncated = new RabbitHoleError('truncated', 'RabbitHole: stream ended without an outcome frame')
@@ -1688,11 +1778,15 @@ async function readRabbitHoleStream(response: Response, ctx: StreamReadContext):
 		// The raw payloads the read accepted — the caller seeds the product cache
 		// from these so a painted card's detail link resolves without a relay read.
 		events: [...deliveredEvents],
+		// The index's own rows, in the frame's order: what this read saw before any
+		// relay answered, and all a probe that dials none ever sees.
+		indexEvents: [...indexEvents],
 		// The honesty layer: what the read could not deliver, each relay's own
 		// line, and the page's completeness facts. All derived from the verdict
 		// (or synthesised when an older service omits the new arrays).
 		relays: relayStatsFor(verdict.outcome),
 		unavailable: unavailableListings(verdict.outcome, false),
+		buckets,
 		...pageFacts,
 	}
 }

@@ -10,6 +10,12 @@
  *   CollectionRow                       → featured collections, then newest with an image
  *   CategorySection                     → products by tag (the browse read, test listings excluded)
  *   AuctionBento / ClosingPicks         → the same shared auction read; picks as ProductSpread (ADR-0029)
+ *
+ * Both commerce reads have a second source when the instance is configured with
+ * an index: the auction blocks read the lots index (`auctionListRead.ts`), and
+ * the product reads — the featured spread/pinboard coordinates and the category
+ * section's tags — read the products index (`productIndexRead.ts`). The relay
+ * read is what answers when the provider is off, unchanged.
  */
 import { productPath } from '@sdk/commerce/products/productUrls'
 import { useQuery } from '@tanstack/react-query'
@@ -64,6 +70,8 @@ import {
 	useAuctionBlockSource,
 	useNowSeconds,
 } from './auctionListRead'
+import { isProductIndexEnabled, useProductIndexRead } from './productIndexRead'
+import { RABBITHOLE_LIMITS } from '@platform/web/browse/rabbitholeClient'
 
 /** A listing event as the card host takes it (the read context's event type). */
 type ListingEvent = Parameters<typeof ProductCardHost>[0]['product']
@@ -162,6 +170,14 @@ function toMagazineProduct(event: ListingEvent): MagazineProduct {
  * Products for a spread or a pinboard: the editor's picks (`d` tags, in order),
  * or the instance's featured list, falling back to the newest listings with a
  * picture so the section never sits empty on a fresh market.
+ *
+ * The featured list names whole `30402:<pubkey>:<d>` coordinates, so when the
+ * instance has the products index those coordinates are resolved from it — the
+ * section then shows what the curator picked, not only what this app's own
+ * relays happen to carry. A hand-picked (`picked`) row stores bare `d` tags,
+ * which are not addresses and have no index counterpart, so it keeps its relay
+ * read; so does the newest-listings fallback, which is a browse read rather than
+ * an address.
  */
 export function useShowcaseProducts(
 	source: 'featured' | 'picked',
@@ -182,9 +198,16 @@ export function useShowcaseProducts(
 					.map((ref) => ({ d: ref.d, pubkey: ref.pubkey as string | null }))
 	const key = wanted.map((ref) => `${ref.pubkey ?? ''}:${ref.d}`).join(',')
 
+	// The curated coordinates, read from the index by address.
+	const coordinates = wanted
+		.filter((ref): ref is { d: string; pubkey: string } => typeof ref.pubkey === 'string')
+		.map((ref) => `30402:${ref.pubkey}:${ref.d}`)
+	const index = useProductIndexRead({ coordinates, limit: Math.min(RABBITHOLE_LIMITS.maxLimit, Math.max(coordinates.length, 1)) })
+	const indexIsSource = isProductIndexEnabled() && coordinates.length > 0
+
 	const { data, isLoading } = useQuery({
 		queryKey: ['storefront', 'product-spread', key],
-		enabled: wanted.length > 0,
+		enabled: wanted.length > 0 && !indexIsSource,
 		staleTime: 60_000,
 		queryFn: async () => {
 			const events = (await getReadContext({ lane: 'featured' }).fetch([
@@ -201,14 +224,25 @@ export function useShowcaseProducts(
 		},
 	})
 
-	// Also when the list names listings no relay returned.
-	const useNewest = source === 'featured' && !featured.isLoading && (wanted.length === 0 || (!isLoading && data?.length === 0))
+	// The index's answer, kept in the document's order (it is the curator's).
+	const indexed = index.events as ListingEvent[] | null
+	const ordered = indexed
+		? wanted
+				.map((ref) => indexed.find((event) => event.pubkey === ref.pubkey && event.tags.some((tag) => tag[0] === 'd' && tag[1] === ref.d)))
+				.filter((event): event is ListingEvent => event !== undefined)
+		: null
+
+	// Also when the list names listings no relay (or no index) returned.
+	const resolved = indexIsSource ? ordered : (data ?? null)
+	const queryLoading = indexIsSource ? index.isLoading : isLoading
+	const useNewest =
+		source === 'featured' && !featured.isLoading && (wanted.length === 0 || (!queryLoading && (resolved?.length ?? 0) === 0))
 	// A small newest-first read: enough pictures to fill the section, quick on a cold start.
 	const newest = useQuery({ ...newestProductsQueryOptions(40), enabled: useNewest })
 	const fallback = useNewest ? pickSpreadFallback((newest.data ?? []) as ListingEvent[], count) : null
 
-	const loading = (source === 'featured' && featured.isLoading) || (wanted.length > 0 && isLoading) || (useNewest && newest.isLoading)
-	return { products: fallback ?? data ?? null, isLoading: loading }
+	const loading = (source === 'featured' && featured.isLoading) || queryLoading || (useNewest && newest.isLoading)
+	return { products: fallback ?? resolved ?? null, isLoading: loading }
 }
 
 export function ProductSpreadSlot(props: ProductSpreadBlockProps) {
@@ -357,12 +391,22 @@ export function CategorySectionSlot(props: CategorySectionBlockProps) {
 	// Category sections sit below the fold and read every public relay; wait until
 	// the visitor scrolls near (ADR-0038).
 	const [sentinel, near] = useNearViewport()
+	const indexEnabled = isProductIndexEnabled()
+	// The index's answer to the same question the relay read asks: one
+	// `category_tags IN [...]` filter, i.e. the seller's own `t` tags — no filter
+	// per tag, which the service would AND into "carries every tag".
+	const index = useProductIndexRead({
+		tags,
+		limit: Math.min(RABBITHOLE_LIMITS.maxLimit, Math.max(tags.length * PER_TAG_READ, 1)),
+		visibility: 'purchasable',
+		enabled: near,
+	})
 	const options = productsByTagsQueryOptions(PER_TAG_READ, tags)
-	const read = useQuery({ ...options, enabled: options.enabled !== false && near })
+	const read = useQuery({ ...options, enabled: options.enabled !== false && near && !indexEnabled })
 
 	const seen = new Set<string>()
 	const products: ListingEvent[] = []
-	for (const event of (read.data ?? []) as ListingEvent[]) {
+	for (const event of indexEnabled ? ((index.events ?? []) as ListingEvent[]) : ((read.data ?? []) as ListingEvent[])) {
 		// A magazine row without pictures reads as broken; skip listings with none.
 		const image = firstImage(getProductImages(event))
 		if (!image) continue
@@ -376,6 +420,7 @@ export function CategorySectionSlot(props: CategorySectionBlockProps) {
 
 	products.sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
 
+	const readLoading = indexEnabled ? index.isLoading : read.isLoading
 	const shown = products.slice(0, props.limit)
 	return (
 		<>
@@ -401,7 +446,7 @@ export function CategorySectionSlot(props: CategorySectionBlockProps) {
 							})
 						: null
 				}
-				isLoading={products.length === 0 && (read.isLoading || !near)}
+				isLoading={products.length === 0 && (readLoading || !near)}
 				browseHref={tags[0] ? `/?q=${encodeURIComponent(tags[0])}` : '/products'}
 			/>
 		</>

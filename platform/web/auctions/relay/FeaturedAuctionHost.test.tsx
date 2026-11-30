@@ -2,7 +2,7 @@
  * `FeaturedAuctionHost.test.tsx` — the `/auctions` featured panel's read wiring.
  *
  * The panel is the reason the route still reads relays once the lots index serves
- * the grid. Two contracts matter and neither is visible in a snapshot render, so
+ * the grid. Three contracts matter and none is visible in a snapshot render, so
  * this file runs the real effects in a DOM:
  *
  * 1. **`useArenaLotRead({ enabled: false })` dials nothing.** The route keeps the
@@ -11,6 +11,10 @@
  * 2. **A named lot opens a lot-scoped read.** `FeaturedAuctionHost` reads its own
  *    card's lot (`arenaLotFilters` / `arenaLotFollowUpFilters`) instead of the
  *    whole arena, which is what makes the panel as fast as the grid.
+ * 3. **The index card paints at once.** While that read is `loading` the panel
+ *    shows the summary it was handed (image, title, starting/top bid, countdown,
+ *    seller) and only swaps in the full `ArenaAuctionLotHost` once the read
+ *    leaves `loading` — the first paint never waits on the relay.
  *
  * `createWebArenaAuctionRead` is faked and its init recorded, so the assertions
  * are about what the panel actually asked the transport for. The transport seams
@@ -24,8 +28,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { act, createElement } from 'react'
 import type { Root } from 'react-dom/client'
-import type { ArenaAuctionCardModel } from '@sdk/commerce/auctions/arena'
-import { arenaLotFilters, arenaLotFollowUpFilters } from '@sdk/commerce/auctions/arena'
+import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
+import { makeCreateAdmitEvent } from '@sdk/commerce/auctions/arena/arenaCreateAdmitFixture'
+import {
+	arenaLotFilters,
+	arenaLotFollowUpFilters,
+	decodeArenaEvent,
+	type ArenaAuctionEvent,
+	type ArenaAuctionCardModel,
+} from '@sdk/commerce/auctions/arena'
+import type { NostrEventLike } from '@sdk/core'
+import { priceLine } from '@ui/auction/arena/model'
 import type { ArenaLotReadInit } from '@platform/web/auctions/relay/ArenaAuctionLotHost'
 
 // ---------------------------------------------------------------------------
@@ -53,12 +66,28 @@ interface RecordedRead {
 
 const reads: RecordedRead[] = []
 
+/**
+ * How the one fake cycle behaves. `hold` parks the read **before** its caught-up
+ * marker, so a test can prove what the panel paints while the read is still
+ * `loading`; `release` is how it is then let go. `batch` is the decoded events
+ * the marker follows, so the swapped-in full panel has a real lot to resolve.
+ */
+let hold = false
+let release: (() => void) | null = null
+let batch: ArenaAuctionEvent[] = []
+
 mock.module('@platform/web/auctions/relay/arenaAuctionRead', () => ({
 	createWebArenaAuctionRead: (init: RecordedRead) => {
 		reads.push(init)
 		return {
 			// One cycle: a single caught-up marker, then the stream ends.
 			events: async function* () {
+				if (hold) {
+					const { promise, resolve } = Promise.withResolvers<void>()
+					release = resolve
+					await promise
+				}
+				if (batch.length > 0) yield { type: 'events', events: batch }
 				yield { type: 'boundary', health: HEALTH }
 			},
 			missingCreateAdmissions: async () => ({ events: [], refusals: [] }),
@@ -174,6 +203,9 @@ async function when(predicate: () => boolean, timeoutMs = 4000): Promise<void> {
 
 beforeEach(() => {
 	reads.length = 0
+	hold = false
+	release = null
+	batch = []
 	doc.body.innerHTML = ''
 	container = doc.createElement('div')
 	doc.body.appendChild(container)
@@ -214,6 +246,36 @@ function card(over: Partial<ArenaAuctionCardModel> = {}): ArenaAuctionCardModel 
 		relayCount: 1,
 		...over,
 	}
+}
+
+/**
+ * The featured lot's own events, decoded — a create and the chain's
+ * create-admission for it, exactly as `projectArenaEvents` expects them (the
+ * fixture shape `ArenaAuctionLotHost.test.tsx` builds). Without the admission the
+ * lot is gated (`unaccepted`), so the full panel would not render the lot the
+ * summary painted.
+ */
+function decodedFeaturedLot(): ArenaAuctionEvent[] {
+	const create: NostrEventLike = {
+		id: 'create-lot-1',
+		pubkey: SELLER,
+		created_at: NOW - 100,
+		kind: ARENA_AUCTION_CREATE_KIND,
+		tags: [['d', D]],
+		content: JSON.stringify({
+			auction_id: D,
+			title: 'Featured lot',
+			startPrice: 1000,
+			minIncrement: 25,
+			durationSec: 3600,
+			mode: 'fixed',
+		}),
+	}
+	return [create, makeCreateAdmitEvent(create)].map((event) => {
+		const result = decodeArenaEvent(event, 'wss://relay.test')
+		if (!result.ok) throw new Error(`fixture refused: ${result.refusal.reason}`)
+		return result.event
+	})
 }
 
 function ReadProbe({ init }: { init: ArenaLotReadInit }) {
@@ -281,5 +343,48 @@ describe('FeaturedAuctionHost', () => {
 			await when(() => reads.length >= 1)
 		})
 		expect(reads[0]!.filters).toEqual(arenaLotFilters('seller-bob', 'lot-2'))
+	})
+
+	/**
+	 * The panel's whole point: it must not wait on its relay read. The index card
+	 * it was handed paints at once — image, title, starting/top bid, countdown,
+	 * seller — and the relay-scoped panel replaces it only once the read leaves
+	 * `loading`.
+	 */
+	test('paints the index summary while the read is loading, then swaps in the full panel', async () => {
+		// Park the read before its caught-up marker, so it is provably `loading`.
+		hold = true
+		const featured = card({ title: 'Featured lot', topBidTotal: 2500 })
+		await act(async () => {
+			root.render(createElement(FeaturedAuctionHost, { card: featured, now: NOW }))
+		})
+		// The read opened and parked before its marker: `release` exists, the read
+		// has reported nothing, and the state is still its empty `loading` value.
+		expect(release).not.toBeNull()
+
+		// The summary is what painted — the grid's own card — and the full panel is
+		// not on screen while the read is still loading.
+		const summaryEl = container.querySelector('[data-slot="featured-auction-summary"]')
+		expect(summaryEl).not.toBeNull()
+		expect(container.querySelector('[data-slot="arena-lot"]')).toBeNull()
+		const summary = summaryEl!.textContent ?? ''
+		expect(summary).toContain('Featured lot')
+		expect(summary).toContain(priceLine(featured))
+		expect(summary).toContain('1h 00m')
+		expect(summary).toContain('No image published')
+		expect(summary).toContain(SELLER)
+
+		// Settle the read with the lot's own events: the full panel replaces the
+		// summary. The pause is what lets the collector's own `setState` flush
+		// through `act` — a poll inside the callback would never observe a commit
+		// `act` has not made yet.
+		batch = decodedFeaturedLot()
+		await act(async () => {
+			release?.()
+			await delay(50)
+		})
+		expect(container.querySelector('[data-slot="featured-auction-summary"]')).toBeNull()
+		expect(container.querySelector('[data-slot="arena-lot"]')).not.toBeNull()
+		expect(container.textContent).toContain('Featured lot')
 	})
 })
