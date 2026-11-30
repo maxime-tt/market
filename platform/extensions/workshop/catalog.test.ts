@@ -13,7 +13,8 @@ import {
 	WORKSHOP_ITEMS,
 	type WorkshopManifestInput,
 } from './catalog'
-import { clankerAuditExtension } from '../clanker-audit/manifest'
+import { securityAuditExtension } from '../security-audit/manifest'
+import { tipJarExtension } from '../tip-jar/manifest'
 
 const good: WorkshopManifestInput = {
 	kind: 'plugin',
@@ -32,15 +33,16 @@ describe('workshop catalogue', () => {
 		expect(new Set(ids).size).toBe(ids.length)
 	})
 	test('only real plugins are installable, and they match their extension manifest', () => {
-		expect(BUILT_IN_PLUGINS.map((p) => p.id)).toEqual([clankerAuditExtension.manifest.id])
-		expect(BUILT_IN_PLUGINS[0].version).toBe(clankerAuditExtension.manifest.version)
+		expect(BUILT_IN_PLUGINS.map((p) => p.id)).toEqual([securityAuditExtension.manifest.id, tipJarExtension.manifest.id])
+		expect(BUILT_IN_PLUGINS[0].version).toBe(securityAuditExtension.manifest.version)
+		expect(BUILT_IN_PLUGINS[1].version).toBe(tipJarExtension.manifest.version)
 		for (const item of WORKSHOP_ITEMS.filter((i) => i.status === 'wanted')) expect(item.by).toBeUndefined()
 	})
 	test('every app links to its public code', () => {
 		for (const app of WORKSHOP_ITEMS.filter((i) => i.kind === 'app')) expect(app.code).toMatch(/^https:\/\//)
 	})
 	test('search matches name, category and tagline', () => {
-		expect(searchWorkshop(WORKSHOP_ITEMS, 'security').map((i) => i.name)).toContain('Clanker Audit')
+		expect(searchWorkshop(WORKSHOP_ITEMS, 'security').map((i) => i.name)).toContain('Security Audit')
 		expect(searchWorkshop(WORKSHOP_ITEMS, 'ecash').map((i) => i.name)).toEqual(['Cashu mint picker'])
 		expect(searchWorkshop(WORKSHOP_ITEMS, '  ').length).toBe(WORKSHOP_ITEMS.length)
 	})
@@ -132,9 +134,9 @@ describe('community listings on Nostr', () => {
 			},
 		]
 		expect(parseListingEvents(bad)).toEqual([])
-		const squat = parseListingEvents([signed(maker, 1, { ...manifest, id: 'plebeian.clanker-audit' })])
+		const squat = parseListingEvents([signed(maker, 1, { ...manifest, id: 'plebeian.security-audit' })])
 		const merged = mergeWorkshopItems(squat)
-		expect(merged.filter((item) => item.id === 'plebeian.clanker-audit')).toHaveLength(1)
-		expect(merged.find((item) => item.id === 'plebeian.clanker-audit')?.source).not.toBe('community')
+		expect(merged.filter((item) => item.id === 'plebeian.security-audit')).toHaveLength(1)
+		expect(merged.find((item) => item.id === 'plebeian.security-audit')?.source).not.toBe('community')
 	})
 })

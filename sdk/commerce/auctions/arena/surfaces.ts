@@ -341,8 +341,13 @@ export function toAuctionDetailModel(view: ArenaAuctionView, context: ArenaSurfa
 	const bidderByBidId = new Map<string, string>()
 	for (const bid of view.bids) bidderByBidId.set(bid.eventId, bid.bidder)
 	const refundsByBidder: Record<string, number> = {}
+	// A refund receipt names one bid event (`bidId`), so it voids that leg only.
+	// Keep the earliest anchored height per named bid.
+	const refundsByBid: Record<string, number> = {}
 	for (const receipt of view.receipts) {
 		if (receipt.outcome !== 'refund') continue
+		const priorBid = refundsByBid[receipt.bidId]
+		if (priorBid === undefined || receipt.height < priorBid) refundsByBid[receipt.bidId] = receipt.height
 		const bidder = bidderByBidId.get(receipt.bidId)
 		if (bidder === undefined) continue
 		const prior = refundsByBidder[bidder]
@@ -368,6 +373,7 @@ export function toAuctionDetailModel(view: ArenaAuctionView, context: ArenaSurfa
 		positions,
 		receipts,
 		refundsByBidder,
+		refundsByBid,
 		settleReceipt: view.settleReceipt === null ? null : toReceiptModel(view.settleReceipt, context.heldParamsVersion),
 		createRefusal,
 		acceptance: createAcceptanceOf(view),

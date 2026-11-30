@@ -59,6 +59,7 @@ const SELLER = 'seller-alice'
 // A canonical pubkey on purpose: the publish path hashes a signed event, and
 // `getEventHash` refuses a non-hex key — a real signer always yields hex.
 const BIDDER = 'be'.repeat(32)
+const OTHER = 'ce'.repeat(32)
 const SIGNED_IN: ArenaBidderState = { pubkey: BIDDER, wallet: 'ready' }
 const NOW = 2000
 const ROOT = 'ab'.repeat(32)
@@ -105,6 +106,7 @@ function detail(over: Partial<ArenaAuctionDetailModel> = {}): ArenaAuctionDetail
 		positions: [],
 		receipts: [],
 		refundsByBidder: {},
+		refundsByBid: {},
 		settleReceipt: null,
 		createRefusal: null,
 		acceptance: { accepted: true, acceptedHeight: 4210, admitEventId: 'admit-event-1' },
@@ -464,6 +466,51 @@ describe('publishArenaBid — the publish path re-checks even when the button wa
 		expect(content.proofs.reduce((sum: number, proof: { amount: number }) => sum + proof.amount, 0)).toBe(2)
 	})
 
+	test('the operator’s case reaches the wire as the whole 124 after the 118 leg was outbid', async () => {
+		// The bidder held the top at 118; a 121 bid took the lead. The chain marks
+		// the 118 leg outbid and refunds it (kind 1443), but the receipt is not on
+		// the wire yet; the chain’s admit facts are. Only the current top leg is
+		// own, so a 124 target must sign amount 124, never a 6-sat delta.
+		const model = detail({
+			bidCount: 2,
+			topBidTotal: 121,
+			positions: [
+				{ bidder: BIDDER, total: 118 },
+				{ bidder: OTHER, total: 121 },
+			],
+			admissions: {
+				'b-118': {
+					bidId: 'b-118',
+					bidder: BIDDER,
+					amount: 118,
+					position: 118,
+					highBid: 'b-118',
+					height: 10,
+					blockHash: 'ab'.repeat(32),
+					eventId: 'a-118',
+					validatorPubkey: 'v1',
+				},
+				'b-121': {
+					bidId: 'b-121',
+					bidder: OTHER,
+					amount: 121,
+					position: 121,
+					highBid: 'b-121',
+					height: 11,
+					blockHash: 'ab'.repeat(32),
+					eventId: 'a-121',
+					validatorPubkey: 'v1',
+				},
+			},
+		})
+		const pub = publisher([{ url: RELAY_A, accepted: true }])
+		const result = await publishArenaBid(bid({ model, raw: '124' }), options({ publisher: pub, funding: await funded(124), fundingTerms }))
+		expect(result.state).toMatchObject({ phase: 'presumed', amount: 124 })
+		const content = JSON.parse(pub.sent[0].content)
+		expect(content.amount).toBe(124)
+		expect(content.proofs.reduce((sum: number, proof: { amount: number }) => sum + proof.amount, 0)).toBe(124)
+	})
+
 	test('an escrow funded with the intent (102) rather than the delta (2) is refused before signing', async () => {
 		const model = detail({ bidCount: 1, topBidTotal: 100, positions: [{ bidder: BIDDER, total: 100 }] })
 		const error = await refusalOf(bid({ model, raw: '102' }), { funding: await funded(102), fundingTerms })
@@ -571,7 +618,14 @@ describe('round-trip: a published 1441 is what the read adapter binds', () => {
 		// presumed however the calls below would eventually land.
 		const before = toAuctionDetailModel(projectArenaEvents([gated(createEvent())]).auctions[0], { now: NOW, status: 'settled' })
 		expect(
-			nextPublishedBidState({ previous: result.state, model: before, readStatus: 'loading', chainAdvancing: null, escrowLocktime: null, now: NOW }),
+			nextPublishedBidState({
+				previous: result.state,
+				model: before,
+				readStatus: 'loading',
+				chainAdvancing: null,
+				escrowLocktime: null,
+				now: NOW,
+			}),
 		).toMatchObject({ phase: 'presumed' })
 
 		// After the read: the model carries the bid → seen, from the ACKs the
@@ -611,9 +665,16 @@ describe('round-trip: a published 1441 is what the read adapter binds', () => {
 		// turn a failed publish into a placed bid: the state is `unpublished`, and
 		// `nextPublishedBidState` only moves a published bid.
 		const before = toAuctionDetailModel(projectArenaEvents([gated(createEvent())]).auctions[0], { now: NOW, status: 'settled' })
-		expect(nextPublishedBidState({ previous: state!, model: before, readStatus: 'settled', chainAdvancing: true, escrowLocktime: null, now: NOW }).phase).toBe(
-			'unpublished',
-		)
+		expect(
+			nextPublishedBidState({
+				previous: state!,
+				model: before,
+				readStatus: 'settled',
+				chainAdvancing: true,
+				escrowLocktime: null,
+				now: NOW,
+			}).phase,
+		).toBe('unpublished')
 	})
 })
 
@@ -905,7 +966,9 @@ describe('nextPublishedBidState — what one read says about a published bid', (
 	})
 
 	test('a refusal the read delivers is stated in the chain’s own words, from any waiting state', () => {
-		const model = detail({ bidRefusals: { 'bid-1': { reason: 'locktime below the floor for this lot', height: 900, refusalEventId: 'ev-refusal' } } })
+		const model = detail({
+			bidRefusals: { 'bid-1': { reason: 'locktime below the floor for this lot', height: 900, refusalEventId: 'ev-refusal' } },
+		})
 		const refused = read({ previous: read(), model, chainAdvancing: true })
 		expect(refused).toMatchObject({ phase: 'refused', reason: 'locktime below the floor for this lot', locktime: 5_000, reclaimable: true })
 	})
@@ -981,7 +1044,9 @@ describe('nextPublishedBidState — an admission fact advances the panel', () =>
 	test('a read naming the bid in its admissions turns presumed into admitted, not seen', () => {
 		const next = nextPublishedBidState({
 			previous: presumed,
-			model: detail({ admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } } }),
+			model: detail({
+				admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } },
+			}),
 			readStatus: 'settled',
 			chainAdvancing: true,
 			escrowLocktime: 2_000,
@@ -1036,7 +1101,9 @@ describe('nextPublishedBidState — an admission fact advances the panel', () =>
 		expect(without).toBe(notAccepted) // the same object: no flap, no re-render
 		const withFact = nextPublishedBidState({
 			previous: notAccepted,
-			model: detail({ admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } } }),
+			model: detail({
+				admissions: { b1: { ...admission, bidId: 'b1', bidder: BIDDER, amount: 1000, eventId: 'admit-1', validatorPubkey: 'v1' } },
+			}),
 			readStatus: 'settled',
 			chainAdvancing: true,
 			escrowLocktime: 2_000,

@@ -76,6 +76,7 @@ function detail(over: Partial<ArenaAuctionDetailModel> = {}): ArenaAuctionDetail
 		positions: [],
 		receipts: [],
 		refundsByBidder: {},
+		refundsByBid: {},
 		settleReceipt: null,
 		createRefusal: null,
 		acceptance: ACCEPTED,

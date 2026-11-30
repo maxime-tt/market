@@ -1,11 +1,12 @@
 /**
- * platform/web/notifications/NotificationsView.test.tsx — the ten ledger rows, and the one view mounted at
- * two depths (ADR-0049 §8).
+ * platform/web/notifications/NotificationsView.test.tsx — the notification feed mounted at two depths
+ * (ADR-0049 §8, ADR-0054), and the ledger-family table its "Mark read" clears through.
  *
- * `readMarks` is replaced with a recorder: the unit under test is the row table's mapping (counter → screen →
- * read mark), and the real read-state layer reaches localStorage, which is I/O. The binding's ledger store is
- * the real one — a test writes counts into it, exactly as the live ledger does — so the render exercises the
- * same live read the account menu and `/notifications` use.
+ * `readMarks` is replaced with a recorder whose getters return one controllable mark: the unit under test is
+ * the mapping (family → screen → read mark → feed category) and the feed's rendering, and the real read-state
+ * layer reaches localStorage, which is I/O. The binding's ledger store and the feed store are the real ones —
+ * a test writes into them exactly as the monitor does — so the render exercises the same live read the
+ * account menu and `/notifications` use.
  */
 
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
@@ -21,6 +22,8 @@ import type { AppUnseenCounts } from './selectors'
 
 /** The read-mark methods, in call order. */
 const readMarkCalls: string[] = []
+/** The one mark every getter returns: items newer than this are unread. */
+let markAt = 0
 
 mock.module('./readMarks', () => ({
 	readMarks: {
@@ -34,6 +37,16 @@ mock.module('./readMarks', () => ({
 		markAuctionLiveSeen: () => readMarkCalls.push('markAuctionLiveSeen'),
 		markAuctionSettlementBeginsSeen: () => readMarkCalls.push('markAuctionSettlementBeginsSeen'),
 		markBidUpdatesSeen: () => readMarkCalls.push('markBidUpdatesSeen'),
+		getLastSeenOrders: () => markAt,
+		getLastSeenForConversation: () => markAt,
+		getLastSeenPurchases: () => markAt,
+		getLastSeenAuctionBids: () => markAt,
+		getLastSeenAuctionComments: () => markAt,
+		getLastSeenAuctionEventComments: () => markAt,
+		getLastSeenProductComments: () => markAt,
+		getLastSeenAuctionLive: () => markAt,
+		getLastSeenAuctionSettlementBegins: () => markAt,
+		getLastSeenBidUpdates: () => markAt,
 	},
 }))
 
@@ -43,8 +56,10 @@ afterAll(() => {
 
 // Dynamic on purpose: the `mock.module` registration must be in place before `./NotificationsView` resolves
 // its imports, and static imports are hoisted above it (the repository's established pattern).
-const { notificationRows, NotificationsView } = await import('./NotificationsView')
+const { notificationRows, NotificationsView, rowsForFilter } = await import('./NotificationsView')
 const { appNotificationsBinding } = await import('./binding')
+const { notificationFeedActions } = await import('./feedStore')
+type NotificationFeedItem = import('./feed').NotificationFeedItem
 
 /** Every counter distinct, so a row reading the wrong field cannot pass. */
 const distinctCounts: AppUnseenCounts = {
@@ -86,6 +101,8 @@ function rowFor(key: string) {
 
 beforeEach(() => {
 	readMarkCalls.length = 0
+	markAt = 0
+	notificationFeedActions.clear()
 })
 
 // ---------------------------------------------------------------------------
@@ -118,6 +135,22 @@ describe('notificationRows', () => {
 		}
 	})
 
+	test('each family names the feed categories its read mark covers; purchases covers orders and shipping', () => {
+		expect(rowFor('unseenOrders').categories).toEqual(['orders'])
+		expect(rowFor('unseenPurchases').categories).toEqual(['orders', 'shipping'])
+		expect(rowFor('unseenMessages').categories).toEqual(['messages'])
+		expect(rowFor('unseenBidUpdates').categories).toEqual(['bids'])
+		expect(rowFor('unseenProductThreadComments').categories).toEqual(['products'])
+		expect(notificationRows.filter((row) => row.categories.includes('auctions'))).toHaveLength(5)
+	})
+
+	test('a chip clears exactly its families; All clears every family', () => {
+		expect(rowsForFilter('all')).toHaveLength(10)
+		expect(rowsForFilter('shipping').map((row) => row.key)).toEqual(['unseenPurchases'])
+		expect(rowsForFilter('orders').map((row) => row.key)).toEqual(['unseenOrders', 'unseenPurchases'])
+		expect(rowsForFilter('auctions')).toHaveLength(5)
+	})
+
 	test('uses the sidebar labels, disambiguating the five auction counters by description', () => {
 		expect(rowFor('unseenOrders').label).toBe('Sales')
 		expect(rowFor('unseenMessages').label).toBe('Messages')
@@ -135,21 +168,15 @@ describe('notificationRows', () => {
 // The view
 // ---------------------------------------------------------------------------
 
-/** The routes the notification rows link to, so every link resolves in the test router. */
-const ROW_ROUTES = [
-	'/dashboard/home/sales',
-	'/messages',
-	'/purchases',
-	'/dashboard/catalog/products',
-	'/bids',
-	'/dashboard/catalog/auctions',
-] as const
+const SELLER = 'b'.repeat(64)
+const BUYER = 'c'.repeat(64)
+const NOW = Math.floor(Date.now() / 1000)
 
 async function renderView(depth: 'panel' | 'screen'): Promise<string> {
 	const rootRoute = createRootRoute({ component: () => createElement(NotificationsView, { depth }) })
 	rootRoute.addChildren([
 		createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => null }),
-		...ROW_ROUTES.map((path) => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
+		createRoute({ getParentRoute: () => rootRoute, path: '$', component: () => null }),
 	])
 	const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
 	await router.load()
@@ -161,61 +188,113 @@ function seedLedger(counts: Record<string, number>): void {
 	appNotificationsBinding.store.setState((snapshot) => ({ ...snapshot, ledger: { ...snapshot.ledger, counts } }))
 }
 
-/** The `<button>` tag carrying this Clear testid, so its `disabled` state can be read. */
-function clearButton(markup: string, key: string): string {
-	const at = markup.indexOf(`data-testid="notification-clear-${key}"`)
-	if (at === -1) throw new Error(`no Clear button for "${key}"`)
-	const start = markup.lastIndexOf('<button', at)
-	const end = markup.indexOf('>', at)
-	return markup.slice(start, end + 1)
+const sale: NotificationFeedItem = {
+	type: 'order',
+	id: 'sale-1',
+	createdAt: NOW - 60,
+	orderRef: 'ord-1',
+	buyerPubkey: BUYER,
+	amountSats: 5000,
+}
+const shipped: NotificationFeedItem = {
+	type: 'order-shipping',
+	id: 'ship-1',
+	createdAt: NOW - 120,
+	orderRef: 'ord-2',
+	sellerPubkey: SELLER,
+	status: 'shipped',
+	trackingUrl: 'https://track.example/abc',
+	carrier: 'DHL',
+}
+const message: NotificationFeedItem = {
+	type: 'message',
+	id: 'msg-1',
+	createdAt: NOW - 30,
+	senderPubkey: BUYER,
+	preview: 'Is this still available?',
 }
 
-/** Whether that Clear button carries the `disabled` attribute (its class also contains `disabled:`). */
-function clearDisabled(markup: string, key: string): boolean {
-	return /\sdisabled(?:="")?(?=[\s>])/.test(clearButton(markup, key))
+/** The opening tag of the element carrying `testid`. */
+function tagOf(markup: string, testid: string): string {
+	const at = markup.indexOf(`data-testid="${testid}"`)
+	if (at === -1) throw new Error(`no element "${testid}"`)
+	return markup.slice(markup.lastIndexOf('<', at), markup.indexOf('>', at) + 1)
 }
 
 describe('NotificationsView', () => {
-	test('renders every one of the ten labels', async () => {
-		seedLedger({ orders: 3, 'messages:abc': 2 })
+	test('renders one row per feed item, newest first, with its actions', async () => {
+		notificationFeedActions.upsert(sale, shipped, message)
 		const markup = await renderView('screen')
 
-		for (const label of ['Sales', 'Messages', 'Your Purchases', 'Products', 'Bids']) {
-			expect(markup).toContain(label)
-		}
-		expect(markup.split('>Auctions<').length - 1).toBe(5)
-		expect(markup).toContain('data-testid="notification-row-unseenOrders"')
-		expect(markup).toContain('data-testid="notification-row-unseenAuctionSettlementBegins"')
+		const order = ['msg-1', 'sale-1', 'ship-1'].map((id) => markup.indexOf(`data-testid="notification-item-${id}"`))
+		expect(order.every((at) => at >= 0)).toBe(true)
+		expect(order).toEqual([...order].sort((a, b) => a - b))
+
+		expect(markup).toContain('New order')
+		expect(markup).toContain('Is this still available?')
+		// The sale's primary step is a command button; its links resolve through the router.
+		expect(tagOf(markup, 'notification-action-confirm')).toStartWith('<button')
+		expect(markup).toContain('href="/dashboard/orders/ord-1"')
+		expect(markup).toContain(`href="/messages/${BUYER}"`)
+		// Tracking is external and isolated from the opener.
+		expect(markup).toContain('href="https://track.example/abc"')
+		expect(markup).toContain('rel="noopener noreferrer"')
 	})
 
-	test('enables a non-zero row\u2019s Clear and disables a zero row\u2019s', async () => {
-		seedLedger({ orders: 3, 'messages:abc': 2 })
+	test('marks rows unread against the read marks, and counts unread items per chip', async () => {
+		notificationFeedActions.upsert(sale, shipped, message)
+		markAt = NOW - 90 // sale and message are newer; the shipment is older
 		const markup = await renderView('screen')
 
-		expect(clearDisabled(markup, 'unseenOrders')).toBe(false)
-		expect(clearDisabled(markup, 'unseenMessages')).toBe(false)
-		// Purchases has no count, so it renders dimmed and its Clear is disabled.
-		expect(markup).toContain('data-empty="true"')
-		expect(clearDisabled(markup, 'unseenPurchases')).toBe(true)
+		expect(tagOf(markup, 'notification-item-sale-1')).toContain('data-unread="true"')
+		expect(tagOf(markup, 'notification-item-ship-1')).toContain('data-unread="false"')
+		expect(markup).toContain('data-testid="notification-filter-count-all"')
+		expect(markup).toContain('data-testid="notification-filter-count-orders"')
+		expect(markup).not.toContain('data-testid="notification-filter-count-shipping"')
 	})
 
-	test('shows the ledger total (unseenTotal), not a count of its own', async () => {
+	test('the screen header shows the ledger total, not a count of the feed’s own', async () => {
 		seedLedger({ orders: 3, 'messages:abc': 2, 'bid-updates': 1 })
+		notificationFeedActions.upsert(sale)
 		const markup = await renderView('screen')
 
 		expect(markup).toContain('data-testid="notifications-total"')
-		expect(markup.split('>6<').length - 1).toBeGreaterThanOrEqual(1)
+		expect(markup.slice(markup.indexOf('data-testid="notifications-total"'))).toStartWith('data-testid="notifications-total">6<')
 	})
 
-	test('mounts the same rows at panel depth, with the density the only difference', async () => {
-		seedLedger({ orders: 3 })
+	test('Mark read is disabled only when neither the feed nor the ledger has anything unseen', async () => {
+		seedLedger({})
+		markAt = NOW
+		notificationFeedActions.upsert(sale)
+		expect(tagOf(await renderView('screen'), 'notifications-mark-read')).toMatch(/\sdisabled(?:="")?(?=[\s>])/)
+
+		seedLedger({ orders: 1 })
+		expect(tagOf(await renderView('screen'), 'notifications-mark-read')).not.toMatch(/\sdisabled(?:="")?(?=[\s>])/)
+	})
+
+	test('the panel lists every item (it scrolls at cart size), with no header total', async () => {
+		const many = Array.from(
+			{ length: 9 },
+			(_, index): NotificationFeedItem => ({
+				type: 'message',
+				id: `m-${index}`,
+				createdAt: NOW - index,
+				senderPubkey: BUYER,
+				preview: `#${index}`,
+			}),
+		)
+		notificationFeedActions.upsert(...many)
 		const panel = await renderView('panel')
 
 		expect(panel).toContain('data-depth="panel"')
-		// The rows and counts are identical at both depths; only the screen shows the aggregate header.
-		expect(panel).toContain('data-testid="notification-row-unseenOrders"')
-		expect(panel).toContain('data-testid="notification-row-unseenAuctionSettlementBegins"')
-		expect(clearDisabled(panel, 'unseenOrders')).toBe(false)
+		expect(panel.split('data-testid="notification-item-').length - 1).toBe(9)
+		expect(panel).not.toContain('data-testid="notifications-hidden-count"')
 		expect(panel).not.toContain('data-testid="notifications-total"')
+	})
+
+	test('an empty feed renders the empty state', async () => {
+		const markup = await renderView('panel')
+		expect(markup).toContain('data-testid="notifications-empty"')
+		expect(markup).toContain('Nothing new')
 	})
 })

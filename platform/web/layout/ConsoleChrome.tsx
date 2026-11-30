@@ -22,6 +22,7 @@ import {
 	DASHBOARD_NAV,
 	isEditorWorkspaceRoute,
 	isFullBleedRoute,
+	isWidePanelRoute,
 	resolveBackTarget,
 	resolveNavTabs,
 	showsPageTitle,
@@ -189,7 +190,7 @@ export function ConsoleChrome({ experience, title }: ConsoleChromeProps) {
 					 */}
 					<div
 						className={`admin-panel w-full lg:flex-1 lg:max-w-[67rem] lg:border lg:border-black lg:rounded lg:bg-white flex flex-col lg:max-h-full lg:overflow-hidden ${
-							workspace ? 'lg:max-w-none' : ''
+							workspace || isWidePanelRoute(location.pathname) ? 'lg:max-w-none' : ''
 						}`}
 					>
 						{/* Desktop back button and title - fixed to top of container */}

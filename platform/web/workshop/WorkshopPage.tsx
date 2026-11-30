@@ -156,7 +156,7 @@ function Home({
 	const cats = ['All', ...new Set(ofKind.map((i) => i.category))]
 	const list = searchWorkshop(ofKind, query).filter((i) => cat === 'All' || i.category === cat)
 	const count = (k: WorkshopKind) => items.filter((i) => i.kind === k).length
-	const featured = findWorkshopItem('plebeian.clanker-audit')!
+	const featured = findWorkshopItem('plebeian.security-audit')!
 	const featuredAdded = added.has(featured.id)
 	const ex = EXPLAIN[kind]
 
@@ -660,9 +660,11 @@ function AddSheet({ item, site, onClose }: { item: WorkshopItem; site: WorkshopS
 						</div>
 					))}
 					<div className="note">
-						{item.id === 'plebeian.clanker-audit'
+						{item.id === 'plebeian.security-audit'
 							? 'Adding it checks your shop from the outside straight away: TLS, security headers, leaked files, trackers and your Nostr relays. The deeper weekly server check needs your server operator to install a timer once; the steps are on the Security page. The clanker threat group comes later and stays off until you join.'
-							: 'Its code ships with Plebeian. You can remove it any time.'}
+							: item.id === 'plebeian.tip-jar'
+								? 'Adding it opens a public /tip page. Set your dedicated tip wallet on the Tip Jar page first: a Nostr key whose Lightning address accepts zaps, kept apart from your shop and auction wallets.'
+								: 'Its code ships with Plebeian. You can remove it any time.'}
 					</div>
 					{!site.loading && !site.signedIn && <div className="err">Sign in as this shop's owner or an admin to add plugins.</div>}
 					{!site.loading && site.signedIn && !site.canManage && (

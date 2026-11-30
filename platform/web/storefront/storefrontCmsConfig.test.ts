@@ -5,7 +5,15 @@ describe('storefrontCmsConfigFor (ADR-0040)', () => {
 	// Groups are named after what the seller wants to do (ADR-0055), still
 	// leading with identity and products.
 	test('the drawer leads with identity and products', () => {
-		expect(Object.keys(storefrontCmsConfig.categories ?? {})).toEqual(['hello', 'products', 'story', 'browse', 'auctions', 'space'])
+		expect(Object.keys(storefrontCmsConfig.categories ?? {})).toEqual([
+			'hello',
+			'products',
+			'story',
+			'browse',
+			'auctions',
+			'space',
+			'screens',
+		])
 	})
 
 	// The drawer used to hide these two groups off the home page (ADR-0040) and

@@ -4,6 +4,7 @@
  * Used where an HTTP endpoint must know which Nostr key is asking (ADR-0060).
  */
 
+import { createHash } from 'node:crypto'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 
 export const NIP98_KIND = 27235
@@ -25,7 +26,20 @@ function samePath(signed: string, actual: string): boolean {
 	}
 }
 
-export function verifyNip98(request: Request, opts: { now?: number; verify?: (event: Event) => boolean } = {}): Nip98Result {
+export interface Nip98Options {
+	now?: number
+	verify?: (event: Event) => boolean
+	/**
+	 * The raw request body. When given, the event must carry a `payload` tag
+	 * equal to its SHA-256 hex, so a captured header cannot be replayed with a
+	 * different body inside the time window.
+	 */
+	body?: string
+}
+
+export const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+export function verifyNip98(request: Request, opts: Nip98Options = {}): Nip98Result {
 	const header = request.headers.get('authorization') ?? ''
 	const match = /^Nostr\s+(\S+)$/i.exec(header.trim())
 	if (!match) return { ok: false, reason: 'missing-auth' }
@@ -45,6 +59,9 @@ export function verifyNip98(request: Request, opts: { now?: number; verify?: (ev
 	if (!u || !samePath(u, request.url)) return { ok: false, reason: 'wrong-url' }
 	if ((tag(event, 'method') ?? '').toUpperCase() !== request.method.toUpperCase()) {
 		return { ok: false, reason: 'wrong-method' }
+	}
+	if (opts.body !== undefined && (tag(event, 'payload') ?? '').toLowerCase() !== sha256Hex(opts.body)) {
+		return { ok: false, reason: 'wrong-payload' }
 	}
 	if (!(opts.verify ?? verifyEvent)(event)) return { ok: false, reason: 'bad-signature' }
 	return { ok: true, pubkey: event.pubkey }

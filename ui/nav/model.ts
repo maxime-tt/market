@@ -51,7 +51,7 @@ export interface NavItem {
 	adminOnly?: boolean
 	/**
 	 * Shows the item only on a site that has added this Workshop plugin
-	 * (its id, e.g. `plebeian.clanker-audit`; ADR-0060).
+	 * (its id, e.g. `plebeian.security-audit`; ADR-0060).
 	 */
 	plugin?: string
 	/** Counters summed into the item's badge. */
@@ -247,24 +247,12 @@ export const SELLER_NAV: readonly NavSection[] = [
  */
 export const ADMIN_NAV: readonly NavSection[] = [
 	{
-		// Each page in Pages sets its own address and menu entry (ADR-0046), so
-		// the full Routes table keeps its route but leaves the sidebar.
+		// Every page, built in and custom, with its address and menu switch, is
+		// on Pages (ADR-0061); the old Routes table is gone.
 		title: 'SITE',
 		items: [
 			item(SITE_HOMEPAGE_PATH, '🏠', 'Site homepage', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
-			item('/admin/pages', '📄', 'Pages', {
-				adminOnly: true,
-				fullBleed: true,
-				hidesPageTitle: true,
-				alsoActiveOn: ['/admin/routes'],
-			}),
-			// Reached from the "All addresses" link at the foot of Pages (ADR-0046).
-			item('/admin/routes', '🧭', 'Routes', {
-				adminOnly: true,
-				fullBleed: true,
-				hidesPageTitle: true,
-				hiddenInSidebar: true,
-			}),
+			item('/admin/pages', '📄', 'Pages', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			// User-authored lists (D10: SITE, beside Pages). Lists are personal data, so this is the
 			// same manager an admin sees as a user, not a second curation concept.
 			item('/admin/lists', '📋', 'Lists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
@@ -300,7 +288,13 @@ export const ADMIN_NAV: readonly NavSection[] = [
 				adminOnly: true,
 				fullBleed: true,
 				hidesPageTitle: true,
-				plugin: 'plebeian.clanker-audit',
+				plugin: 'plebeian.security-audit',
+			}),
+			item('/admin/tip-jar', '⚡', 'Tip Jar', {
+				adminOnly: true,
+				fullBleed: true,
+				hidesPageTitle: true,
+				plugin: 'plebeian.tip-jar',
 			}),
 		],
 	},
@@ -547,6 +541,14 @@ export function resolveBackTarget(pathname: string, rules: readonly NavBackRule[
 export function isEditorWorkspaceRoute(pathname: string): boolean {
 	if (pathname === '/dashboard/catalog/storefront') return true
 	return /^\/admin\/pages\/[^/]+\/?$/.test(pathname)
+}
+
+/**
+ * Whether the content panel drops its reading width and fills the space beside
+ * the sidebar: the Pages site map draws the whole site and needs the room.
+ */
+export function isWidePanelRoute(pathname: string): boolean {
+	return /^\/admin\/pages\/?$/.test(pathname)
 }
 
 /** Whether the route's content renders edge-to-edge instead of inside the padded panel. */

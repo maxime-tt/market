@@ -7,6 +7,7 @@ import {
 	findNavItem,
 	isFullBleedRoute,
 	isEditorWorkspaceRoute,
+	isWidePanelRoute,
 	isNavItemActive,
 	navItemLabel,
 	resolveBackTarget,
@@ -71,7 +72,6 @@ const BROWSE_EXPECTED: ReadonlyArray<ExpectedRow> = [
 const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/pages/home', '🏠', 'Site homepage', true],
 	['/admin/pages', '📄', 'Pages', true],
-	['/admin/routes', '🧭', 'Routes', false],
 	['/admin/lists', '📋', 'Lists', true],
 	['/admin/app-miscelleneous', '⚙️', 'App Miscellaneous', true],
 	['/admin/team', '👥', 'Team', true],
@@ -80,6 +80,7 @@ const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/featured-items', '⭐', 'Featured Items', true],
 	['/admin/plugins', '🧩', 'Plugins', true],
 	['/admin/security', '🛡️', 'Security', true],
+	['/admin/tip-jar', '⚡', 'Tip Jar', true],
 ]
 
 const EXPECTED: ReadonlyArray<ExpectedRow> = [...SELLER_EXPECTED, ...ADMIN_EXPECTED]
@@ -339,7 +340,9 @@ describe('resolveNavView', () => {
 				.map((entry) => entry.path)
 		expect(paths()).toContain('/admin/plugins')
 		expect(paths()).not.toContain('/admin/security')
-		expect(paths(new Set(['plebeian.clanker-audit']))).toContain('/admin/security')
+		expect(paths(new Set(['plebeian.security-audit']))).toContain('/admin/security')
+		expect(paths()).not.toContain('/admin/tip-jar')
+		expect(paths(new Set(['plebeian.tip-jar']))).toContain('/admin/tip-jar')
 	})
 
 	test('shows every section while the admin check is still loading', () => {
@@ -506,5 +509,14 @@ describe('showsPageTitle', () => {
 		// The old title lists named /dashboard/products/receiving-payments, which is
 		// not a route or a nav item; the model derives the answer from real data.
 		expect(findNavItem(DASHBOARD_NAV, '/dashboard/products/receiving-payments')).toBeUndefined()
+	})
+})
+
+describe('isWidePanelRoute', () => {
+	test('only the Pages screen itself is wide', () => {
+		expect(isWidePanelRoute('/admin/pages')).toBe(true)
+		expect(isWidePanelRoute('/admin/pages/')).toBe(true)
+		expect(isWidePanelRoute('/admin/pages/home')).toBe(false)
+		expect(isWidePanelRoute('/admin/team')).toBe(false)
 	})
 })

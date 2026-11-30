@@ -1,0 +1,238 @@
+/* Standalone page frame for the Security Audit HTML report. The token block is a copy of styles/admin-theme.css (ADR-0022) so the file renders the same outside the app. No web fonts: the system font stack is used. */
+/* ---- admin-theme.css tokens (ADR-0022), copied so the report matches ---- */
+.admin-console {
+	--a-acc-light: #0b7d72;
+	--a-acc-dark: #2dd4bf;
+	--a-accfg-dark: #04201d;
+	--a-b1-light: #a7e8dc;
+	--a-b2-light: #b9d4ff;
+	--a-b3-light: #c8f0d0;
+	--a-b1-dark: #0d4d4a;
+	--a-b2-dark: #11305e;
+	--a-b3-dark: #0b4a33;
+}
+.admin-console[data-admin-color='ocean'] {
+	--a-acc-light: #2563eb;
+	--a-acc-dark: #60a5fa;
+	--a-accfg-dark: #06142e;
+	--a-b1-light: #bcd3ff;
+	--a-b2-light: #a5e4f5;
+	--a-b3-light: #d6ccff;
+	--a-b1-dark: #122a66;
+	--a-b2-dark: #0b4660;
+	--a-b3-dark: #2a1f66;
+}
+.admin-console[data-admin-color='emerald'] {
+	--a-acc-light: #15803d;
+	--a-acc-dark: #4ade80;
+	--a-accfg-dark: #052010;
+	--a-b1-light: #c3f0cf;
+	--a-b2-light: #e3f5b8;
+	--a-b3-light: #b5eadf;
+	--a-b1-dark: #0d4a26;
+	--a-b2-dark: #33470e;
+	--a-b3-dark: #0b4640;
+}
+.admin-console[data-admin-color='violet'] {
+	--a-acc-light: #7c3aed;
+	--a-acc-dark: #a78bfa;
+	--a-accfg-dark: #170a33;
+	--a-b1-light: #ddd0ff;
+	--a-b2-light: #f5c9ec;
+	--a-b3-light: #c7d6ff;
+	--a-b1-dark: #2f1a66;
+	--a-b2-dark: #5a1849;
+	--a-b3-dark: #1b2a66;
+}
+.admin-console[data-admin-color='sunset'] {
+	--a-acc-light: #c2410c;
+	--a-acc-dark: #fb923c;
+	--a-accfg-dark: #2a1004;
+	--a-b1-light: #ffd6b8;
+	--a-b2-light: #ffc9d6;
+	--a-b3-light: #fff0b3;
+	--a-b1-dark: #5a260b;
+	--a-b2-dark: #5a1630;
+	--a-b3-dark: #4d3a08;
+}
+.admin-console[data-admin-color='graphite'] {
+	--a-acc-light: #334155;
+	--a-acc-dark: #cbd5e1;
+	--a-accfg-dark: #0f172a;
+	--a-b1-light: #dfe5ec;
+	--a-b2-light: #e9e4dc;
+	--a-b3-light: #d6dde6;
+	--a-b1-dark: #1d2633;
+	--a-b2-dark: #2a2620;
+	--a-b3-dark: #1a222c;
+}
+.admin-console,
+.admin-console[data-admin-mode='light'] {
+	--admin-acc: var(--a-acc-light);
+	--admin-accfg: #fff;
+	--admin-b1: var(--a-b1-light);
+	--admin-b2: var(--a-b2-light);
+	--admin-b3: var(--a-b3-light);
+	--admin-bg: #eef3f6;
+	--admin-fg: #0f1d24;
+	--admin-fg2: #2b3d47;
+	--admin-mut: #5b6e78;
+	--admin-line: rgb(15 40 55/0.12);
+	--admin-line-strong: rgb(15 40 55/0.3);
+	--admin-glass: rgb(255 255 255/0.55);
+	--admin-glass-2: rgb(255 255 255/0.74);
+	--admin-glass-border: rgb(255 255 255/0.85);
+	--admin-hover: rgb(255 255 255/0.9);
+	--admin-solid: #fff;
+	--admin-shadow: 0 8px 30px rgb(20 60 80/0.08);
+	--admin-shadow-pop: 0 20px 50px rgb(20 40 60/0.18);
+	color-scheme: light;
+}
+.admin-console[data-admin-mode='dark'] {
+	--admin-acc: var(--a-acc-dark);
+	--admin-accfg: var(--a-accfg-dark);
+	--admin-b1: var(--a-b1-dark);
+	--admin-b2: var(--a-b2-dark);
+	--admin-b3: var(--a-b3-dark);
+	--admin-bg: #070b10;
+	--admin-fg: #e8f1f3;
+	--admin-fg2: #c3d0d5;
+	--admin-mut: #8fa1a8;
+	--admin-line: rgb(255 255 255/0.1);
+	--admin-line-strong: rgb(255 255 255/0.24);
+	--admin-glass: rgb(255 255 255/0.06);
+	--admin-glass-2: rgb(255 255 255/0.09);
+	--admin-glass-border: rgb(255 255 255/0.14);
+	--admin-hover: rgb(255 255 255/0.14);
+	--admin-solid: #10171d;
+	--admin-shadow: 0 10px 40px rgb(0 0 0/0.35);
+	--admin-shadow-pop: 0 20px 60px rgb(0 0 0/0.55);
+	color-scheme: dark;
+}
+.admin-console[data-admin-style='solid']:not([data-admin-mode='dark']) {
+	--admin-line: rgb(15 30 45/0.13);
+	--admin-glass: #fff;
+	--admin-glass-2: #fff;
+	--admin-glass-border: rgb(15 30 45/0.13);
+	--admin-shadow: 0 1px 2px rgb(15 30 45/0.06), 0 4px 14px rgb(15 30 45/0.05);
+	--admin-bg: color-mix(in srgb, var(--admin-acc) 5%, #f2f4f6);
+	--admin-hover: color-mix(in srgb, var(--admin-acc) 7%, #fff);
+}
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	margin: 0;
+}
+body {
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		sans-serif;
+	font-size: 14px;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
+.admin-console {
+	position: relative;
+	isolation: isolate;
+	min-height: 100vh;
+	color: var(--admin-fg);
+	background-color: var(--admin-bg);
+}
+.admin-console[data-admin-style='glass']::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background:
+		radial-gradient(640px 460px at 12% 22%, var(--admin-b1), transparent 70%),
+		radial-gradient(560px 420px at 88% 18%, var(--admin-b2), transparent 70%),
+		radial-gradient(700px 520px at 60% 100%, var(--admin-b3), transparent 70%);
+}
+.top {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	padding: 14px 24px;
+	border-bottom: 1px solid var(--admin-line);
+	background: color-mix(in srgb, var(--admin-bg) 70%, transparent);
+	backdrop-filter: blur(14px);
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	flex-wrap: wrap;
+}
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-weight: 700;
+	font-size: 18px;
+	color: var(--admin-acc);
+}
+.logo {
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	display: grid;
+	place-items: center;
+	background: var(--admin-acc);
+	color: var(--admin-accfg);
+	font-weight: 800;
+}
+.meta {
+	color: var(--admin-mut);
+	font-size: 13px;
+}
+.tools {
+	margin-left: auto;
+	display: flex;
+	gap: 8px;
+}
+.tools button {
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--admin-fg);
+	background: var(--admin-solid);
+	border: 1px solid var(--admin-line-strong);
+	border-radius: 10px;
+	padding: 6px 12px;
+	cursor: pointer;
+}
+.wrap {
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: 22px 24px 40px;
+}
+footer {
+	color: var(--admin-mut);
+	font-size: 12px;
+	text-align: center;
+	margin-top: 26px;
+}
+@media (max-width: 860px) {
+	.wrap {
+		padding: 14px;
+	}
+	.top {
+		padding: 12px 14px;
+	}
+}
+@media print {
+	.tools,
+	.top {
+		position: static;
+	}
+	.tools {
+		display: none;
+	}
+	.admin-console::before {
+		display: none;
+	}
+}

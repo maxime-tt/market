@@ -194,25 +194,23 @@ function avatarColour(pubkey: string): string {
 }
 
 /**
- * Each bid, ordered by the amount it published — biggest first.
+ * Each bid with the position it carried when it was made, ordered by value.
  *
- * A row shows the bid's **own** `amount` (the kind-1441 bid's number), never a
- * derived position. A leg a kind-1443 refund receipt names adds nothing to a
- * running total — that re-derivation is what made a refunded-only bidder end at
- * `0` — and the chain's admitted `position` is a **cumulative** figure belonging
- * to the bidder, not to one leg: it is the leaderboard's number, not this feed's.
+ * The chain's admission fact (`arena.bidadmit.v1`) carries `position` — the
+ * position the bid belongs to: the sum of its bidder's leading legs at
+ * admission, computed by the chain's own `applyBid`. That fact IS the number
+ * this row shows, so nothing is re-derived here: a re-bid after being outbid is
+ * a fresh position (283, never 271 + 283), a leader's self-raise accumulates,
+ * and a bid with no admission fact has no chain position, so it shows its bare
+ * `amount` and says `unconfirmed`.
  *
- * The chain's kind-1449 admission fact (`arena.bidadmit.v1`) is what *confirms*
- * a leg, so a leg it does not name is `unconfirmed` and says so rather than
- * presenting its amount as a settled standing; a leg a 1443 names is `refunded`
- * (and `refundHeight` is that receipt's anchored height, for the pill's title);
- * a leg the chain refused (kind 1450) is `refused`. `value` is that admission
- * fact's `position` (`null` when none was read), kept so the leader's top row
- * can point at the leg that set their standing. An unreadable `amount` still
- * yields `null` (`arenaBidRows` cannot invent a size).
+ * A refund is a **later** fact: it names one bid event, and it does not change
+ * the value that row carried. The row says `refunded`, and `refundsByBid` keeps
+ * the receipt on the one leg it names. An unreadable `amount` on an unadmitted
+ * bid still yields `null` (`arenaBidRows` cannot invent a size).
  *
- * Rows sort by `amount` descending (unreadable amounts last), then `createdAt`
- * descending.
+ * Rows sort by `value` descending (nulls last), then `createdAt` descending —
+ * the biggest position first, newest first among equals.
  */
 export interface ArenaLotBidRow {
 	eventId: string
@@ -220,34 +218,20 @@ export interface ArenaLotBidRow {
 	createdAt: number
 	amount: number | null
 	value: number | null
-	refundHeight: number | null
+	refunded: boolean
 	state: 'refunded' | 'refused' | 'confirmed' | 'unconfirmed'
 }
 
 export function arenaBidRows(model: ArenaAuctionDetailModel): ArenaLotBidRow[] {
-	// A refund receipt names one bid event (`bidId`), so it voids that leg only —
-	// never every leg of the bidder. Keep the earliest anchored height per bid.
-	const refundHeightByBid = new Map<string, number>()
-	for (const receipt of model.receipts) {
-		if (receipt.outcome !== 'refund') continue
-		const prior = refundHeightByBid.get(receipt.bidId)
-		if (prior === undefined || receipt.height < prior) refundHeightByBid.set(receipt.bidId, receipt.height)
-	}
 	const rows = [...model.bids].map((b): ArenaLotBidRow => {
 		const amount = typeof b.amount === 'number' && Number.isFinite(b.amount) ? b.amount : null
-		const refundHeight = refundHeightByBid.get(b.eventId) ?? null
 		const admission = model.admissions[b.eventId]
-		const state =
-			refundHeight !== null
-				? 'refunded'
-				: model.bidRefusals[b.eventId]
-					? 'refused'
-					: admission !== undefined
-						? 'confirmed'
-						: 'unconfirmed'
-		return { eventId: b.eventId, bidder: b.bidder, createdAt: b.createdAt, amount, value: admission?.position ?? null, refundHeight, state }
+		const value = admission !== undefined ? admission.position : amount
+		const refunded = model.refundsByBid[b.eventId] !== undefined
+		const state = refunded ? 'refunded' : model.bidRefusals[b.eventId] ? 'refused' : admission !== undefined ? 'confirmed' : 'unconfirmed'
+		return { eventId: b.eventId, bidder: b.bidder, createdAt: b.createdAt, amount, value, refunded, state }
 	})
-	return rows.sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1) || b.createdAt - a.createdAt)
+	return rows.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || b.createdAt - a.createdAt)
 }
 
 function sats(n: number): string {
@@ -529,22 +513,10 @@ export function ArenaLotView({
 	const priceValue = hasBids ? model.topBidTotal : model.startingBid
 
 	const rows = arenaBidRows(model)
-	// The top row is the **highest live position**, never a refunded or refused
-	// leg: the read names the leader from the bidder's live legs, and the row is
-	// the live leg carrying the greatest admitted position (the greatest amount
-	// when no admission fact was read). A refunded-only bidder is not the leader,
-	// and a refunded leg is never the row highlighted. While the top is unknown
-	// (`leader === null`) no row is marked, so nothing claims a standing the read
-	// cannot support.
-	const topRowId =
-		leader === null
-			? null
-			: (rows
-					.filter((r) => r.state !== 'refunded' && r.state !== 'refused')
-					.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || (b.amount ?? -1) - (a.amount ?? -1))[0]?.eventId ?? null)
+	const topRowId = leader === null ? null : (rows.find((r) => r.bidder === leader.bidder)?.eventId ?? null)
 	// Only a read that has ENDED can say a bid has no admission fact. While it is
 	// still loading, every row would flash `unconfirmed` for a bid the chain may
-	// already have admitted — the false absence the submission panel avoids too.
+	// already have admitted — the same false claim S1 removes from the panel.
 	const admissionFactsSettled = status === 'settled' || status === 'incomplete'
 	const viewer = bidProp?.viewer ?? null
 	const viewerPos = viewer === null ? null : (positions.find((p) => p.bidder === viewer) ?? null)
@@ -876,8 +848,8 @@ export function ArenaLotView({
 										<span className="arn-bid__name">
 											{name(r.bidder)}
 											{r.bidder === viewer && <em className="arn-pill arn-pill--you">you</em>}
-											{r.state === 'refunded' && (
-												<em className="arn-pill" title={refundReceiptLabel(r.refundHeight!)}>
+											{r.refunded && (
+												<em className="arn-pill" title={refundReceiptLabel(model.refundsByBid[r.eventId]!)}>
 													refunded
 												</em>
 											)}
@@ -892,7 +864,7 @@ export function ArenaLotView({
 												</em>
 											)}
 										</span>
-										<span className="arn-bid__amt">{r.amount === null ? 'unreadable' : sats(r.amount)}</span>
+										<span className="arn-bid__amt">{r.value === null ? 'unreadable' : sats(r.value)}</span>
 										<time>{arenaAgo(r.createdAt, now)}</time>
 									</li>
 								))}
