@@ -87,7 +87,7 @@ describe('ProductCard', () => {
 
 	test("renders the listing's own image when it carries one, art otherwise", () => {
 		const withImage = renderToStaticMarkup(createElement(ProductCard, makeCard({ id: 'c9', image: 'https://example.test/mug.png' })))
-		expect(withImage).toContain('src="https://example.test/mug.png"')
+		expect(withImage).toContain('src="/api/img?w=480&amp;u=https%3A%2F%2Fexample.test%2Fmug.png"')
 		expect(withImage).toContain('mz-img')
 
 		const withoutImage = renderToStaticMarkup(createElement(ProductCard, makeCard({ id: 'c10' })))

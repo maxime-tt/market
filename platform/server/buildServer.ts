@@ -3,6 +3,7 @@ import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { buildAuctionSearchRoutes } from './http/auctionSearch'
 import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
+import { buildImageProxyRoutes } from './http/imageProxy'
 import { buildSecurityAuditRoutes } from './http/securityAudit'
 import { buildTipJarRoutes } from './http/tipJar'
 import { nip05Routes } from './http/nip05'
@@ -350,6 +351,8 @@ export function buildServer({
 	// static assets, the ingest endpoint and routed pages now.
 	const routes: BunRoutes = {
 		...configRoutes,
+		// ADR-0067: same-origin, resized listing image thumbnails.
+		...buildImageProxyRoutes(),
 		// ADR-0060: admin-only Security Audit report, signed with NIP-98.
 		...buildSecurityAuditRoutes(),
 		// ADR-0062: Tip Jar onchain addresses; 404 until the plugin is added.

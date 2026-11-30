@@ -1,3 +1,4 @@
+import { thumbnailSrc } from '@ui/utils/thumbnail'
 import './catalogue-theme.css'
 import type { ReactNode } from 'react'
 import { catalogueCssVars, type CatalogueMode } from './catalogue-preset'
@@ -125,7 +126,11 @@ export function CatalogueLotCard({ card, status, now, href, actions, phaseLabelF
 			href={href}
 		>
 			<div className="cat__shot">
-				{card.imageUrl ? <img src={card.imageUrl} alt="" loading="lazy" /> : <span className="cat__shot-empty">No image published</span>}
+				{card.imageUrl ? (
+					<img src={thumbnailSrc(card.imageUrl, 640)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+				) : (
+					<span className="cat__shot-empty">No image published</span>
+				)}
 				{card.phase === 'open' && card.endsAt !== null && (
 					<span className="cat__live">
 						<i />

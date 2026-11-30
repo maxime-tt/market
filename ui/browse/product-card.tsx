@@ -1,3 +1,4 @@
+import { thumbnailSrc } from '@ui/utils/thumbnail'
 /**
  * browse/product-card.tsx — the ONE product card.
  *
@@ -19,15 +20,7 @@
  * long-press opening the menu.
  */
 
-import {
-	useState,
-	type FC,
-	type MouseEvent,
-	type MouseEventHandler,
-	type PointerEventHandler,
-	type ReactNode,
-	type Ref,
-} from 'react'
+import { useState, type FC, type MouseEvent, type MouseEventHandler, type PointerEventHandler, type ReactNode, type Ref } from 'react'
 import { cn } from '../utils/cn'
 import { UiLink } from '../provider/UiProvider'
 import { ProductArt, type MaterialClass, type ProductSymbolId } from './art'
@@ -246,9 +239,11 @@ export const ListingImage: FC<ListingImageProps> = ({ image, material, symbolId,
 		return (
 			<img
 				{...rest}
-				src={image}
+				src={thumbnailSrc(image, ratio === '16/9' ? 960 : 480)}
 				alt={alt}
 				loading="lazy"
+				decoding="async"
+				referrerPolicy="no-referrer"
 				onError={() => setFailed(true)}
 				className={cn(
 					ratio === '3/2' ? 'aspect-[3/2]' : ratio === '16/9' ? 'aspect-[16/9]' : ratio === '1/1' ? 'aspect-square' : undefined,

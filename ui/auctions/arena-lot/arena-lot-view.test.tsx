@@ -536,7 +536,7 @@ describe('arena lot gallery', () => {
 
 	test('one photo shows the stage and no thumbnails', () => {
 		const html = render({ model: { ...model, imageUrl: photo(1).url, media: [photo(1)] } })
-		expect(html).toContain('src="https://img.example/1.jpg"')
+		expect(html).toContain('src="/api/img?w=1280&amp;u=https%3A%2F%2Fimg.example%2F1.jpg"')
 		expect(html).not.toContain('data-testid="arena-lot-thumbs"')
 	})
 
@@ -554,7 +554,7 @@ describe('arena lot gallery', () => {
 	test('a host that sends no media list still shows imageUrl', () => {
 		const { media: _drop, ...rest } = { ...model, imageUrl: photo(9).url }
 		const html = render({ model: rest as typeof model })
-		expect(html).toContain('src="https://img.example/9.jpg"')
+		expect(html).toContain('src="/api/img?w=1280&amp;u=https%3A%2F%2Fimg.example%2F9.jpg"')
 	})
 })
 

@@ -95,7 +95,7 @@ describe('ProductStrip — the listing’s own shot', () => {
 	test('renders the listing image when it carries one', () => {
 		const item: StripItem = { ...STRIP_ITEM, image: 'https://cdn.example/bowl.jpg' }
 		const markup = renderToStaticMarkup(createElement(ProductStrip, { items: [item] }))
-		expect(markup).toContain('src="https://cdn.example/bowl.jpg"')
+		expect(markup).toContain('src="/api/img?w=480&amp;u=https%3A%2F%2Fcdn.example%2Fbowl.jpg"')
 		expect(markup).toContain('alt="Handcrafted Ceramic Ball"')
 	})
 
