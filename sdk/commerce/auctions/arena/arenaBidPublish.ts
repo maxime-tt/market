@@ -110,7 +110,14 @@ import type { Event, NostrIo } from '@sdk/core/nostr-io'
 import { ARENA_AUCTION_BID_KIND } from '@sdk/commerce/auctions/constants'
 import { arenaAuctionCoordinate } from './arenaCreate'
 import { verifyArenaBidFunding, type ArenaBidFunding, type ArenaBidFundingTerms } from './arenaBidFunding'
-import { arenaBidBlock, checkArenaBid, bidBlockedCopy, type ArenaBidCheck, type ArenaBidBlockedReason, type ArenaBidderState } from './bidRules'
+import {
+	arenaBidBlock,
+	checkArenaBid,
+	bidBlockedCopy,
+	type ArenaBidCheck,
+	type ArenaBidBlockedReason,
+	type ArenaBidderState,
+} from './bidRules'
 import type { ArenaBidSubmissionState } from './submission'
 import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from './view'
 
@@ -467,13 +474,15 @@ export const ARENA_CHAIN_STALLED_AFTER_SEC = 900
 
 /**
  * How often, in **milliseconds**, the bid panel asks its host to reopen the lot
- * read while a published bid is not settled. Measured on the arena nodes
- * 2026-11-19: they commit every 10 s (`-commit-max-interval=10s`), and one lot
- * read can take up to its 8 s deadline (`createWebRelayReadContext`, default
- * `deadlineMs: 8000`) — so one reopen per 15 s keeps every decision within about
- * 25 s of the chain's own, without holding a read open continuously.
+ * read while a published bid is not settled. The lot page's read is live, so
+ * the chain's admission fact normally lands on its own within a few seconds;
+ * this reopen is the fallback for a live read that missed it. Measured on the
+ * arena nodes 2026-11-30: they commit about every second (kind-1447 spacing
+ * 0-2 s), so a 5 s reopen keeps a missed admission within about 5 s of the
+ * chain's own decision (ADR-0063). It was 15 s when the nodes committed every
+ * 10 s.
  */
-export const ARENA_BID_SETTLE_POLL_MS = 15_000
+export const ARENA_BID_SETTLE_POLL_MS = 5_000
 
 /**
  * The state a published bid moves to, from the read the host has just consumed.
@@ -595,7 +604,13 @@ export function nextPublishedBidState(input: {
 		// keyed on the model (`AuctionBidHost.tsx`) re-runs whenever the model's
 		// identity moves, and a new state object schedules the next render.
 		if (previous.phase === 'seen') return previous
-		return { phase: 'seen', amount: previous.amount, eventId: previous.eventId, acceptedBy: previous.acceptedBy, totalRelays: previous.totalRelays }
+		return {
+			phase: 'seen',
+			amount: previous.amount,
+			eventId: previous.eventId,
+			acceptedBy: previous.acceptedBy,
+			totalRelays: previous.totalRelays,
+		}
 	}
 
 	// 2. The app has read nothing it may diagnose from. Say nothing new.

@@ -6,7 +6,11 @@
  * ------------------------------------------------------------------------- */
 
 /* ---- Hero headline ------------------------------------------------------ */
-.zn-hero {
+.zn-hero,
+/* The hero is also an `.mz-wrap`, whose `padding: 0 32px` (magazine.css, >=640px)
+ * zeroes this top gap whenever magazine.css loads after this file. The compound
+ * selector keeps the gap whatever order the two stylesheets load in. */
+.mz-wrap.zn-hero {
 	padding-top: 30px;
 }
 .zn-hl {

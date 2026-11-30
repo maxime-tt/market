@@ -299,7 +299,9 @@ describe('ArenaAuctionLotHost — a found lot', () => {
 	test('a read bid and its derived position are shown, never as the outcome', () => {
 		const markup = render(readState([createEvent(), bidEvent({ amount: 100 })], 'settled'))
 		expect(markup).toContain('Leaderboard')
-		expect(markup).toContain('holds the top position')
+		// No admission fact names the bid, so it is pending, never the top (ADR-0063).
+		expect(markup).not.toContain('holds the top position')
+		expect(markup).toContain('>pending<')
 		expect(markup).toContain('>100<')
 	})
 })

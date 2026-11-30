@@ -189,8 +189,8 @@ describe('arena lot helpers', () => {
 		const pending = { ...model, bids: [ghost], admissions: {}, bidCount: 1 }
 		// A loading read has no evidence yet: claiming `unconfirmed` would be the
 		// false absence S1 removes.
-		expect(render({ model: pending, status: 'loading' })).not.toContain('unconfirmed')
-		expect(render({ model: pending, status: 'settled' })).toContain('unconfirmed')
+		expect(render({ model: pending, status: 'loading' })).not.toContain('>pending<')
+		expect(render({ model: pending, status: 'settled' })).toContain('>pending<')
 	})
 
 	test('a bidder with a refunded leg and a later live bid gets the pill on the refunded row only', () => {
@@ -257,9 +257,82 @@ describe('arena lot helpers', () => {
 	})
 })
 
+/** The base model with alice's two live legs admitted by the chain. */
+const admitted = {
+	...model,
+	admissions: {
+		b1: admission(model.bids[0] as { eventId: string; bidder: string; amount: number }, 1_000),
+		b3: admission(model.bids[2] as { eventId: string; bidder: string; amount: number }, 1_500),
+	},
+}
+
+describe('ArenaLotView — only chain-admitted bids hold the top (ADR-0063)', () => {
+	test('an unadmitted bid is pending: no crown, no price, the bidder is told it waits', () => {
+		const ghost = bidRow('g1', bob, 1_350, 2_000)
+		const html = render({
+			model: {
+				...admitted,
+				bids: [...admitted.bids, ghost],
+				positions: [
+					{ bidder: bob, total: 2_000 },
+					{ bidder: alice, total: 1_500 },
+				],
+				bidCount: 4,
+			},
+		})
+		expect(html).toContain('Current bid')
+		expect(html).toContain('1,500')
+		expect(html).not.toContain('You hold the top position.')
+		expect(html).toContain('Your bid of 2,000 sats is waiting for the chain to confirm it.')
+		expect(html).toContain('2,000 pending')
+	})
+
+	test('only pending bids: the starting bid stands and nobody holds the top', () => {
+		const ghost = bidRow('g1', bob, 1_350, 1_200)
+		const html = render({ model: { ...model, bids: [ghost], positions: [{ bidder: bob, total: 1_200 }], refundsByBid: {}, bidCount: 1 } })
+		expect(html).toContain('Starting bid')
+		expect(html).toContain('Bids are waiting for the chain to confirm them')
+		expect(html).not.toContain('holds the top position')
+	})
+
+	test('an ended lot the viewer won says so', () => {
+		const html = render({
+			now: 2_000,
+			model: { ...admitted, phase: 'ended', verdict: 'winner' },
+			bid: bid({
+				viewer: alice,
+				blockedReason: 'ended',
+				check: { allowed: false, reason: 'ended', amount: null, minimum: 1_600, ownPosition: 1_500 },
+			}),
+		})
+		expect(html).toContain('You won this lot.')
+		expect(html).toContain('won this lot')
+	})
+
+	test('an ended lot whose only bid was never admitted does not crown it', () => {
+		const ghost = bidRow('g1', bob, 1_350, 1_307)
+		const html = render({
+			now: 2_000,
+			model: {
+				...model,
+				phase: 'ended',
+				verdict: 'reserve_not_met',
+				bids: [ghost],
+				positions: [{ bidder: bob, total: 1_307 }],
+				refundsByBid: {},
+				bidCount: 1,
+			},
+			bid: bid({ blockedReason: 'ended', check: { allowed: false, reason: 'ended', amount: null, minimum: 1_000, ownPosition: 0 } }),
+		})
+		expect(html).not.toContain('♛')
+		expect(html).toContain('No bid was confirmed by the chain')
+		expect(html).toContain('The chain did not confirm your bid before the lot closed.')
+	})
+})
+
 describe('ArenaLotView', () => {
 	test('renders the arena price, ring and ladder from the read', () => {
-		const html = render()
+		const html = render({ model: admitted })
 		expect(html).toContain('A vintage chronograph')
 		expect(html).toContain('1,500')
 		expect(html).toContain('Current bid')
@@ -272,7 +345,7 @@ describe('ArenaLotView', () => {
 	test('an ended lot hides the controls and says why', () => {
 		const html = render({
 			now: 2_000,
-			model: { ...model, phase: 'ended' },
+			model: { ...admitted, phase: 'ended' },
 			bid: bid({ blockedReason: 'ended', check: { allowed: false, reason: 'ended', amount: null, minimum: 1_600, ownPosition: 1_100 } }),
 		})
 		expect(html).toContain('ENDED')
@@ -291,6 +364,18 @@ describe('ArenaLotView', () => {
 		})
 		expect(html).toContain('arena-lot-ladder')
 		expect(html).toContain('Sign in to bid')
+	})
+
+	test('with a sign-in handler, "Sign in to bid" is a live button, not a disabled one', () => {
+		const signedOut = {
+			viewer: null,
+			blockedReason: 'no-wallet' as const,
+			check: { allowed: false, reason: 'no-wallet' as const, amount: null, minimum: 1_600, ownPosition: null },
+		}
+		const inert = render({ bid: bid(signedOut) })
+		const live = render({ bid: bid({ ...signedOut, onSignIn: () => {} }) })
+		expect(inert).toMatch(/type="submit" disabled=""[^>]*data-testid="arena-lot-place"/)
+		expect(live).toMatch(/<button class="arn-btn" type="button" data-testid="arena-lot-place">Sign in to bid/)
 	})
 
 	test('every ladder step shows the position it reaches and the delta that position publishes', () => {

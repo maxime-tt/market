@@ -71,6 +71,8 @@ export interface ArenaLotBidProps {
 	onSubmit: () => void
 	/** Publish this exact **position** at once (the swipe), through the same check and path. */
 	onSubmitAmount: (raw: string) => void
+	/** Open sign-in. When present, a signed-out viewer's bid button opens it instead of sitting disabled (ADR-0063). */
+	onSignIn?: () => void
 	/**
 	 * The host-owned Lightning top-up dialog (the existing deposit host), or
 	 * `null`. It portals itself; rendering it here keeps the platform seam out
@@ -233,6 +235,61 @@ export function arenaBidRows(model: ArenaAuctionDetailModel): ArenaLotBidRow[] {
 		return { eventId: b.eventId, bidder: b.bidder, createdAt: b.createdAt, amount, value, refunded, state }
 	})
 	return rows.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || b.createdAt - a.createdAt)
+}
+
+/** One bidder's place on the board: the chain-admitted total, plus what is still pending. */
+export interface ArenaLotRankedPosition {
+	bidder: string
+	/** Sats the chain has admitted for this bidder; `null` when the read cannot know. */
+	total: number | null
+	/** Sats in this bidder's published bids the chain has not admitted (nor refused, nor refunded). */
+	pending: number
+}
+
+/**
+ * The board, counting only chain-admitted legs (ADR-0063).
+ *
+ * While the read is still loading the admission facts may simply not have
+ * arrived, so the read's own derived positions are used unchanged
+ * (`confirmedOnly: false`) rather than flashing every bid as pending. Once the
+ * read has settled, a bidder's total is the sum of their admitted, unrefunded
+ * legs, and every other live leg is `pending` — shown, never ranked.
+ */
+export function arenaConfirmedRanking(
+	model: Pick<ArenaAuctionDetailModel, 'positions' | 'bids' | 'admissions' | 'refundsByBid' | 'bidRefusals'>,
+	admissionFactsSettled: boolean,
+): { positions: ArenaLotRankedPosition[]; confirmedOnly: boolean } {
+	const sortPositions = (list: ArenaLotRankedPosition[]) =>
+		list.sort((a, b) => {
+			if (a.total === null || b.total === null) {
+				if (a.total === b.total) return a.bidder.localeCompare(b.bidder)
+				return a.total === null ? 1 : -1
+			}
+			return b.total - a.total || b.pending - a.pending || a.bidder.localeCompare(b.bidder)
+		})
+	if (!admissionFactsSettled) {
+		return {
+			positions: sortPositions(model.positions.map((p) => ({ bidder: p.bidder, total: p.total, pending: 0 }))),
+			confirmedOnly: false,
+		}
+	}
+	const confirmed = new Map<string, number>()
+	const pending = new Map<string, number>()
+	for (const bid of model.bids) {
+		if (typeof bid.amount !== 'number' || !Number.isFinite(bid.amount)) continue
+		if (model.refundsByBid[bid.eventId] !== undefined || model.bidRefusals[bid.eventId] !== undefined) continue
+		const admission = model.admissions[bid.eventId]
+		if (admission !== undefined) confirmed.set(bid.bidder, (confirmed.get(bid.bidder) ?? 0) + admission.amount)
+		else pending.set(bid.bidder, (pending.get(bid.bidder) ?? 0) + bid.amount)
+	}
+	const positions = model.positions.map((p) => ({
+		bidder: p.bidder,
+		total: p.total === null ? null : (confirmed.get(p.bidder) ?? 0),
+		pending: pending.get(p.bidder) ?? 0,
+	}))
+	// A bidder whose every leg was refunded or refused holds nothing and waits
+	// for nothing, so they leave the board rather than show a 0.
+	return { positions: sortPositions(positions.filter((p) => p.total !== 0 || p.pending > 0)), confirmedOnly: true }
 }
 
 function sats(n: number): string {
@@ -492,35 +549,50 @@ export function ArenaLotView({
 					? 'Bids reset the clock'
 					: 'Until close'
 
-	// Known positions rank first, best first; a `null` total means the read could
-	// not determine that bidder's position (`arenaAuctionRead.ts`), so they are
-	// not ranked and are never shown as a `0`.
-	const positions = [...model.positions].sort((a, b) => {
-		if (a.total === null || b.total === null) {
-			if (a.total === b.total) return a.bidder.localeCompare(b.bidder)
-			return a.total === null ? 1 : -1
-		}
-		return b.total - a.total || a.bidder.localeCompare(b.bidder)
-	})
-	const positionsUnknown = model.positions.some((p) => p.total === null)
-	// The leader is named only when the top is known: `topBidTotal === null` with
-	// bids read means a bidder's position is unknown, and that bidder could be
-	// above `positions[0]`.
-	const leader = positionsUnknown ? null : (positions[0] ?? null)
-	const hasBids = model.bidCount > 0
-	const priceLabel = !hasBids ? 'Starting bid' : ended ? 'Top bid at close' : 'Current bid'
-	// With bids read and no known top, the line says "not known" rather than
-	// falling back to the starting bid, which would state there were no bids.
-	const priceValue = hasBids ? model.topBidTotal : model.startingBid
-
-	const rows = arenaBidRows(model)
-	const topRowId = leader === null ? null : (rows.find((r) => r.bidder === leader.bidder)?.eventId ?? null)
 	// Only a read that has ENDED can say a bid has no admission fact. While it is
 	// still loading, every row would flash `unconfirmed` for a bid the chain may
 	// already have admitted — the same false claim S1 removes from the panel.
 	const admissionFactsSettled = status === 'settled' || status === 'incomplete'
+	// The crown, the price and the leaderboard rank count only what the chain
+	// has admitted (ADR-0063). A published bid the chain has not admitted is
+	// **pending**: it is shown, beside its bidder, but it never holds the top
+	// position — a bid the chain refuses must not wear the crown first.
+	const ranking = arenaConfirmedRanking(model, admissionFactsSettled)
+	const positions = ranking.positions
+	const positionsUnknown = positions.some((p) => p.total === null)
+	// The leader is named only when the top is known: `topBidTotal === null` with
+	// bids read means a bidder's position is unknown, and that bidder could be
+	// above `positions[0]`.
+	const leader = positionsUnknown ? null : (positions.find((p) => p.total !== null && p.total > 0) ?? null)
+	const hasBids = model.bidCount > 0
+	const hasConfirmedTop = leader !== null || positionsUnknown
+	const priceLabel = !hasBids || !hasConfirmedTop ? 'Starting bid' : ended ? 'Top bid at close' : 'Current bid'
+	// With bids read and no known top, the line says "not known" rather than
+	// falling back to the starting bid, which would state there were no bids.
+	const priceValue = hasBids && hasConfirmedTop ? (ranking.confirmedOnly ? (leader?.total ?? null) : model.topBidTotal) : model.startingBid
+
+	const rows = arenaBidRows(model)
+	const topRowId = leader === null ? null : (rows.find((r) => r.bidder === leader.bidder && r.state === 'confirmed')?.eventId ?? null)
 	const viewer = bidProp?.viewer ?? null
 	const viewerPos = viewer === null ? null : (positions.find((p) => p.bidder === viewer) ?? null)
+	const viewerPending = viewerPos?.pending ?? 0
+	const won = ended && model.verdict === 'winner' && leader !== null
+	const viewerLine =
+		viewerPos === null
+			? null
+			: viewerPos.total === null
+				? `Your ${ARENA_POSITION_UNKNOWN_LABEL} — one of your legs could not be read as live.`
+				: viewerPending > 0 && !ended
+					? `Your bid of ${sats(viewerPending)} sats is waiting for the chain to confirm it.`
+					: viewerPending > 0 && ended && (viewerPos.total ?? 0) === 0
+						? 'The chain did not confirm your bid before the lot closed.'
+						: leader?.bidder === viewer
+							? won
+								? 'You won this lot.'
+								: ended
+									? 'You held the top position.'
+									: 'You hold the top position.'
+							: `Your position: ${sats(viewerPos.total)} sats.`
 
 	// The step the ladder suggests is the chain's own required raise when the
 	// params have been read and a top is known; otherwise `null` (the ladder's
@@ -540,6 +612,7 @@ export function ArenaLotView({
 	const judge = bid !== null && bid.dirty && terminal
 	const controlsDisabled = bid === null || hardBlocked || bid.pending || !terminal
 	const submitDisabled = controlsDisabled || bid.check === null || !bid.check.allowed
+	const signInToBid = bid !== null && bid.blockedReason === 'no-wallet' && bid.onSignIn !== undefined ? bid.onSignIn : null
 	const invalidCopy =
 		bid !== null && judge && bid.check !== null && !bid.check.allowed && !hardBlocked ? bidBlockedCopy(bid.check.reason, bid.check) : null
 	const line = bid === null ? null : submissionLine(bid.submission)
@@ -674,21 +747,25 @@ export function ArenaLotView({
 											♛
 										</span>
 										<b>{name(leader.bidder)}</b>
-										<span className="arn-muted">{ended ? 'held the top position' : 'holds the top position'}</span>
+										<span className="arn-muted">{won ? 'won this lot' : ended ? 'held the top position' : 'holds the top position'}</span>
 									</>
 								) : (
 									<span className="arn-muted">
-										{ended ? 'No bids were read' : positionsUnknown ? 'The top position is not known' : 'No bids yet. Open the arena.'}
+										{ended
+											? hasBids
+												? 'No bid was confirmed by the chain'
+												: 'No bids were read'
+											: positionsUnknown
+												? 'The top position is not known'
+												: hasBids
+													? 'Bids are waiting for the chain to confirm them'
+													: 'No bids yet. Open the arena.'}
 									</span>
 								)}
 							</div>
-							{viewerPos !== null && (
-								<div className="arn-muted" style={{ marginTop: 4 }}>
-									{viewerPos.total === null
-										? `Your ${ARENA_POSITION_UNKNOWN_LABEL} — one of your legs could not be read as live.`
-										: leader?.bidder === viewer
-											? 'You hold the top position.'
-											: `Your position: ${sats(viewerPos.total)} sats.`}
+							{viewerLine !== null && (
+								<div className="arn-muted" style={{ marginTop: 4 }} data-testid="arena-lot-viewer-line">
+									{viewerLine}
 								</div>
 							)}
 						</div>
@@ -748,9 +825,15 @@ export function ArenaLotView({
 										/>
 										<span>sats</span>
 									</label>
-									<button className="arn-btn" type="submit" disabled={submitDisabled} data-testid="arena-lot-place">
-										{bidButtonLabel(bid.blockedReason, bid.check, bid.pending)}
-									</button>
+									{signInToBid !== null ? (
+										<button className="arn-btn" type="button" onClick={signInToBid} data-testid="arena-lot-place">
+											{bidButtonLabel(bid.blockedReason, bid.check, bid.pending)}
+										</button>
+									) : (
+										<button className="arn-btn" type="submit" disabled={submitDisabled} data-testid="arena-lot-place">
+											{bidButtonLabel(bid.blockedReason, bid.check, bid.pending)}
+										</button>
+									)}
 								</form>
 
 								{judge && (
@@ -856,7 +939,7 @@ export function ArenaLotView({
 											)}
 											{admissionFactsSettled && r.state === 'unconfirmed' && (
 												<em className="arn-pill" title="No chain admission fact (arena.bidadmit.v1) names this bid yet.">
-													unconfirmed
+													{ended ? 'not confirmed' : 'pending'}
 												</em>
 											)}
 											{r.state === 'refused' && (
@@ -942,20 +1025,30 @@ export function ArenaLotView({
 					</div>
 					<ol>
 						{positions.length === 0 && <li className="arn-empty">Nobody has a position yet.</li>}
-						{positions.map((p, i) => (
-							<li key={p.bidder} className={p.total !== null && i === 0 ? 'arn-lb is-first' : 'arn-lb'}>
-								<span className="arn-lb__rank">{p.total === null ? '–' : i + 1}</span>
-								{avatar(p.bidder)}
-								<span className="arn-bid__name">
-									{name(p.bidder)}
-									{p.bidder === viewer && <em className="arn-pill arn-pill--you">you</em>}
-								</span>
-								<span className="arn-lb__bar">
-									<i style={{ width: `${p.total !== null && maxPos > 0 ? Math.max(4, (p.total / maxPos) * 100) : 0}%` }} />
-								</span>
-								<span className="arn-lb__amt">{p.total === null ? ARENA_POSITION_UNKNOWN_LABEL : sats(p.total)}</span>
-							</li>
-						))}
+						{positions.map((p, i) => {
+							const ranked = p.total !== null && p.total > 0
+							return (
+								<li key={p.bidder} className={ranked && p.bidder === leader?.bidder ? 'arn-lb is-first' : 'arn-lb'}>
+									<span className="arn-lb__rank">{ranked ? i + 1 : '–'}</span>
+									{avatar(p.bidder)}
+									<span className="arn-bid__name">
+										{name(p.bidder)}
+										{p.bidder === viewer && <em className="arn-pill arn-pill--you">you</em>}
+										{p.pending > 0 && (
+											<em className="arn-pill" title="Published, but the chain has not confirmed it yet.">
+												{ended ? 'not confirmed' : 'pending'}
+											</em>
+										)}
+									</span>
+									<span className="arn-lb__bar">
+										<i style={{ width: `${ranked && maxPos > 0 ? Math.max(4, ((p.total ?? 0) / maxPos) * 100) : 0}%` }} />
+									</span>
+									<span className="arn-lb__amt">
+										{p.total === null ? ARENA_POSITION_UNKNOWN_LABEL : ranked ? sats(p.total) : `${sats(p.pending)} pending`}
+									</span>
+								</li>
+							)
+						})}
 					</ol>
 					<div className="arn-stats">
 						<div>
@@ -1022,6 +1115,10 @@ export function ArenaLotView({
 						>
 							Bid {sats(next.target)}
 						</a>
+					) : signInToBid !== null ? (
+						<button className="arn-btn" type="button" onClick={signInToBid}>
+							{bidButtonLabel(bid?.blockedReason ?? null, bid?.check ?? null, false)}
+						</button>
 					) : (
 						<button className="arn-btn" type="button" disabled>
 							{bid === null
