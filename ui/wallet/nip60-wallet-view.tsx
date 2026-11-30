@@ -62,6 +62,12 @@ export interface Nip60WalletViewProps {
 	status: 'idle' | 'initializing' | 'ready' | 'error'
 	error: string | null
 	totalBalance: number
+	/**
+	 * Sats on their way back from auction escrow: refunds the committee has
+	 * signed that the wallet has not swapped in yet (ADR-0066). Shown under the
+	 * balance, never added to it. Omitted or 0 shows nothing.
+	 */
+	returningSats?: number
 	balances: Record<string, number>
 	mints: readonly string[]
 	activePendingTokens: readonly PendingToken[]
@@ -117,6 +123,7 @@ export function Nip60WalletView({
 	status,
 	error,
 	totalBalance,
+	returningSats = 0,
 	balances,
 	mints,
 	activePendingTokens,
@@ -186,6 +193,11 @@ export function Nip60WalletView({
 						</span>
 						<span className="text-text-mid text-base">sats</span>
 					</p>
+					{returningSats > 0 && (
+						<p className="mt-2 text-text-high text-sm" data-testid="wallet-returning">
+							+{returningSats.toLocaleString()} sats returning from auction escrow
+						</p>
+					)}
 					<p className="mt-2 text-text-mid text-xs">
 						Cashu ecash · {mints.length} {mints.length === 1 ? 'mint' : 'mints'}
 					</p>
