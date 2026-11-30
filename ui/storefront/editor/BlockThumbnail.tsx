@@ -30,6 +30,12 @@ const SKETCHES: Record<string, ReactNode> = {
 			{box(4, 24, 88, 28, 'board')}
 		</>
 	),
+	CommunityFeed: (
+		<>
+			{box(4, 4, 88, 16, 'hero', true)}
+			{repeat(6, (i) => box(4 + (i % 3) * 30, 24 + Math.floor(i / 3) * 15, 28, 13, `c${i}`))}
+		</>
+	),
 	ProductBrowser: (
 		<>
 			{repeat(4, (i) => box(4 + i * 22, 4, 20, 10, `t${i}`, i === 0))}

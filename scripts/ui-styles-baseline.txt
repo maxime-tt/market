@@ -26,7 +26,7 @@ platform/web/routes/_dashboard-layout/dashboard/catalog/shipping-options.tsx|raw
 platform/web/routes/_dashboard-layout/dashboard/orders/$orderId.tsx|raw-palette|2
 platform/web/routes/_dashboard-layout/dashboard/other/about.tsx|raw-palette|2
 platform/web/routes/collection.$collectionId.tsx|raw-palette|2
-platform/web/routes/community.index.tsx|raw-palette|8
+platform/web/community/CommunityScreen.tsx|raw-palette|8
 platform/web/routes/posts.$postId.tsx|raw-palette|1
 platform/web/routes/setup.tsx|raw-palette|6
 ui/auth/nostr-connect-qr-view.tsx|parked-scheme-white|1
