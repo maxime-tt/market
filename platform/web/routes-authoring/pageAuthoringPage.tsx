@@ -13,6 +13,7 @@ import {
 	SettingsPageHeader,
 } from '@ui/settings/operator-settings-views'
 import { useAmIAdmin } from '@platform/web/app-settings/appSettingsQuery'
+import { hasBuiltInLayout } from '@sdk/config/storefront/builtInPageLayouts'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
 import { StorefrontBuilder } from '@platform/web/storefront/LazyStorefrontBuilder'
@@ -418,6 +419,15 @@ export function PageEditorPage({ d, from }: { d: string; from?: string }) {
 				>
 					Starting from {fromTeammate === config?.appPublicKey ? 'the app key' : 'a teammate'}&rsquo;s page. Publishing saves your own copy;
 					theirs is not changed. Use &ldquo;Use my copy&rdquo; on Pages to show yours at /{d}.
+				</p>
+			)}
+			{!fromTeammate && hasBuiltInLayout(d) && (
+				<p
+					className="border-border-default border-b bg-info-muted px-4 py-2 text-info-muted-foreground text-sm"
+					data-testid="built-in-layout-notice"
+				>
+					This is your own version of the built-in /{d} page, starting from how it looks now. Visitors keep seeing the built-in page until
+					you publish and choose &ldquo;Use my version&rdquo; on Pages.
 				</p>
 			)}
 			<StorefrontBuilder pubkey={currentUserPubkey} dTag={d} seedFrom={fromTeammate} />

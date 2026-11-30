@@ -1,4 +1,5 @@
 import { ProductCardHost } from '@platform/web/products/ProductCardHost'
+import { FaqPageHost } from '@platform/web/faq/FaqPageHost'
 import { nip05ValidationQueryOptions, getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
 import { listByCoordinateQueryOptions } from '@platform/web/lists/listQuery'
 import { productsByPubkeyQueryOptions } from '@platform/web/products/productQuery'
@@ -321,6 +322,8 @@ export const storefrontBlockSlots: StorefrontDataSlots = {
 	CategorySection: (props) => <CategorySectionSlot {...props} />,
 	AuctionBento: (props) => <AuctionBentoSlot {...props} />,
 	ClosingPicks: (props) => <ClosingPicksSlot {...props} />,
+	// Whole-screen blocks (ADR-0062): the same host the built-in route mounts.
+	FaqList: () => <FaqPageHost />,
 }
 
 /**
