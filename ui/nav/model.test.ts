@@ -7,6 +7,7 @@ import {
 	findNavItem,
 	isFullBleedRoute,
 	isEditorWorkspaceRoute,
+	isWidePanelRoute,
 	isNavItemActive,
 	navItemLabel,
 	resolveBackTarget,
@@ -505,5 +506,14 @@ describe('showsPageTitle', () => {
 		// The old title lists named /dashboard/products/receiving-payments, which is
 		// not a route or a nav item; the model derives the answer from real data.
 		expect(findNavItem(DASHBOARD_NAV, '/dashboard/products/receiving-payments')).toBeUndefined()
+	})
+})
+
+describe('isWidePanelRoute', () => {
+	test('only the Pages screen itself is wide', () => {
+		expect(isWidePanelRoute('/admin/pages')).toBe(true)
+		expect(isWidePanelRoute('/admin/pages/')).toBe(true)
+		expect(isWidePanelRoute('/admin/pages/home')).toBe(false)
+		expect(isWidePanelRoute('/admin/team')).toBe(false)
 	})
 })

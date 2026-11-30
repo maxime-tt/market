@@ -537,6 +537,14 @@ export function isEditorWorkspaceRoute(pathname: string): boolean {
 	return /^\/admin\/pages\/[^/]+\/?$/.test(pathname)
 }
 
+/**
+ * Whether the content panel drops its reading width and fills the space beside
+ * the sidebar: the Pages site map draws the whole site and needs the room.
+ */
+export function isWidePanelRoute(pathname: string): boolean {
+	return /^\/admin\/pages\/?$/.test(pathname)
+}
+
 /** Whether the route's content renders edge-to-edge instead of inside the padded panel. */
 export function isFullBleedRoute(model: readonly NavSection[], pathname: string): boolean {
 	return findNavItem(model, pathname)?.fullBleed ?? false
