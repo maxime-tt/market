@@ -4,7 +4,7 @@ import { categoryOf, notificationActionsFor, presentFeedItem, refundFeedItem } f
 const seller = 'a'.repeat(64)
 const coordinate = `1440:${seller}:red-hat`
 
-describe('refundFeedItem (ADR-0070)', () => {
+describe('refundFeedItem (ADR-0072)', () => {
 	test('names the sats back in the wallet and offers Bid again', () => {
 		const item = refundFeedItem('b'.repeat(64), coordinate, 25000, 1_796_000_000)
 		expect(item).not.toBeNull()

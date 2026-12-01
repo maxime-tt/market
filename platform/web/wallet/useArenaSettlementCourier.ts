@@ -1,12 +1,12 @@
 /**
  * `useArenaSettlementCourier.ts` — the app is its own courier.
  *
- * The validators carry out every settlement themselves (ADR-0070, arena ADR
- * 0012), so an outbid bid comes back within seconds with nobody online. This
- * courier is the backup: it claims each validator receipt (1443/1444) the
- * moment it lands, and only does the swap itself if no receipt has arrived
- * VALIDATOR_FIRST_GRACE_MS after the signature. (From 2026-11-24 to 27 a
- * separate facilitator did this job and was down, and nothing settled.)
+ * The validators carry out every settlement themselves (ADR-0072, arena ADR
+ * 0012), so an outbid bid comes back within seconds with nobody online. While
+ * the app is open it also does the courier's job itself, at once (ADR-0071):
+ * running both is harmless, because the mint refuses a second swap and the
+ * claim recovers a swap someone else made. It also claims each validator
+ * receipt (1443/1444) the moment it lands:
  *
  *  - **discovery** — the signed-in user's own kind-1441 bids name the moves;
  *  - **watch** — live kind-1451 subscriptions per bid (plus kind-1452 carriers),
@@ -22,14 +22,7 @@
  *    and publishes the kind-1452 carrier. The chain and the mint are the arbiters;
  *    a spent escrow is the concurrent-facilitator race, not a double spend.
  *
- * **Validators first (ADR-0070).** The validators carry out every due move
- * themselves within seconds and publish the receipt (kind 1443 refund / 1444
- * settle). The app claims the moment that receipt lands, and only swaps the
- * escrow itself if no receipt has arrived {@link VALIDATOR_FIRST_GRACE_MS}
- * after the committee signature — so it never races the validators, and a
- * refund still lands if they are slow.
- *
- * Non-authoritative by construction: a validator or facilitator may do the same work at the
+ * Non-authoritative by construction: the facilitator may do the same work at the
  * same time. The persisted `arena_receipt_claims_v1` record makes a second claim
  * at-most-once, and the mint rejects a second swap of the same proofs.
  */
@@ -39,16 +32,17 @@ import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import {
 	ARENA_AUCTION_BID_KIND,
-	ARENA_AUCTION_REFUND_KIND,
-	ARENA_AUCTION_SETTLE_KIND,
 	ARENA_COMMITTEE_SIGNATURE_KIND,
 	ARENA_SETTLEMENT_CARRIER_KIND,
+	ARENA_AUCTION_REFUND_KIND,
+	ARENA_AUCTION_SETTLE_KIND,
 	ARENA_STATE_COMMITMENT_KIND,
 } from '@sdk/commerce/auctions/constants'
 import {
 	loadArenaReceiptClaimRecord,
 	parseArenaBidFundingContent,
 	parseArenaCommitteeSignatureEvent,
+	isArenaCommitteeSignatureAheadOfTip,
 	parseArenaStateCommitment,
 	type ParsedArenaCommitteeSignature,
 	type ParsedArenaParams,
@@ -61,6 +55,12 @@ import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaPara
 import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import { cashuStore, walletOps } from '@platform/web/wallet/walletOps'
 import { clearArenaReturning, markArenaReturning, resetArenaReturning } from '@platform/web/wallet/arenaReturningStore'
+import {
+	ARENA_TIP_READ_LIMIT,
+	arenaClaimRetryDelay,
+	arenaMovesToSweep,
+	highestArenaCommitment,
+} from '@platform/web/wallet/arenaCourierPolicy'
 import { refundFeedItem } from '@platform/web/notifications/feed'
 import { notificationFeedActions } from '@platform/web/notifications/feedStore'
 
@@ -73,14 +73,11 @@ const DISCOVERY_TIMEOUT_MS = 8_000
 const PARAMS_CACHE_MS = 60_000
 /** The chain commits every ~10 s; a 15 s tip cache still bounds the anchor freshly. */
 const TIP_CACHE_MS = 15_000
-/** Do not re-run the (throttle-bypassing) claim for one move more often than this. */
-const MOVE_ATTEMPT_MIN_INTERVAL_MS = 15_000
 /**
- * How long the app leaves a signed move to the validators before it swaps the
- * escrow itself (ADR-0070). They act within seconds; this only matters when
- * they are slow or down.
+ * There is no per-move time floor any more (ADR-0071): the old 15 s hold made a
+ * fresh refund wait behind an earlier no-op attempt. At-most-once comes from the
+ * in-flight set, the persisted claim record, and the mint refusing a second swap.
  */
-const VALIDATOR_FIRST_GRACE_MS = 20_000
 /**
  * Bids per batched `#bid` read or live subscription (ADR-0066). One REQ names
  * many bids instead of two REQs per bid; the cap keeps a filter inside what a
@@ -123,17 +120,11 @@ async function discoverOwnBids(pubkey: string): Promise<Event[]> {
 /** The chain's committed tip (kind-1447) — the anchor bound and the deadline clock. */
 async function readCommittedTip(
 	read: ReturnType<typeof createWebRelayReadContext>,
+	roster: readonly string[] | null,
 ): Promise<{ height: number | null; time: number | null }> {
-	const events = await read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 1 }])
-	for (const event of events) {
-		try {
-			const commitment = parseArenaStateCommitment(event)
-			return { height: commitment.height, time: commitment.time }
-		} catch {
-			// Not an anchored commitment: try the next one rather than invent a clock.
-		}
-	}
-	return { height: null, time: null }
+	const events = await read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: ARENA_TIP_READ_LIMIT }])
+	const head = highestArenaCommitment(events, (event) => parseArenaStateCommitment(event), roster)
+	return head === null ? { height: null, time: null } : { height: head.height, time: head.time }
 }
 
 /**
@@ -178,9 +169,6 @@ export function useArenaSettlementCourier() {
 		const lotByBid = new Map<string, string>()
 		/** Refunds already announced in the feed this session. */
 		const announcedRefunds = new Set<string>()
-		/** When a move's committee signature was first seen (ms), and moves whose receipt or carrier arrived. */
-		const signedAt = new Map<string, number>()
-		const receiptSeen = new Set<string>()
 		const learnBid = (event: Event): void => {
 			if (!event.id || escrowByBid.has(event.id)) return
 			const lot = event.tags.find((tag) => tag[0] === 'a')?.[1]
@@ -209,13 +197,12 @@ export function useArenaSettlementCourier() {
 				else markArenaReturning(move.bidEventId, escrowByBid.get(move.bidEventId) ?? 0)
 			}
 			clearArenaReturning(done)
-			// "N sats back in your wallet" (ADR-0070), once per refunded bid.
+			// "N sats back in your wallet" (ADR-0072), once per refunded bid.
 			for (const bidEventId of done) {
 				if (announcedRefunds.has(bidEventId)) continue
 				announcedRefunds.add(bidEventId)
-				notificationFeedActions.upsert(
-					refundFeedItem(bidEventId, lotByBid.get(bidEventId) ?? '', escrowByBid.get(bidEventId) ?? 0, Math.floor(Date.now() / 1000)),
-				)
+				const item = refundFeedItem(bidEventId, lotByBid.get(bidEventId) ?? '', escrowByBid.get(bidEventId) ?? 0, Math.floor(Date.now() / 1000))
+				if (item) notificationFeedActions.upsert(item)
 			}
 		}
 		/** Bids with an open 1451/1452 watch, and the closers of those watches. */
@@ -223,7 +210,18 @@ export function useArenaSettlementCourier() {
 		const bidUnsubscribes: Array<() => void> = []
 		const seenSignatures = new Set<string>()
 		const moveHints = new Map<string, MoveHint>()
-		const lastAttemptAt = new Map<string, number>()
+		/** Moves with a claim running now: never two claims for one move at once. */
+		const inFlight = new Set<string>()
+		/** Follow-up attempts used per move since its last fresh fact (ADR-0071). */
+		const retryAttempts = new Map<string, number>()
+		const retryTimers = new Set<ReturnType<typeof setTimeout>>()
+		/**
+		 * 1451s whose anchor is above the tip this tab has seen: early, not wrong
+		 * (ADR-0071). Each new kind-1447 re-checks them. Before this, such a fact was
+		 * dropped and nothing retried it, so the refund waited for a page reload.
+		 */
+		const pendingAnchors = new Map<string, { event: Event; bidEventId: string }>()
+		let commitmentSubscription: (() => void) | null = null
 		let bidSubscription: (() => void) | null = null
 
 		const readContext = () =>
@@ -247,28 +245,59 @@ export function useArenaSettlementCourier() {
 			}
 		}
 
-		const readTip = async (read: ReturnType<typeof createWebRelayReadContext>) => {
-			if (tipCache !== null && Date.now() - tipCache.at < TIP_CACHE_MS) return tipCache
-			const tip = await readCommittedTip(read)
-			tipCache = { at: Date.now(), ...tip }
+		const readTip = async (read: ReturnType<typeof createWebRelayReadContext>, roster: readonly string[] | null, fresh = false) => {
+			if (!fresh && tipCache !== null && Date.now() - tipCache.at < TIP_CACHE_MS) return tipCache
+			const tip = await readCommittedTip(read, roster)
+			// The head only moves forward: a read that saw fewer validators never lowers it.
+			if (tipCache === null || (tip.height ?? -1) >= (tipCache.height ?? -1)) tipCache = { at: Date.now(), ...tip }
+			else tipCache = { ...tipCache, at: Date.now() }
 			return tipCache
 		}
 
-		/** Verify one 1451 the way the facilitator does. Refusals are silent here; the parser names them in tests. */
+		/**
+		 * Verify one 1451 the way the facilitator does. A wrong fact is `null` (the
+		 * parser names it in tests); a fact anchored above the cached tip is first
+		 * re-checked against a fresh tip, and if it is still ahead it is `'ahead'`:
+		 * kept for the next kind-1447, never dropped (ADR-0071).
+		 */
 		const verifySignature = async (
 			event: Event,
 			read: ReturnType<typeof createWebRelayReadContext>,
-		): Promise<ParsedArenaCommitteeSignature | null> => {
+		): Promise<ParsedArenaCommitteeSignature | 'ahead' | null> => {
 			const params = await readParams()
 			const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
 			const groupKey = params?.terms.group_key ?? null
 			if (groupKey === null || groupKey === '') return null
-			const tip = await readTip(read)
-			try {
-				return parseArenaCommitteeSignatureEvent(event, { roster, groupKey, highestCommittedHeight: tip.height })
-			} catch {
-				return null
+			for (const fresh of [false, true]) {
+				const tip = await readTip(read, roster, fresh)
+				try {
+					return parseArenaCommitteeSignatureEvent(event, { roster, groupKey, highestCommittedHeight: tip.height })
+				} catch (error) {
+					if (!isArenaCommitteeSignatureAheadOfTip(error)) return null
+				}
 			}
+			return 'ahead'
+		}
+
+		/** One 1451 for one of our bids: verify it, then remember and claim its move at once. */
+		const handleSignature = async (
+			event: Event,
+			bidEventId: string,
+			read: ReturnType<typeof createWebRelayReadContext>,
+			claim: boolean,
+		) => {
+			if (event.id !== '' && seenSignatures.has(event.id)) return
+			const parsed = await verifySignature(event, read)
+			if (parsed === 'ahead') {
+				pendingAnchors.set(event.id, { event, bidEventId })
+				return
+			}
+			pendingAnchors.delete(event.id)
+			if (parsed === null || parsed.bid !== bidEventId) return
+			seenSignatures.add(event.id)
+			const move = { bidEventId, outcome: parsed.outcome }
+			rememberMove(move)
+			if (claim) claimNow(move)
 		}
 
 		const rememberMove = (move: MoveHint): void => {
@@ -278,23 +307,6 @@ export function useArenaSettlementCourier() {
 
 		/** Bids whose 1451/1452 facts have been read once; the live subscriptions cover them after that. */
 		const inspected = new Set<string>()
-
-		/** Whether the app may act on a move now: its receipt is in, or the validators had their grace. */
-		const mayClaim = (move: MoveHint, now: number): boolean => {
-			const key = moveKey(move)
-			if (receiptSeen.has(key)) return true
-			const at = signedAt.get(key)
-			return at === undefined || now - at >= VALIDATOR_FIRST_GRACE_MS
-		}
-		const graceTimers: Array<ReturnType<typeof setTimeout>> = []
-		/** Leave a freshly signed move to the validators; act ourselves only if no receipt came. */
-		const claimAfterGrace = (move: MoveHint): void => {
-			graceTimers.push(
-				setTimeout(() => {
-					if (!receiptSeen.has(moveKey(move))) claimNow(move)
-				}, VALIDATOR_FIRST_GRACE_MS),
-			)
-		}
 
 		/**
 		 * One bounded read of the 1451/1452 facts the given bids may already have,
@@ -308,33 +320,23 @@ export function useArenaSettlementCourier() {
 			const reads = batches([...wanted]).flatMap((ids) => [
 				read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': ids, limit: ids.length * 4 }]),
 				read.fetch([{ kinds: [ARENA_SETTLEMENT_CARRIER_KIND], '#bid': ids, limit: ids.length * 4 }]),
-				read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': ids, limit: ids.length * 2 }]),
+				read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': ids, limit: ids.length * 8 }]),
 			])
 			const events = (await Promise.all(reads)).flat()
 			for (const event of events) {
 				const bidEventId = taggedBid(event)
 				if (bidEventId === null || !wanted.has(bidEventId)) continue
-				if (event.kind === ARENA_AUCTION_REFUND_KIND || event.kind === ARENA_AUCTION_SETTLE_KIND) {
-					const move: MoveHint = { bidEventId, outcome: event.kind === ARENA_AUCTION_REFUND_KIND ? 'refund' : 'settle' }
-					receiptSeen.add(moveKey(move))
-					rememberMove(move)
-					continue
-				}
 				if (event.kind === ARENA_SETTLEMENT_CARRIER_KIND) {
 					const outcome = carrierOutcome(event)
-					if (outcome !== null) {
-						receiptSeen.add(moveKey({ bidEventId, outcome }))
-						rememberMove({ bidEventId, outcome })
-					}
+					if (outcome !== null) rememberMove({ bidEventId, outcome })
 					continue
 				}
-				if (event.id !== '' && seenSignatures.has(event.id)) continue
-				const parsed = await verifySignature(event, read)
-				if (parsed === null || parsed.bid !== bidEventId) continue
-				seenSignatures.add(event.id)
-				const move: MoveHint = { bidEventId, outcome: parsed.outcome }
-				if (!signedAt.has(moveKey(move))) signedAt.set(moveKey(move), (event.created_at ?? 0) * 1000)
-				rememberMove(move)
+				// A validator receipt: the move is done (ADR-0072); the claim picks it up.
+				if (event.kind === ARENA_AUCTION_REFUND_KIND || event.kind === ARENA_AUCTION_SETTLE_KIND) {
+					rememberMove({ bidEventId, outcome: event.kind === ARENA_AUCTION_REFUND_KIND ? 'refund' : 'settle' })
+					continue
+				}
+				await handleSignature(event, bidEventId, read, false)
 			}
 			for (const id of wanted) inspected.add(id)
 		}
@@ -345,18 +347,35 @@ export function useArenaSettlementCourier() {
 		 * claim order instead of waiting behind a full rediscovery of every bid.
 		 * The attempt floor and the persisted claim record keep it at-most-once.
 		 */
-		const claimNow = (move: MoveHint, options?: { receipt?: boolean }): void => {
+		const isClaimed = (key: string): boolean => loadArenaReceiptClaimRecord(pubkey).some((entry) => entry.moveKey === key)
+
+		function claimNow(move: MoveHint, followUp = false): void {
 			if (cancelled || cashuStore.state.status !== 'ready') return
 			const key = moveKey(move)
-			// A receipt is the validators' finished work: claim it at once, past the attempt floor.
-			if (!options?.receipt && Date.now() - (lastAttemptAt.get(key) ?? 0) < MOVE_ATTEMPT_MIN_INTERVAL_MS) return
-			lastAttemptAt.set(key, Date.now())
+			if (inFlight.has(key) || isClaimed(key)) return
+			if (!followUp) retryAttempts.set(key, 0)
+			inFlight.add(key)
 			void walletOps
 				.claimAuctionReceipts({ force: true, moves: [move] })
 				.catch((error: unknown) => {
-					console.error('[ArenaSettlementCourier] Immediate claim failed (the sweep retries):', error)
+					console.error('[ArenaSettlementCourier] Immediate claim failed (retrying):', error)
 				})
-				.finally(syncReturning)
+				.finally(() => {
+					inFlight.delete(key)
+					syncReturning()
+					if (cancelled || isClaimed(key)) return
+					// Not moved yet: the anchoring 1447 or the mint is a step behind the
+					// 1451. A short ladder, not the old 15 s hold (ADR-0071).
+					const attempt = retryAttempts.get(key) ?? 0
+					const delay = arenaClaimRetryDelay(attempt)
+					if (delay === null) return
+					retryAttempts.set(key, attempt + 1)
+					const timer = setTimeout(() => {
+						retryTimers.delete(timer)
+						claimNow(move, true)
+					}, delay)
+					retryTimers.add(timer)
+				})
 		}
 
 		/**
@@ -379,17 +398,7 @@ export function useArenaSettlementCourier() {
 						(event) => {
 							const bidEventId = taggedBid(event as Event)
 							if (bidEventId === null || !wanted.has(bidEventId)) return
-							void (async () => {
-								if (event.id !== '' && seenSignatures.has(event.id)) return
-								const parsed = await verifySignature(event as Event, readContext())
-								if (parsed === null || parsed.bid !== bidEventId) return
-								seenSignatures.add(event.id)
-								const move: MoveHint = { bidEventId, outcome: parsed.outcome }
-								if (!signedAt.has(moveKey(move))) signedAt.set(moveKey(move), Date.now())
-								rememberMove(move)
-								// The validators carry it out within seconds (ADR-0070).
-								claimAfterGrace(move)
-							})()
+							void handleSignature(event as Event, bidEventId, readContext(), true)
 						},
 						{ relayUrls },
 					),
@@ -401,27 +410,23 @@ export function useArenaSettlementCourier() {
 							const bidEventId = taggedBid(event as Event)
 							const outcome = carrierOutcome(event as Event)
 							if (bidEventId === null || outcome === null || !wanted.has(bidEventId)) return
-							receiptSeen.add(moveKey({ bidEventId, outcome }))
 							rememberMove({ bidEventId, outcome })
 							scheduleCheck()
 						},
 						{ relayUrls },
 					),
 				)
-				// The validators' receipts: the refund (1443) or settle (1444) is done — claim it now.
+				// The validators' receipts (ADR-0072): the refund (1443) or settle (1444)
+				// is done, so claim it into the wallet at once.
 				bidUnsubscribes.push(
 					applesauceIo.subscribe(
 						{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': ids },
 						(event) => {
 							const bidEventId = taggedBid(event as Event)
 							if (bidEventId === null || !wanted.has(bidEventId)) return
-							const move: MoveHint = {
-								bidEventId,
-								outcome: event.kind === ARENA_AUCTION_REFUND_KIND ? 'refund' : 'settle',
-							}
-							receiptSeen.add(moveKey(move))
+							const move: MoveHint = { bidEventId, outcome: event.kind === ARENA_AUCTION_REFUND_KIND ? 'refund' : 'settle' }
 							rememberMove(move)
-							claimNow(move, { receipt: true })
+							claimNow(move)
 						},
 						{ relayUrls },
 					),
@@ -441,6 +446,35 @@ export function useArenaSettlementCourier() {
 			watchedBids.clear()
 			if (bidSubscription) bidSubscription()
 			bidSubscription = null
+			if (commitmentSubscription) commitmentSubscription()
+			commitmentSubscription = null
+		}
+
+		/**
+		 * The chain's live kind-1447 head (ADR-0071): each commitment refreshes the
+		 * tip and re-checks every 1451 that was ahead of it, so an early refund
+		 * signature is claimed the moment its block is visible.
+		 */
+		const openCommitmentSubscription = (): void => {
+			commitmentSubscription = applesauceIo.subscribe(
+				{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 1 },
+				(event) => {
+					if (cancelled) return
+					try {
+						const commitment = parseArenaStateCommitment(event as Event)
+						if (tipCache === null || (commitment.height ?? 0) >= (tipCache.height ?? 0)) {
+							tipCache = { at: Date.now(), height: commitment.height, time: commitment.time }
+						}
+					} catch {
+						return
+					}
+					if (pendingAnchors.size === 0) return
+					const pending = [...pendingAnchors.values()]
+					const read = readContext()
+					for (const { event: signature, bidEventId } of pending) void handleSignature(signature, bidEventId, read, true)
+				},
+				{ relayUrls: webArenaRelays() },
+			)
 		}
 
 		const openBidSubscription = (): void => {
@@ -464,6 +498,7 @@ export function useArenaSettlementCourier() {
 			relayKey = currentKey
 			closeAllSubscriptions()
 			openBidSubscription()
+			openCommitmentSubscription()
 			syncBidSubscriptions([...ownBidIds])
 		}
 
@@ -500,13 +535,15 @@ export function useArenaSettlementCourier() {
 					read,
 				)
 
-				const now = Date.now()
-				const due = [...moveHints.values()].filter(
-					(move) => mayClaim(move, now) && now - (lastAttemptAt.get(moveKey(move)) ?? 0) >= MOVE_ATTEMPT_MIN_INTERVAL_MS,
-				)
+				const claimedKeys = new Set(loadArenaReceiptClaimRecord(pubkey).map((entry) => entry.moveKey))
+				const due = arenaMovesToSweep(moveHints.entries(), claimedKeys, inFlight)
 				if (due.length === 0) return
-				for (const move of due) lastAttemptAt.set(moveKey(move), Date.now())
-				await walletOps.claimAuctionReceipts({ force: true, moves: due })
+				for (const move of due) inFlight.add(moveKey(move))
+				try {
+					await walletOps.claimAuctionReceipts({ force: true, moves: due })
+				} finally {
+					for (const move of due) inFlight.delete(moveKey(move))
+				}
 				syncReturning()
 			} catch (error) {
 				console.error('[ArenaSettlementCourier] Settlement sweep failed:', error)
@@ -529,6 +566,7 @@ export function useArenaSettlementCourier() {
 		}
 
 		openBidSubscription()
+		openCommitmentSubscription()
 		void runCheck()
 		pollInterval = setInterval(() => void runCheck(), POLL_INTERVAL_MS)
 
@@ -546,9 +584,10 @@ export function useArenaSettlementCourier() {
 
 		return () => {
 			cancelled = true
-			for (const timer of graceTimers) clearTimeout(timer)
 			clearInterval(pollInterval ?? undefined)
 			clearTimeout(checkTimer ?? undefined)
+			for (const timer of retryTimers) clearTimeout(timer)
+			retryTimers.clear()
 			if (typeof window !== 'undefined') {
 				window.removeEventListener('focus', onFocus)
 				window.removeEventListener('online', onOnline)

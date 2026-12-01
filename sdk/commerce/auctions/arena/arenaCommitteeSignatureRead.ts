@@ -108,12 +108,26 @@ export type ArenaCommitteeSignatureRefusalName =
 
 export class ArenaCommitteeSignatureError extends Error {
 	readonly refusal: ArenaCommitteeSignatureRefusalName
+	/**
+	 * `true` only for the one refusal that is not wrong, just early (ADR-0071): the
+	 * 1451's anchor is above the highest committed height the reader has seen. The
+	 * coordinator anchors at its own committed height, so a reader's view of the
+	 * kind-1447 facts can lag by a block; such a fact must be kept and re-checked,
+	 * never dropped.
+	 */
+	readonly aheadOfCommittedHeight: boolean
 
-	constructor(refusal: ArenaCommitteeSignatureRefusalName, message: string) {
+	constructor(refusal: ArenaCommitteeSignatureRefusalName, message: string, aheadOfCommittedHeight = false) {
 		super(message)
 		this.name = 'ArenaCommitteeSignatureError'
 		this.refusal = refusal
+		this.aheadOfCommittedHeight = aheadOfCommittedHeight
 	}
+}
+
+/** Whether `error` is the "anchor not yet provable" refusal (ADR-0071): keep the fact, re-check on the next 1447. */
+export function isArenaCommitteeSignatureAheadOfTip(error: unknown): boolean {
+	return error instanceof ArenaCommitteeSignatureError && error.aheadOfCommittedHeight
 }
 
 const refuse: (refusal: ArenaCommitteeSignatureRefusalName, message: string) => never = (refusal, message) => {
@@ -307,7 +321,11 @@ export function parseArenaCommitteeSignatureEvent(
 	}
 	const highestCommitted = options.highestCommittedHeight
 	if (typeof highestCommitted === 'number' && Number.isInteger(highestCommitted) && highestCommitted > 0 && height > highestCommitted) {
-		refuse(ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED, `1451 height ${height} exceeds the highest committed height ${highestCommitted}`)
+		throw new ArenaCommitteeSignatureError(
+			ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED,
+			`1451 height ${height} exceeds the highest committed height ${highestCommitted}`,
+			true,
+		)
 	}
 	if (typeof content.block_hash === 'string' && tagHash.toLowerCase() !== content.block_hash.toLowerCase()) {
 		refuse(ARENA_COMMITTEE_SIG_REFUSAL_ANCHOR_MISMATCH, `tag hash ${tagHash} != content block_hash ${content.block_hash}`)

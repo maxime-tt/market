@@ -361,7 +361,7 @@ export function outbidFeedItem(event: FeedSourceEvent, coordinate: string, now: 
 }
 
 /**
- * An outbid leg's sats are back in `me`'s wallet (ADR-0070): the validators refunded it and the
+ * An outbid leg's sats are back in `me`'s wallet (ADR-0072): the validators refunded it and the
  * wallet claimed it, with no click. One item per refunded bid.
  */
 export function refundFeedItem(bidEventId: string, coordinate: string, sats: number, createdAt: number): NotificationFeedItem | null {

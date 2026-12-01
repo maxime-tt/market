@@ -88,9 +88,11 @@ import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auc
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
 import { fetchEventsWithTimeout, getAppNdk, signNostrEvent } from '@platform/web/ndkPublishContext'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
+import { ARENA_TIP_READ_LIMIT, highestArenaCommitment } from '@platform/web/wallet/arenaCourierPolicy'
 import { getCurrentPubkey, getReadContext } from '@platform/web/readContext'
-import { createWebNostrIo, createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
+import { createWebNostrIo, createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import { verifyNostrEventSignature } from '@sdk/core/nostr/eventSignature'
@@ -508,6 +510,8 @@ export interface ArenaClaimMoveHint {
 }
 
 const ARENA_CLAIM_READ_DEADLINE_MS = 8000
+/** Hinted moves read at once by one claim sweep (ADR-0071). */
+const ARENA_CLAIM_READ_CONCURRENCY = 4
 
 /** Map one SDK-seam event to the structural shape the arena parsers take (a `nostr-tools` event is assignable). */
 const toArenaRelayEventLike = (event: Event): ArenaReceiptEventLike => ({
@@ -520,9 +524,19 @@ const toArenaRelayEventLike = (event: Event): ArenaReceiptEventLike => ({
 	sig: event.sig ?? '',
 })
 
-/** The bounded arena read the claim sweep opens: the app's query relays, over the SDK's relay seam. */
+/**
+ * The bounded arena read the claim sweep opens: the **arena relays** (the instance
+ * relay when there is one), over the SDK's relay seam (ADR-0071).
+ *
+ * Why not every query relay: the chain, the committee and the courier publish
+ * 1441/1443/1444/1447/1448/1451 to the instance relay, and a bounded read over
+ * many relays ends when the first one is caught up, so a fast empty public relay
+ * could end it before the instance relay answered — the same failure
+ * `arenaParamsRelays` documents for the terms read. Each extra relay also added
+ * a socket round trip to every step of a refund claim.
+ */
 const createArenaClaimReadContext = () =>
-	createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, [...webRelayPolicy('query')], {
+	createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, webArenaRelays(), {
 		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
 	})
 
@@ -568,37 +582,31 @@ async function readArenaClaimFacts(
 	hints: readonly ArenaClaimMoveHint[],
 ): Promise<{ facts: ArenaClaimMoveFacts[]; params: ParsedArenaParams | null; chainTimeSec: number | null }> {
 	const read = createArenaClaimReadContext()
-	const receiptEvents = (await read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }])).map(
-		toArenaRelayEventLike,
-	)
-
-	// The chain's terms come first: the committed roster gates the receipt read, and the
-	// 1451 parse needs the roster and the group key. Read fresh each sweep — `arena init`
-	// regenerates the key.
-	const { params } = await createWebArenaParamsRead({
-		relays: [...webRelayPolicy('query')],
-		store: getReadContext().store as unknown as EventStorePort<Event>,
-		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
-	})()
+	// The receipts, the chain's terms and its latest kind-1447 are independent reads:
+	// run them together (ADR-0071) rather than one after another. The terms gate the
+	// receipt parse and the 1451 parse below, so nothing is parsed before all three land.
+	// The terms are read fresh each sweep — `arena init` regenerates the key.
+	const [rawReceiptEvents, { params }, commitmentEvents] = await Promise.all([
+		read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }]),
+		createWebArenaParamsRead({
+			relays: webArenaRelays(),
+			store: getReadContext().store as unknown as EventStorePort<Event>,
+			deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+		})(),
+		// The chain's own clock and anchor bound. The 1451 parse refuses an outcome the
+		// chain has not committed yet, and the swap's deadline is judged against
+		// committed time rather than the device clock alone.
+		// Every validator publishes its own 1447 per block, out of order: read a few
+		// blocks' worth and take the roster's highest, never just the newest event.
+		read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: ARENA_TIP_READ_LIMIT }]),
+	])
+	const receiptEvents = rawReceiptEvents.map(toArenaRelayEventLike)
 	const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
 	const groupKey = params?.terms.group_key ?? null
 
-	// The chain's own clock and anchor bound, from its latest kind-1447. The 1451 parse
-	// refuses an outcome the chain has not committed yet, and the swap's deadline is judged
-	// against committed time rather than the device clock alone.
-	const commitmentEvents = await read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 1 }])
-	let chainTimeSec: number | null = null
-	let highestCommittedHeight: number | null = null
-	for (const event of commitmentEvents) {
-		try {
-			const commitment = parseArenaStateCommitment(toArenaRelayEventLike(event))
-			highestCommittedHeight = commitment.height
-			chainTimeSec = commitment.time
-			break
-		} catch {
-			// An unanchored commitment is not the chain's clock; the next one (if any) answers.
-		}
-	}
+	const head = highestArenaCommitment(commitmentEvents, (event) => parseArenaStateCommitment(toArenaRelayEventLike(event)), roster)
+	const chainTimeSec: number | null = head?.time ?? null
+	const highestCommittedHeight: number | null = head?.height ?? null
 
 	// A receipt whose signer is not on the committed roster is not a receipt. The parser
 	// offers the gate; the money path must actually pass the roster, or it is worthless.
@@ -621,10 +629,13 @@ async function readArenaClaimFacts(
 	}
 	if (hints.length === 0) return { facts: [...byKey.values()], params, chainTimeSec }
 
-	for (const hint of hints) {
+	// Each hinted move is read on its own and the moves are read together (ADR-0071):
+	// a sweep over many moves used to cost two relay reads and a mint check per move,
+	// one move after another.
+	const readHint = async (hint: ArenaClaimMoveHint): Promise<void> => {
 		const moveKey = arenaClaimMoveKey(hint.bidEventId, hint.outcome)
 		const existing = byKey.get(moveKey)
-		if (existing?.receipt) continue // a receipt answers this move; the restore/swap must not.
+		if (existing?.receipt) return // a receipt answers this move; the restore/swap must not.
 		const move: ArenaClaimMoveFacts = existing ?? {
 			moveKey,
 			bidId: hint.bidEventId,
@@ -642,7 +653,13 @@ async function readArenaClaimFacts(
 		// valid signature: the restore leg rebuilds B_ from the template it parses, and
 		// the move is recorded under the hint's key, so substituting another bid's event
 		// would restore the wrong template and permanently block the real claim.
-		const bidEvents = await read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], ids: [hint.bidEventId], limit: 1 }])
+		// The committed 1441 and the 1451s are independent reads: fetch them together.
+		const [bidEvents, signatureEvents] = await Promise.all([
+			read.fetch([{ kinds: [ARENA_AUCTION_BID_KIND], ids: [hint.bidEventId], limit: 1 }]),
+			groupKey !== null && groupKey !== ''
+				? read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': [hint.bidEventId], limit: 10 }])
+				: Promise.resolve([] as Event[]),
+		])
 		const bidEvent = bidEvents.find((event) => event.id === hint.bidEventId)
 		if (bidEvent !== undefined && verifyNostrEventSignature(toArenaRelayEventLike(bidEvent) as Event)) {
 			try {
@@ -659,7 +676,6 @@ async function readArenaClaimFacts(
 		// The verified 1451 for this (bid, outcome). Without the committed group key a 1451
 		// cannot be verified, and an unverified one is not a committee signature.
 		if (groupKey !== null && groupKey !== '') {
-			const signatureEvents = await read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': [hint.bidEventId], limit: 10 }])
 			const parsed = []
 			for (const event of signatureEvents) {
 				try {
@@ -682,6 +698,13 @@ async function readArenaClaimFacts(
 
 		byKey.set(moveKey, move)
 	}
+	// A few moves at a time: enough to overlap the round trips, few enough that a long
+	// sweep does not flood the relay or the mint (which rate-limits with HTTP 429).
+	const queue = [...hints]
+	const worker = async (): Promise<void> => {
+		for (let hint = queue.shift(); hint !== undefined; hint = queue.shift()) await readHint(hint)
+	}
+	await Promise.all(Array.from({ length: Math.min(ARENA_CLAIM_READ_CONCURRENCY, queue.length) }, worker))
 
 	return { facts: [...byKey.values()], params, chainTimeSec }
 }

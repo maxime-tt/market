@@ -1,6 +1,7 @@
-# ADR-0070: Validators refund every outbid bid at once (LAUNCH BLOCKER)
+# ADR-0072: Validators refund every outbid bid at once (LAUNCH BLOCKER)
 
-Status: Proposed (2026-12-01). **Launch blocker** for Plebeian Market auctions.
+Status: Accepted by the owner (2026-12-01); chain side awaiting @maxime-tt. Numbered 0072 because 0070 and 0071 were taken on main the same day.
+Related: ADR-0071 (the app claims an outbid refund the moment it is signed). **Launch blocker** for Plebeian Market auctions.
 Decision owner: @ChiefmonkeyArt. Chain change: @maxime-tt reviews it, because it lands in his repository.
 Restores: arena ADR 0009 "Validators push every settlement" (accepted 2026-11-12, never superseded on this point).
 Corrects: ADR-0066 ("Refunds still happen at close").
@@ -95,10 +96,7 @@ One chain for all auctions stays (owner, 2026-12-01). The README, KINDS.md, PROT
 
 ### Reckless (PlebeianApp/Reckless, branch `fix/instant-validator-refunds`)
 
-- **`useArenaSettlementCourier.ts`: validators first, no click.**
-  - The wallet listens for the validators' receipts (1443 refund, 1444 settle) on the user's bids and claims each one the moment it lands, skipping the attempt throttle.
-  - It only swaps the escrow itself if no receipt has arrived 20 s after the signature, so it no longer races the validators.
-  - The claim order (receipt, then restore, then swap) means a validator refund is picked up even before its receipt arrives.
+- **`useArenaSettlementCourier.ts`: no click, and no waiting.** The app keeps ADR-0071's behaviour: it claims a refund the moment the 1451 is signed, so the validators and the app may both try. That is harmless, because the mint refuses a second swap and the claim recovers a swap someone else made (restore). The 20 s validator-first grace from the first draft is dropped: as ADR-0071 notes, it would slow every refund until the validators run this change. The wallet also listens for the validators' receipts (1443 refund, 1444 settle) on the user's bids and claims each one as it lands.
 - **Refund notification.** A new `bid-refunded` feed item: "25,000 sats back in your wallet", with the body "Refunded from <lot>, ready to bid again" and a Bid again button. It files under Bids. Test: `platform/web/notifications/refundFeedItem.test.ts`.
 - **ADR-0066** is corrected in place, and the live-lifecycle report note no longer says "refund due at close".
 - **Type check:** no new errors. The notifications, wallet and arena suites show the same 4 failures as before this change.

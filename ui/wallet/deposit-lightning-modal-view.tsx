@@ -113,7 +113,11 @@ export function DepositLightningModalView({
 									</button>
 								) : (
 									<div className="text-xs text-text-mid text-center px-2">
-										{selectedMint || isGenerating ? <Loader2 className="w-6 h-6 animate-spin mx-auto" /> : 'No mint selected yet'}
+										{depositStatus !== 'error' && (selectedMint || isGenerating) ? (
+											<Loader2 className="w-6 h-6 animate-spin mx-auto" />
+										) : depositStatus === 'error' ? null : (
+											'No mint selected yet'
+										)}
 									</div>
 								)}
 							</div>
@@ -143,7 +147,14 @@ export function DepositLightningModalView({
 						{copied && <p className="text-xs text-center text-text-mid">Invoice copied to clipboard</p>}
 
 						{depositStatus === 'error' && (
-							<p className="text-sm text-destructive text-center">{depositError || 'Failed to generate invoice. Please try again.'}</p>
+							<div className="space-y-2 text-center">
+								<p className="text-sm text-destructive">{depositError || 'Failed to generate invoice. Please try again.'}</p>
+								{!depositInvoice && hasAllowedMints && (
+									<Button type="button" variant="outline" size="sm" onClick={onGenerateInvoice} disabled={isGenerating}>
+										Try again
+									</Button>
+								)}
+							</div>
 						)}
 						{!hasAllowedMints && !depositInvoice && (
 							<p className="text-sm text-destructive text-center">No mint accepted by this auction is available.</p>
