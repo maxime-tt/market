@@ -20,15 +20,26 @@ Root cause, in `@cashu/coco-core` 2.0.0 (pinned):
 
 ## Decision
 
-- After the wallet starts, the app asks coco to re-read each pending bolt11 quote that already has a `finalized` mint operation on this device, once, through `manager.quotes.mint.refresh`. That uses the single-quote endpoint, which is not behind the locked batch limit. The mint's answer (`ISSUED`) lands through coco's normal observation path, and coco's watcher stops watching a complete quote. This is `settleIssuedQuotes` in `sdk/commerce/payments/state/cocoStart.ts`. It runs in the background before the start-up recovery passes (ADR-0074).
-- When a bolt11 mint operation finalises during a session (`mint-op:finalized`), the app refreshes that one quote the same way, so a new deposit never becomes a stale `PAID` quote.
-- Quotes without a finalized operation are left exactly as coco handles them. An unpaid or paid-but-not-issued deposit keeps being watched.
+The first version (#155) asked coco to refresh each stale quote. Live, the refreshes returned 200 and nothing changed:
 
-The app never writes quote state itself. The state change always comes from the mint's own answer.
+- Nutshell's `ISSUED` answer carries an `updated_at` one second older than the one coco stored with `PAID` (1796084557 against 1796084558).
+- coco's `resolveMintQuoteObservation` discards an older observation as `ignored-stale`. The refresh can never land.
+
+The decision is therefore:
+
+- At start, before the watchers load the pending quotes, the app settles each pending bolt11 quote only when two independent facts hold:
+  - this device holds a `finalized` coco mint operation for it;
+  - the mint has just answered, on its single-quote endpoint, that the full quote amount is paid and issued.
+- When both hold, the app writes the quote through coco's own `mintQuoteRepository.upsertMintQuote`, with `amountIssued` equal to the amount and state `ISSUED`. That is `settleIssuedQuotes` in `sdk/commerce/payments/state/cocoStart.ts`.
+- The start waits at most 3 s for this. Anything slower finishes in the background and takes effect at the next start.
+- When a bolt11 mint operation finalises during a session (`mint-op:finalized`), the app asks coco to refresh the quote first. If coco still holds it as not issued, the app settles it the same way. coco's watcher keeps that one quote until the next start, because coco has no public way to drop a single watch.
+- Quotes without a finalized operation, or that the mint does not report as fully issued, are left exactly as coco handles them.
+
+The app writes quote state only to record what the mint has just confirmed. It never infers it.
 
 ## Not in scope
 
-- coco's polling interval and its fallback bug. Both belong upstream, and a report to coco is the follow-up.
+- coco's polling interval, its fallback bug and its strict timestamp rule. Nutshell's `updated_at` going backwards. All four belong upstream, and reports to coco and Nutshell are the follow-up.
 - The mint's limiter settings live on the VPS (operator approval). The operator should check whether Nutshell's limiter keys on each visitor or on the proxy's address. If it keys on the proxy's address (`mint_rate_limit_proxy_trust` off behind Caddy), every visitor shares one budget of 20 a minute on swap, mint and melt as well.
 
 ## Consequences
@@ -36,3 +47,4 @@ The app never writes quote state itself. The state change always comes from the 
 - An idle wallet has no pending quotes left to poll, so its batch checks and their 429s stop. This is measured live before and after.
 - A refresh that fails, for example because the mint is offline, is logged, and the quote is retried at the next start.
 - Each stale quote costs one single-quote request, once.
+- On a coco upgrade, re-check whether coco settles these quotes itself. If it does, remove `settleIssuedQuotes`.
