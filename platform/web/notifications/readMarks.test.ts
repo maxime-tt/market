@@ -260,3 +260,24 @@ describe('readMarks — seeding from the legacy blob', () => {
 		expect(await port.get(readMarkFamilies.orders)).toBe(90)
 	})
 })
+
+describe('readMarks sharing (ADR-0073)', () => {
+	test('mergeRemote raises, persists and never lowers; exportMarks shows own marks', async () => {
+		const { createReadMarks: create, createMemoryReadMarkPort: memPort } = await import('./readMarks')
+		const { createAppNotifications } = await import('./instance')
+		const notifications = createAppNotifications()
+		const port = memPort()
+		const marks = create(notifications, { port, syncRead: () => null, syncListStreams: () => [], legacyRead: () => null, now: () => 100 })
+		const heard: string[] = []
+		marks.onLocalMark((stream) => heard.push(stream))
+		marks.markOrdersSeen(50)
+		expect(heard).toEqual(['orders'])
+		expect(marks.mergeRemote({ orders: 40, 'bid-updates': 70 })).toEqual(['bid-updates'])
+		expect(heard).toEqual(['orders'])
+		expect(marks.getLastSeenOrders()).toBe(50)
+		expect(marks.getLastSeenBidUpdates()).toBe(70)
+		expect(marks.exportMarks()).toEqual({ orders: 50, 'bid-updates': 70 })
+		await marks.whenPersisted()
+		expect(await port.get('bid-updates')).toBe(70)
+	})
+})
