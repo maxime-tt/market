@@ -246,4 +246,27 @@ describe('deposit lifecycle — the store keeps the phases apart', () => {
 		expect(cashuStore.state.depositPhase).toBe('failed')
 		expect(cashuStore.state.error).toContain('positive integer')
 	})
+
+	// ADR-0070: the steps before the invoice are bounded, so the bid deposit dialog can never wait
+	// for ever on a spinner.
+	test('a wallet that did not start is a visible failure, never a silent null', async () => {
+		// No manager and no signed-in pubkey in this test: the wallet cannot start.
+		const invoice = await cashuActions.startDeposit(2000, TEST_MINT)
+
+		expect(invoice).toBeNull()
+		expect(cashuStore.state.depositPhase).toBe('failed')
+		expect(cashuStore.state.depositStatus).toBe('error')
+		expect(cashuStore.state.error).toContain('wallet did not start')
+	})
+
+	test('a mint add that never answers does not hold the invoice back', async () => {
+		installFakeCoco()
+		const manager = cashuStore.state.manager as unknown as { mint: { addMint: () => Promise<void> } }
+		manager.mint.addMint = () => new Promise<void>(() => undefined)
+
+		const invoice = await cashuActions.startDeposit(2000, TEST_MINT)
+
+		expect(invoice).toBe(BOLT11_INVOICE_2000_SATS)
+		expect(cashuStore.state.depositPhase).toBe('waiting_payment')
+	}, 10_000)
 })
