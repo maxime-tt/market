@@ -1,9 +1,12 @@
 /**
  * `useArenaSettlementCourier.ts` — the app is its own courier.
  *
- * The facilitator exists so settlement happens while the parties are offline.
- * When it died (2026-11-24 → 2026-11-27) nothing settled, so while the app is
- * open and holds the money, it now does the courier's job itself:
+ * The validators carry out every settlement themselves (ADR-0070, arena ADR
+ * 0012), so an outbid bid comes back within seconds with nobody online. This
+ * courier is the backup: it claims each validator receipt (1443/1444) the
+ * moment it lands, and only does the swap itself if no receipt has arrived
+ * VALIDATOR_FIRST_GRACE_MS after the signature. (From 2026-11-24 to 27 a
+ * separate facilitator did this job and was down, and nothing settled.)
  *
  *  - **discovery** — the signed-in user's own kind-1441 bids name the moves;
  *  - **watch** — live kind-1451 subscriptions per bid (plus kind-1452 carriers),

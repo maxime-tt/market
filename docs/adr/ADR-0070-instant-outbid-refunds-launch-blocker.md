@@ -71,7 +71,9 @@ back before the end.
 
 ## The change
 
-### Chain (maxime-tt/plebeian-arena-auctions, branch `fix/validator-run-refunds`)
+### Chain (branch `fix/validator-run-refunds` on ChiefmonkeyArt/plebeian-arena-auctions, commits `9ae3e53` + `ddd617d`, release v0.5.4, arena ADR 0012; for @maxime-tt to merge into maxime-tt/plebeian-arena-auctions)
+
+One chain for all auctions stays (owner, 2026-12-01). The README, KINDS.md, PROTOCOL.md §5 and the release note are updated to match.
 
 - **`chain/settlement_execute.go` (new).** The validator carries out the swap itself.
   - It uses the bid's own pre-signed refund (or settle) template, with a witness holding the bidder's pre-signature and the committee's FROST signature: the same 2-of-2 SIG_ALL spend as before.
