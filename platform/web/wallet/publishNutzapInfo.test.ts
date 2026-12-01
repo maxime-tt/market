@@ -139,11 +139,14 @@ describe('publishWalletNutzapInfo', () => {
 		expect(fake.published).toHaveLength(0)
 	})
 
-	test('a "03"-prefixed wallet key is refused as unusable, without publishing', async () => {
+	test('a "03"-prefixed wallet key (odd-Y point) publishes the "02"-prefixed lock key', async () => {
+		// The wallet stores a parity-correct compressed key, so an odd-Y wallet key IS "03"+x.
+		// NIP-61 pins the tag to "02"+x, so this must publish, not refuse.
 		const fake = fakePorts()
 		const result = await publishWalletNutzapInfo(input({ walletP2pk: `03${X_ONLY}` }), fake.ports)
-		expect(result.outcome).toBe('no-wallet-key')
-		expect(fake.published).toHaveLength(0)
+		expect(result.outcome).toBe('published')
+		expect(fake.published).toHaveLength(1)
+		expect(fake.published[0].tags).toContainEqual(['pubkey', LOCK_KEY])
 	})
 
 	test('refuses to publish a draft whose pubkey tag is the identity key', async () => {

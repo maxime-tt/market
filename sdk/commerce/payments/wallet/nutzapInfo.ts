@@ -51,13 +51,18 @@ export interface NutzapInfoEventLike {
 /**
  * Build the wallet's own `kind:10019` draft.
  *
+ * The advertised `pubkey` is NIP-61's canonical lock form — `02` + the key's x-only half — whatever
+ * form the wallet stores. The wallet keeps a parity-correct compressed key (`02…` or `03…`), and
+ * NIP-61 pins the tag to `02` regardless of the point's parity (the mint strips the parity byte and
+ * verifies BIP-340 over x-only), so the prefix is dropped here and no other layer has to know.
+ *
  * The tag order is deterministic — relays sorted, then mints sorted by normalised URL, then the
  * single `pubkey` tag — so two calls with the same set produce byte-identical tags regardless of
  * the order the mint list arrived in (a Map's iteration order never decides what we publish).
  * Duplicate mints and relays are folded; the first spelling of a mint URL wins.
  */
 export const buildWalletNutzapInfoDraft = (input: {
-	/** The wallet's Cashu P2PK pubkey (x-only 64 or compressed `02…` 66 hex). Never the identity key. */
+	/** The wallet's Cashu P2PK pubkey: x-only 64 hex, or a compressed `02…`/`03…` 66 hex. Never the identity key. */
 	nutzapPubkey: string
 	mints: readonly string[]
 	relays: readonly string[]
@@ -66,6 +71,8 @@ export const buildWalletNutzapInfoDraft = (input: {
 	createdAt: number
 }): NutzapInfoTemplate => {
 	const unit = input.unit ?? WALLET_NUTZAP_INFO_UNIT
+	const walletKey = input.nutzapPubkey.trim().toLowerCase()
+	const advertisedKey = /^0[23][0-9a-f]{64}$/.test(walletKey) ? walletKey.slice(2) : walletKey
 
 	const mintsByKey = new Map<string, string>()
 	for (const mint of input.mints) {
@@ -87,7 +94,7 @@ export const buildWalletNutzapInfoDraft = (input: {
 	}
 	const relays = [...relaysByKey.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, url]) => url)
 
-	return buildNutzapInfoTemplate({ mints, units, relays, nutzapPubkey: input.nutzapPubkey, createdAt: input.createdAt })
+	return buildNutzapInfoTemplate({ mints, units, relays, nutzapPubkey: advertisedKey, createdAt: input.createdAt })
 }
 
 /** One mint tag's accepted units, as a sorted, comparison-ready set. */

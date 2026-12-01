@@ -56,6 +56,15 @@ describe('buildWalletNutzapInfoDraft', () => {
 		expect(draft.tags).toContainEqual(['pubkey', LOCK_KEY])
 	})
 
+	test('an odd-Y wallet key ("03" compressed) still advertises the "02"-prefixed lock key', () => {
+		// The wallet stores a parity-correct compressed key, which for an odd-Y point is "03"+x.
+		// NIP-61 pins the tag to "02" whatever the parity: the mint strips the prefix and verifies
+		// BIP-340 over x-only, and a "03" tag is not a valid NIP-61 lock key.
+		const draft = buildWalletNutzapInfoDraft({ nutzapPubkey: `03${X_ONLY}`, mints: [MINT_A], relays: [RELAY_A], createdAt: 1 })
+		expect(draft.tags).toContainEqual(['pubkey', LOCK_KEY])
+		expect(draft.tags).not.toContainEqual(['pubkey', `03${X_ONLY}`])
+	})
+
 	test('is deterministic: sorted, deduped, and independent of input order', () => {
 		const first = draftOf({ mints: [MINT_B, MINT_A, `${MINT_A}/`, MINT_B], relays: [RELAY_B, RELAY_A, `${RELAY_A}/`] })
 		const second = draftOf({ mints: [MINT_A, MINT_B], relays: [RELAY_A, RELAY_B] })
