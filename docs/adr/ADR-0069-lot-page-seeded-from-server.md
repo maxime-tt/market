@@ -18,7 +18,7 @@ The lot showed at 2.1–2.5 s. The server sits next to that relay.
 
 - **Server read.** The element holds the signed events the server read for the same lot-scoped filters the page uses: `arenaLotFilters`, then `arenaLotFollowUpFilters` once the create is in.
 - **Server limits.**
-  - The relay read has a 450 ms deadline.
+  - The relay read has a 450 ms deadline. Follow-ups get a 200 ms window after the create arrives, and only those that reached EOSE in it are kept: the coordinate-tagged 1443/1444 and 1449 queries take 0.5–0.7 s on the relay.
   - The seed holds at most 400 events.
   - `d` must match `[A-Za-z0-9._:-]{1,128}` and `seller` must be 64-hex.
   - The JSON is escaped for a script element.
