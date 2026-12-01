@@ -282,7 +282,7 @@ describe('lockAuctionBidFunds — mint resolution and pre-mint validation', () =
 		const { mint, sendCalls } = makeMint()
 		const { host } = makeLockHost({ mint, ready: false, balances: { totalBalance: 1_000, mintBalances: { [MINT]: 1_000 } } })
 
-		await expect(createAuctionLock(host).lockAuctionBidFunds(baseParams())).rejects.toThrow('NIP-60 wallet not ready')
+		await expect(createAuctionLock(host).lockAuctionBidFunds(baseParams())).rejects.toThrow('Cashu wallet not ready')
 		expect(sendCalls).toHaveLength(0)
 	})
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { PendingToken } from '@sdk/commerce/payments/wallet'
-import { Nip60WalletView, type Nip60WalletViewProps } from './nip60-wallet-view'
+import { CocoWalletPanelView, type CocoWalletPanelViewProps } from './coco-wallet-panel-view'
 import { ReceiveEcashModalView, type ReceiveEcashModalViewProps } from './receive-ecash-modal-view'
 import { SendEcashModalView, type SendEcashModalViewProps } from './send-ecash-modal-view'
 import { WithdrawLightningModalView, type WithdrawLightningModalViewProps } from './withdraw-lightning-modal-view'
@@ -14,7 +14,7 @@ import { DepositLightningModalView, type DepositLightningModalViewProps } from '
  * The modal views render nothing while closed (Radix `Dialog`), so the copy for
  * their open states is asserted by walking the element tree the view returns for
  * `open: true` — the same technique `ui/shared/confirm-dialog.test.tsx` uses.
- * The NIP-60 panel renders a plain surface and is asserted as static markup.
+ * The wallet panel renders a plain surface and is asserted as static markup.
  */
 
 /** Collects every string in an element tree (component functions are not rendered). */
@@ -257,7 +257,7 @@ const pendingToken: PendingToken = {
 	status: 'pending',
 }
 
-const nip60Base: Nip60WalletViewProps = {
+const walletPanelBase: CocoWalletPanelViewProps = {
 	isAuthenticated: true,
 	status: 'ready',
 	error: null,
@@ -296,9 +296,9 @@ const nip60Base: Nip60WalletViewProps = {
 	onDevBidSeededAuction: () => {},
 }
 
-describe('Nip60WalletView', () => {
+describe('CocoWalletPanelView', () => {
 	test('renders the wallet panel with balance, actions and mints', () => {
-		const markup = renderToStaticMarkup(<Nip60WalletView {...nip60Base} />)
+		const markup = renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} />)
 		expect(markup).toContain('Wallet')
 		expect(markup).toContain('3,000')
 		expect(markup).toContain('sats')
@@ -315,18 +315,18 @@ describe('Nip60WalletView', () => {
 	})
 
 	test('gates the dev tools on the dev flag', () => {
-		expect(renderToStaticMarkup(<Nip60WalletView {...nip60Base} />)).not.toContain('Auction test tools')
-		expect(renderToStaticMarkup(<Nip60WalletView {...nip60Base} walletDevMode />)).toContain('Auction test tools')
+		expect(renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} />)).not.toContain('Auction test tools')
+		expect(renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} walletDevMode />)).toContain('Auction test tools')
 	})
 
 	test('renders the unauthenticated and error states', () => {
-		expect(renderToStaticMarkup(<Nip60WalletView {...nip60Base} isAuthenticated={false} />)).toContain('Sign in to see your wallet')
-		expect(renderToStaticMarkup(<Nip60WalletView {...nip60Base} status="error" error="Wallet failed" />)).toContain('Wallet failed')
-		expect(renderToStaticMarkup(<Nip60WalletView {...nip60Base} status="initializing" />)).toContain('animate-spin')
+		expect(renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} isAuthenticated={false} />)).toContain('Sign in to see your wallet')
+		expect(renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} status="error" error="Wallet failed" />)).toContain('Wallet failed')
+		expect(renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} status="initializing" />)).toContain('animate-spin')
 	})
 
 	test('lists the pending tokens when the pending section is open', () => {
-		const markup = renderToStaticMarkup(<Nip60WalletView {...nip60Base} openSection="pending" />)
+		const markup = renderToStaticMarkup(<CocoWalletPanelView {...walletPanelBase} openSection="pending" />)
 		expect(markup).toContain('1,000 sats')
 		expect(markup).toContain('mint.example.test')
 	})

@@ -757,7 +757,7 @@ export const createAuctionLock = (host: AuctionLockHost): AuctionLock => ({
 
 		const wallet = host.getWallet()
 		if (!wallet || !host.isWalletReady()) {
-			throw new Error('NIP-60 wallet not ready')
+			throw new Error('Cashu wallet not ready')
 		}
 
 		const keyScheme: AuctionP2pkKeyScheme = 'hd_p2pk'

@@ -21,6 +21,7 @@ import type { ArenaCreateValidationInput } from '@sdk/commerce/auctions/auctionP
 import { decodeArenaEvent, projectArenaEvents, type ArenaAuctionView } from '@sdk/commerce/auctions/arena'
 import type { ArenaCreateAcceptanceState } from '@sdk/commerce/auctions/arena'
 import {
+	ARENA_CREATE_IMMUTABLE_FIELD_LIST,
 	ArenaCreateRefusalError,
 	buildArenaCreateDraft,
 	nextCreateAcceptanceState,
@@ -29,6 +30,7 @@ import {
 	type ArenaCreatePublisher,
 	type ArenaCreateSigner,
 } from './arenaAuctionCreate'
+import { canonicalImmutableFields, findImmutableChange } from './arenaCreate'
 import { TEST_CREATE_ADMIT_HEIGHT, makeCreateAdmitEvent, makeCreateRefusalEvent } from './arenaCreateAdmitFixture'
 
 // ---------- Fixtures -------------------------------------------------------
@@ -156,7 +158,7 @@ describe('the create content and tags', () => {
 		expect(draft.content.windowSec).toBe(300)
 	})
 
-	test('the split rows are parsed into basis points', () => {
+	test('the split rows are parsed into basis points, each recipient committed as the `02`+x lock form', () => {
 		const draft = build({
 			v4vSplit: [
 				{ role: 'validator', recipientPubkey: VALIDATOR, allocationBps: '250' },
@@ -164,9 +166,29 @@ describe('the create content and tags', () => {
 			],
 		})
 		expect(draft.content.v4vSplit).toEqual([
-			{ role: 'validator', recipientPubkey: VALIDATOR, allocationBps: 250 },
-			{ role: 'v4v', recipientPubkey: 'ef'.repeat(32), allocationBps: 750 },
+			{ role: 'validator', recipientPubkey: `02${VALIDATOR}`, allocationBps: 250 },
+			{ role: 'v4v', recipientPubkey: `02${'ef'.repeat(32)}`, allocationBps: 750 },
 		])
+	})
+
+	test('a 64-hex form recipient commits as the exact `02`+x 66-hex string', () => {
+		const xOnly = 'ab'.repeat(32)
+		const draft = build({ v4vSplit: [{ role: 'v4v', recipientPubkey: xOnly, allocationBps: '750' }] })
+		expect(draft.content.v4vSplit[0].recipientPubkey).toBe(`02${xOnly}`)
+		expect(draft.content.v4vSplit).toEqual([{ role: 'v4v', recipientPubkey: `02${xOnly}`, allocationBps: 750 }])
+		expect(draft.content.v4vSplit[0].recipientPubkey).toHaveLength(66)
+	})
+
+	test('a recipient already in the committed form is idempotent — committed unchanged', () => {
+		const committed = `02${'ab'.repeat(32)}`
+		const draft = build({ v4vSplit: [{ role: 'v4v', recipientPubkey: committed, allocationBps: '750' }] })
+		expect(draft.content.v4vSplit).toEqual([{ role: 'v4v', recipientPubkey: committed, allocationBps: 750 }])
+	})
+
+	test('a `03`-prefixed committed row is refused by name, never silently re-pointed', () => {
+		expect(refusalOf(() => build({ v4vSplit: [{ role: 'v4v', recipientPubkey: `03${'ab'.repeat(32)}`, allocationBps: '750' }] }))).toBe(
+			'create.bad-split-recipient',
+		)
 	})
 
 	test('the d/auction_id identity is written twice and agrees', () => {
@@ -221,9 +243,12 @@ describe('the create content and tags', () => {
 
 describe('an edit', () => {
 	const ROOT_ID = 'ab'.repeat(32)
+	const MINT = 'https://mint.test'
 
 	function rootContent(): ArenaCreateWireContent {
-		return build().content
+		// A root create names its escrow mint, so a root that can be superseded
+		// always carries it.
+		return buildArenaCreateDraft(form({}), { sellerPubkey: SELLER, sellerWallet: SELLER_WALLET, mintUrl: MINT }).content
 	}
 
 	test('carries e = the root event id', () => {
@@ -252,6 +277,55 @@ describe('an edit', () => {
 		expect(draft.content.mode).toBe(root.mode)
 		expect(draft.content.windowSec).toBe(root.windowSec)
 		expect(draft.content.sellerWallet).toBe(root.sellerWallet)
+		expect(draft.content.mintUrl).toBe(root.mintUrl)
+	})
+
+	test('cannot change a split row’s key form: the frozen copy wins and a moved key reads as immutable', () => {
+		const committedRootKey = `02${'cd'.repeat(32)}`
+		const rootWithSplit = buildArenaCreateDraft(
+			form({ v4vSplit: [{ role: 'v4v', recipientPubkey: 'cd'.repeat(32), allocationBps: '250' }] }),
+			{ sellerPubkey: SELLER, sellerWallet: SELLER_WALLET, mintUrl: MINT },
+		).content
+		expect(rootWithSplit.v4vSplit).toEqual([{ role: 'v4v', recipientPubkey: committedRootKey, allocationBps: 250 }])
+
+		// The edition's form names a different key; the frozen field still comes from the root.
+		const draft = buildArenaCreateDraft(
+			form({ title: 'A better title', v4vSplit: [{ role: 'v4v', recipientPubkey: 'ef'.repeat(32), allocationBps: '250' }] }),
+			{ sellerPubkey: SELLER, sellerWallet: SELLER_WALLET, editOf: { eventId: ROOT_ID, content: rootWithSplit } },
+		)
+		expect(draft.content.v4vSplit).toEqual([{ role: 'v4v', recipientPubkey: committedRootKey, allocationBps: 250 }])
+		expect(draft.content.title).toBe('A better title')
+
+		// The read's frozen-field comparison reads a changed key form as an immutable change
+		// (a bare 64-hex row is not the committed `02`+x row — nothing silently migrates).
+		const before = canonicalImmutableFields(rootWithSplit as unknown as Record<string, unknown>)
+		const after = canonicalImmutableFields({
+			...rootWithSplit,
+			v4vSplit: [{ role: 'v4v', recipientPubkey: 'ef'.repeat(32), allocationBps: 250 }],
+		} as unknown as Record<string, unknown>)
+		expect(findImmutableChange({ immutable: before }, { immutable: after })).toEqual({
+			field: 'v4vSplit',
+			from: before.v4vSplit,
+			to: after.v4vSplit,
+		})
+	})
+
+	test('refuses to supersede a root that names no mint', () => {
+		// A root create must name its escrow mint; without one there is nothing to
+		// preserve, and a version that added a mint would move an existing bid's escrow.
+		expect(
+			refusalOf(() =>
+				buildArenaCreateDraft(form({ title: 'A better title' }), {
+					sellerPubkey: SELLER,
+					sellerWallet: SELLER_WALLET,
+					editOf: { eventId: ROOT_ID, content: build().content },
+				}),
+			),
+		).toBe('create.bad-auction-id')
+	})
+
+	test('the frozen field list names the escrow mint', () => {
+		expect(ARENA_CREATE_IMMUTABLE_FIELD_LIST).toContain('mintUrl')
 	})
 
 	test('reports the root as its rootId', async () => {
@@ -559,6 +633,19 @@ describe("the chain's trusted mint", () => {
 		// An edit may not name a different mint, so it republishes its root's terms verbatim.
 		expect(edited.content.mintUrl).toBe(MINT)
 		expect(edited.content.relays).toEqual([RELAY_A])
+	})
+
+	test("a supersession carries the root's mint even when the builder is handed a different one", () => {
+		// The frozen list is the guarantee: the builder ignores `options.mintUrl` on an
+		// edit and copies the root's own escrow terms, so the app cannot re-point the mint.
+		const root = buildArenaCreateDraft(form({}), { sellerPubkey: SELLER, sellerWallet: SELLER_WALLET, mintUrl: MINT })
+		const edited = buildArenaCreateDraft(form({ title: 'Edited title' }), {
+			sellerPubkey: SELLER,
+			sellerWallet: SELLER_WALLET,
+			mintUrl: 'https://other-mint.test',
+			editOf: { eventId: 'ab'.repeat(32), content: root.content },
+		})
+		expect(edited.content.mintUrl).toBe(MINT)
 	})
 
 	test('a create built without a mint omits the field rather than guessing one', () => {

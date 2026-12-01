@@ -303,11 +303,14 @@ describe('publishArenaBid — what reaches the wire', () => {
 		// The settle pays the seller and the refund pays the bidder's wallet — the
 		// only two destinations the committee can ever move this money to — and
 		// both are decomposed into the mint's single-denomination outputs
-		// (1,000 sats = 512+256+128+64+32+8). A non-denomination output could
+		// (1,000 sats = 8+32+64+128+256+512), each destination's parts ASCENDING:
+		// the chain sorts a destination's parts ascending (`chain/settle.go`
+		// `splitAmount`) and compares the pre-signed template index-strict
+		// (`chain/v4v.go` `settleMatchesSplit`). A non-denomination output could
 		// never be signed by the mint, so the escrow could never settle or refund.
-		expect(content.outcome_templates.settle.outputs.map((output: { amount: number }) => output.amount)).toEqual([512, 256, 128, 64, 32, 8])
+		expect(content.outcome_templates.settle.outputs.map((output: { amount: number }) => output.amount)).toEqual([8, 32, 64, 128, 256, 512])
 		expect(content.outcome_templates.settle.bidder_signature).toMatch(/^[0-9a-f]{128}$/)
-		expect(content.outcome_templates.refund.outputs.map((output: { amount: number }) => output.amount)).toEqual([512, 256, 128, 64, 32, 8])
+		expect(content.outcome_templates.refund.outputs.map((output: { amount: number }) => output.amount)).toEqual([8, 32, 64, 128, 256, 512])
 		expect(content.outcome_templates.refund.bidder_signature).toMatch(/^[0-9a-f]{128}$/)
 		expect(result).toMatchObject({ outcome: 'accepted', acceptedBy: [RELAY_A, RELAY_B], totalRelays: 2 })
 		expect(result.state).toMatchObject({ phase: 'presumed', amount: 1000, acceptedBy: [RELAY_A, RELAY_B] })

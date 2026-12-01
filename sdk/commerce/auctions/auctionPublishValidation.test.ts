@@ -134,19 +134,46 @@ describe('refusals', () => {
 	})
 
 	test('the split', () => {
-		expect(refusalOf(() => validate({ v4vSplit: [{ role: 'validator', recipientPubkey: 'aa'.repeat(32), allocationBps: '0' }] }))).toBe(
-			'create.split-bps-not-positive',
-		)
 		expect(
-			refusalOf(() => validate({ v4vSplit: [{ role: 'charity' as 'validator', recipientPubkey: 'aa'.repeat(32), allocationBps: '10' }] })),
+			refusalOf(() => validate({ v4vSplit: [{ role: 'validator', recipientPubkey: `02${'aa'.repeat(32)}`, allocationBps: '0' }] })),
+		).toBe('create.split-bps-not-positive')
+		expect(
+			refusalOf(() =>
+				validate({ v4vSplit: [{ role: 'charity' as 'validator', recipientPubkey: `02${'aa'.repeat(32)}`, allocationBps: '10' }] }),
+			),
 		).toBe('create.unknown-split-role')
 		expect(
 			refusalOf(() =>
 				validate({
-					v4vSplit: [{ role: 'validator', recipientPubkey: 'aa'.repeat(32), allocationBps: '10001' }],
+					v4vSplit: [{ role: 'validator', recipientPubkey: `02${'aa'.repeat(32)}`, allocationBps: '10001' }],
 				}),
 			),
 		).toBe('create.split-exceeds-total')
+	})
+
+	test('a committed split recipient must be the `02`+x form: a bare 64-hex key and a `03`+x key are refused by name', () => {
+		const bare = 'aa'.repeat(32)
+		const xOnly = 'bb'.repeat(32)
+
+		expect(refusalOf(() => validate({ v4vSplit: [{ role: 'v4v', recipientPubkey: bare, allocationBps: '10' }] }))).toBe(
+			'create.bad-split-recipient',
+		)
+		expect(refusalOf(() => validate({ v4vSplit: [{ role: 'v4v', recipientPubkey: `03${xOnly}`, allocationBps: '10' }] }))).toBe(
+			'create.bad-split-recipient',
+		)
+		// The two rows that differ only by acceptance: the committed `02`+x form is accepted.
+		expect(validate({ v4vSplit: [{ role: 'v4v', recipientPubkey: `02${xOnly}`, allocationBps: '10' }] }).v4vSplit).toEqual([
+			{ role: 'v4v', recipientPubkey: `02${xOnly}`, allocationBps: 10 },
+		])
+
+		const issue = getArenaCreateIssues(
+			{ ...base, v4vSplit: [{ role: 'v4v', recipientPubkey: bare, allocationBps: '10' }] },
+			{ sellerWallet: WALLET },
+		)[0]
+		expect(issue.refusal).toBe('create.bad-split-recipient')
+		expect(issue.message).toBe(
+			"A committed split recipient must be the `02`-prefixed 66-hex NIP-61 lock key (the form's 64-hex pubkey normalised at the commit boundary).",
+		)
 	})
 
 	test('the seller wallet', () => {
@@ -194,8 +221,29 @@ describe('the editor-facing views', () => {
 			mode: 'antisnipe',
 			windowSec: '120',
 			durationSec: 600,
-			v4vSplit: formData.v4vSplit,
+			v4vSplit: [{ role: 'v4v', recipientPubkey: `02${'aa'.repeat(32)}`, allocationBps: '50' }],
 		})
+	})
+
+	test('auctionFormToCreateInput normalises a 64-hex form recipient to the committed `02`+x form', () => {
+		const formData: AuctionFormData = {
+			auctionId: 'lot-9',
+			title: 'T',
+			description: 'D',
+			imageUrl: 'https://img.example/9.png',
+			media: [],
+			category: 'Art',
+			name: 'N',
+			startPrice: '500',
+			minIncrement: '25',
+			mode: 'fixed',
+			windowSec: '',
+			durationSec: 600,
+			v4vSplit: [{ role: 'validator', recipientPubkey: 'cc'.repeat(32), allocationBps: '50' }],
+		}
+		expect(auctionFormToCreateInput(formData).v4vSplit).toEqual([
+			{ role: 'validator', recipientPubkey: `02${'cc'.repeat(32)}`, allocationBps: '50' },
+		])
 	})
 })
 

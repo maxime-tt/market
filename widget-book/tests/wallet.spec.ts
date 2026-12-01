@@ -1,17 +1,17 @@
 import { expect, test } from '@playwright/test'
 
 /**
- * Wallet views — the NIP-60 panel and the four ecash/Lightning modal views
+ * Wallet views — the Coco wallet panel and the four ecash/Lightning modal views
  * drained out of `src/feature/wallet/components/**`. Every entry is a
  * literal-prop render; the modals are closed at rest and driven from a trigger
  * (see `shared.tsx`).
  */
 
 const walletEntries = [
-	'Nip60WalletView',
-	'Nip60WalletViewDevTools',
-	'Nip60WalletViewUnauthenticated',
-	'Nip60WalletViewError',
+	'CocoWalletPanelView',
+	'CocoWalletPanelViewDevTools',
+	'CocoWalletPanelViewUnauthenticated',
+	'CocoWalletPanelViewError',
 	'ReceiveEcashModalView',
 	'ReceiveEcashModalViewSuccess',
 	'SendEcashModalView',
@@ -34,10 +34,10 @@ test('renders the wallet library', async ({ page }) => {
 	}
 })
 
-test('renders the NIP-60 panel, its mints and the dev tools', async ({ page }) => {
+test('renders the Coco wallet panel, its mints and the dev tools', async ({ page }) => {
 	await page.goto('/?library=wallet')
 
-	const panel = page.getByTestId('widget-Nip60WalletView')
+	const panel = page.getByTestId('widget-CocoWalletPanelView')
 	await expect(panel).toContainText('Balance')
 	await expect(panel).toContainText('3,000 sats')
 	await expect(panel.getByRole('button', { name: 'Deposit' })).toBeVisible()
@@ -48,15 +48,15 @@ test('renders the NIP-60 panel, its mints and the dev tools', async ({ page }) =
 	await expect(panel).toContainText('mint.two.example')
 
 	// The unauthenticated and error states.
-	await expect(page.getByTestId('widget-Nip60WalletViewUnauthenticated')).toContainText('Please log in to view your wallet')
-	await expect(page.getByTestId('widget-Nip60WalletViewError')).toContainText('Failed to initialize the wallet')
+	await expect(page.getByTestId('widget-CocoWalletPanelViewUnauthenticated')).toContainText('Please log in to view your wallet')
+	await expect(page.getByTestId('widget-CocoWalletPanelViewError')).toContainText('Failed to initialize the wallet')
 
 	// The dev tools panel appears only in the dev-mode entry.
-	const devTools = page.getByTestId('widget-Nip60WalletViewDevTools')
+	const devTools = page.getByTestId('widget-CocoWalletPanelViewDevTools')
 	await expect(devTools).toContainText('Auction Test Tools')
 	await expect(devTools.getByRole('button', { name: 'Mint Test' })).toBeVisible()
 	await expect(devTools.getByRole('button', { name: 'Bid Seeded' })).toBeVisible()
-	await expect(page.getByTestId('widget-Nip60WalletView')).not.toContainText('Auction Test Tools')
+	await expect(page.getByTestId('widget-CocoWalletPanelView')).not.toContainText('Auction Test Tools')
 })
 
 test('drives the receive eCash modal', async ({ page }) => {

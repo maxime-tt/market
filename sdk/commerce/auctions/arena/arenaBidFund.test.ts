@@ -43,6 +43,8 @@ const BIDDER = arenaWalletPubkey(BIDDER_SK)
 const COMMITTEE = arenaWalletPubkey(COMMITTEE_SK)
 const SELLER = arenaWalletPubkey(SELLER_SK)
 const V4V = arenaWalletPubkey(V4V_SK)
+/** V4V's point has odd Y (its compressed form starts `03`); this is the 64-hex x-only key the create commits. */
+const V4V_X_ONLY = V4V.slice(2)
 
 const KEYSET = '009a1f293253e41e'
 /** The pinned keyset's keys: the standard power-of-two denominations, 1 … 2048. */
@@ -142,6 +144,8 @@ function ports(
 		config?: ArenaBidFundConfig | Error
 		signer?: ArenaWalletSpendSigner | null
 		manager?: ArenaEscrowSendManager | null
+		/** The mint's observed keyset input fee; `null` is "unreadable". Defaults to 0. */
+		keysetFee?: number | null
 	} = {},
 ): ArenaBidFundPorts & { managerCalls: () => number; signerCalls: () => number } {
 	let managerCalls = 0
@@ -159,6 +163,8 @@ function ports(
 			managerCalls += 1
 			return over.manager === undefined ? escrowDouble().manager : over.manager
 		},
+		// Never touch the network in these tests: the mint's fee is the test's own.
+		readKeysetInputFeePpk: async () => (over.keysetFee === undefined ? 0 : over.keysetFee),
 		managerCalls: () => managerCalls,
 		signerCalls: () => signerCalls,
 	}
@@ -209,8 +215,53 @@ describe('a funded bid is assembled from the lock and the terms', () => {
 			keys: KEYSET_KEYS,
 			minLocktime: floor,
 			v4vSplit: undefined,
+			inputFeePpk: 0,
 		})
 		expect(verifyArenaBidFunding(result.funding, result.fundingTerms)).toBe(floor)
+	})
+
+	test('a 10-sat bid under a 5% split still funds: the dust leg is unpaid and the seller takes the bid', async () => {
+		const v4vSplit = [{ role: 'v4v', recipientPubkey: V4V_X_ONLY, allocationBps: 500 }]
+		const escrow = escrowDouble()
+		const result = await assembleArenaBidFunding(
+			{ model: fixedLot({ v4vSplit }), amount: 10, now: NOW },
+			ports({ manager: escrow.manager }),
+		)
+		// The bid funded: one lock for exactly 10 sats, and consensus accepts the payload.
+		expect(escrow.sent).toHaveLength(1)
+		expect(escrow.sent[0].amount).toBe(10)
+		expect(result.fundingTerms.inputFeePpk).toBe(0)
+		expect(verifyArenaBidFunding(result.funding, result.fundingTerms)).toBe(result.funding.locktime)
+		// 5% of 10 is 0 sats, below the floor 1: the v4v row is a logical zero leg,
+		// so every output pays the seller (10 = 2 + 8, ascending as the chain lays
+		// a destination's parts out) and none pays v4v.
+		const payouts = result.funding.outcome_templates.settle.outputs.map((output) => ({
+			recipient: JSON.parse(output.secret)[1].data as string,
+			amount: output.amount,
+		}))
+		expect(payouts).toEqual([
+			{ recipient: SELLER, amount: 2 },
+			{ recipient: SELLER, amount: 8 },
+		])
+	})
+
+	test('the funding entry point threads the mint’s observed keyset fee into the dust floor', async () => {
+		const v4vSplit = [{ role: 'v4v', recipientPubkey: V4V_X_ONLY, allocationBps: 100 }] // 1% → 1 sat of 100
+		const assemble = (keysetFee: number) =>
+			assembleArenaBidFunding({ model: fixedLot({ v4vSplit }), amount: 100, now: NOW }, ports({ keysetFee }))
+		const recipientsOf = (funding: { outcome_templates: { settle: { outputs: { secret: string }[] } } }) =>
+			funding.outcome_templates.settle.outputs.map((output) => JSON.parse(output.secret)[1].data as string)
+
+		// No fee (floor 1): the 1-sat leg is paid, so it appears among the destinations.
+		const free = await assemble(0)
+		expect(recipientsOf(free.funding)).toContain(`02${V4V_X_ONLY}`)
+		expect(() => verifyArenaBidFunding(free.funding, free.fundingTerms)).not.toThrow()
+
+		// ppk 100 (floor 2): the same 1-sat leg is dust, so no output pays v4v.
+		const charged = await assemble(100)
+		expect(recipientsOf(charged.funding)).not.toContain(`02${V4V_X_ONLY}`)
+		expect(charged.fundingTerms.inputFeePpk).toBe(100)
+		expect(() => verifyArenaBidFunding(charged.funding, charged.fundingTerms)).not.toThrow()
 	})
 
 	test('an anti-snipe bid inside the window locks against now + window, not the stated end', async () => {
@@ -276,8 +327,8 @@ describe('a funded bid is assembled from the lock and the terms', () => {
 		expect(escrow.sent[0].options.locktime).toBe(END_AT + 1 + 900 + 15)
 	})
 
-	test('the committed v4v split reaches the settle template as its own outputs', async () => {
-		const v4vSplit = [{ role: 'v4v', recipientPubkey: V4V, allocationBps: 500 }]
+	test('the committed v4v split — a 64-hex x-only recipient — reaches the settle template as its own outputs', async () => {
+		const v4vSplit = [{ role: 'v4v', recipientPubkey: V4V_X_ONLY, allocationBps: 500 }]
 		const escrow = escrowDouble()
 		const result = await assembleArenaBidFunding(
 			{ model: fixedLot({ v4vSplit }), amount: AMOUNT, now: NOW },
@@ -289,19 +340,24 @@ describe('a funded bid is assembled from the lock and the terms', () => {
 			return { recipient: parsed[1].data, amount: output.amount }
 		})
 		// 500 bps of 1000 sats, with the seller taking the remainder (spec §6),
-		// each recipient's amount decomposed into single-denomination outputs:
-		// 50 = 32+16+2 and 950 = 512+256+128+32+16+4+2.
+		// each recipient's amount decomposed into single-denomination outputs in
+		// the chain's order: the row's 50 = 2+16+32, the seller's 950 =
+		// 2+4+16+32+128+256+512 — each destination's parts ASCENDING, committed
+		// rows in committed order with the seller last (`chain/v4v.go`
+		// `splitSats`; `chain/settle.go` `splitAmount` sorts the parts ascending).
+		// The x-only recipient is locked as its NIP-61 `02` P2PK form at the one
+		// conversion point.
 		expect(destinations).toEqual([
-			{ recipient: V4V, amount: 32 },
-			{ recipient: V4V, amount: 16 },
-			{ recipient: V4V, amount: 2 },
-			{ recipient: SELLER, amount: 512 },
-			{ recipient: SELLER, amount: 256 },
-			{ recipient: SELLER, amount: 128 },
-			{ recipient: SELLER, amount: 32 },
-			{ recipient: SELLER, amount: 16 },
-			{ recipient: SELLER, amount: 4 },
+			{ recipient: `02${V4V_X_ONLY}`, amount: 2 },
+			{ recipient: `02${V4V_X_ONLY}`, amount: 16 },
+			{ recipient: `02${V4V_X_ONLY}`, amount: 32 },
 			{ recipient: SELLER, amount: 2 },
+			{ recipient: SELLER, amount: 4 },
+			{ recipient: SELLER, amount: 16 },
+			{ recipient: SELLER, amount: 32 },
+			{ recipient: SELLER, amount: 128 },
+			{ recipient: SELLER, amount: 256 },
+			{ recipient: SELLER, amount: 512 },
 		])
 		expect(verifyArenaBidFunding(result.funding, result.fundingTerms)).toBe(result.funding.locktime)
 	})
@@ -386,6 +442,13 @@ describe('every precondition refuses by name, before any money moves', () => {
 			refusal: 'fund.split-recipient-invalid',
 			model: fixedLot({ v4vSplit: [{ role: 'v4v', recipientPubkey: 'not-a-key', allocationBps: 100 }] }),
 		},
+		{
+			// A `03`-prefixed key is neither the create's 64-hex x-only form nor the
+			// `02` P2PK form the lock boundary produces, so it is refused by name.
+			name: 'a v4v split row names a compressed key that is not the 02 form',
+			refusal: 'fund.split-recipient-invalid',
+			model: fixedLot({ v4vSplit: [{ role: 'v4v', recipientPubkey: V4V, allocationBps: 100 }] }),
+		},
 		{ name: 'the amount is zero', refusal: 'fund.amount-invalid', amount: 0 },
 		{ name: 'the amount is fractional', refusal: 'fund.amount-invalid', amount: 10.5 },
 		{
@@ -403,6 +466,12 @@ describe('every precondition refuses by name, before any money moves', () => {
 			refusal: 'fund.amount-unrepresentable',
 			ports: () => ports({ config: config({ keys: { '2': KEYSET_KEYS['2'], '4': KEYSET_KEYS['4'] } }) }),
 			amount: 3,
+		},
+		{
+			name: 'the mint’s keyset input fee cannot be read for a split bid',
+			refusal: 'fund.keyset-fee-unreadable',
+			model: fixedLot({ v4vSplit: [{ role: 'v4v', recipientPubkey: V4V_X_ONLY, allocationBps: 500 }] }),
+			ports: () => ports({ keysetFee: null }),
 		},
 	]
 

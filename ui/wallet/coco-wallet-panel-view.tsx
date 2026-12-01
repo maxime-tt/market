@@ -33,7 +33,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '../primitives/input'
 import { QRCode } from '../primitives/qr-code'
 
-export type Nip60WalletModalType = 'deposit' | 'withdraw' | 'send' | 'receive'
+export type CocoWalletPanelModalType = 'deposit' | 'withdraw' | 'send' | 'receive'
 
 /** Display summary of the last dev mint; the host owns the walletOps result type. */
 export interface DevMintSummary {
@@ -48,8 +48,8 @@ export interface DevBidSummary {
 }
 
 /**
- * NIP-60 wallet panel — the presentational half of the retired
- * `src/feature/wallet/components/Nip60Wallet.tsx`.
+ * Wallet panel — the presentational half of the retired
+ * `src/feature/wallet/components/Nip60Wallet.tsx`; the live wallet is Coco.
  *
  * Props-only: the host owns the auth/cashu store subscriptions, every action,
  * and the four ecash/lightning modal hosts (which it renders as siblings). The
@@ -57,7 +57,7 @@ export interface DevBidSummary {
  * deliberate-dark `bg-fill-ink`/`text-on-fill-ink` surface and the semantic
  * state tones.
  */
-export interface Nip60WalletViewProps {
+export interface CocoWalletPanelViewProps {
 	isAuthenticated: boolean
 	status: 'idle' | 'initializing' | 'ready' | 'error'
 	error: string | null
@@ -73,7 +73,7 @@ export interface Nip60WalletViewProps {
 	activePendingTokens: readonly PendingToken[]
 	isRefreshing: boolean
 	onRefresh: () => void
-	onOpenModal: (type: Nip60WalletModalType) => void
+	onOpenModal: (type: CocoWalletPanelModalType) => void
 	openSection: 'mints' | 'pending' | null
 	onOpenSectionChange: (section: 'mints' | 'pending' | null) => void
 	newMintUrl: string
@@ -118,7 +118,7 @@ const classNameChip =
 const classNameChipActive = 'border-border-strong bg-surface-hover text-text-high'
 const classNameDestructive = 'bg-transparent shadow-none hover:bg-error/15 text-error hover:text-error'
 
-export function Nip60WalletView({
+export function CocoWalletPanelView({
 	isAuthenticated,
 	status,
 	error,
@@ -156,7 +156,7 @@ export function Nip60WalletView({
 	lastDevBid,
 	onDevMintTestEcash,
 	onDevBidSeededAuction,
-}: Nip60WalletViewProps) {
+}: CocoWalletPanelViewProps) {
 	if (!isAuthenticated) {
 		return (
 			<div className="py-6 text-text-mid text-sm text-center">

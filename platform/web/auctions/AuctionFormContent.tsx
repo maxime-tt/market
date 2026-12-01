@@ -36,6 +36,7 @@ import {
 	type AuctionV4vSplitRowInput,
 } from '@platform/web/auctions/auctionPublish'
 import { clearAuctionFormDraft, getAuctionFormDraft, saveAuctionFormDraft } from '@platform/web/auctions/auctionFormStorage'
+import { canSubmitCreate, useV4vRecipientQualification } from '@platform/web/auctions/useV4vRecipientQualification'
 import { CreateAcceptancePanel, type PublishedAuctionCreate } from '@platform/web/auctions/CreateAcceptancePanel'
 import { Input } from '@ui/primitives/input'
 import { Label } from '@ui/primitives/label'
@@ -318,15 +319,21 @@ function MediaTab({
 	)
 }
 
+/** One line the Split tab shows under a row: the validator's or the qualification's. */
+interface SplitRowMessage {
+	readonly text: string
+	readonly tone: 'error' | 'muted'
+}
+
 /** The committed split: rows of role + recipient + basis points, total capped at 10000. */
 function SplitTab({
 	formData,
 	setFormData,
-	errors,
+	rowMessages,
 }: {
 	formData: AuctionFormData
 	setFormData: (updater: (prev: AuctionFormData) => AuctionFormData) => void
-	errors: Record<number, string>
+	rowMessages: Record<number, readonly SplitRowMessage[]>
 }) {
 	const rows = formData.v4vSplit
 	const update = (index: number, patch: Partial<AuctionV4vSplitRowInput>) => {
@@ -388,7 +395,14 @@ function SplitTab({
 						value={row.allocationBps}
 						onChange={(e) => update(index, { allocationBps: e.target.value })}
 					/>
-					{errors[index] && <p className="text-xs text-error">{errors[index]}</p>}
+					{rowMessages[index]?.map((message, messageIndex) => (
+						<p
+							key={messageIndex}
+							className={message.tone === 'error' ? 'text-xs text-error' : 'text-xs text-text-mid'}
+						>
+							{message.text}
+						</p>
+					))}
 				</div>
 			))}
 
@@ -416,6 +430,10 @@ export function AuctionFormContent() {
 	const userPubkey = authState.user?.pubkey || ''
 
 	const [formData, setFormData] = useState<AuctionFormData>(() => ({ ...INITIAL_FORM, auctionId: uuidv4() }))
+	// Every `v4v` row must resolve its recipient's kind-10019 lock key before the
+	// create may be submitted. The hook never throws: a missing/unreachable relay,
+	// a malformed event and every rule refusal are per-row values.
+	const v4vQualification = useV4vRecipientQualification({ rows: formData.v4vSplit })
 	const [activeTab, setActiveTab] = useState<AuctionTab>('name')
 	const [savedAt, setSavedAt] = useState<number | null>(null)
 	const [publishError, setPublishError] = useState<string | null>(null)
@@ -468,7 +486,24 @@ export function AuctionFormContent() {
 		}
 	}, [formData, userPubkey])
 
-	const validationIssues = getArenaCreateIssues(auctionFormToCreateInput(formData), {
+	/**
+	 * The create commits the recipient's NIP-61 lock key, never the pasted
+	 * identity key. A qualified `v4v` row is substituted with the `"02"`+x value
+	 * the rule produced; every other row is left verbatim, so the publish
+	 * validator still refuses a malformed paste by its own name. The commit
+	 * boundary's own conversion is idempotent, so this value passes through
+	 * unchanged.
+	 */
+	const committedFormData: AuctionFormData = {
+		...formData,
+		v4vSplit: formData.v4vSplit.map((row, index) => {
+			if (row.role !== 'v4v') return row
+			const state = v4vQualification.rowState(index)
+			return state.status === 'qualified' ? { ...row, recipientPubkey: state.lockKey } : row
+		}),
+	}
+
+	const validationIssues = getArenaCreateIssues(auctionFormToCreateInput(committedFormData), {
 		sellerWallet: 'not-checked-here',
 		rules: createRules,
 	})
@@ -484,7 +519,35 @@ export function AuctionFormContent() {
 		!validationMessages.windowSec
 	const hasValidImage = !validationMessages.image && !validationMessages.media
 
-	const canSubmit = validationIssues.length === 0
+	// The Publish button and `handleSubmit` use this one gate: the validator's
+	// issues **and** the V4V qualification, never a warning.
+	const canSubmit = canSubmitCreate(validationIssues.length, v4vQualification)
+
+	/**
+	 * The Split tab's per-row lines: the validator's own refusal, then the
+	 * qualification state. Both are shown when both exist, so a duplicate-row
+	 * refusal cannot be hidden behind a "Qualified" line.
+	 */
+	const splitRowMessages: Record<number, SplitRowMessage[]> = {}
+	formData.v4vSplit.forEach((_, index) => {
+		const messages: SplitRowMessage[] = []
+		const validatorMessage = splitErrors[index]
+		if (validatorMessage) messages.push({ text: validatorMessage, tone: 'error' })
+		const state = v4vQualification.rowState(index)
+		if (state.status === 'refused') messages.push({ text: state.message, tone: 'error' })
+		if (state.status === 'pending') messages.push({ text: 'Reading the recipient’s kind:10019…', tone: 'muted' })
+		if (state.status === 'qualified') {
+			messages.push({ text: 'Qualified: the create locks to the recipient’s advertised key.', tone: 'muted' })
+		}
+		if (messages.length > 0) splitRowMessages[index] = messages
+	})
+
+	/** The submit gate's missing cause, phrased for the footer summary. */
+	const v4vQualificationSummary = v4vQualification.canSubmit
+		? null
+		: v4vQualification.pending
+			? 'Reading the V4V recipients’ kind:10019…'
+			: 'A V4V recipient is not qualified: fix the Split tab row.'
 
 	const currentTabIndex = TAB_ORDER.indexOf(activeTab)
 	const isLastTab = currentTabIndex === TAB_ORDER.length - 1
@@ -494,7 +557,7 @@ export function AuctionFormContent() {
 		auction: hasValidBidding,
 		category: true,
 		image: hasValidImage,
-		split: Object.keys(splitErrors).length === 0 && !validationMessages.v4vSplit,
+		split: Object.keys(splitErrors).length === 0 && !validationMessages.v4vSplit && v4vQualification.canSubmit,
 	}
 
 	const isTabReachable = (tabIndex: number): boolean => {
@@ -522,7 +585,8 @@ export function AuctionFormContent() {
 	const currentTabErrors: string[] = (() => {
 		if (isLastTab) {
 			const fieldsWithIssues = [...new Set(validationIssues.map((i) => i.field))]
-			return fieldsWithIssues.map((f) => `Missing ${VALIDATION_FIELD_LABELS[f]}`)
+			const errors = fieldsWithIssues.map((f) => `Missing ${VALIDATION_FIELD_LABELS[f]}`)
+			return v4vQualificationSummary ? [...errors, v4vQualificationSummary] : errors
 		}
 		switch (activeTab) {
 			case 'name':
@@ -531,8 +595,10 @@ export function AuctionFormContent() {
 				return missingLabels(['startPrice', 'minIncrement', 'durationSec', 'mode', 'windowSec'])
 			case 'image':
 				return missingLabels(['image', 'media'])
-			case 'split':
-				return missingLabels(['v4vSplit'])
+			case 'split': {
+				const errors = missingLabels(['v4vSplit'])
+				return v4vQualificationSummary ? [...errors, v4vQualificationSummary] : errors
+			}
 			default:
 				return []
 		}
@@ -549,10 +615,13 @@ export function AuctionFormContent() {
 	const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault()
 		event.stopPropagation()
+		// The real gate, not the button's disabled state: an unqualified V4V row
+		// (or a pending read) must not reach the publisher, however submit was fired.
+		if (!canSubmit) return
 		setPublishError(null)
 
 		try {
-			const result = await publishMutation.mutateAsync(formData)
+			const result = await publishMutation.mutateAsync(committedFormData)
 			if (!result.eventId) return
 
 			draftGenerationRef.current++
@@ -641,7 +710,7 @@ export function AuctionFormContent() {
 							<MediaTab formData={formData} setFormData={setFormData} validationMessages={validationMessages} />
 						</TabsContent>
 						<TabsContent value="split" className="mt-4">
-							<SplitTab formData={formData} setFormData={setFormData} errors={splitErrors} />
+							<SplitTab formData={formData} setFormData={setFormData} rowMessages={splitRowMessages} />
 						</TabsContent>
 					</div>
 				</Tabs>

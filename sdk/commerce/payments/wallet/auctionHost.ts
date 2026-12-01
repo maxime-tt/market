@@ -53,7 +53,7 @@ export interface AuctionHostActions {
 export const createAuctionHost = (host: AuctionHost): AuctionHostActions => ({
 	getAuctionP2pkXpub: async (): Promise<string> => {
 		if (!host.isWalletReady()) {
-			throw new Error('NIP-60 wallet not ready')
+			throw new Error('Cashu wallet not ready')
 		}
 
 		const material = await host.resolveKeyMaterial()

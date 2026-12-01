@@ -60,7 +60,6 @@
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@noble/hashes": "^2.2.0",
 		"@nostr-dev-kit/ndk": "3.0.3",
-		"@nostr-dev-kit/wallet": "1.0.0",
 		"@nostr-dev-kit/wot": "^1.0.0",
 		"@puckeditor/core": "0.24.0",
 		"@radix-ui/react-alert-dialog": "^1.1.15",

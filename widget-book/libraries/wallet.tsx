@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { PendingToken } from '@sdk/commerce/payments/wallet'
-import { Nip60WalletView } from '@ui/wallet/nip60-wallet-view'
+import { CocoWalletPanelView } from '@ui/wallet/coco-wallet-panel-view'
 import { ReceiveEcashModalView } from '@ui/wallet/receive-ecash-modal-view'
 import { SendEcashModalView, type SendEcashView } from '@ui/wallet/send-ecash-modal-view'
 import { WithdrawLightningModalView } from '@ui/wallet/withdraw-lightning-modal-view'
@@ -8,7 +8,7 @@ import { DepositLightningModalView } from '@ui/wallet/deposit-lightning-modal-vi
 import type { WidgetLibrary } from '../libraries'
 
 /**
- * Wallet library — the NIP-60 panel, the four ecash/Lightning modal views, and
+ * Wallet library — the Coco wallet panel, the four ecash/Lightning modal views, and
  * their key states, drained out of `src/feature/wallet/components/**`.
  *
  * The modal views are closed at rest and driven from a trigger, because a
@@ -41,7 +41,7 @@ const settledToken: PendingToken = {
 function WalletReadyDemo({ walletDevMode = false }: { walletDevMode?: boolean }) {
 	return (
 		<div className="w-full max-w-sm">
-			<Nip60WalletView
+			<CocoWalletPanelView
 				isAuthenticated
 				status="ready"
 				error={null}
@@ -244,13 +244,13 @@ function DepositLightningDemo({ variant, invoice = false }: { variant: 'topup' |
 export const wallet: WidgetLibrary = {
 	name: 'wallet',
 	entries: [
-		{ name: 'Nip60WalletView', render: () => <WalletReadyDemo /> },
-		{ name: 'Nip60WalletViewDevTools', render: () => <WalletReadyDemo walletDevMode /> },
+		{ name: 'CocoWalletPanelView', render: () => <WalletReadyDemo /> },
+		{ name: 'CocoWalletPanelViewDevTools', render: () => <WalletReadyDemo walletDevMode /> },
 		{
-			name: 'Nip60WalletViewUnauthenticated',
+			name: 'CocoWalletPanelViewUnauthenticated',
 			render: () => (
 				<div className="w-full max-w-sm">
-					<Nip60WalletView
+					<CocoWalletPanelView
 						isAuthenticated={false}
 						status="idle"
 						error={null}
@@ -292,10 +292,10 @@ export const wallet: WidgetLibrary = {
 			),
 		},
 		{
-			name: 'Nip60WalletViewError',
+			name: 'CocoWalletPanelViewError',
 			render: () => (
 				<div className="w-full max-w-sm">
-					<Nip60WalletView
+					<CocoWalletPanelView
 						isAuthenticated
 						status="error"
 						error="Failed to initialize the wallet"

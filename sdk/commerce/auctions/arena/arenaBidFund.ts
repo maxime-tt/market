@@ -26,7 +26,11 @@
  *   migration produced the pair;
  * - `readEscrowManager` — the escrow send port bound to Coco's `Manager`
  *   (`cashuStore.state.manager` through `arenaEscrowSendOverCoco`), the only
- *   object that may move the money, `null` until the wallet is ready.
+ *   object that may move the money, `null` until the wallet is ready;
+ * - `readKeysetInputFeePpk` — the escrow mint's **observed** keyset input fee
+ *   (NUT-02 ppk), read from the mint's own keysets. Optional: the assembly falls
+ *   back to the module's bounded read, so production needs no extra wiring. Only
+ *   a split bid reads it (a split-less bid has no leg small enough to be dust).
  *
  * ## The order is the safety property
  *
@@ -34,7 +38,9 @@
  * lock, in this order: the amount, the committee key, the mint url, the two
  * relay locktime terms (settlement safety, bid-to-consensus latency), the wallet
  * signer, the wallet manager, the lot's end and mode, its window, its seller
- * wallet, and that the committed v4v split is representable at this amount.
+ * wallet, the committed v4v split's recipients, and — for a split bid — the
+ * escrow keyset's observed input fee, from which the split's dust floor comes.
+ * A leg below that floor is a logical zero leg, dropped rather than refused.
  * Only then does the escrow send run, exactly once. A payload that could not be
  * built is therefore refused *before* the bidder's proofs are committed, rather
  * than after — the difference between "your bid was refused" and "your money is
@@ -66,6 +72,7 @@ import {
 	type ArenaWalletSpendSigner,
 } from './arenaBidFunding'
 import type { ArenaAuctionDetailModel } from './view'
+import { readKeysetInputFeePpk } from '@sdk/commerce/payments/wallet/keysetFee'
 
 // =========================================================================
 // Ports
@@ -112,6 +119,15 @@ export interface ArenaBidFundPorts {
 	 * `null` while the wallet is not ready. Never a substitute key.
 	 */
 	readEscrowManager(): ArenaEscrowSendManager | null
+	/**
+	 * The escrow mint's **observed** keyset input fee (NUT-02 ppk), read from the
+	 * mint's own keysets. Optional: when absent the assembly uses its own bounded
+	 * read (`readKeysetInputFeePpk`, over the auction layer's `fetchMintKeysets`
+	 * — 2s timeout, short negative cache), so production needs no extra wiring.
+	 * Overridden in tests so no network is touched. `null` means the mint served
+	 * no such keyset.
+	 */
+	readKeysetInputFeePpk?(mintUrl: string, keysetId: string): Promise<number | null>
 }
 
 // =========================================================================
@@ -143,7 +159,7 @@ export type ArenaBidFundRefusal =
 	| 'fund.seller-wallet-missing'
 	/** The stated seller wallet is not a compressed secp256k1 key. */
 	| 'fund.seller-wallet-invalid'
-	/** A committed v4v split row names a recipient that is not a compressed secp256k1 key. */
+	/** A committed v4v split row names a recipient that is neither a 64-hex x-only key nor a `"02"`-prefixed compressed one. */
 	| 'fund.split-recipient-invalid'
 	/** The bid amount is not a positive safe integer. Nothing is rounded. */
 	| 'fund.amount-invalid'
@@ -151,6 +167,13 @@ export type ArenaBidFundRefusal =
 	| 'fund.keyset-keys-missing'
 	/** An amount the escrow must pay cannot be made from the mint keyset's denominations. */
 	| 'fund.amount-unrepresentable'
+	/**
+	 * The mint's keyset input fee (NUT-02 ppk) could not be read, so the split's
+	 * dust floor — `ceil(ppk / 1000) + 1` — cannot be derived. Refused rather
+	 * than assumed, because a floor that is too low is refused by the chain
+	 * *after* the money is locked (spec §2.2's reasoning, applied to fees).
+	 */
+	| 'fund.keyset-fee-unreadable'
 	/** The mint answered the lock with no proofs at all. */
 	| 'fund.escrow-empty'
 	/** The mint's locked proofs do not total the bid amount. */
@@ -185,6 +208,7 @@ export const ARENA_BID_FUND_REFUSAL_TEXT: Record<ArenaBidFundRefusal, string> = 
 	'fund.amount-invalid': 'the bid amount must be a positive whole number of sats',
 	'fund.keyset-keys-missing': 'the relay commits no mint keyset denominations, so no payout can be built from amounts the mint can honour',
 	'fund.amount-unrepresentable': 'an amount this escrow must pay cannot be made from the mint keyset’s denominations',
+	'fund.keyset-fee-unreadable': 'the escrow mint’s keyset input fee could not be read, so the v4v split’s dust floor is unknown',
 	'fund.escrow-empty': 'the mint locked nothing for this bid',
 	'fund.escrow-mismatch': 'the locked escrow does not total the bid amount',
 	'fund.mixed-keysets': 'the locked escrow mixes keysets, so one keyset cannot be pinned for the templates',
@@ -220,6 +244,15 @@ const refuse: (refusal: ArenaBidFundRefusal, detail?: string) => never = (refusa
 
 const COMPRESSED_PUBKEY = /^0[23][0-9a-f]{64}$/
 const isCompressed = (value: unknown): value is string => typeof value === 'string' && COMPRESSED_PUBKEY.test(value)
+
+/**
+ * A v4v split row's recipient, in either form the create may commit: the 64-hex
+ * x-only Nostr key the form validates, or NIP-61's already-`"02"`-prefixed
+ * 66-hex Cashu lock key. The two are the same x-only point; a `"03"`-prefixed
+ * key is not one of them and is refused by name.
+ */
+const X_ONLY_OR_02_PUBKEY = /^(?:[0-9a-f]{64}|02[0-9a-f]{64})$/
+const isSplitRecipient = (value: unknown): value is string => typeof value === 'string' && X_ONLY_OR_02_PUBKEY.test(value)
 
 /** A non-negative integer, or `null`. Used for the relay's numeric terms. */
 const asCount = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null)
@@ -339,11 +372,33 @@ export async function assembleArenaBidFunding(
 	if (!isCompressed(sellerWallet)) refuse('fund.seller-wallet-invalid', 'sellerWallet is not a compressed secp256k1 key')
 	const v4vSplit: readonly ArenaBidSplitRow[] | undefined = model.v4vSplit ?? undefined
 	for (const row of v4vSplit ?? []) {
-		if (!isCompressed(row.recipientPubkey)) refuse('fund.split-recipient-invalid', `role ${row.role}`)
+		// A row's recipient is the create's own form — 64-hex x-only. It becomes a
+		// Cashu P2PK lock key at the ONE conversion point in `arenaBidFunding`'s
+		// `buildArenaOutcomeTemplate`, so the check here must not demand a
+		// compressed key the create never writes.
+		if (!isSplitRecipient(row.recipientPubkey)) refuse('fund.split-recipient-invalid', `role ${row.role}`)
 	}
 	// The split's rounding (spec §6) is checked here, before the lock, so an
-	// amount the committed split cannot represent never commits the bidder's money.
-	const settleDestinations = arenaSettleDestinations({ amount, sellerWallet, v4vSplit })
+	// amount the committed split cannot represent never commits the bidder's
+	// money. The dust floor that decides which legs are payable is a function of
+	// the escrow keyset's **observed** input fee (NUT-02 ppk), read from the mint
+	// through the auction layer's bounded keyset read — never assumed. A
+	// split-less bid has no leg small enough to be dust, so it reads nothing.
+	let inputFeePpk = 0
+	if (v4vSplit !== undefined && v4vSplit.length > 0) {
+		const readFee = ports.readKeysetInputFeePpk ?? readKeysetInputFeePpk
+		let observed: number | null
+		try {
+			observed = await readFee(mintUrl, config.keyset_id ?? '')
+		} catch (error) {
+			return refuse('fund.keyset-fee-unreadable', error instanceof Error ? error.message : String(error))
+		}
+		if (observed === null) {
+			refuse('fund.keyset-fee-unreadable', `${mintUrl} served no keyset for ${config.keyset_id ?? '(active)'}`)
+		}
+		inputFeePpk = observed
+	}
+	const settleDestinations = arenaSettleDestinations({ amount, sellerWallet, v4vSplit, inputFeePpk })
 
 	// Every amount the escrow can ever pay — each settle destination and the
 	// total the refund returns — must decompose into the mint keyset's
@@ -419,6 +474,9 @@ export async function assembleArenaBidFunding(
 		// `null` means "the create committed no split"; that is `undefined` here,
 		// never an empty array, so the two cannot be confused downstream.
 		v4vSplit,
+		// The same observed fee the settle destinations were computed against, so
+		// the templates and the re-check agree on the dust floor.
+		inputFeePpk,
 	})
 	const fundingTerms: ArenaBidFundingTerms = {
 		bidderWallet,
@@ -428,6 +486,7 @@ export async function assembleArenaBidFunding(
 		keys,
 		minLocktime,
 		v4vSplit,
+		inputFeePpk,
 	}
 	return { funding, fundingTerms }
 }

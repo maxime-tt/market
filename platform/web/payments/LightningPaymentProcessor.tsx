@@ -496,7 +496,7 @@ export const LightningPaymentProcessor = forwardRef<LightningPaymentProcessorRef
 				return
 			}
 			if (cashuState.status !== 'ready' || !cashuState.walletSource) {
-				toast.error('NIP-60 wallet not connected')
+				toast.error('Cashu wallet not connected')
 				return
 			}
 
@@ -537,12 +537,12 @@ export const LightningPaymentProcessor = forwardRef<LightningPaymentProcessorRef
 
 				handlePaymentSuccess({ type: 'wallet_ack', method: 'cashu', atMs: Date.now() })
 			} catch (error) {
-				console.error('❌ NIP-60 wallet payment failed:', error)
+				console.error('❌ Cashu wallet payment failed:', error)
 				setIsPaymentInProgress(false)
 				stopZapMonitoring()
 
 				const errorMessage = error instanceof Error ? error.message : 'Payment failed'
-				toast.error(`NIP-60 payment failed: ${errorMessage}`)
+				toast.error(`Cashu payment failed: ${errorMessage}`)
 				onPaymentFailed?.({
 					success: false,
 					error: errorMessage,

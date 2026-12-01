@@ -40,6 +40,8 @@ import {
 	type ArenaOutcomeTemplate,
 	type ArenaWalletSpendSigner,
 } from './arenaBidFunding'
+import { auctionFormToCreateInput, getArenaCreateIssues, validateArenaCreateInput } from '@sdk/commerce/auctions/auctionPublishValidation'
+import type { AuctionFormData } from '@sdk/commerce/auctions/auctionForm'
 
 // ---------- Fixtures -------------------------------------------------------
 
@@ -344,13 +346,75 @@ describe('the outcome templates', () => {
 		])
 	})
 
-	test('a split that rounds a row to zero is refused by name', () => {
+	test('a split that rounds a row to zero drops that leg and leaves the sats with the seller', () => {
+		expect(
+			arenaSettleDestinations({
+				amount: 100,
+				sellerWallet: SELLER,
+				v4vSplit: [{ role: 'validator', recipientPubkey: V4V, allocationBps: 1 }],
+			}),
+		).toEqual([{ recipient: SELLER, amount: 100 }])
+	})
+
+	test('the dust floor is ceil(ppk / 1000) + 1: at ppk 0 a 1-sat leg is paid, a 0-sat leg is not', () => {
+		const hundredBps = [{ role: 'validator', recipientPubkey: V4V, allocationBps: 100 }]
+		// ppk 0 → floor 1: a 1-sat share (1% of 100) is paid; a 0-sat share (1% of 9) is not.
+		expect(arenaSettleDestinations({ amount: 100, sellerWallet: SELLER, v4vSplit: hundredBps, inputFeePpk: 0 })).toEqual([
+			{ recipient: V4V, amount: 1 },
+			{ recipient: SELLER, amount: 99 },
+		])
+		expect(arenaSettleDestinations({ amount: 9, sellerWallet: SELLER, v4vSplit: hundredBps, inputFeePpk: 0 })).toEqual([
+			{ recipient: SELLER, amount: 9 },
+		])
+	})
+
+	test('at ppk 100 and 1000 the floor is 2: a 1-sat leg is dropped and a 2-sat leg is paid', () => {
+		const hundredBps = [{ role: 'validator', recipientPubkey: V4V, allocationBps: 100 }]
+		for (const inputFeePpk of [100, 1000]) {
+			// 1% of 100 is 1 sat — below the floor 2, so dropped; the seller keeps all 100.
+			expect(arenaSettleDestinations({ amount: 100, sellerWallet: SELLER, v4vSplit: hundredBps, inputFeePpk })).toEqual([
+				{ recipient: SELLER, amount: 100 },
+			])
+			// 1% of 200 is 2 sats — exactly the floor, so paid; the seller keeps 198.
+			expect(arenaSettleDestinations({ amount: 200, sellerWallet: SELLER, v4vSplit: hundredBps, inputFeePpk })).toEqual([
+				{ recipient: V4V, amount: 2 },
+				{ recipient: SELLER, amount: 198 },
+			])
+		}
+	})
+
+	test('the destinations always sum exactly to the bid, at every floor', () => {
+		const other = arenaWalletPubkey('55'.repeat(32))
+		const split = [
+			{ role: 'validator', recipientPubkey: V4V, allocationBps: 500 },
+			{ role: 'v4v', recipientPubkey: other, allocationBps: 100 },
+		]
+		for (const inputFeePpk of [0, 100, 1000]) {
+			for (const amount of [10, 19, 20, 37, 1000]) {
+				const destinations = arenaSettleDestinations({ amount, sellerWallet: SELLER, v4vSplit: split, inputFeePpk })
+				expect(destinations.reduce((sum, destination) => sum + destination.amount, 0)).toBe(amount)
+			}
+		}
+	})
+
+	test('the destinations are a pure function of (split, amount, ppk)', () => {
+		const split = [{ role: 'validator', recipientPubkey: V4V, allocationBps: 2500 }]
+		const args = { amount: 100, sellerWallet: SELLER, v4vSplit: split, inputFeePpk: 100 }
+		expect(arenaSettleDestinations(args)).toEqual(arenaSettleDestinations(args))
+		// 2500 bps of 100 = 25 sats, far above the floor 2, so nothing is dropped.
+		expect(arenaSettleDestinations(args)).toEqual([
+			{ recipient: V4V, amount: 25 },
+			{ recipient: SELLER, amount: 75 },
+		])
+	})
+
+	test('a split that allocates more than the bid is still refused by name', () => {
 		expect(
 			refusalOf(() =>
 				arenaSettleDestinations({
 					amount: 100,
 					sellerWallet: SELLER,
-					v4vSplit: [{ role: 'validator', recipientPubkey: V4V, allocationBps: 1 }],
+					v4vSplit: [{ role: 'validator', recipientPubkey: V4V, allocationBps: 20_000 }],
 				}),
 			),
 		).toBe('template.split-unrepresentable')
@@ -371,26 +435,151 @@ describe('the outcome templates', () => {
 		})
 		// The committed split's recipients are unchanged — one destination per
 		// recipient — but each destination's amount is decomposed into the mint's
-		// single-denomination outputs: the v4v row (50 sats) is 32+16+2, and the
-		// seller's remainder (950 sats) is 512+256+128+32+16+4+2.
+		// single-denomination outputs, in the chain's ASCENDING order within a
+		// recipient: the v4v row (50 sats) is 2+16+32, and the seller's remainder
+		// (950 sats) is 2+4+16+32+128+256+512.
 		const payouts = funding.outcome_templates.settle.outputs.map((output) => ({
 			recipient: JSON.parse(output.secret)[1].data as string,
 			amount: output.amount,
 		}))
 		expect(payouts).toEqual([
-			{ recipient: V4V, amount: 32 },
-			{ recipient: V4V, amount: 16 },
 			{ recipient: V4V, amount: 2 },
-			{ recipient: SELLER, amount: 512 },
-			{ recipient: SELLER, amount: 256 },
-			{ recipient: SELLER, amount: 128 },
-			{ recipient: SELLER, amount: 32 },
-			{ recipient: SELLER, amount: 16 },
-			{ recipient: SELLER, amount: 4 },
+			{ recipient: V4V, amount: 16 },
+			{ recipient: V4V, amount: 32 },
 			{ recipient: SELLER, amount: 2 },
+			{ recipient: SELLER, amount: 4 },
+			{ recipient: SELLER, amount: 16 },
+			{ recipient: SELLER, amount: 32 },
+			{ recipient: SELLER, amount: 128 },
+			{ recipient: SELLER, amount: 256 },
+			{ recipient: SELLER, amount: 512 },
 		])
 		expect(funding.outcome_templates.settle.outputs.reduce((sum, output) => sum + output.amount, 0)).toBe(1000)
 		expect(() => verifyArenaBidFunding(funding, terms({ v4vSplit: split }))).not.toThrow()
+	})
+
+	test('the settle template emits the chain’s literal order: committed rows, each ascending, seller last', async () => {
+		// A literal, chain-derived expectation — NOT the producer's output read back.
+		// The verifier mirrors the producer (`verifyArenaBidFunding` recomputes the
+		// expected list with the same `arenaDenominationSplit`), so only a literal
+		// transcribed from the chain's rule can catch a joint drift: `chain/v4v.go`
+		// `splitSats` emits each committed row in committed order, each row's share
+		// decomposed into the pinned denominations **ascending** (`chain/settle.go`
+		// `splitAmount` sorts a destination's parts ascending), with the seller
+		// remainder last, and `settleMatchesSplit` compares index-strict.
+		//
+		// Keyset: 1, 2, 4, …, 2048 (KEYSET_KEYS). Bid 1000 sats, rows 200 bps then
+		// 300 bps, so the seller keeps 950:
+		//   200 bps → 20 sats  = 4 + 16
+		//   300 bps → 30 sats  = 2 + 4 + 8 + 16
+		//   seller  → 950 sats = 2 + 4 + 16 + 32 + 128 + 256 + 512
+		const other = arenaWalletPubkey('55'.repeat(32))
+		const split = [
+			{ role: 'validator', recipientPubkey: V4V, allocationBps: 200 },
+			{ role: 'v4v', recipientPubkey: other, allocationBps: 300 },
+		]
+		const funding = await buildArenaBidFunding({
+			proofs: escrowProofs(1000),
+			sellerWallet: SELLER,
+			bidderWallet: BIDDER,
+			committeeKey: COMMITTEE,
+			keysetId: KEYSET,
+			keys: KEYSET_KEYS,
+			minLocktime: LOCKTIME,
+			signer: walletSigner,
+			v4vSplit: split,
+		})
+		const payouts = funding.outcome_templates.settle.outputs.map((output) => ({
+			recipient: (JSON.parse(output.secret) as [string, { data: string }])[1].data,
+			amount: output.amount,
+		}))
+		expect(payouts).toEqual([
+			{ recipient: V4V, amount: 4 },
+			{ recipient: V4V, amount: 16 },
+			{ recipient: other, amount: 2 },
+			{ recipient: other, amount: 4 },
+			{ recipient: other, amount: 8 },
+			{ recipient: other, amount: 16 },
+			{ recipient: SELLER, amount: 2 },
+			{ recipient: SELLER, amount: 4 },
+			{ recipient: SELLER, amount: 16 },
+			{ recipient: SELLER, amount: 32 },
+			{ recipient: SELLER, amount: 128 },
+			{ recipient: SELLER, amount: 256 },
+			{ recipient: SELLER, amount: 512 },
+		])
+		expect(payouts.reduce((sum, payout) => sum + payout.amount, 0)).toBe(1000)
+		// The corrected template is exactly what the verifier accepts.
+		expect(verifyArenaBidFunding(funding, terms({ v4vSplit: split }))).toBe(LOCKTIME)
+	})
+
+	test('no destination’s parts are descending, and each recipient leads with its smallest denomination', async () => {
+		const other = arenaWalletPubkey('55'.repeat(32))
+		const split = [
+			{ role: 'validator', recipientPubkey: V4V, allocationBps: 200 },
+			{ role: 'v4v', recipientPubkey: other, allocationBps: 300 },
+		]
+		const funding = await buildArenaBidFunding({
+			proofs: escrowProofs(1000),
+			sellerWallet: SELLER,
+			bidderWallet: BIDDER,
+			committeeKey: COMMITTEE,
+			keysetId: KEYSET,
+			keys: KEYSET_KEYS,
+			minLocktime: LOCKTIME,
+			signer: walletSigner,
+			v4vSplit: split,
+		})
+		const payouts = funding.outcome_templates.settle.outputs.map((output) => ({
+			recipient: (JSON.parse(output.secret) as [string, { data: string }])[1].data,
+			amount: output.amount,
+		}))
+		const partsByRecipient = new Map<string, number[]>()
+		for (const payout of payouts) {
+			const parts = partsByRecipient.get(payout.recipient) ?? []
+			parts.push(payout.amount)
+			partsByRecipient.set(payout.recipient, parts)
+		}
+		// Committed rows in committed order, the seller remainder last: one
+		// contiguous run per recipient, never interleaved.
+		expect([...partsByRecipient.keys()]).toEqual([V4V, other, SELLER])
+		for (const parts of partsByRecipient.values()) {
+			for (let index = 1; index < parts.length; index += 1) {
+				expect(parts[index]).toBeGreaterThanOrEqual(parts[index - 1])
+			}
+			expect(parts[0]).toBe(Math.min(...parts))
+		}
+	})
+
+	test('a fee-bearing keyset drops the sub-floor leg in the built template, and the payload still verifies', async () => {
+		const split = [{ role: 'validator', recipientPubkey: V4V, allocationBps: 100 }] // 1% → 1 sat of 100
+		const funding = await buildArenaBidFunding({
+			proofs: escrowProofs(100),
+			sellerWallet: SELLER,
+			bidderWallet: BIDDER,
+			committeeKey: COMMITTEE,
+			keysetId: KEYSET,
+			keys: KEYSET_KEYS,
+			minLocktime: LOCKTIME,
+			signer: walletSigner,
+			v4vSplit: split,
+			inputFeePpk: 100, // floor 2 → the 1-sat leg is dust
+		})
+		const payouts = funding.outcome_templates.settle.outputs.map((output) => ({
+			recipient: JSON.parse(output.secret)[1].data as string,
+			amount: output.amount,
+		}))
+		// 100 = 4 + 32 + 64, all to the seller (ascending, the chain's order): the
+		// v4v row produced no output at all.
+		expect(payouts).toEqual([
+			{ recipient: SELLER, amount: 4 },
+			{ recipient: SELLER, amount: 32 },
+			{ recipient: SELLER, amount: 64 },
+		])
+		expect(() => verifyArenaBidFunding(funding, terms({ v4vSplit: split, inputFeePpk: 100 }))).not.toThrow()
+		// The observed fee is part of the commitment: a verifier that assumes no
+		// fee expects the 1-sat leg and disagrees.
+		expect(refusalOf(() => verifyArenaBidFunding(funding, terms({ v4vSplit: split })))).toBe('template.split-omits')
 	})
 
 	test('a refund template that pays a split recipient is refused', async () => {
@@ -533,7 +722,7 @@ describe('the outcome templates', () => {
 // ---------- The payout is decomposed into the mint's denominations ----------
 
 describe('a payout is decomposed into the mint keyset’s denominations', () => {
-	test('a 100-sat destination becomes 64 + 32 + 4, and an 80-sat destination 64 + 16', async () => {
+	test('a 100-sat destination becomes 4 + 32 + 64, and an 80-sat destination 16 + 64', async () => {
 		const decomposeDestination = (amount: number) =>
 			buildArenaOutcomeTemplate({
 				proofs: escrowProofs(amount),
@@ -542,8 +731,8 @@ describe('a payout is decomposed into the mint keyset’s denominations', () => 
 				keys: KEYSET_KEYS,
 				signer: walletSigner,
 			})
-		expect((await decomposeDestination(100)).outputs.map((output) => output.amount)).toEqual([64, 32, 4])
-		expect((await decomposeDestination(80)).outputs.map((output) => output.amount)).toEqual([64, 16])
+		expect((await decomposeDestination(100)).outputs.map((output) => output.amount)).toEqual([4, 32, 64])
+		expect((await decomposeDestination(80)).outputs.map((output) => output.amount)).toEqual([16, 64])
 	})
 
 	test('the decomposed outputs still reconcile with the locked inputs', async () => {
@@ -590,24 +779,25 @@ describe('a payout is decomposed into the mint keyset’s denominations', () => 
 			recipient: JSON.parse(output.secret)[1].data as string,
 			amount: output.amount,
 		}))
-		// 25 = 16+8+1 for each split row, 50 = 32+16+2 for the seller remainder.
+		// 25 = 1+8+16 for each split row, 50 = 2+16+32 for the seller remainder,
+		// each recipient's parts ascending as the chain lays them out.
 		expect(payouts).toEqual([
-			{ recipient: V4V, amount: 16 },
-			{ recipient: V4V, amount: 8 },
 			{ recipient: V4V, amount: 1 },
-			{ recipient: other, amount: 16 },
-			{ recipient: other, amount: 8 },
+			{ recipient: V4V, amount: 8 },
+			{ recipient: V4V, amount: 16 },
 			{ recipient: other, amount: 1 },
-			{ recipient: SELLER, amount: 32 },
-			{ recipient: SELLER, amount: 16 },
+			{ recipient: other, amount: 8 },
+			{ recipient: other, amount: 16 },
 			{ recipient: SELLER, amount: 2 },
+			{ recipient: SELLER, amount: 16 },
+			{ recipient: SELLER, amount: 32 },
 		])
 		expect(() => verifyArenaBidFunding(funding, terms({ v4vSplit: split }))).not.toThrow()
 	})
 
 	test('the split follows the injected keyset, not a hardcoded power-of-two list', async () => {
 		expect(arenaDenominationSplit(100, ODD_KEYS)).toEqual([25, 25, 25, 25])
-		expect(arenaDenominationSplit(80, ODD_KEYS)).toEqual([25, 25, 25, 5])
+		expect(arenaDenominationSplit(80, ODD_KEYS)).toEqual([5, 25, 25, 25])
 		const template = await buildArenaOutcomeTemplate({
 			proofs: escrowProofs(80),
 			destinations: [{ recipient: SELLER, amount: 80 }],
@@ -615,7 +805,7 @@ describe('a payout is decomposed into the mint keyset’s denominations', () => 
 			keys: ODD_KEYS,
 			signer: walletSigner,
 		})
-		expect(template.outputs.map((output) => output.amount)).toEqual([25, 25, 25, 5])
+		expect(template.outputs.map((output) => output.amount)).toEqual([5, 25, 25, 25])
 		expect(template.outputs.reduce((sum, output) => sum + output.amount, 0)).toBe(80)
 	})
 
@@ -669,5 +859,138 @@ describe('a payout is decomposed into the mint keyset’s denominations', () => 
 		expect(single.outputs.map((output) => output.amount)).toEqual([1000])
 		const tampered = { ...funding, outcome_templates: { ...funding.outcome_templates, settle: single } }
 		expect(refusalOf(() => verifyArenaBidFunding(tampered, terms()))).toBe('template.amount')
+	})
+})
+
+// ---------- A v4v row is a 64-hex Nostr key, locked as a Cashu "02" key -----
+
+/**
+ * The defect these tests pin: the form takes a v4v recipient as a 64-hex x-only
+ * Nostr key (what a seller pastes), while a Cashu P2PK lock — and the arena
+ * chain's create gate — require NIP-61's `"02"`-prefixed form. The form's paste
+ * is normalised at the ONE commit boundary (`auctionFormToCreateInput` /
+ * `buildArenaCreateDraft`); these drive a real 64-hex key from that boundary to
+ * the committed template, and assert the lock is `"02"`+x and consensus accepts
+ * it. A bare 64-hex committed row is itself a named refusal.
+ */
+describe('a v4v recipient pasted as a 64-hex x-only key', () => {
+	/** V4V's point has odd Y; this is the 64-hex form the create form holds. */
+	const xOnly = V4V.slice(2)
+	/** The committed, NIP-61-lock form the create writes for that key. */
+	const committedP2pk = `02${xOnly}`
+
+	// The form holds the seller's 64-hex Nostr pubkey, exactly as it is pasted.
+	const formData: AuctionFormData = {
+		auctionId: 'lot-split',
+		title: 'T',
+		description: 'D',
+		imageUrl: 'https://img.example/split.png',
+		media: [],
+		category: 'Art',
+		name: 'N',
+		startPrice: '1000',
+		minIncrement: '100',
+		mode: 'fixed',
+		windowSec: '',
+		durationSec: 3600,
+		v4vSplit: [{ role: 'v4v', recipientPubkey: xOnly, allocationBps: '500' }],
+	}
+
+	test('flows the form boundary → arenaSettleDestinations → the P2PK lock, and settles', async () => {
+		// The form's 64-hex paste becomes the committed 02+x key at the one boundary.
+		const committedInput = auctionFormToCreateInput(formData)
+		const rows = committedInput.v4vSplit ?? []
+		expect(rows).toHaveLength(1)
+		expect(rows[0].recipientPubkey).toBe(committedP2pk)
+		expect(rows[0].recipientPubkey).toHaveLength(66)
+
+		const committed = validateArenaCreateInput(committedInput, { sellerWallet: SELLER }).v4vSplit
+		expect(committed).toEqual([{ role: 'v4v', recipientPubkey: committedP2pk, allocationBps: 500 }])
+
+		expect(arenaSettleDestinations({ amount: 1000, sellerWallet: SELLER, v4vSplit: committed })).toEqual([
+			{ recipient: committedP2pk, amount: 50 },
+			{ recipient: SELLER, amount: 950 },
+		])
+
+		const funding = await buildArenaBidFunding({
+			proofs: escrowProofs(1000),
+			sellerWallet: SELLER,
+			bidderWallet: BIDDER,
+			committeeKey: COMMITTEE,
+			keysetId: KEYSET,
+			keys: KEYSET_KEYS,
+			minLocktime: LOCKTIME,
+			signer: walletSigner,
+			v4vSplit: committed,
+		})
+		const payouts = funding.outcome_templates.settle.outputs.map((output) => ({
+			recipient: (JSON.parse(output.secret) as [string, { data: string }])[1].data,
+			amount: output.amount,
+		}))
+		expect(payouts).toEqual([
+			{ recipient: committedP2pk, amount: 2 },
+			{ recipient: committedP2pk, amount: 16 },
+			{ recipient: committedP2pk, amount: 32 },
+			{ recipient: SELLER, amount: 2 },
+			{ recipient: SELLER, amount: 4 },
+			{ recipient: SELLER, amount: 16 },
+			{ recipient: SELLER, amount: 32 },
+			{ recipient: SELLER, amount: 128 },
+			{ recipient: SELLER, amount: 256 },
+			{ recipient: SELLER, amount: 512 },
+		])
+		expect(verifyArenaBidFunding(funding, terms({ v4vSplit: committed }))).toBe(LOCKTIME)
+	})
+
+	test('an odd-Y point commits and locks under "02", never "03"', async () => {
+		// The fixture's parity is asserted, not assumed.
+		expect(V4V.startsWith('03')).toBe(true)
+		// The commit boundary never consults parity: the same key commits as 02+x.
+		const rows = auctionFormToCreateInput(formData).v4vSplit ?? []
+		expect(rows[0].recipientPubkey).toBe(committedP2pk)
+
+		const template = await buildArenaOutcomeTemplate({
+			proofs: escrowProofs(64),
+			destinations: [{ recipient: xOnly, amount: 64 }],
+			keysetId: KEYSET,
+			keys: KEYSET_KEYS,
+			signer: walletSigner,
+		})
+		const data = (JSON.parse(template.outputs[0].secret) as [string, { data: string }])[1].data
+		// The mint strips the parity bit and verifies x-only (BIP-340), so the lock
+		// names the point as `"02"`; `"03"` would be a parity the mint ignores.
+		expect(data).toBe(committedP2pk)
+		expect(data.startsWith('03')).toBe(false)
+	})
+
+	test('a bare 64-hex committed row is refused at the create gate by name', () => {
+		// The chain's create gate admits only the committed 02+x form, so a row
+		// that skipped the form boundary (a bare x-only paste) is a named refusal.
+		const issues = getArenaCreateIssues(
+			{ ...auctionFormToCreateInput(formData), v4vSplit: [{ role: 'v4v', recipientPubkey: xOnly, allocationBps: '500' }] },
+			{ sellerWallet: SELLER },
+		)
+		expect(issues.map((issue) => issue.refusal)).toContain('create.bad-split-recipient')
+	})
+
+	test('junk is still refused by name at the lock boundary', async () => {
+		await expect(
+			buildArenaOutcomeTemplate({
+				proofs: escrowProofs(64),
+				destinations: [{ recipient: 'not-a-key', amount: 64 }],
+				keysetId: KEYSET,
+				keys: KEYSET_KEYS,
+				signer: walletSigner,
+			}),
+		).rejects.toBeInstanceOf(ArenaBidFundingError)
+		await expect(
+			buildArenaOutcomeTemplate({
+				proofs: escrowProofs(64),
+				destinations: [{ recipient: 'not-a-key', amount: 64 }],
+				keysetId: KEYSET,
+				keys: KEYSET_KEYS,
+				signer: walletSigner,
+			}),
+		).rejects.toMatchObject({ refusal: 'template.destination' })
 	})
 })

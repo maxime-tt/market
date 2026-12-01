@@ -159,7 +159,7 @@ export function LightningPaymentView({
 								{capabilities.hasCashuWallet && (
 									<Button onClick={onPayCashuWallet} disabled={isPaymentInProgress} className="sm:flex-1 w-full" variant="outline">
 										<Zap className="mr-2 w-4 h-4" />
-										Pay with NIP-60 Wallet
+										Pay with Cashu Wallet
 									</Button>
 								)}
 

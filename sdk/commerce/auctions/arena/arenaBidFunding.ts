@@ -47,6 +47,8 @@ import {
 } from '@cashu/cashu-ts'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { toCashuP2pkPubkey } from '@sdk/commerce/payments/wallet/nutzap'
+import { keysetDustFloor } from '@sdk/commerce/payments/wallet/keysetFee'
 
 // =========================================================================
 // The protocol constants (spec §1.1, §2, §10)
@@ -258,8 +260,35 @@ const isCompressed = (value: unknown): value is string => typeof value === 'stri
 const isHex32 = (value: unknown): value is string => typeof value === 'string' && HEX32.test(value)
 const isHex64 = (value: unknown): value is string => typeof value === 'string' && HEX64.test(value)
 
-/** x-only comparison, exactly as `xOnlyOf` does it: drop the 0x02/0x03 prefix. */
-const xOnly = (compressed: string): string => compressed.toLowerCase().slice(2)
+/**
+ * The x-only half of a key, whether it arrives as 64-hex x-only or as 66-hex
+ * compressed: drop the 0x02/0x03 prefix when there is one. Two destinations are
+ * the same key exactly when their x-only halves are equal — never when their
+ * compressed strings are, because the parity prefix is not the key.
+ */
+const xOnly = (pubkey: string): string => {
+	const normalized = pubkey.toLowerCase()
+	return normalized.length === 66 ? normalized.slice(2) : normalized
+}
+
+/**
+ * The **one and only** boundary where a destination key becomes a Cashu P2PK
+ * lock key. Above here every layer speaks the form it was given: a v4v split row
+ * is 64-hex x-only (that is what the create form validates and the chain
+ * commits), while the seller and bidder wallets are already compressed
+ * secp256k1. A Cashu P2PK lock is NIP-61's `"02"`-prefixed form, so an x-only
+ * destination gains that prefix here and nowhere else. The parity bit is
+ * deliberately not consulted: the mint strips it and verifies x-only (BIP-340),
+ * so an odd-Y point locks under `"02"` exactly as an even-Y one would.
+ */
+const toLockRecipient = (recipient: string): string => {
+	if (isCompressed(recipient)) return recipient.toLowerCase()
+	try {
+		return toCashuP2pkPubkey(recipient)
+	} catch {
+		return refuse('template.destination')
+	}
+}
 
 const hex32 = (value: bigint): string => value.toString(16).padStart(64, '0')
 
@@ -447,23 +476,50 @@ export interface ArenaWalletSpendSigner {
 	signDigest(digestHex: string): string | Promise<string>
 }
 
-/** The exact amounts and destinations a settle template pays (spec §6's rounding). */
+/**
+ * The exact amounts and destinations a settle template pays (spec §6's
+ * rounding).
+ *
+ * Each committed v4v row takes `floor(amount · bps / 10000)` sats, and the
+ * seller receives the remainder. A row whose share is **below the dust floor**
+ * — including a share that rounds to zero — is a **logical zero leg**: it is
+ * dropped and its amount stays with the seller. This is what keeps a small bid
+ * fundable under a percentage split (a 5% row of a 10-sat bid is 0 sats, not a
+ * refusal).
+ *
+ * The floor is `ceil(input_fee_ppk / 1000) + 1` sats
+ * ({@link keysetDustFloor}), a function of the **observed** fee of the keyset
+ * the escrow is committed in — never assumed. At ppk 0 it is 1 sat (only a
+ * zero row is dropped); at ppk 100 and 1000 it is 2 sat.
+ *
+ * `template.split-unrepresentable` is kept for the genuinely unrepresentable
+ * case — a committed split that allocates more than the bid, leaving the
+ * seller's remainder negative — and never fires merely because a v4v leg is
+ * below the floor.
+ */
 export function arenaSettleDestinations(input: {
 	amount: number
 	sellerWallet: string
 	v4vSplit?: readonly ArenaBidSplitRow[]
+	/** The escrow keyset's observed NUT-02 input fee (ppk); the dust floor comes from it. */
+	inputFeePpk?: number
 }): ArenaTemplateDestination[] {
 	const split = input.v4vSplit ?? []
 	if (split.length === 0) return [{ recipient: input.sellerWallet.toLowerCase(), amount: input.amount }]
+	const floor = keysetDustFloor(input.inputFeePpk ?? 0)
 	const out: ArenaTemplateDestination[] = []
 	let allocated = 0
 	for (const row of split) {
 		const share = Math.floor((input.amount * row.allocationBps) / 10_000)
-		if (share <= 0) refuse('template.split-unrepresentable', row.role)
+		// Below the floor the leg cannot be paid — its own input fee would consume
+		// it — so it is left unpaid and its amount stays with the seller. The bid
+		// still funds.
+		if (share < floor) continue
 		allocated += share
 		out.push({ recipient: row.recipientPubkey.toLowerCase(), amount: share })
 	}
 	const remainder = input.amount - allocated
+	if (remainder < 0) refuse('template.split-unrepresentable', 'the split allocates more than the bid leaves the seller')
 	if (remainder > 0) out.push({ recipient: input.sellerWallet.toLowerCase(), amount: remainder })
 	return out
 }
@@ -501,14 +557,25 @@ export function arenaKeysetDenominations(keys: ArenaKeysetKeys): number[] {
 }
 
 /**
- * Decompose one amount into the keyset's denominations, largest first — the same
- * canonical split `cashu-ts`'s `splitAmount` gives the wallet, so the outputs a
- * template pre-signs are outputs the wallet would itself have produced.
+ * Decompose one amount into the keyset's denominations, **ascending** — the
+ * order the chain's settle template carries.
+ *
+ * The denominations themselves are the canonical decomposition `cashu-ts`'s
+ * `splitAmount` gives the wallet, so the outputs a template pre-signs are the
+ * outputs the wallet would itself have produced. The *order*, though, is the
+ * chain's, not the wallet's: `chain/settle.go` `splitAmount` sorts a
+ * destination's parts ascending (`sort.Slice(out, out[i] < out[j])`),
+ * `chain/v4v.go` `splitSats` builds the expected settle list with each row's
+ * parts in that order (committed rows in committed order, seller remainder
+ * last), and `settleMatchesSplit` compares a bid's pre-signed template against
+ * it **index-strict**. A template whose parts are descending within a recipient
+ * is refused by the chain even though its amounts are identical — a live V4V bid
+ * proved exactly that, the SDK emitting `[16,8,4,2]` per recipient.
  *
  * A Cashu output must be a **single** denomination: the mint looks the amount up
  * in its keyset (`private_key_amount = keyset.private_keys[output.amount]`) and
  * answers `POST /v1/swap` with HTTP 400 for any other amount **before it examines
- * a signature**. So a 100-sat payout is `64 + 32 + 4`, never one 100-sat output —
+ * a signature**. So a 100-sat payout is `4 + 32 + 64`, never one 100-sat output —
  * every element here is a denomination the mint can actually sign. An escrow
  * whose template asks for 100 sats can therefore never settle and never refund.
  *
@@ -535,7 +602,7 @@ export function arenaDenominationSplit(amount: number, keys: ArenaKeysetKeys): n
 	}
 	const total = parts.reduce((sum, part) => sum + part, 0)
 	if (parts.length === 0 || total !== amount) refuse('template.amount-unrepresentable', `${amount} decomposed to ${total}`)
-	return parts
+	return parts.sort((a, b) => a - b)
 }
 
 /**
@@ -571,9 +638,12 @@ export function arenaOutputBPoint(output: Pick<ArenaTemplateOutput, 'secret' | '
  *
  * Each **destination amount is decomposed into the mint keyset's denominations**
  * first ({@link arenaDenominationSplit}), one output per denomination: a 100-sat
- * destination becomes three outputs of 64, 32 and 4 sats. The mint honours only
+ * destination becomes three outputs of 4, 32 and 64 sats. The mint honours only
  * single-denomination outputs, so a template with a 100-sat output could never
- * settle and never refund.
+ * settle and never refund. The destinations stay in the order given (the settle's
+ * committed split rows in committed order, seller remainder last) and each
+ * destination's outputs are **ascending**, which is the exact order the chain's
+ * `splitSats` expects and `settleMatchesSplit` compares index-strict.
  *
  * Each output is then a fresh NUT-11 `P2PK` secret locked to its destination with
  * a random 32-byte blinding factor. The opening (`secret` + `r`) is committed
@@ -599,8 +669,7 @@ export async function buildArenaOutcomeTemplate(input: {
 	})
 	const total = inputs.reduce((sum, proof) => sum + proof.amount, 0)
 	const outputs = input.destinations.flatMap((destination) => {
-		if (!isCompressed(destination.recipient)) refuse('template.destination')
-		const recipient = destination.recipient.toLowerCase()
+		const recipient = toLockRecipient(destination.recipient)
 		return arenaDenominationSplit(destination.amount, input.keys).map((amount) => {
 			const data = OutputData.createSingleP2PKData({ kind: 'P2PK', data: recipient }, amount, input.keysetId)
 			return {
@@ -640,6 +709,12 @@ export interface ArenaBidFundingTerms {
 	keys: ArenaKeysetKeys
 	minLocktime: number
 	v4vSplit?: readonly ArenaBidSplitRow[]
+	/**
+	 * The escrow keyset's **observed** NUT-02 input fee (ppk). The settle's dust
+	 * floor is `ceil(ppk / 1000) + 1`; a v4v leg below it is left unpaid and its
+	 * amount stays with the seller. Absent means no observed fee (floor 1).
+	 */
+	inputFeePpk?: number
 }
 
 /**
@@ -662,8 +737,11 @@ export function verifyArenaBidFunding(funding: ArenaBidFunding, terms: ArenaBidF
 	if (funding.locktime !== locktime) refuse('lock.locktime-below-floor', 'the payload and the proofs disagree')
 	const amount = funding.proofs.reduce((sum, proof) => sum + proof.amount, 0)
 	// The expected outputs are the destinations decomposed into the keyset's
-	// denominations, in the order the builder emits them, so this compares the
-	// template to exactly what it should carry — one output per denomination.
+	// denominations, in the order the builder emits them — the chain's order:
+	// committed split rows in committed order, seller remainder last, and each
+	// destination's parts ascending (`arenaDenominationSplit`). This compares the
+	// template index-strict against exactly what the chain's `settleMatchesSplit`
+	// will expect, one output per denomination.
 	const expectedOutputs = (destinations: readonly ArenaTemplateDestination[]): ArenaTemplateDestination[] =>
 		destinations.flatMap((destination) =>
 			arenaDenominationSplit(destination.amount, terms.keys).map((denomination) => ({
@@ -672,10 +750,10 @@ export function verifyArenaBidFunding(funding: ArenaBidFunding, terms: ArenaBidF
 			})),
 		)
 	const settleDestinations = expectedOutputs(
-		arenaSettleDestinations({ amount, sellerWallet: terms.sellerWallet, v4vSplit: terms.v4vSplit }),
+		arenaSettleDestinations({ amount, sellerWallet: terms.sellerWallet, v4vSplit: terms.v4vSplit, inputFeePpk: terms.inputFeePpk }),
 	)
 	const refundDestinations = expectedOutputs([{ recipient: terms.bidderWallet.toLowerCase(), amount }])
-	const splitRecipients = new Set((terms.v4vSplit ?? []).map((row) => row.recipientPubkey.toLowerCase()))
+	const splitRecipients = new Set((terms.v4vSplit ?? []).map((row) => xOnly(row.recipientPubkey)))
 
 	const check = (outcome: 'settle' | 'refund', template: ArenaOutcomeTemplate, expected: readonly ArenaTemplateDestination[]) => {
 		if (template.inputs.length !== funding.proofs.length) refuse('template.inputs-not-committed-proofs')
@@ -709,7 +787,7 @@ export function verifyArenaBidFunding(funding: ArenaBidFunding, terms: ArenaBidF
 			}
 			if (recipient === null) refuse('template.bad-output')
 			if (xOnly(recipient) === xOnly(terms.committeeKey)) refuse('template.escrow-relock')
-			if (outcome === 'refund' && splitRecipients.has(recipient)) refuse('template.refund-pays-split')
+			if (outcome === 'refund' && splitRecipients.has(xOnly(recipient))) refuse('template.refund-pays-split')
 			if (xOnly(recipient) !== xOnly(expected[index].recipient)) refuse('template.destination')
 			if (output.amount !== expected[index].amount) refuse('template.amount')
 		})
@@ -749,13 +827,15 @@ export async function buildArenaBidFunding(input: {
 	minLocktime: number
 	signer: ArenaWalletSpendSigner
 	v4vSplit?: readonly ArenaBidSplitRow[]
+	/** The escrow keyset's observed NUT-02 input fee (ppk); see {@link ArenaBidFundingTerms.inputFeePpk}. */
+	inputFeePpk?: number
 }): Promise<ArenaBidFunding> {
 	if (xOnly(input.signer.pubkey) !== xOnly(input.bidderWallet)) refuse('lock.data-not-bidder')
 	const amount = input.proofs.reduce((sum, proof) => sum + proof.amount, 0)
 	if (!Number.isSafeInteger(amount) || amount <= 0) refuse('template.amount')
 	const settle = await buildArenaOutcomeTemplate({
 		proofs: input.proofs,
-		destinations: arenaSettleDestinations({ amount, sellerWallet: input.sellerWallet, v4vSplit: input.v4vSplit }),
+		destinations: arenaSettleDestinations({ amount, sellerWallet: input.sellerWallet, v4vSplit: input.v4vSplit, inputFeePpk: input.inputFeePpk }),
 		keysetId: input.keysetId,
 		keys: input.keys,
 		signer: input.signer,

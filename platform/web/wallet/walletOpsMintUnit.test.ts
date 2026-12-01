@@ -66,7 +66,7 @@ beforeEach(() => {
 	quoteRequests = []
 	mintShouldRefuse = false
 	saved = []
-	process.env.APP_NIP60_DEV_MODE = 'true'
+	process.env.APP_WALLET_DEV_MODE = 'true'
 
 	originalLoadMint = Wallet.prototype.loadMint
 	originalMintProofsBolt11 = Wallet.prototype.mintProofsBolt11
@@ -139,7 +139,7 @@ afterEach(() => {
 	if (originalFetch) globalThis.fetch = originalFetch
 	if (originalAddMint) cashuActions.addMint = originalAddMint
 	if (originalRefresh) walletOps.refresh = originalRefresh
-	delete process.env.APP_NIP60_DEV_MODE
+	delete process.env.APP_WALLET_DEV_MODE
 })
 
 describe('walletOps.mintTestEcash', () => {

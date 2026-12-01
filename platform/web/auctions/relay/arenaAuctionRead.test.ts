@@ -673,6 +673,50 @@ describe('1440 is regular: latest version wins, behind the immutable check', () 
 		}
 	})
 
+	test('the frozen comparison covers the escrow mint', () => {
+		const root = decodeArenaEvent(createEvent({ id: 'v1' }, { mintUrl: 'https://mint-a.test' }), 'wss://a')
+		const attack = decodeArenaEvent(
+			createEvent({ id: 'v2', created_at: 2000, e: 'v1' }, { mintUrl: 'https://mint-b.test' }),
+			'wss://a',
+		)
+		expect(root.ok && attack.ok).toBe(true)
+		if (root.ok && attack.ok && root.event.type === 'create' && attack.event.type === 'create') {
+			expect(findImmutableChange(root.event, attack.event)).toEqual({
+				field: 'mintUrl',
+				from: 'https://mint-a.test',
+				to: 'https://mint-b.test',
+			})
+		}
+	})
+
+	test('an edit that re-points the escrow mint is rejected and named', async () => {
+		const root = createEvent({ id: 'v1', created_at: 1000 }, { mintUrl: 'https://mint-a.test' })
+		// The escrow mint is frozen: a "typo fix" that re-pointed it would move an
+		// existing bid's escrow to a mint the validators never trusted.
+		const attack = createEvent({ id: 'v2', created_at: 2000, e: 'v1' }, { mintUrl: 'https://mint-b.test' })
+		const read = readFrom({ 'wss://a': { events: [root, attack] } })
+
+		const snapshot = await read.snapshot()
+		expect(snapshot.auctions[0].canonicalEventId).toBe('v1')
+		expect(snapshot.rejectedCreates).toHaveLength(1)
+		expect(snapshot.rejectedCreates[0].reason).toBe(ARENA_REFUSAL_IMMUTABLE_CHANGED)
+		expect(snapshot.rejectedCreates[0].field).toBe('mintUrl')
+	})
+
+	test('an edit that keeps the escrow mint is accepted', async () => {
+		const root = createEvent({ id: 'v1', created_at: 1000 }, { mintUrl: 'https://mint-a.test' })
+		const edit = createEvent(
+			{ id: 'v2', created_at: 2000, e: 'v1' },
+			{ title: 'Correct title', mintUrl: 'https://mint-a.test' },
+		)
+		const read = readFrom({ 'wss://a': { events: [root, edit] } })
+
+		const snapshot = await read.snapshot()
+		expect(snapshot.auctions[0].canonicalEventId).toBe('v2')
+		expect(snapshot.auctions[0].content.title).toBe('Correct title')
+		expect(snapshot.rejectedCreates).toHaveLength(0)
+	})
+
 	test('a deeper version that does not name the root is ignored, never guessed at', async () => {
 		const root = createEvent({ id: 'v1', created_at: 1000 }, { title: 'root' })
 		const stray = createEvent({ id: 'v2', created_at: 2000 }, { title: 'stray' })

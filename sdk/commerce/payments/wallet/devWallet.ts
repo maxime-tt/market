@@ -7,7 +7,7 @@
  * store's own name does not have to travel with them.
  *
  * `isWalletDevModeEnabled` is the M8 fix, kept verbatim: it gates ONLY on the explicit
- * `APP_NIP60_DEV_MODE` flag and local-dev host detection. It must never be enabled from `stage`
+ * `APP_WALLET_DEV_MODE` flag and local-dev host detection. It must never be enabled from `stage`
  * (a previous revision checked `stage === 'staging'`, which exposed wallet key material on
  * staging servers reachable by anyone).
  */
@@ -51,9 +51,9 @@ const isLocalDevHost = (): boolean => {
 }
 
 export const isWalletDevModeEnabled = (): boolean => {
-	// M8 FIX: Gate ONLY on the explicit APP_NIP60_DEV_MODE flag and local
+	// M8 FIX: Gate ONLY on the explicit APP_WALLET_DEV_MODE flag and local
 	// dev host detection. Never enable based on stage (e.g. 'staging').
-	const explicit = process.env.APP_NIP60_DEV_MODE
+	const explicit = process.env.APP_WALLET_DEV_MODE
 	if (explicit === 'true') return true
 	if (explicit === 'false') return false
 

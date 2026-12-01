@@ -1,6 +1,7 @@
 # ADR Proposal: Strip product-specific logic out of the V4V UI (Audit + single-PR plan)
 
 **Status:** Proposed — research complete, awaiting approval to implement
+**Status note (2026-12-01):** **executed** — the single PR described here has landed; the V4V split it unblocks is specified by ADR-0079.
 **Branch:** `audit/v4v-ui-agnostic` (worktree `wt-v4v-ui-audit`), based off **`master`**
 **Date:** 2026-07-30
 **Scope:** A single PR. No new UI component; the existing `V4VManager` is made agnostic by **inversion of control** — product-specific behavior is extracted into helper/utility/query files and injected back at the call site (the dashboard parent route).

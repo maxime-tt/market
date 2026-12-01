@@ -37,7 +37,7 @@ const EMPTY_ZAP_SUPPORT: ZapRecipientSupport = {
 /** Why a nutzap cannot be sent right now, or null when it can. Exported for the one behaviour test. */
 export const nutzapBlocker = (isValidAmount: boolean, hasCashuWallet: boolean, support: ZapRecipientSupport): string | null => {
 	if (!isValidAmount) return 'Please enter a valid zap amount'
-	if (!hasCashuWallet) return 'NIP-60 wallet is required for nutzaps'
+	if (!hasCashuWallet) return 'A Cashu wallet is required for nutzaps'
 	if (!support.hasNip61) return 'This user does not accept nutzaps'
 	return null
 }

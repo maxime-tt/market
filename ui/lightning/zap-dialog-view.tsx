@@ -56,8 +56,8 @@ function zapMethodHint(support: ZapRecipientSupport, hasNwc: boolean): string {
 	if (!support.canReceiveZaps) return 'This user does not advertise zap methods.'
 	if (!support.hasNip57) return 'Lightning zaps are unavailable for this user. Nutzap may still be available.'
 	return hasNwc
-		? 'Lightning zap available — you can pay via NIP-60, NWC, WebLN, or QR in the next step.'
-		: 'Lightning zap available — you can pay via NIP-60, WebLN, or QR in the next step.'
+		? 'Lightning zap available — you can pay via Cashu, NWC, WebLN, or QR in the next step.'
+		: 'Lightning zap available — you can pay via Cashu, WebLN, or QR in the next step.'
 }
 
 export function ZapDialogView({
@@ -187,7 +187,7 @@ export function ZapDialogView({
 								{hasCashuWallet && support.hasNip61 && (
 									<Button onClick={onSendNutzap} className="w-full" variant="secondary" disabled={!canSendNutzap}>
 										{isSubmittingNutzap ? <Spinner className="mr-2" /> : <Zap className="mr-2 w-4 h-4" />}
-										Zap with Nutzap (NIP-60)
+										Zap with Nutzap (NIP-61)
 									</Button>
 								)}
 								<Button onClick={onContinueToPayment} className="w-full" disabled={!canProceedToPayment}>

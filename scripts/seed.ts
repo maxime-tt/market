@@ -12,7 +12,6 @@ import {
 } from '@platform/web/featured/featuredPublish'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import * as nip44 from 'nostr-tools/nip44'
 import { NDKPrivateKeySigner, NDKEvent } from '@nostr-dev-kit/ndk'
 import { createSignerFromKey } from '@sdk/core/signer'
 import { getPublicKey } from 'nostr-tools/pure'
@@ -47,7 +46,6 @@ import { createUserProfileEvent, generateUserProfileData } from './gen_user'
 import { createV4VSharesEvent } from './gen_v4v'
 import { createUserNwcWallets } from './gen_wallets'
 import { getAuctionXpubFromWalletKeys } from '@sdk/commerce/auctions/hd'
-import { parseNip60WalletEventContent, selectWalletKeyPair } from '@sdk/commerce/payments/wallet/nip60WalletEvent'
 import { resolveCvmServerPubkey } from '@platform/server/runtime'
 
 // Force local relay only mode to prevent connecting to public relays during seeding
@@ -107,69 +105,18 @@ function setTagValue(tags: string[][], tagName: string, value: string) {
 	}
 }
 
-async function ensureAuctionWalletForSeller(signer: NDKPrivateKeySigner, pubkey: string, mints: string[]): Promise<{ p2pkXpub: string }> {
-	const previousSigner = ndk.signer
-	ndk.signer = signer
-
-	try {
-		let walletEvent = Array.from(
-			await ndkActions.fetchEventsWithTimeout(
-				{
-					kinds: [17375],
-					authors: [pubkey],
-					limit: 5,
-				},
-				{ timeoutMs: 4000 },
-			),
-		).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0]
-
-		if (!walletEvent) {
-			// No relay wallet event yet. The pair is *local* material under the NIP-60 cut
-			// (`sdk/commerce/payments/wallet/walletKeys.ts` derives every auction address from it),
-			// and the kind-17375 event is now the one-way migration SOURCE that
-			// `walletKeyMigration` reads once, on the owner's first wallet use. A fresh in-memory
-			// dev relay has none, so the seed mints a pair and publishes it -- without it every
-			// seeded auction carries no `p2pk_xpub` and the bid loop below skips it, leaving the
-			// stack with auctions that cannot be bid on.
-			const walletPrivkey = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(32)))
-			const walletP2pk = bytesToHex(secp256k1.getPublicKey(hexToBytes(walletPrivkey), true))
-			const content = JSON.stringify([
-				['privkey', walletPrivkey],
-				...mints.map((mint) => ['mint', mint]),
-				...(RELAY_URL ? [['relay', RELAY_URL]] : []),
-			])
-			const conversationKey = nip44.v2.utils.getConversationKey(hexToBytes(signer.privateKey), pubkey)
-			const event = new NDKEvent(ndk)
-			event.kind = 17375 as unknown as typeof event.kind
-			event.content = nip44.v2.encrypt(content, conversationKey)
-			event.tags = []
-			await event.sign(signer)
-			const published = await event.publish()
-			if (published.size === 0) {
-				throw new Error(`Failed to publish the NIP-60 wallet event for ${pubkey}`)
-			}
-			walletEvent = event
-		}
-		if (!walletEvent) {
-			throw new Error(`No NIP-60 wallet event for ${pubkey}`)
-		}
-
-		// Read the pair the way the app now does: open the event, parse its pair-list, and name the
-		// key rather than take whichever came first. The decryption goes through the event, which is
-		// what NDK's own wallet loader does — reaching for `signer.nip44` is not available here,
-		// because NDKPrivateKeySigner does not declare it. The signer set just above is the seller.
-		await walletEvent.decrypt()
-		const parsed = parseNip60WalletEventContent(walletEvent.content)
-		const pair = selectWalletKeyPair(parsed.pairs, undefined)
-		if (!pair) {
-			throw new Error(`Wallet event for ${pubkey} carries ${parsed.pairs.length} keys; this seed cannot choose`)
-		}
-
-		const p2pkXpub = await getAuctionXpubFromWalletKeys(pair.walletP2pk, pair.walletPrivkey)
-		return { p2pkXpub }
-	} finally {
-		ndk.signer = previousSigner
-	}
+async function ensureAuctionWalletForSeller(): Promise<{ p2pkXpub: string }> {
+	// The wallet's P2PK pair is local material: the app derives it from the wallet's own coco key
+	// ring, never from a relay event, so the seed neither publishes nor reads the legacy kind-17375
+	// NIP-60 wallet event (NIP-60 is not a wallet authority; the read-only importer in
+	// `sdk/commerce/payments/wallet` exists for a future one-way import, not for seeding). A fresh
+	// in-memory dev relay has no such event anyway, so the seed mints the pair here -- without it
+	// every seeded auction carries no `p2pk_xpub` and the bid loop below skips it, leaving the stack
+	// with auctions that cannot be bid on.
+	const walletPrivkey = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(32)))
+	const walletP2pk = bytesToHex(secp256k1.getPublicKey(hexToBytes(walletPrivkey), true))
+	const p2pkXpub = await getAuctionXpubFromWalletKeys(walletP2pk, walletPrivkey)
+	return { p2pkXpub }
 }
 
 /**
@@ -401,7 +348,7 @@ async function seedData() {
 		console.log(`Creating auctions for user ${pubkey.substring(0, 8)}...`)
 		auctionsByUser[pubkey] = []
 		const trustedAuctionMints = ['https://testnut.cashu.space', 'https://nofees.testnut.cashu.space']
-		const auctionWallet = await ensureAuctionWalletForSeller(signer, pubkey, trustedAuctionMints)
+		const auctionWallet = await ensureAuctionWalletForSeller()
 		for (let j = 0; j < AUCTIONS_PER_USER; j++) {
 			const isQuickSettleAuction = j < QUICK_END_AUCTIONS_PER_USER
 			// Quick-settle fixtures want a tight settlement window so a dev can

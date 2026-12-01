@@ -37,7 +37,7 @@ test('renders the lightning payment view with its disabled payment methods', asy
 	// The QR container (the primitive wraps an svg), not its pixels.
 	await expect(pay.locator('svg').first()).toBeVisible()
 	await expect(pay.locator('#invoice')).toHaveValue(/^lnbc/)
-	await expect(pay.getByRole('button', { name: 'Pay with NIP-60 Wallet' })).toBeEnabled()
+	await expect(pay.getByRole('button', { name: 'Pay with Cashu Wallet' })).toBeEnabled()
 
 	// Disabled methods keep their reason as a tooltip.
 	await expect(pay.getByRole('button', { name: 'Pay with NWC' })).toBeDisabled()
@@ -125,9 +125,9 @@ test('drives the zap dialog from a trigger and validates the amount', async ({ p
 	await dialog.locator('#zapAmount').fill('1000')
 	await expect(dialog.locator('#zapMessage')).toHaveValue('Great product!')
 	await expect(dialog.getByRole('switch')).not.toBeChecked()
-	await expect(dialog.getByRole('button', { name: 'Zap with Nutzap (NIP-60)' })).toBeEnabled()
+	await expect(dialog.getByRole('button', { name: 'Zap with Nutzap (NIP-61)' })).toBeEnabled()
 	// hasNwc is false in the demo, so the hint omits NWC from the pay options.
-	await expect(dialog).toContainText('NIP-60, WebLN, or QR in the next step')
+	await expect(dialog).toContainText('Cashu, WebLN, or QR in the next step')
 })
 
 test('renders the zap dialog invoice step with its payment processor', async ({ page }) => {
@@ -141,5 +141,5 @@ test('renders the zap dialog invoice step with its payment processor', async ({ 
 
 	// The host-supplied LightningPaymentView is rendered through the render prop.
 	await expect(dialog.locator('svg').first()).toBeVisible()
-	await expect(dialog.getByRole('button', { name: 'Pay with NIP-60 Wallet' })).toBeVisible()
+	await expect(dialog.getByRole('button', { name: 'Pay with Cashu Wallet' })).toBeVisible()
 })

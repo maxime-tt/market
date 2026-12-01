@@ -41,6 +41,11 @@ import { ARENA_AUCTION_CREATE_KIND } from '../constants'
  * edit, including after the first bid. `auction_id` (the `d` value) is the
  * auction's identity and is enforced separately by the identity check in
  * {@link parseArenaCreateEvent}.
+ *
+ * `mintUrl` is the escrow mint. A validator escrows a bidder's proofs only at a
+ * mint it trusts, so a supersession that re-pointed the mint would move an
+ * existing bid's escrow out from under the validators; it is frozen like the
+ * money and the clock.
  */
 export const ARENA_CREATE_IMMUTABLE_FIELDS = [
 	'mode',
@@ -50,6 +55,7 @@ export const ARENA_CREATE_IMMUTABLE_FIELDS = [
 	'durationSec',
 	'sellerWallet',
 	'v4vSplit',
+	'mintUrl',
 ] as const
 
 export type ArenaCreateImmutableField = (typeof ARENA_CREATE_IMMUTABLE_FIELDS)[number]

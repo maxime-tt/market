@@ -8,7 +8,7 @@
  * that host's own projection (`host.balance(account)`), never a total the UI derives for itself.
  *
  * It owns the auth/cashu store subscriptions, every wallet action and the four ecash/lightning modal
- * hosts; `@ui/wallet/nip60-wallet-view` renders the props-only panel and the two pending-token dialogs.
+ * hosts; `@ui/wallet/coco-wallet-panel-view` renders the props-only panel and the two pending-token dialogs.
  *
  * ## What the host boundary does not model (and therefore stays on `cashuActions`/`walletOps`)
  *
@@ -52,7 +52,7 @@ import { arenaReturningStore, arenaReturningTotal } from '@platform/web/wallet/a
 import { projectWalletPanelBalance } from '@platform/web/wallet/cocoWalletPanelBalance'
 import { LocalCocoLegStore, LocalWalletOperationStore } from '@platform/web/wallet/cocoWalletStores'
 import { walletOps, type WalletDevAuctionBidResult, type WalletTestMintResult } from '@platform/web/wallet/walletOps'
-import { Nip60WalletView, type Nip60WalletModalType } from '@ui/wallet/nip60-wallet-view'
+import { CocoWalletPanelView, type CocoWalletPanelModalType } from '@ui/wallet/coco-wallet-panel-view'
 import { DepositLightningModalHost } from './DepositLightningModalHost'
 import { ReceiveEcashModalHost } from './ReceiveEcashModalHost'
 import { SendEcashModalHost } from './SendEcashModalHost'
@@ -66,7 +66,7 @@ export function CocoWalletPanelHost() {
 	const [hostTotalBalance, setHostTotalBalance] = useState(0)
 	const [isRefreshing, setIsRefreshing] = useState(false)
 	const [newMintUrl, setNewMintUrl] = useState('')
-	const [openModal, setOpenModal] = useState<Nip60WalletModalType | null>(null)
+	const [openModal, setOpenModal] = useState<CocoWalletPanelModalType | null>(null)
 	const [openSection, setOpenSection] = useState<'mints' | 'pending' | null>(null)
 	const [viewingToken, setViewingToken] = useState<PendingToken | null>(null)
 	const [isReclaiming, setIsReclaiming] = useState<string | null>(null)
@@ -273,7 +273,7 @@ export function CocoWalletPanelHost() {
 
 	return (
 		<>
-			<Nip60WalletView
+			<CocoWalletPanelView
 				isAuthenticated={isAuthenticated}
 				status={status}
 				error={error}

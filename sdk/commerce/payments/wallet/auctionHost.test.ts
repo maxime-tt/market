@@ -89,7 +89,7 @@ describe('auction host — the HD xpub an auction publishes', () => {
 	test('refuses a wallet that is not ready, and reads no key material', async () => {
 		const { host, keyMaterialReads } = makeHost({ isWalletReady: () => false })
 
-		await expect(createAuctionHost(host).getAuctionP2pkXpub()).rejects.toThrow('NIP-60 wallet not ready')
+		await expect(createAuctionHost(host).getAuctionP2pkXpub()).rejects.toThrow('Cashu wallet not ready')
 		expect(keyMaterialReads()).toBe(0)
 	})
 })

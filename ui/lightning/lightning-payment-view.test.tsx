@@ -27,7 +27,7 @@ describe('LightningPaymentView', () => {
 		expect(markup).toContain('lnbc1invoice')
 		expect(markup).toContain('Pay with NWC')
 		expect(markup).toContain('Payment Preimage (Manual Verification)')
-		expect(markup).not.toContain('Pay with NIP-60 Wallet')
+		expect(markup).not.toContain('Pay with Cashu Wallet')
 	})
 
 	test('offers skip when no invoice could be generated', () => {

@@ -1,12 +1,24 @@
-import type { Secret, SecretData } from '@cashu/crypto/modules/common'
-import { parseSecret } from '@cashu/crypto/modules/common/NUT11'
-
-interface P2PKSecretData extends SecretData {
+/** The NUT-11 secret data, as this module reads it. */
+interface P2PKSecretData {
 	tags?: Array<Array<string>>
 }
 
-function isP2PKSecret(parsed: Secret): parsed is ['P2PK', P2PKSecretData] {
+function isP2PKSecret(parsed: unknown): parsed is ['P2PK', P2PKSecretData] {
 	return Array.isArray(parsed) && parsed[0] === 'P2PK' && parsed[1] != null
+}
+
+/**
+ * NUT-11 defines a secret as JSON text; the parse is `JSON.parse` and nothing else.
+ *
+ * Kept here rather than imported from `@cashu/crypto`: that package was only ever present
+ * transitively through the retired NIP-60 wallet dependency, and this was its only use.
+ */
+function parseSecret(secret: Uint8Array | string): unknown {
+	try {
+		return JSON.parse(secret instanceof Uint8Array ? new TextDecoder().decode(secret) : secret)
+	} catch {
+		throw new Error("can't parse secret")
+	}
 }
 
 export function getP2PKLocktime(secret: Uint8Array | string): number {

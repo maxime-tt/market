@@ -25,6 +25,7 @@
  */
 import { LOT_MEDIA_MAX_EXTRA, parseLotMediaItem, type LotMediaItem } from './lotMedia'
 import type { ArenaAuctionMode, AuctionFormData, AuctionV4vSplitRowInput, ArenaV4vSplitRole } from './auctionForm'
+import { toCashuP2pkPubkey } from '@sdk/commerce/payments/wallet/nutzap'
 
 /** Shortest auction the protocol accepts, in seconds. */
 export const AUCTION_MIN_DURATION_SEC = 20
@@ -89,7 +90,10 @@ export type ArenaCreateRefusal =
 	| 'create.duplicate-split-recipient'
 	/** A split row's role is neither `validator` nor `v4v`. */
 	| 'create.unknown-split-role'
-	/** A split row's recipient is not a 64-hex Nostr pubkey. */
+	/**
+	 * A commit-ready split row's recipient is not the committed `02`+x 66-hex form —
+	 * a bare 64-hex key, a `03`-prefixed key and junk are all refused by this name.
+	 */
 	| 'create.bad-split-recipient'
 	/** No wallet spend key was available. The create is refused, never faked. */
 	| 'create.no-seller-wallet'
@@ -159,6 +163,12 @@ export interface ArenaCreateValidationInput {
 	mode?: string | null
 	windowSec?: string | number | null
 	durationSec?: string | number | null
+	/**
+	 * The split rows, in the **committed** shape the rule checks: each
+	 * `recipientPubkey` is the `"02"`+x 66-hex NIP-61 lock form, not the form's
+	 * 64-hex paste. {@link committedSplitRecipients} is the one conversion, and
+	 * {@link auctionFormToCreateInput} applies it.
+	 */
 	v4vSplit?: readonly AuctionV4vSplitRowInput[] | null
 }
 
@@ -240,7 +250,14 @@ export class ArenaCreateRefusalError extends Error {
 // Parsing helpers
 // =========================================================================
 
-const HEX64 = /^[0-9a-f]{64}$/
+/**
+ * The committed split recipient: NIP-61's lock form `"02" + <64-hex x-only>`. The
+ * arena chain's create gate (`chain/v4v.go` `validateV4VSplit`, `isCompressedPub`)
+ * admits only a compressed pubkey, and the app commits exactly this form — never a
+ * bare x-only key and never a `"03"`-prefixed one (the mint strips the prefix and
+ * verifies BIP-340 over x-only, so only `"02"` is prescribed).
+ */
+const COMMITTED_P2PK = /^02[0-9a-f]{64}$/
 const UNSIGNED_INTEGER = /^\d+$/
 
 /**
@@ -274,6 +291,35 @@ const parseInteger = (value: string | number | null | undefined): number | null 
 	const parsed = Number(trimmed)
 	return Number.isSafeInteger(parsed) ? parsed : null
 }
+
+/** NIP-61's `"02"` prefix rule, applied to one row's recipient. */
+const committedRecipient = (value: string): string => {
+	try {
+		return toCashuP2pkPubkey(value)
+	} catch {
+		return value
+	}
+}
+
+/**
+ * The **one** conversion from the create form's 64-hex x-only Nostr pubkey to the
+ * form a create commits: NIP-61's lock form `"02" + <x-only>` (66 hex), exactly
+ * what {@link toCashuP2pkPubkey} returns and what the chain's create gate admits.
+ * Every split row — both `validator` and `v4v` — is a committed recipient, so every
+ * row is converted.
+ *
+ * Idempotent: an already-`"02"`-prefixed 66-hex value passes through unchanged. A
+ * value that is neither the form nor the committed form (`"03"`-prefixed, junk,
+ * blank) is left **verbatim** — the conversion never throws and never invents a
+ * key — so {@link normalizeArenaCreateInput} refuses it by name
+ * (`create.bad-split-recipient`) rather than a raw wallet error escaping the rule.
+ *
+ * The create builder applies this at the commit boundary (that is where the
+ * committed content is produced); {@link auctionFormToCreateInput} applies it too
+ * so the editor validates the committed form and does not flag a valid paste.
+ */
+export const committedSplitRecipients = (rows: readonly AuctionV4vSplitRowInput[] | null | undefined): AuctionV4vSplitRowInput[] =>
+	(rows ?? []).map((row) => ({ ...row, recipientPubkey: committedRecipient(row.recipientPubkey) }))
 
 /**
  * Normalise the form's split rows. Blank rows are dropped (the editor seeds one empty
@@ -401,8 +447,13 @@ export function normalizeArenaCreateInput(
 			refuse('v4vSplit', 'create.unknown-split-role', 'A split row role must be `validator` or `v4v`.', row.index)
 			continue
 		}
-		if (!HEX64.test(row.recipientPubkey)) {
-			refuse('v4vSplit', 'create.bad-split-recipient', 'A split recipient must be a 64-character hex Nostr pubkey.', row.index)
+		if (!COMMITTED_P2PK.test(row.recipientPubkey)) {
+			refuse(
+				'v4vSplit',
+				'create.bad-split-recipient',
+				"A committed split recipient must be the `02`-prefixed 66-hex NIP-61 lock key (the form's 64-hex pubkey normalised at the commit boundary).",
+				row.index,
+			)
 			continue
 		}
 		if (seenRecipients.has(row.recipientPubkey)) {
@@ -573,5 +624,5 @@ export const auctionFormToCreateInput = (formData: AuctionFormData): ArenaCreate
 	mode: formData.mode,
 	windowSec: formData.windowSec,
 	durationSec: formData.durationSec,
-	v4vSplit: formData.v4vSplit,
+	v4vSplit: committedSplitRecipients(formData.v4vSplit),
 })

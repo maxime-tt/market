@@ -12,6 +12,10 @@ set -euo pipefail
 MINT_DIR="${CASHU_MINT_DIR:-/tmp/cashu-mint-e2e}"
 MINT_PORT="${CASHU_MINT_PORT:-3338}"
 MINT_HOST="${CASHU_MINT_HOST:-127.0.0.1}"
+# NUT-02 input fee in parts per thousand. Default 0; override to exercise the
+# arena's dust floor against a mint that charges for inputs, e.g.
+#   MINT_INPUT_FEE_PPK=100 CASHU_MINT_PORT=3339 CASHU_MINT_DIR=/tmp/cashu-mint-ppk100 bash e2e/start-local-mint.sh
+MINT_INPUT_FEE_PPK="${MINT_INPUT_FEE_PPK:-0}"
 
 # Find a Python interpreter that has cashu installed
 CASHU_PYTHON=""
@@ -42,7 +46,7 @@ MINT_BACKEND_BOLT11_SAT=FakeWallet
 MINT_INFO_NAME=Plebeian Test Mint
 MINT_INFO_DESCRIPTION=Local test mint for e2e tests
 MINT_RATE_LIMIT=False
-MINT_INPUT_FEE_PPK=0
+MINT_INPUT_FEE_PPK=$MINT_INPUT_FEE_PPK
 FAKEWALLET_DELAY_INCOMING_PAYMENT=0
 FAKEWALLET_DELAY_OUTGOING_PAYMENT=0
 EOF

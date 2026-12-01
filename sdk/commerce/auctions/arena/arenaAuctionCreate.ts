@@ -38,11 +38,16 @@
  *   `min_bid_curve`, `settlement_grace`, `settlement_policy`, `schema`, `shipping_option`,
  *   `spec`, `t`, `image` tags) is not emitted in any form. There is no dual publish.
  * - **Immutable fields** (`startPrice`, `minIncrement`, `mode`, `windowSec`, `durationSec`,
- *   `sellerWallet`, `v4vSplit`) are frozen at first publish. An edit copies them from the
- *   root and only takes the display fields (`title`, `description`, `image`, `category`,
- *   `name`) from the form — so a supersession cannot move the money or the clock by
- *   construction, and the read's `arena.immutable_field_changed` refusal is unreachable
- *   from this path.
+ *   `sellerWallet`, `v4vSplit`, `mintUrl`) are frozen at first publish. An edit copies them
+ *   from the root and only takes the display fields (`title`, `description`, `image`,
+ *   `category`, `name`) from the form — so a supersession cannot move the money, the clock
+ *   or the escrow mint by construction, and the read's `arena.immutable_field_changed`
+ *   refusal is unreachable from this path.
+ * - **A `v4vSplit` row's `recipientPubkey` is committed as NIP-61's lock form**
+ *   (`"02"` + the seller's 64-hex x-only paste, 66 hex), because the chain's create
+ *   gate (`validateV4VSplit`) admits only a compressed pubkey. The conversion happens
+ *   once, here at the commit boundary ({@link committedSplitRecipients}); nothing
+ *   downstream — the bid's settle template included — converts again.
  * - **`sellerWallet` is the wallet spend key's pubkey**, taken from the wallet seam
  *   (`walletOps.getAuctionBidWalletSigner()`), never the Nostr identity and never a
  *   substitute. When the seam answers `null` this path refuses with
@@ -65,6 +70,7 @@ import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import {
 	auctionFormToCreateInput,
 	ArenaCreateRefusalError,
+	committedSplitRecipients,
 	getArenaCreateIssues,
 	validateArenaCreateInput,
 	type ArenaCreateValidationInput,
@@ -132,6 +138,7 @@ export const ARENA_CREATE_IMMUTABLE_FIELD_LIST = [
 	'durationSec',
 	'sellerWallet',
 	'v4vSplit',
+	'mintUrl',
 ] as const
 
 /** What an edit supersedes: the root's event id and the root's content. */
@@ -172,11 +179,20 @@ export interface ArenaCreateBuildOptions {
 
 const isHex64 = (value: unknown): value is string => typeof value === 'string' && HEX64.test(value)
 
-/** Copy the immutable fields off the root, refusing a root that cannot supply them. */
+/**
+ * Copy the immutable fields off the root, refusing a root that cannot supply them.
+ *
+ * `mintUrl` is one of them: a root create must name its mint, and a supersession
+ * announces the same mint verbatim — the chain refuses a version that names a
+ * different one, and omitting it would lose the escrow terms.
+ */
 function immutableFieldsOf(
 	root: ArenaCreateWireContent,
 	editEventId: string,
-): Pick<ArenaCreateWireContent, 'startPrice' | 'minIncrement' | 'mode' | 'windowSec' | 'durationSec' | 'sellerWallet' | 'v4vSplit'> {
+): Pick<
+	ArenaCreateWireContent,
+	'startPrice' | 'minIncrement' | 'mode' | 'windowSec' | 'durationSec' | 'sellerWallet' | 'v4vSplit' | 'mintUrl'
+> {
 	if (!isHex64(editEventId)) {
 		throw new ArenaCreateRefusalError(
 			'create.bad-auction-id',
@@ -198,6 +214,7 @@ function immutableFieldsOf(
 		durationSec: root.durationSec,
 		sellerWallet: root.sellerWallet,
 		v4vSplit: root.v4vSplit ?? [],
+		mintUrl: root.mintUrl,
 	}
 }
 
@@ -251,7 +268,15 @@ export function announcedRelays(relays: readonly string[] | undefined): string[]
  * `ArenaCreateRefusalError` — never guesses and never fills a missing field in.
  */
 export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options: ArenaCreateBuildOptions): ArenaCreateDraft {
-	const value: ArenaCreateValue = validateArenaCreateInput(form, { sellerWallet: options.sellerWallet })
+	// The commit boundary, and the **only** place the create's content is produced:
+	// each split row's `recipientPubkey` becomes the committed NIP-61 lock form
+	// (`"02"` + the seller's 64-hex x-only paste) here, before the rule freezes it.
+	// `committedSplitRecipients` is idempotent, so an already-committed value passes
+	// through unchanged and a value the rule must refuse is passed through verbatim.
+	const value: ArenaCreateValue = validateArenaCreateInput(
+		{ ...form, v4vSplit: committedSplitRecipients(form.v4vSplit) },
+		{ sellerWallet: options.sellerWallet },
+	)
 	const d = value.auctionId
 	const edit = options.editOf ?? null
 	// What the lot announces, already inside the chain's rule. A root announces
@@ -290,9 +315,6 @@ export function buildArenaCreateDraft(form: ArenaCreateValidationInput, options:
 					category: value.category,
 					name: value.name,
 					...immutableFieldsOf(edit.content, edit.eventId),
-					// A supersession announces the SAME mint as its root: the chain refuses a
-					// version that names a different one, and omitting it would lose the terms.
-					...(edit.content.mintUrl ? { mintUrl: edit.content.mintUrl } : {}),
 					...(announcedRelayList.length > 0 ? { relays: announcedRelayList } : {}),
 				}
 

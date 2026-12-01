@@ -11,6 +11,15 @@ const FORBIDDEN_MODULES = /^(?:react|react-dom|@tanstack\/|@\/|@ui\/|@platform\/
 // transport type back into the read/publish contracts (D1 seam `d1-neutral-seam`).
 const FORBIDDEN_PACKAGES = /^@nostr-dev-kit\//
 
+// The four relay-read modules are a deliberately unwired, read-only legacy NIP-60 importer
+// (kind-17375 wallet events), retained for a future one-way "import legacy wallet" feature
+// (see `platform/web/wallet/walletOps.ts`). NIP-60 is not a wallet authority: only the wallet
+// barrel and the importer's own files may reference them, and no other production module may
+// import them.
+const LEGACY_IMPORTER_DIR = join(SDK_ROOT, 'commerce', 'payments', 'wallet')
+const LEGACY_IMPORTER_MODULES = ['nip60WalletEvent', 'nip60WalletEventSource', 'walletKeyMigration', 'walletEventReader'] as const
+const LEGACY_IMPORTER_PATHS = new Set(LEGACY_IMPORTER_MODULES.map((name) => join(LEGACY_IMPORTER_DIR, name)))
+
 async function listSourceFiles(directory: string): Promise<string[]> {
 	const entries = await readdir(directory, { withFileTypes: true })
 	const nested = await Promise.all(
@@ -60,6 +69,33 @@ describe('SDK dependency boundary', () => {
 			for (const match of source.matchAll(IMPORT_SPECIFIER)) {
 				const specifier = match[1] ?? match[2]
 				if (specifier && FORBIDDEN_PACKAGES.test(specifier)) {
+					violations.push(`${relative(SDK_ROOT, file)} imports ${specifier}`)
+				}
+			}
+		}
+
+		expect(violations).toEqual([])
+	})
+
+	test('only the barrel and the legacy importer files themselves reference the retained NIP-60 read modules', async () => {
+		const files = await listSourceFiles(SDK_ROOT)
+		const allowed = new Set<string>([
+			...LEGACY_IMPORTER_MODULES.map((name) => join(LEGACY_IMPORTER_DIR, `${name}.ts`)),
+			join(LEGACY_IMPORTER_DIR, 'index.ts'),
+		])
+		const violations: string[] = []
+
+		for (const file of files) {
+			if (allowed.has(file)) continue
+			const source = await readFile(file, 'utf8')
+			for (const match of source.matchAll(IMPORT_SPECIFIER)) {
+				const specifier = match[1] ?? match[2]
+				if (!specifier) continue
+				if (!specifier.startsWith('@sdk/') && !specifier.startsWith('.')) continue
+				const target = specifier.startsWith('@sdk/')
+					? resolve(SDK_ROOT, specifier.slice('@sdk/'.length))
+					: resolve(file, '..', specifier)
+				if (LEGACY_IMPORTER_PATHS.has(target.replace(/\.(?:ts|tsx|mts|cts)$/, ''))) {
 					violations.push(`${relative(SDK_ROOT, file)} imports ${specifier}`)
 				}
 			}

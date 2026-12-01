@@ -67,6 +67,8 @@ import {
 	type ArenaSurfacesReadState,
 } from '@platform/web/auctions/relay/auctionSurfacesRead'
 import { ArenaVerdictPanel } from '@ui/auction/arena/verdict-panel'
+import { V4vClaimPanel } from '@ui/auction/v4v-claim-view'
+import { useV4vLotClaim } from '@platform/web/auctions/relay/useV4vLotClaim'
 import { ArenaLotView } from '@ui/auctions/arena-lot/arena-lot-view'
 import { getNormalizedProfileDisplayName, useProfile } from '@platform/web/profiles/profileQuery'
 import { chainClockLabel, shortKey } from '@ui/auction/arena/model'
@@ -445,6 +447,7 @@ export function ArenaAuctionLotHost({ d, seller, now, read, onPublished, backHre
 				chat={view === null ? undefined : <LiveChatPanel auctionEvent={lotAsCreateEvent(view.seller, view.d)} />}
 			/>
 			<AuctionFulfilmentHost view={view} />
+			<AuctionLotV4vClaim view={view} />
 			<AuctionLotAddToList view={view} />
 		</>
 	)
@@ -462,6 +465,25 @@ function AuctionLotAddToList({ view }: { view: ArenaAuctionView | null }) {
 	return (
 		<div className="mx-auto w-full max-w-5xl px-4 pb-6" data-slot="auction-lot-add-to-list">
 			<AddToListButton coordinate={arenaAuctionCoordinate(view.seller, view.d)} />
+		</div>
+	)
+}
+
+/**
+ * The V4V recipient's claim panel, for a viewer the committed split pays.
+ *
+ * The recipient test and the one relay read live in `useV4vLotClaim.ts`; this is
+ * only the mount. A non-recipient renders nothing — no relay is dialled and no
+ * markup is emitted — so a lot whose split does not name this wallet costs the
+ * page nothing. It is a sibling of `ArenaLotView` (like the fulfilment and
+ * "Add to list" blocks), so it disturbs no bid, seller or winner panel.
+ */
+function AuctionLotV4vClaim({ view }: { view: ArenaAuctionView | null }) {
+	const claim = useV4vLotClaim(view)
+	if (!claim.recipient) return null
+	return (
+		<div className="mx-auto w-full max-w-5xl px-4 pb-6" data-slot="auction-lot-v4v-claim">
+			<V4vClaimPanel {...claim} />
 		</div>
 	)
 }

@@ -86,8 +86,9 @@ import {
 } from '@sdk/commerce/auctions/arena'
 import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auctions/arena'
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
-import { fetchEventsWithTimeout, getAppNdk, signNostrEvent } from '@platform/web/ndkPublishContext'
+import { fetchEventsWithTimeout, getAppNdk, getWriteRelays, signNostrEvent } from '@platform/web/ndkPublishContext'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
+import { publishWalletNutzapInfo } from '@platform/web/wallet/publishNutzapInfo'
 import { ARENA_TIP_READ_LIMIT, highestArenaCommitment } from '@platform/web/wallet/arenaCourierPolicy'
 import { getCurrentPubkey, getReadContext } from '@platform/web/readContext'
 import { createWebNostrIo, createWebRelayReadContext } from '@platform/web/sdkNostrIo'
@@ -221,7 +222,10 @@ const AUCTION_BID_KIND = 1023 as unknown as NonNullable<NDKFilter['kinds']>[numb
  */
 let walletKeyMaterialCache: WalletKeyMaterial | null = null
 
-const getWalletPrivkey = (pubkey?: string): string | null => {
+export const getWalletPrivkey = (pubkey?: string): string | null => {
+	// Exported for the lot page's V4V recipient claim (`useV4vLotClaim.ts`): the
+	// recipient's spending key IS this wallet's own P2PK key, matched x-only, and
+	// no second key authority may exist for it.
 	const material: WalletKeyMaterial | null = walletKeyMaterialCache
 	if (!pubkey || !material) return null
 	return auctionP2pkPubkeysMatch(material.walletP2pk, pubkey) ? material.walletPrivkey : null
@@ -284,6 +288,56 @@ const resolveAuctionKeyMaterial = async (): Promise<WalletKeyMaterial> => {
 	}
 
 	return provisionWalletKeyMaterial({ port: walletKeyPortFromKeyRing(manager.keyring, ownerPubkey), ownerPubkey })
+}
+
+/**
+ * The session guard for the wallet's own NIP-61 info event: the (P2PK key, mint-set) pair an
+ * attempt was already made for. It records the ATTEMPT, not the success, so a transient relay
+ * failure cannot turn wallet start into a retry loop.
+ */
+let nutzapInfoAttemptedFor: string | null = null
+
+/**
+ * Publish the wallet's `kind:10019` when the wallet is ready and its facts changed — the owner
+ * decision that makes our own wallet a V4V/nutzap recipient.
+ *
+ * The event advertises the wallet's Cashu P2PK key (never the identity key), its mint list and
+ * the write relays; the host (`@platform/web/wallet/publishNutzapInfo`) compares the last
+ * published event and publishes only when it differs. Fire-and-forget on purpose: wallet start
+ * must not wait for, or fail on, a relay, and a missing key/readiness is a silent no-op. The
+ * per-(key, mint-set) guard means repeated ready transitions or `addMint` calls for the same
+ * facts publish nothing.
+ */
+const publishWalletNutzapInfoIfChanged = async (): Promise<void> => {
+	const material: WalletKeyMaterial | null = walletKeyMaterialCache
+	const ownerPubkey = getCurrentPubkey()
+	if (!material || !ownerPubkey || cashuStore.state.status !== 'ready') return
+
+	const mints = cashuStore.state.mints ?? []
+	const mintSet = Array.from(new Set(mints.map((mint) => normalizeMintUrl(mint).toLowerCase()).filter(Boolean))).sort()
+	const attemptKey = `${material.walletP2pk.toLowerCase()}|${mintSet.join(',')}`
+	// Set before the first await: the guard is an attempt guard, so two concurrent callers and a
+	// failed publish both leave it set.
+	if (nutzapInfoAttemptedFor === attemptKey) return
+	nutzapInfoAttemptedFor = attemptKey
+
+	try {
+		const outcome = await publishWalletNutzapInfo({
+			ownerPubkey,
+			walletP2pk: material.walletP2pk,
+			mints,
+			relays: getWriteRelays(),
+			unit: WALLET_UNIT,
+			now: () => Date.now(),
+		})
+		if (outcome.outcome === 'publish-failed') {
+			console.warn('[wallet] Could not publish the wallet nutzap-info event:', outcome.detail)
+		}
+	} catch (error) {
+		// The host answers named outcomes rather than throwing; this is only a guard so a host
+		// bug can never reject the fire-and-forget call site inside wallet start.
+		console.warn('[wallet] Nutzap-info publish crashed:', error)
+	}
 }
 
 /**
@@ -903,9 +957,9 @@ export const walletOps = {
 	 *
 	 * What it does is coco's own initialisation plus the coco-backed wallet source: coco is
 	 * already the authority for proofs, mints and balances, so this hydrates the source from it
-	 * and projects nothing of its own. The one-time key migration is run here (best effort) so
-	 * the wallet's own P2PK pair is available to the reclaim path's legacy refund-key fallback
-	 * before any bid needs it.
+	 * and projects nothing of its own. The wallet's own P2PK pair is provisioned from coco's key
+	 * ring here (best effort) so it is available to the reclaim path's refund-key fallback before
+	 * any bid needs it.
 	 *
 	 * Takes no argument. The sign-in pipeline used to pass the authenticated user's pubkey and
 	 * the body never read it — coco's init resolves the signer from the stores itself.
@@ -931,9 +985,15 @@ export const walletOps = {
 			console.warn('[wallet] Wallet key material is not available yet:', keyErr)
 		}
 
+		// The wallet's own NIP-61 nutzap-info advertisement, now that the P2PK pair and the mint
+		// list are known. Publish-if-changed lives in the host; this call site is fire-and-forget
+		// so wallet start never waits for a relay, and the (key, mint-set) guard inside makes a
+		// repeated ready transition publish nothing.
+		void publishWalletNutzapInfoIfChanged()
+
 		// Dev-only bridge for e2e. It exposes read-only status and the wallet's OWN p2pk pair
 		// (gated on isWalletDevModeEnabled(), i.e. localhost/dev or an explicit
-		// APP_NIP60_DEV_MODE flag — never `stage === 'staging'`, removed in M8). Nothing else
+		// APP_WALLET_DEV_MODE flag — never `stage === 'staging'`, removed in M8). Nothing else
 		// is exposed: there is no relay wallet object left to leak.
 		if (typeof window !== 'undefined' && isWalletDevModeEnabled()) {
 			const material = walletKeyMaterialCache as WalletKeyMaterial | null
@@ -990,6 +1050,7 @@ export const walletOps = {
 	 */
 	reset: async (): Promise<void> => {
 		walletKeyMaterialCache = null
+		nutzapInfoAttemptedFor = null
 		await cashuActions.reset()
 	},
 
@@ -1074,6 +1135,9 @@ export const walletOps = {
 	 */
 	addMint: async (mintUrl: string): Promise<void> => {
 		await cashuActions.addMint(mintUrl)
+		// The advertised mint set changed: re-evaluate the 10019. The (key, mint-set) guard means
+		// an already-attempted set publishes nothing.
+		void publishWalletNutzapInfoIfChanged()
 	},
 
 	/** Set the default mint for deposits. */
