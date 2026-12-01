@@ -151,7 +151,7 @@ export function bpsLabel(value: number | null): string {
  * two destinations and the refund, and never a wallet key or a proof.
  */
 export const ARENA_ESCROW_COPY =
-	'Sats are locked in escrow until the lot closes: they go to the seller if you win, and come back to you otherwise. If the lot never resolves they are refundable after its close. No wallet keys or proofs are shown here.'
+	'Sats are locked in escrow. If you are outbid they come straight back to you; if you win they go to the seller when the lot closes. If the lot never resolves they are refundable after its close. No wallet keys or proofs are shown here.'
 
 export function phaseLabel(phase: ArenaAuctionPhase): string {
 	if (phase === 'open') return 'Open'

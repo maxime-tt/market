@@ -302,7 +302,7 @@ export function CatalogueView({
 						</header>
 
 						<p className="cat__banner" data-testid="catalogue-escrow-notice">
-							Sats are locked in escrow until the lot closes: they go to the seller if you win, and come back to you otherwise.
+							Sats are locked in escrow. If you are outbid they come straight back to you; if you win they go to the seller when the lot closes.
 						</p>
 					</>
 				)}
