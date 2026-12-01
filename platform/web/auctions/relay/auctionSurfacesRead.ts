@@ -29,6 +29,8 @@ import { getReadContext } from '@platform/web/readContext'
 import { webRelayPolicy } from '@platform/web/sdkNostrIo'
 import {
 	arenaChainClock,
+	decodeArenaEvent,
+	summarizeHealth,
 	arenaSellerFilters,
 	arenaSellerFollowUpFilters,
 	arenaSurfaceRelayCounts,
@@ -98,6 +100,48 @@ export interface ArenaSurfacesReadAccumulator {
 
 export function createArenaSurfacesReadAccumulator(): ArenaSurfacesReadAccumulator {
 	return { events: new Map(), refusals: [], state: null, boundaryReached: false }
+}
+
+/**
+ * Seed a fresh accumulator with the events the server read from `relayUrl`
+ * moments ago (ADR-0069), as if a read of that one relay had reached its
+ * boundary. Returns the state to show, or null when nothing in the seed decoded.
+ *
+ * The live read that follows merges into the same accumulator, so its own
+ * events, health and refusals replace this picture as soon as it answers.
+ */
+export function seedArenaSurfacesAccumulator(
+	accumulator: ArenaSurfacesReadAccumulator,
+	raw: readonly Event[],
+	relayUrl: string,
+): ArenaSurfacesReadState | null {
+	let decodedCount = 0
+	for (const event of raw) {
+		const result = decodeArenaEvent(event, relayUrl)
+		if (!result.ok) {
+			accumulator.refusals.push(result.refusal)
+			continue
+		}
+		decodedCount++
+		if (!accumulator.events.has(result.event.id)) accumulator.events.set(result.event.id, result.event)
+	}
+	if (decodedCount === 0) return null
+	const health = summarizeHealth([{ url: relayUrl, status: 'ok', events: decodedCount, refusals: 0, eose: true, error: null }], false)
+	const snapshot = projectArenaEvents([...accumulator.events.values()], health, accumulator.refusals)
+	const state: ArenaSurfacesReadState = {
+		snapshot,
+		status: arenaSurfaceStatus(snapshot.health),
+		relayHealth: arenaSurfaceRelayCounts(snapshot.health),
+		chainClock: arenaChainClock({
+			stateCommitments: snapshot.stateCommitments,
+			commitmentForks: snapshot.commitmentForks,
+			now: Math.floor(Date.now() / 1000),
+			previous: null,
+		}),
+	}
+	accumulator.state = state
+	accumulator.boundaryReached = true
+	return state
 }
 
 export interface CollectArenaSurfacesReadOptions {

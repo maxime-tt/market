@@ -57,10 +57,12 @@ import {
 	type ArenaAuctionView,
 } from '@sdk/commerce/auctions/arena'
 import { createWebArenaAuctionRead } from '@platform/web/auctions/relay/arenaAuctionRead'
+import { takeArenaLotSeed } from '@platform/web/auctions/relay/arenaLotSeed'
 import { toAuctionDetailModel, toVerdictPanelModel } from '@sdk/commerce/auctions/arena'
 import {
 	collectArenaSurfacesRead,
 	createArenaSurfacesReadAccumulator,
+	seedArenaSurfacesAccumulator,
 	type ArenaSurfacesReadAccumulator,
 	type ArenaSurfacesReadState,
 } from '@platform/web/auctions/relay/auctionSurfacesRead'
@@ -145,7 +147,14 @@ export function useArenaLotRead(init: ArenaLotReadInit): ArenaSurfacesReadState 
 	useEffect(() => {
 		if (!enabled) return
 		const lot = `${d ?? ''}|${seller ?? ''}`
-		if (readRef.current?.lot !== lot) readRef.current = { lot, accumulator: createArenaSurfacesReadAccumulator() }
+		if (readRef.current?.lot !== lot) {
+			readRef.current = { lot, accumulator: createArenaSurfacesReadAccumulator() }
+			// The events the server read for this lot into the page (ADR-0069): the
+			// lot shows now, and the live read below continues from them.
+			const seed = d !== null && relays.length > 0 ? takeArenaLotSeed(d, seller) : null
+			const seeded = seed ? seedArenaSurfacesAccumulator(readRef.current.accumulator, seed, relays[0]!) : null
+			if (seeded) setState(seeded)
+		}
 		const accumulator = readRef.current.accumulator
 
 		const controller = new AbortController()

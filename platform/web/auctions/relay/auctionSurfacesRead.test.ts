@@ -56,7 +56,12 @@ import {
 	toAuctionDetailModel,
 	toVerdictPanelModel,
 } from '@sdk/commerce/auctions/arena'
-import { collectArenaSurfacesRead, createArenaSurfacesReadAccumulator, type ArenaSurfacesReadState } from './auctionSurfacesRead'
+import {
+	collectArenaSurfacesRead,
+	createArenaSurfacesReadAccumulator,
+	seedArenaSurfacesAccumulator,
+	type ArenaSurfacesReadState,
+} from './auctionSurfacesRead'
 
 const SELLER_A = 'seller-alice'
 const BIDDER_ONE = 'bidder-one'
@@ -1198,5 +1203,56 @@ describe('collectArenaSurfacesRead — live', () => {
 		controller.abort()
 		const state = await collected
 		expect(state.snapshot).not.toBeNull()
+	})
+})
+
+describe('seedArenaSurfacesAccumulator (ADR-0069)', () => {
+	const RELAY = 'wss://own.example'
+
+	test('a seed shows the lot at once and marks the boundary crossed', () => {
+		const accumulator = createArenaSurfacesReadAccumulator()
+		const state = seedArenaSurfacesAccumulator(accumulator, [createEvent({ d: 'seeded-lot' }) as never], RELAY)
+		expect(state).not.toBeNull()
+		expect(state!.status).not.toBe('loading')
+		expect(state!.snapshot!.auctions).toHaveLength(1)
+		expect(state!.relayHealth.answered).toBe(1)
+		expect(accumulator.boundaryReached).toBe(true)
+		expect(accumulator.state).toBe(state)
+	})
+
+	test('a seed with nothing decodable leaves the read loading', () => {
+		const accumulator = createArenaSurfacesReadAccumulator()
+		const junk = { id: 'x1', pubkey: SELLER_A, created_at: 1, kind: 1, tags: [], content: '' }
+		expect(seedArenaSurfacesAccumulator(accumulator, [junk as never], RELAY)).toBeNull()
+		expect(accumulator.boundaryReached).toBe(false)
+		expect(accumulator.events.size).toBe(0)
+	})
+
+	test('the live read merges into the seeded events instead of starting over', async () => {
+		const accumulator = createArenaSurfacesReadAccumulator()
+		const create = createEvent({ d: 'seeded-lot-2' })
+		seedArenaSurfacesAccumulator(accumulator, [create as never], RELAY)
+		const read: ArenaAuctionRead = {
+			async *events() {
+				yield {
+					type: 'caught-up',
+					health: {
+						relays: [],
+						eose: [RELAY],
+						answered: [RELAY],
+						refused: [],
+						unreachable: [],
+						failed: [],
+						pending: [],
+						aborted: false,
+					} as unknown as ArenaReadHealth,
+				}
+			},
+			close() {},
+			missingCreateAdmissions: async () => ({ events: [], refusals: [] }),
+		} as unknown as ArenaAuctionRead
+		const result = await collectArenaSurfacesRead(read, { accumulator })
+		expect(result.snapshot!.auctions).toHaveLength(1)
+		expect(accumulator.events.has(create.id)).toBe(true)
 	})
 })
