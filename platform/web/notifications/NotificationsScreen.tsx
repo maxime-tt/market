@@ -23,7 +23,8 @@ export function NotificationsScreen() {
 			</PageHeader>
 			{/* Stretched to the page's remaining height so the feed's empty state centres in it. */}
 			<div className="flex flex-1 flex-col p-4 lg:p-8">
-				<NotificationsView depth="screen" className="flex-1" />
+				{/* Capped so each alert's buttons stay near its text on wide screens; left-aligned with the page title. */}
+				<NotificationsView depth="screen" className="w-full max-w-5xl flex-1" />
 			</div>
 		</div>
 	)
