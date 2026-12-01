@@ -21,6 +21,7 @@ import {
 	ARENA_COMMITTEE_SIG_REFUSAL_UNANCHORED,
 	ArenaCommitteeSignatureError,
 	dedupeArenaCommitteeSignatures,
+	isArenaCommitteeSignatureAheadOfTip,
 	isVerifiedArenaCommitteeSignatureEvent,
 	parseArenaCommitteeSignatureEvent,
 	type ArenaCommitteeSignatureEventLike,
@@ -125,6 +126,36 @@ describe('parseArenaCommitteeSignatureEvent', () => {
 		// No observed commitment is "unknown", not "unanchored": the signature stands on its own.
 		const noTip = parseArenaCommitteeSignatureEvent(signed(), { groupKey: GROUP_X, highestCommittedHeight: null })
 		expect(noTip.height).toBe(12_345)
+	})
+
+	test('ADR-0071: a 1451 above the tip is early, not wrong, and says so', () => {
+		let early: unknown = null
+		try {
+			parseArenaCommitteeSignatureEvent(signed(), { groupKey: GROUP_X, highestCommittedHeight: 12_344 })
+		} catch (error) {
+			early = error
+		}
+		expect(isArenaCommitteeSignatureAheadOfTip(early)).toBe(true)
+	})
+
+	test('ADR-0071: a missing anchor or a bad aggregate is wrong, never early', () => {
+		const body = content()
+		const tags = tagsFor(body).filter((tag) => tag[0] !== 'height' && tag[0] !== 'hash')
+		body.height = undefined
+		const caught: unknown[] = []
+		for (const event of [
+			signed({ content: body, tags }),
+			signed({ content: content({ signature: schnorrSignDigest(arenaSigAllDigest(INPUTS, OUTPUTS), OTHER_SK) }) }),
+		]) {
+			try {
+				parseArenaCommitteeSignatureEvent(event, { groupKey: GROUP_X, highestCommittedHeight: 99_999 })
+			} catch (error) {
+				caught.push(error)
+			}
+		}
+		expect(caught.length).toBe(2)
+		for (const error of caught) expect(isArenaCommitteeSignatureAheadOfTip(error)).toBe(false)
+		expect(isArenaCommitteeSignatureAheadOfTip(new Error('anything'))).toBe(false)
 	})
 
 	test('a wrong schema is refused', () => {
