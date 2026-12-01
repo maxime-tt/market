@@ -27,6 +27,8 @@ import type { BunRoutes } from './types'
 
 /** How long the server waits for the relay before serving the plain shell. */
 export const LOT_SEED_DEADLINE_MS = 450
+/** How long the follow-up filters may add once the lot's create is in. */
+export const LOT_SEED_FOLLOW_UP_WINDOW_MS = 200
 /** How long it waits for its own shell. */
 const SHELL_FETCH_TIMEOUT_MS = 2_500
 /** Most events one seed carries; a lot past this is read by the page as before. */
@@ -55,18 +57,28 @@ export async function readLotEvents(d: string, seller: string | null, relayUrl =
 	const deadline = Date.now() + LOT_SEED_DEADLINE_MS
 	return withRelay(relayUrl, deadline, async (relay, until) => {
 		const byId = new Map<string, RelayEvent>()
-		const collect = async (filters: readonly Filter[]) => {
-			const batches = await Promise.all(filters.map((filter) => requestEvents(relay, filter, until)))
-			for (const batch of batches) for (const event of batch) byId.set(event.id, event)
+		const keep = (batch: readonly RelayEvent[]) => {
+			for (const event of batch) byId.set(event.id, event)
 		}
-		await collect(arenaLotFilters(seller, d) as unknown as Filter[])
+		await Promise.all((arenaLotFilters(seller, d) as unknown as Filter[]).map((filter) => requestEvents(relay, filter, until).then(keep)))
 		const decoded: ArenaAuctionEvent[] = []
 		for (const event of byId.values()) {
 			const result = decodeArenaEvent(event, relayUrl)
 			if (result.ok) decoded.push(result.event)
 		}
-		const followUps = arenaLotFollowUpFilters(seller, d)(decoded)
-		if (followUps.length > 0) await collect(followUps as unknown as Filter[])
+		// The follow-ups get a short window: some (the coordinate-tagged 1443/1444
+		// and 1449 kinds) take 0.5–0.7 s on the relay (measured 2026-12-01), and
+		// every millisecond here delays the whole page. Only a follow-up that
+		// reached its EOSE inside the window is kept, so the seed never holds half
+		// an answer; the page's own live read asks for the rest as it always has.
+		const followUps = arenaLotFollowUpFilters(seller, d)(decoded) as unknown as Filter[]
+		if (followUps.length > 0) {
+			const windowEnds = Math.min(until - 40, Date.now() + LOT_SEED_FOLLOW_UP_WINDOW_MS)
+			const done: RelayEvent[][] = []
+			const all = Promise.all(followUps.map((filter) => requestEvents(relay, filter, until).then((batch) => void done.push(batch))))
+			await Promise.race([all, new Promise((resolve) => setTimeout(resolve, Math.max(windowEnds - Date.now(), 0)))])
+			for (const batch of done) keep(batch)
+		}
 		return [...byId.values()]
 	})
 }
