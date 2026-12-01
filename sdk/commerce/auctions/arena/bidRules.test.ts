@@ -25,6 +25,8 @@ import {
 	type ArenaBidderState,
 } from './bidRules'
 import type { ArenaAuctionDetailModel } from '@sdk/commerce/auctions/arena'
+import { withFreshArenaAdmissions, latestArenaAdmission } from './arenaFreshTop'
+import type { ParsedArenaBidAdmit } from './arenaBidAdmitRead'
 
 const SELLER = 'seller-alice'
 const BIDDER = 'bidder-bob'
@@ -739,5 +741,90 @@ describe('bidBlockedCopy — no disabled button without a sentence', () => {
 	test('the advisory says the app cannot accept a bid and that no funds move', () => {
 		expect(ARENA_BID_ADVISORY).toContain('cannot accept or refuse a bid')
 		expect(ARENA_BID_ADVISORY).toContain('No funds move')
+	})
+})
+
+// =========================================================================
+// ADR-0076: the fresh top read just before the escrow locks
+// =========================================================================
+
+
+function parsedAdmit(over: { bidId: string; bidder: string; position: number; height: number; auctionId?: string }): ParsedArenaBidAdmit {
+	return {
+		eventId: `admit-${over.bidId}`,
+		signerPubkey: 'validator-1',
+		auctionId: over.auctionId ?? `1440:${SELLER}:lot-1`,
+		bidId: over.bidId,
+		bidder: over.bidder,
+		amount: over.position,
+		position: over.position,
+		highBid: over.bidId,
+		height: over.height,
+		blockHash: 'cd'.repeat(32),
+	} as ParsedArenaBidAdmit
+}
+
+describe('withFreshArenaAdmissions (ADR-0076)', () => {
+	test('a stale page with no bids: a fresh admission at the starting bid blocks a tie', () => {
+		const stale = detail()
+		expect(checkArenaBid(input({ model: stale, raw: '1000' })).allowed).toBe(true)
+		const merged = withFreshArenaAdmissions(stale, [parsedAdmit({ bidId: 'b1', bidder: OTHER, position: 1000, height: 3500 })])
+		expect(merged.topMoved).toBe(true)
+		expect(merged.topBidTotal).toBe(1000)
+		const recheck = checkArenaBid(input({ model: merged.model, raw: '1000' }))
+		expect(recheck.allowed).toBe(false)
+		expect(recheck.reason).toBe('below-minimum')
+		expect(recheck.minimum).toBe(1020)
+		expect(checkArenaBid(input({ model: merged.model, raw: '1020' })).allowed).toBe(true)
+	})
+
+	test('the page already holds the top: nothing moves and the model is returned as is', () => {
+		const page = detail({
+			topBidTotal: 1000,
+			bidCount: 1,
+			admissions: { b1: admit({ bidId: 'b1', bidder: OTHER, position: 1000, height: 3500 }) },
+		})
+		const merged = withFreshArenaAdmissions(page, [parsedAdmit({ bidId: 'b1', bidder: OTHER, position: 1000, height: 3500 })])
+		expect(merged.topMoved).toBe(false)
+		expect(merged.model).toBe(page)
+	})
+
+	test('a fresh read never lowers the floor', () => {
+		const page = detail({ topBidTotal: 1500, bidCount: 2 })
+		const merged = withFreshArenaAdmissions(page, [parsedAdmit({ bidId: 'b1', bidder: OTHER, position: 1000, height: 3500 })])
+		expect(merged.topMoved).toBe(false)
+		expect(merged.topBidTotal).toBe(1500)
+		expect(checkArenaBid(input({ model: merged.model, raw: '1500' })).allowed).toBe(false)
+	})
+
+	test('a leader who was overtaken holds 0: the delta becomes the whole intent', () => {
+		const page = detail({
+			topBidTotal: 1000,
+			bidCount: 1,
+			positions: [{ bidder: BIDDER, total: 1000 }] as ArenaAuctionDetailModel['positions'],
+			admissions: { b1: admit({ bidId: 'b1', bidder: BIDDER, position: 1000, height: 3500 }) },
+		})
+		expect(checkArenaBid(input({ model: page, raw: '1050' })).amount).toBe(50)
+		const merged = withFreshArenaAdmissions(page, [parsedAdmit({ bidId: 'b2', bidder: OTHER, position: 1050, height: 3502 })])
+		expect(checkArenaBid(input({ model: merged.model, raw: '1050' })).allowed).toBe(false)
+		const raised = checkArenaBid(input({ model: merged.model, raw: '1071' }))
+		expect(raised.allowed).toBe(true)
+		expect(raised.amount).toBe(1071)
+	})
+
+	test('admissions for another lot are ignored', () => {
+		const merged = withFreshArenaAdmissions(detail(), [
+			parsedAdmit({ bidId: 'x', bidder: OTHER, position: 5000, height: 9999, auctionId: '1440:someone:other-lot' }),
+		])
+		expect(merged.topMoved).toBe(false)
+		expect(merged.topBidTotal).toBe(null)
+	})
+
+	test('the latest admission is the greatest height, skipping refunded legs', () => {
+		const a = admit({ bidId: 'a', bidder: OTHER, position: 1000, height: 3500 })
+		const b = admit({ bidId: 'b', bidder: BIDDER, position: 1020, height: 3501 })
+		expect(latestArenaAdmission([a, b])?.bidId).toBe('b')
+		expect(latestArenaAdmission([a, b], { b: 3600 })?.bidId).toBe('a')
+		expect(latestArenaAdmission([])).toBe(null)
 	})
 })
