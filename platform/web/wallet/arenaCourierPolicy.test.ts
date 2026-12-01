@@ -1,0 +1,20 @@
+import { describe, expect, test } from 'bun:test'
+import { ARENA_CLAIM_RETRY_DELAYS_MS, arenaClaimRetryDelay, arenaMovesToSweep } from './arenaCourierPolicy'
+
+describe('arena courier policy (ADR-0071)', () => {
+	test('the first follow-up comes well inside the old 15 s hold, and the ladder ends', () => {
+		expect(arenaClaimRetryDelay(0)).toBeLessThan(15_000)
+		expect(ARENA_CLAIM_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(15_000)
+		expect(arenaClaimRetryDelay(ARENA_CLAIM_RETRY_DELAYS_MS.length)).toBeNull()
+	})
+
+	test('a sweep skips claimed and in-flight moves', () => {
+		const hints: [string, string][] = [
+			['a', 'move-a'],
+			['b', 'move-b'],
+			['c', 'move-c'],
+		]
+		expect(arenaMovesToSweep(hints, new Set(['a']), new Set(['c']))).toEqual(['move-b'])
+		expect(arenaMovesToSweep(hints, new Set(), new Set())).toEqual(['move-a', 'move-b', 'move-c'])
+	})
+})
