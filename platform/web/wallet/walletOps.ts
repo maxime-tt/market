@@ -88,6 +88,7 @@ import { readArenaReceipts, type ArenaReceiptEventLike } from '@sdk/commerce/auc
 import { NDKEvent, NDKNutzap, NDKUser, NDKZapper, type NDKFilter } from '@nostr-dev-kit/ndk'
 import { fetchEventsWithTimeout, getAppNdk, signNostrEvent } from '@platform/web/ndkPublishContext'
 import { cashuActions, cashuStore } from '@platform/web/wallet/cashuStore'
+import { ARENA_TIP_READ_LIMIT, highestArenaCommitment } from '@platform/web/wallet/arenaCourierPolicy'
 import { getCurrentPubkey, getReadContext } from '@platform/web/readContext'
 import { createWebNostrIo, createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
@@ -595,24 +596,17 @@ async function readArenaClaimFacts(
 		// The chain's own clock and anchor bound. The 1451 parse refuses an outcome the
 		// chain has not committed yet, and the swap's deadline is judged against
 		// committed time rather than the device clock alone.
-		read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 1 }]),
+		// Every validator publishes its own 1447 per block, out of order: read a few
+		// blocks' worth and take the roster's highest, never just the newest event.
+		read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: ARENA_TIP_READ_LIMIT }]),
 	])
 	const receiptEvents = rawReceiptEvents.map(toArenaRelayEventLike)
 	const roster = params?.terms.validators?.map((validator) => validator.pubkey) ?? null
 	const groupKey = params?.terms.group_key ?? null
 
-	let chainTimeSec: number | null = null
-	let highestCommittedHeight: number | null = null
-	for (const event of commitmentEvents) {
-		try {
-			const commitment = parseArenaStateCommitment(toArenaRelayEventLike(event))
-			highestCommittedHeight = commitment.height
-			chainTimeSec = commitment.time
-			break
-		} catch {
-			// An unanchored commitment is not the chain's clock; the next one (if any) answers.
-		}
-	}
+	const head = highestArenaCommitment(commitmentEvents, (event) => parseArenaStateCommitment(toArenaRelayEventLike(event)), roster)
+	const chainTimeSec: number | null = head?.time ?? null
+	const highestCommittedHeight: number | null = head?.height ?? null
 
 	// A receipt whose signer is not on the committed roster is not a receipt. The parser
 	// offers the gate; the money path must actually pass the roster, or it is worthless.

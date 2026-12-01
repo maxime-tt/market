@@ -50,7 +50,12 @@ import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaPara
 import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import { cashuStore, walletOps } from '@platform/web/wallet/walletOps'
 import { clearArenaReturning, markArenaReturning, resetArenaReturning } from '@platform/web/wallet/arenaReturningStore'
-import { arenaClaimRetryDelay, arenaMovesToSweep } from '@platform/web/wallet/arenaCourierPolicy'
+import {
+	ARENA_TIP_READ_LIMIT,
+	arenaClaimRetryDelay,
+	arenaMovesToSweep,
+	highestArenaCommitment,
+} from '@platform/web/wallet/arenaCourierPolicy'
 
 const POLL_INTERVAL_MS = 60_000
 /** A live event is followed up soon, but batched: several relays may emit the same event. */
@@ -108,17 +113,11 @@ async function discoverOwnBids(pubkey: string): Promise<Event[]> {
 /** The chain's committed tip (kind-1447) — the anchor bound and the deadline clock. */
 async function readCommittedTip(
 	read: ReturnType<typeof createWebRelayReadContext>,
+	roster: readonly string[] | null,
 ): Promise<{ height: number | null; time: number | null }> {
-	const events = await read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: 1 }])
-	for (const event of events) {
-		try {
-			const commitment = parseArenaStateCommitment(event)
-			return { height: commitment.height, time: commitment.time }
-		} catch {
-			// Not an anchored commitment: try the next one rather than invent a clock.
-		}
-	}
-	return { height: null, time: null }
+	const events = await read.fetch([{ kinds: [ARENA_STATE_COMMITMENT_KIND], limit: ARENA_TIP_READ_LIMIT }])
+	const head = highestArenaCommitment(events, (event) => parseArenaStateCommitment(event), roster)
+	return head === null ? { height: null, time: null } : { height: head.height, time: head.time }
 }
 
 /**
@@ -226,10 +225,12 @@ export function useArenaSettlementCourier() {
 			}
 		}
 
-		const readTip = async (read: ReturnType<typeof createWebRelayReadContext>, fresh = false) => {
+		const readTip = async (read: ReturnType<typeof createWebRelayReadContext>, roster: readonly string[] | null, fresh = false) => {
 			if (!fresh && tipCache !== null && Date.now() - tipCache.at < TIP_CACHE_MS) return tipCache
-			const tip = await readCommittedTip(read)
-			tipCache = { at: Date.now(), ...tip }
+			const tip = await readCommittedTip(read, roster)
+			// The head only moves forward: a read that saw fewer validators never lowers it.
+			if (tipCache === null || (tip.height ?? -1) >= (tipCache.height ?? -1)) tipCache = { at: Date.now(), ...tip }
+			else tipCache = { ...tipCache, at: Date.now() }
 			return tipCache
 		}
 
@@ -248,7 +249,7 @@ export function useArenaSettlementCourier() {
 			const groupKey = params?.terms.group_key ?? null
 			if (groupKey === null || groupKey === '') return null
 			for (const fresh of [false, true]) {
-				const tip = await readTip(read, fresh)
+				const tip = await readTip(read, roster, fresh)
 				try {
 					return parseArenaCommitteeSignatureEvent(event, { roster, groupKey, highestCommittedHeight: tip.height })
 				} catch (error) {
