@@ -27,3 +27,11 @@ A live run on 2026-12-01 (bidder A outbid by bidder B on lot `merch-lightning-ju
 - With the app closed, nothing changes: the refund waits for the facilitator, the next visit, or validator-run settlement (arena ADR 0012, Reckless PR #144).
 - PR #144 adds a 20 s validator-first grace before the app swaps. That grace should apply only once the validators actually carry out refunds; until then it would add 20 s to every refund.
 - Tests: `arenaCommitteeSignatureRead.test.ts` (early versus wrong), `arenaCourierPolicy.test.ts` (retry ladder, sweep selection).
+
+## Amendment (2026-12-01): the chain head is the highest roster commitment
+
+Measured after the first release: a refund 1451 for height 23826 arrived at 02:17:25, all four validators had published their 23826 kind-1447 by 02:17:30, yet the claim only ran at 02:17:38 (the third retry) and the sats landed at +26.1 s after the outbid.
+
+Cause: both the courier and the claim read took the chain head from `kinds: [1447], limit: 1`, the newest event by `created_at`. Each validator publishes its own 1447 for every block and they land out of order, so the newest event was often a lagging validator one height behind. The claim then refused the fresh 1451 as ahead of the chain and fell back to the retry ladder.
+
+Decision: a tip read asks for the last `ARENA_TIP_READ_LIMIT` (16) commitments and takes the highest anchored height among those authored by the committed roster (`highestArenaCommitment`). A commitment from outside the roster cannot raise the head. The courier's cached head only moves forward.
