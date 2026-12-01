@@ -51,11 +51,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getDecodedToken } from '@cashu/cashu-ts'
+import { useStore } from '@tanstack/react-store'
 import { auctionP2pkPubkeysMatch } from '@sdk/commerce/auctions/auctionP2pk'
 import type { ArenaAuctionView, ArenaCreateV4vSplitRow, ArenaReceiptOutput } from '@sdk/commerce/auctions/arena'
 import type { NoticeTone } from '@ui/shared/notice'
 import type { V4vClaimPanelOutcome, V4vClaimPanelState } from '@ui/auction/v4v-claim-view'
 import { resolveChainMint } from '@platform/web/chainMint'
+import { cashuStore } from '@platform/web/wallet/cashuStore'
 import { getWalletPrivkey, walletOps } from '@platform/web/wallet/walletOps'
 import {
 	createV4vClaimHost,
@@ -266,6 +268,34 @@ export function useV4vLotClaim(view: ArenaAuctionView | null, deps: V4vLotClaimD
 	// The `ensure` is only meaningful for the real wallet; an injected key source
 	// (a test) is authoritative and must not be overwritten by it.
 	const needsEnsure = deps.getLockPubkey === undefined
+
+	// The wallet becoming ready is the one event that makes a recipient's key
+	// readable. Without this the panel decided once, on mount (wallet not ready in
+	// a fresh page load), and never re-tested — a recipient had to navigate away
+	// and back. The store's status is the app's own readiness signal.
+	const walletStatus = useStore(cashuStore, (state) => state.status)
+
+	useEffect(() => {
+		if (walletStatus !== 'ready') return
+		let cancelled = false
+		const apply = () => {
+			if (cancelled) return
+			const next = readWalletKeys(getLockPubkey, getSpendingKey)
+			setKeys((prev) => (prev.lock === next.lock && prev.spending === next.spending ? prev : next))
+		}
+		apply()
+		if (readWalletKeys(getLockPubkey, getSpendingKey).lock !== null || !needsEnsure) return
+		void walletOps
+			.ensureAuctionWalletKey()
+			.then(apply)
+			.catch(() => {
+				// A wallet that cannot provision a key has nothing to claim with; the
+				// panel stays unmounted rather than stating a share it cannot back.
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [walletStatus, needsEnsure, getLockPubkey, getSpendingKey])
 
 	useEffect(() => {
 		viewRef.current = view
