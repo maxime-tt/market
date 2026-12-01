@@ -3,7 +3,7 @@
  *
  * Plugins add features to a Plebeian site; apps are complete programs of their
  * own. Until listings are published on Nostr, this hand-kept list is the
- * catalogue, and it stays honest: only Security Audit and Tip Jar are real plugins, other
+ * catalogue, and it stays honest: only Security Audit, Tip Jar and Fake Auctions are real plugins, other
  * plugins are ideas the community is asked to build, and no install counts,
  * reviews or reproductions are shown that have not happened.
  */
@@ -35,7 +35,7 @@ export interface WorkshopItem {
 	/** Public code link, when the code is public. */
 	code?: string
 	/** For plugins built into this site: the admin page that runs it. */
-	adminPath?: '/admin/security' | '/admin/tip-jar'
+	adminPath?: '/admin/security' | '/admin/tip-jar' | '/admin/fake-auctions'
 	runtimes?: string[]
 	permissions?: WorkshopPermission[]
 	essential?: boolean
@@ -128,6 +128,39 @@ export const WORKSHOP_ITEMS: readonly WorkshopItem[] = [
 				risk: 'low',
 			},
 			{ label: 'Move any sats', detail: 'Never. Spending stays in your own wallet.', scope: 'Not allowed', risk: 'low' },
+		],
+		price: 'free',
+	},
+	{
+		id: 'plebeian.fake-auctions',
+		kind: 'plugin',
+		status: 'available',
+		name: 'Fake Auctions',
+		by: '@chiefmonkeyart',
+		category: 'Auctions',
+		tagline: 'Fake-sats auctions of silly Bitcoin merch, so people can try bidding. For test sites.',
+		description: [
+			'Runs fake-sats auctions of 21 silly Bitcoin merch lots, photos included. You pick how many, which durations to mix (5 minutes to 48 hours) and over what time span the starts are spread.',
+			"The server publishes each lot when it is due, so nobody has to keep a tab open. Lots go to this site's own relay only, signed by a throwaway seller key. Stop cancels the lots that have not started.",
+		],
+		colour: 'linear-gradient(135deg,#ff3fa4,#ffc54d)',
+		version: '0.1.0',
+		adminPath: '/admin/fake-auctions',
+		runtimes: ['Server', 'Dashboard'],
+		permissions: [
+			{
+				label: 'Publish auction lots',
+				detail: "Fake-sats lots, to this site's own relay only, from a throwaway seller key.",
+				scope: 'Relays',
+				risk: 'low',
+			},
+			{
+				label: 'Add a Fake Auctions page to the admin area',
+				detail: 'Visible to the owner and admins only.',
+				scope: 'Dashboard',
+				risk: 'low',
+			},
+			{ label: 'Touch real sats', detail: 'Never. Bids use the test mint only.', scope: 'Not allowed', risk: 'low' },
 		],
 		price: 'free',
 	},

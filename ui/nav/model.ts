@@ -296,6 +296,13 @@ export const ADMIN_NAV: readonly NavSection[] = [
 				hidesPageTitle: true,
 				plugin: 'plebeian.tip-jar',
 			}),
+			// ADR-0078: fake-sats test lots on a schedule.
+			item('/admin/fake-auctions', '🔨', 'Fake Auctions', {
+				adminOnly: true,
+				fullBleed: true,
+				hidesPageTitle: true,
+				plugin: 'plebeian.fake-auctions',
+			}),
 		],
 	},
 ]

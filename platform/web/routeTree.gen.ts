@@ -41,6 +41,7 @@ import { Route as TipSplatRouteImport } from './routes/tip.$'
 import { Route as AdminLayoutAdminIndexRouteImport } from './routes/_admin-layout/admin/index'
 import { Route as AdminLayoutAdminAppMiscelleneousRouteImport } from './routes/_admin-layout/admin/app-miscelleneous'
 import { Route as AdminLayoutAdminBlacklistsRouteImport } from './routes/_admin-layout/admin/blacklists'
+import { Route as AdminLayoutAdminFakeAuctionsRouteImport } from './routes/_admin-layout/admin/fake-auctions'
 import { Route as AdminLayoutAdminFeaturedItemsRouteImport } from './routes/_admin-layout/admin/featured-items'
 import { Route as AdminLayoutAdminListsRouteImport } from './routes/_admin-layout/admin/lists'
 import { Route as AdminLayoutAdminPagesRouteImport } from './routes/_admin-layout/admin/pages'
@@ -108,2205 +109,2091 @@ import { Route as DashboardLayoutDashboardCatalogProductsNewRouteImport } from '
 import { Route as DashboardLayoutDashboardHomeMessagesPubkeyRouteImport } from './routes/_dashboard-layout/dashboard/home/messages/$pubkey'
 
 const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
+	id: '/',
+	path: '/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const VanityNameRoute = VanityNameRouteImport.update({
-  id: '/$vanityName',
-  path: '/$vanityName',
-  getParentRoute: () => rootRouteImport,
+	id: '/$vanityName',
+	path: '/$vanityName',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AdminLayoutRoute = AdminLayoutRouteImport.update({
-  id: '/_admin-layout',
-  getParentRoute: () => rootRouteImport,
+	id: '/_admin-layout',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardLayoutRoute = DashboardLayoutRouteImport.update({
-  id: '/_dashboard-layout',
-  getParentRoute: () => rootRouteImport,
+	id: '/_dashboard-layout',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const BidsRoute = BidsRouteImport.update({
-  id: '/bids',
-  path: '/bids',
-  getParentRoute: () => rootRouteImport,
+	id: '/bids',
+	path: '/bids',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const CheckoutRoute = CheckoutRouteImport.update({
-  id: '/checkout',
-  path: '/checkout',
-  getParentRoute: () => rootRouteImport,
+	id: '/checkout',
+	path: '/checkout',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const FaqsRoute = FaqsRouteImport.update({
-  id: '/faqs',
-  path: '/faqs',
-  getParentRoute: () => rootRouteImport,
+	id: '/faqs',
+	path: '/faqs',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const ListsRoute = ListsRouteImport.update({
-  id: '/lists',
-  path: '/lists',
-  getParentRoute: () => rootRouteImport,
+	id: '/lists',
+	path: '/lists',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const MessagesRoute = MessagesRouteImport.update({
-  id: '/messages',
-  path: '/messages',
-  getParentRoute: () => rootRouteImport,
+	id: '/messages',
+	path: '/messages',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
-  id: '/notifications',
-  path: '/notifications',
-  getParentRoute: () => rootRouteImport,
+	id: '/notifications',
+	path: '/notifications',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const PreferencesRoute = PreferencesRouteImport.update({
-  id: '/preferences',
-  path: '/preferences',
-  getParentRoute: () => rootRouteImport,
+	id: '/preferences',
+	path: '/preferences',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const PurchasesRoute = PurchasesRouteImport.update({
-  id: '/purchases',
-  path: '/purchases',
-  getParentRoute: () => rootRouteImport,
+	id: '/purchases',
+	path: '/purchases',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
-  getParentRoute: () => rootRouteImport,
+	id: '/setup',
+	path: '/setup',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const WalletRoute = WalletRouteImport.update({
-  id: '/wallet',
-  path: '/wallet',
-  getParentRoute: () => rootRouteImport,
+	id: '/wallet',
+	path: '/wallet',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const WorkshopRoute = WorkshopRouteImport.update({
-  id: '/workshop',
-  path: '/workshop',
-  getParentRoute: () => rootRouteImport,
+	id: '/workshop',
+	path: '/workshop',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AuctionsIndexRoute = AuctionsIndexRouteImport.update({
-  id: '/auctions/',
-  path: '/auctions/',
-  getParentRoute: () => rootRouteImport,
+	id: '/auctions/',
+	path: '/auctions/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AuctionsAuctionIdRoute = AuctionsAuctionIdRouteImport.update({
-  id: '/auctions/$auctionId',
-  path: '/auctions/$auctionId',
-  getParentRoute: () => rootRouteImport,
+	id: '/auctions/$auctionId',
+	path: '/auctions/$auctionId',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionCollectionIdRoute = CollectionCollectionIdRouteImport.update({
-  id: '/collection/$collectionId',
-  path: '/collection/$collectionId',
-  getParentRoute: () => rootRouteImport,
+	id: '/collection/$collectionId',
+	path: '/collection/$collectionId',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const CommunityIndexRoute = CommunityIndexRouteImport.update({
-  id: '/community/',
-  path: '/community/',
-  getParentRoute: () => rootRouteImport,
+	id: '/community/',
+	path: '/community/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const JoinSplatRoute = JoinSplatRouteImport.update({
-  id: '/join/$',
-  path: '/join/$',
-  getParentRoute: () => rootRouteImport,
+	id: '/join/$',
+	path: '/join/$',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const MessagesPubkeyRoute = MessagesPubkeyRouteImport.update({
-  id: '/$pubkey',
-  path: '/$pubkey',
-  getParentRoute: () => MessagesRoute,
+	id: '/$pubkey',
+	path: '/$pubkey',
+	getParentRoute: () => MessagesRoute,
 } as any)
 const NostrIndexRoute = NostrIndexRouteImport.update({
-  id: '/nostr/',
-  path: '/nostr/',
-  getParentRoute: () => rootRouteImport,
+	id: '/nostr/',
+	path: '/nostr/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const PostsIndexRoute = PostsIndexRouteImport.update({
-  id: '/posts/',
-  path: '/posts/',
-  getParentRoute: () => rootRouteImport,
+	id: '/posts/',
+	path: '/posts/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const PostsPostIdRoute = PostsPostIdRouteImport.update({
-  id: '/posts/$postId',
-  path: '/posts/$postId',
-  getParentRoute: () => rootRouteImport,
+	id: '/posts/$postId',
+	path: '/posts/$postId',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const ProductsIndexRoute = ProductsIndexRouteImport.update({
-  id: '/products/',
-  path: '/products/',
-  getParentRoute: () => rootRouteImport,
+	id: '/products/',
+	path: '/products/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileProfileIdRoute = ProfileProfileIdRouteImport.update({
-  id: '/profile/$profileId',
-  path: '/profile/$profileId',
-  getParentRoute: () => rootRouteImport,
+	id: '/profile/$profileId',
+	path: '/profile/$profileId',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const SearchProductsRoute = SearchProductsRouteImport.update({
-  id: '/search/products',
-  path: '/search/products',
-  getParentRoute: () => rootRouteImport,
+	id: '/search/products',
+	path: '/search/products',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const TipIndexRoute = TipIndexRouteImport.update({
-  id: '/tip/',
-  path: '/tip/',
-  getParentRoute: () => rootRouteImport,
+	id: '/tip/',
+	path: '/tip/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const TipSplatRoute = TipSplatRouteImport.update({
-  id: '/tip/$',
-  path: '/tip/$',
-  getParentRoute: () => rootRouteImport,
+	id: '/tip/$',
+	path: '/tip/$',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AdminLayoutAdminIndexRoute = AdminLayoutAdminIndexRouteImport.update({
-  id: '/admin/',
-  path: '/admin/',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/',
+	path: '/admin/',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
-const AdminLayoutAdminAppMiscelleneousRoute =
-  AdminLayoutAdminAppMiscelleneousRouteImport.update({
-    id: '/admin/app-miscelleneous',
-    path: '/admin/app-miscelleneous',
-    getParentRoute: () => AdminLayoutRoute,
-  } as any)
-const AdminLayoutAdminBlacklistsRoute =
-  AdminLayoutAdminBlacklistsRouteImport.update({
-    id: '/admin/blacklists',
-    path: '/admin/blacklists',
-    getParentRoute: () => AdminLayoutRoute,
-  } as any)
-const AdminLayoutAdminFeaturedItemsRoute =
-  AdminLayoutAdminFeaturedItemsRouteImport.update({
-    id: '/admin/featured-items',
-    path: '/admin/featured-items',
-    getParentRoute: () => AdminLayoutRoute,
-  } as any)
+const AdminLayoutAdminAppMiscelleneousRoute = AdminLayoutAdminAppMiscelleneousRouteImport.update({
+	id: '/admin/app-miscelleneous',
+	path: '/admin/app-miscelleneous',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminBlacklistsRoute = AdminLayoutAdminBlacklistsRouteImport.update({
+	id: '/admin/blacklists',
+	path: '/admin/blacklists',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminFakeAuctionsRoute = AdminLayoutAdminFakeAuctionsRouteImport.update({
+	id: '/admin/fake-auctions',
+	path: '/admin/fake-auctions',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminFeaturedItemsRoute = AdminLayoutAdminFeaturedItemsRouteImport.update({
+	id: '/admin/featured-items',
+	path: '/admin/featured-items',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
 const AdminLayoutAdminListsRoute = AdminLayoutAdminListsRouteImport.update({
-  id: '/admin/lists',
-  path: '/admin/lists',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/lists',
+	path: '/admin/lists',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminPagesRoute = AdminLayoutAdminPagesRouteImport.update({
-  id: '/admin/pages',
-  path: '/admin/pages',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/pages',
+	path: '/admin/pages',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminPluginsRoute = AdminLayoutAdminPluginsRouteImport.update({
-  id: '/admin/plugins',
-  path: '/admin/plugins',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/plugins',
+	path: '/admin/plugins',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminRelaysRoute = AdminLayoutAdminRelaysRouteImport.update({
-  id: '/admin/relays',
-  path: '/admin/relays',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/relays',
+	path: '/admin/relays',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminRoutesRoute = AdminLayoutAdminRoutesRouteImport.update({
-  id: '/admin/routes',
-  path: '/admin/routes',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/routes',
+	path: '/admin/routes',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
-const AdminLayoutAdminSecurityRoute =
-  AdminLayoutAdminSecurityRouteImport.update({
-    id: '/admin/security',
-    path: '/admin/security',
-    getParentRoute: () => AdminLayoutRoute,
-  } as any)
+const AdminLayoutAdminSecurityRoute = AdminLayoutAdminSecurityRouteImport.update({
+	id: '/admin/security',
+	path: '/admin/security',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
 const AdminLayoutAdminTeamRoute = AdminLayoutAdminTeamRouteImport.update({
-  id: '/admin/team',
-  path: '/admin/team',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/team',
+	path: '/admin/team',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminTipJarRoute = AdminLayoutAdminTipJarRouteImport.update({
-  id: '/admin/tip-jar',
-  path: '/admin/tip-jar',
-  getParentRoute: () => AdminLayoutRoute,
+	id: '/admin/tip-jar',
+	path: '/admin/tip-jar',
+	getParentRoute: () => AdminLayoutRoute,
 } as any)
-const DashboardLayoutDashboardIndexRoute =
-  DashboardLayoutDashboardIndexRouteImport.update({
-    id: '/dashboard/',
-    path: '/dashboard/',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAboutRoute =
-  DashboardLayoutDashboardAboutRouteImport.update({
-    id: '/dashboard/about',
-    path: '/dashboard/about',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardMessagesRoute =
-  DashboardLayoutDashboardMessagesRouteImport.update({
-    id: '/dashboard/messages',
-    path: '/dashboard/messages',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardNotificationsRoute =
-  DashboardLayoutDashboardNotificationsRouteImport.update({
-    id: '/dashboard/notifications',
-    path: '/dashboard/notifications',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardOnboardingRoute =
-  DashboardLayoutDashboardOnboardingRouteImport.update({
-    id: '/dashboard/onboarding',
-    path: '/dashboard/onboarding',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardPreferencesRoute =
-  DashboardLayoutDashboardPreferencesRouteImport.update({
-    id: '/dashboard/preferences',
-    path: '/dashboard/preferences',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
+const DashboardLayoutDashboardIndexRoute = DashboardLayoutDashboardIndexRouteImport.update({
+	id: '/dashboard/',
+	path: '/dashboard/',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAboutRoute = DashboardLayoutDashboardAboutRouteImport.update({
+	id: '/dashboard/about',
+	path: '/dashboard/about',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardMessagesRoute = DashboardLayoutDashboardMessagesRouteImport.update({
+	id: '/dashboard/messages',
+	path: '/dashboard/messages',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardNotificationsRoute = DashboardLayoutDashboardNotificationsRouteImport.update({
+	id: '/dashboard/notifications',
+	path: '/dashboard/notifications',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardOnboardingRoute = DashboardLayoutDashboardOnboardingRouteImport.update({
+	id: '/dashboard/onboarding',
+	path: '/dashboard/onboarding',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardPreferencesRoute = DashboardLayoutDashboardPreferencesRouteImport.update({
+	id: '/dashboard/preferences',
+	path: '/dashboard/preferences',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
 const ProductsCategoryIndexRoute = ProductsCategoryIndexRouteImport.update({
-  id: '/products/$category/',
-  path: '/products/$category/',
-  getParentRoute: () => rootRouteImport,
+	id: '/products/$category/',
+	path: '/products/$category/',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const ProductsCategorySlugRoute = ProductsCategorySlugRouteImport.update({
-  id: '/products/$category/$slug',
-  path: '/products/$category/$slug',
-  getParentRoute: () => rootRouteImport,
+	id: '/products/$category/$slug',
+	path: '/products/$category/$slug',
+	getParentRoute: () => rootRouteImport,
 } as any)
 const AdminLayoutAdminPagesDRoute = AdminLayoutAdminPagesDRouteImport.update({
-  id: '/$d',
-  path: '/$d',
-  getParentRoute: () => AdminLayoutAdminPagesRoute,
+	id: '/$d',
+	path: '/$d',
+	getParentRoute: () => AdminLayoutAdminPagesRoute,
 } as any)
-const AdminLayoutAdminRoutesPathRoute =
-  AdminLayoutAdminRoutesPathRouteImport.update({
-    id: '/$path',
-    path: '/$path',
-    getParentRoute: () => AdminLayoutAdminRoutesRoute,
-  } as any)
-const AdminLayoutAdminRoutesNewRoute =
-  AdminLayoutAdminRoutesNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => AdminLayoutAdminRoutesRoute,
-  } as any)
-const DashboardLayoutDashboardAccountCausesRoute =
-  DashboardLayoutDashboardAccountCausesRouteImport.update({
-    id: '/dashboard/account/causes',
-    path: '/dashboard/account/causes',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountInvitesRoute =
-  DashboardLayoutDashboardAccountInvitesRouteImport.update({
-    id: '/dashboard/account/invites',
-    path: '/dashboard/account/invites',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountNetworkRoute =
-  DashboardLayoutDashboardAccountNetworkRouteImport.update({
-    id: '/dashboard/account/network',
-    path: '/dashboard/account/network',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountNostrAddressRoute =
-  DashboardLayoutDashboardAccountNostrAddressRouteImport.update({
-    id: '/dashboard/account/nostr-address',
-    path: '/dashboard/account/nostr-address',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountPreferencesRoute =
-  DashboardLayoutDashboardAccountPreferencesRouteImport.update({
-    id: '/dashboard/account/preferences',
-    path: '/dashboard/account/preferences',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountProfileRoute =
-  DashboardLayoutDashboardAccountProfileRouteImport.update({
-    id: '/dashboard/account/profile',
-    path: '/dashboard/account/profile',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountProfilePageRoute =
-  DashboardLayoutDashboardAccountProfilePageRouteImport.update({
-    id: '/dashboard/account/profile-page',
-    path: '/dashboard/account/profile-page',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountReceivingPaymentsRoute =
-  DashboardLayoutDashboardAccountReceivingPaymentsRouteImport.update({
-    id: '/dashboard/account/receiving-payments',
-    path: '/dashboard/account/receiving-payments',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountVanityUrlRoute =
-  DashboardLayoutDashboardAccountVanityUrlRouteImport.update({
-    id: '/dashboard/account/vanity-url',
-    path: '/dashboard/account/vanity-url',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAccountYourPurchasesRoute =
-  DashboardLayoutDashboardAccountYourPurchasesRouteImport.update({
-    id: '/dashboard/account/your-purchases',
-    path: '/dashboard/account/your-purchases',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute =
-  DashboardLayoutDashboardAppSettingsAppMiscelleneousRouteImport.update({
-    id: '/dashboard/app-settings/app-miscelleneous',
-    path: '/dashboard/app-settings/app-miscelleneous',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsBlacklistsRoute =
-  DashboardLayoutDashboardAppSettingsBlacklistsRouteImport.update({
-    id: '/dashboard/app-settings/blacklists',
-    path: '/dashboard/app-settings/blacklists',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsFeaturedItemsRoute =
-  DashboardLayoutDashboardAppSettingsFeaturedItemsRouteImport.update({
-    id: '/dashboard/app-settings/featured-items',
-    path: '/dashboard/app-settings/featured-items',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsPagesRoute =
-  DashboardLayoutDashboardAppSettingsPagesRouteImport.update({
-    id: '/dashboard/app-settings/pages',
-    path: '/dashboard/app-settings/pages',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsRelaysRoute =
-  DashboardLayoutDashboardAppSettingsRelaysRouteImport.update({
-    id: '/dashboard/app-settings/relays',
-    path: '/dashboard/app-settings/relays',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsRoutesRoute =
-  DashboardLayoutDashboardAppSettingsRoutesRouteImport.update({
-    id: '/dashboard/app-settings/routes',
-    path: '/dashboard/app-settings/routes',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsTeamRoute =
-  DashboardLayoutDashboardAppSettingsTeamRouteImport.update({
-    id: '/dashboard/app-settings/team',
-    path: '/dashboard/app-settings/team',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogAuctionsRoute =
-  DashboardLayoutDashboardCatalogAuctionsRouteImport.update({
-    id: '/dashboard/catalog/auctions',
-    path: '/dashboard/catalog/auctions',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogCollectionsRoute =
-  DashboardLayoutDashboardCatalogCollectionsRouteImport.update({
-    id: '/dashboard/catalog/collections',
-    path: '/dashboard/catalog/collections',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogListsRoute =
-  DashboardLayoutDashboardCatalogListsRouteImport.update({
-    id: '/dashboard/catalog/lists',
-    path: '/dashboard/catalog/lists',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogMigrationToolRoute =
-  DashboardLayoutDashboardCatalogMigrationToolRouteImport.update({
-    id: '/dashboard/catalog/migration-tool',
-    path: '/dashboard/catalog/migration-tool',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogProductsRoute =
-  DashboardLayoutDashboardCatalogProductsRouteImport.update({
-    id: '/dashboard/catalog/products',
-    path: '/dashboard/catalog/products',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogShippingOptionsRoute =
-  DashboardLayoutDashboardCatalogShippingOptionsRouteImport.update({
-    id: '/dashboard/catalog/shipping-options',
-    path: '/dashboard/catalog/shipping-options',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogStorefrontRoute =
-  DashboardLayoutDashboardCatalogStorefrontRouteImport.update({
-    id: '/dashboard/catalog/storefront',
-    path: '/dashboard/catalog/storefront',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardHomeCircularEconomyRoute =
-  DashboardLayoutDashboardHomeCircularEconomyRouteImport.update({
-    id: '/dashboard/home/circular-economy',
-    path: '/dashboard/home/circular-economy',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardHomeMessagesRoute =
-  DashboardLayoutDashboardHomeMessagesRouteImport.update({
-    id: '/dashboard/home/messages',
-    path: '/dashboard/home/messages',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardHomeNotificationsRoute =
-  DashboardLayoutDashboardHomeNotificationsRouteImport.update({
-    id: '/dashboard/home/notifications',
-    path: '/dashboard/home/notifications',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardHomeSalesRoute =
-  DashboardLayoutDashboardHomeSalesRouteImport.update({
-    id: '/dashboard/home/sales',
-    path: '/dashboard/home/sales',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardMessagesPubkeyRoute =
-  DashboardLayoutDashboardMessagesPubkeyRouteImport.update({
-    id: '/$pubkey',
-    path: '/$pubkey',
-    getParentRoute: () => DashboardLayoutDashboardMessagesRoute,
-  } as any)
-const DashboardLayoutDashboardOrdersOrderIdRoute =
-  DashboardLayoutDashboardOrdersOrderIdRouteImport.update({
-    id: '/dashboard/orders/$orderId',
-    path: '/dashboard/orders/$orderId',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardOtherAboutRoute =
-  DashboardLayoutDashboardOtherAboutRouteImport.update({
-    id: '/dashboard/other/about',
-    path: '/dashboard/other/about',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardOtherPreferencesRoute =
-  DashboardLayoutDashboardOtherPreferencesRouteImport.update({
-    id: '/dashboard/other/preferences',
-    path: '/dashboard/other/preferences',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardProductsSplatRoute =
-  DashboardLayoutDashboardProductsSplatRouteImport.update({
-    id: '/dashboard/products/$',
-    path: '/dashboard/products/$',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardProductsBidsRoute =
-  DashboardLayoutDashboardProductsBidsRouteImport.update({
-    id: '/dashboard/products/bids',
-    path: '/dashboard/products/bids',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardProfileProfileIdRoute =
-  DashboardLayoutDashboardProfileProfileIdRouteImport.update({
-    id: '/dashboard/profile/$profileId',
-    path: '/dashboard/profile/$profileId',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardSalesSplatRoute =
-  DashboardLayoutDashboardSalesSplatRouteImport.update({
-    id: '/dashboard/sales/$',
-    path: '/dashboard/sales/$',
-    getParentRoute: () => DashboardLayoutRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsPagesDRoute =
-  DashboardLayoutDashboardAppSettingsPagesDRouteImport.update({
-    id: '/$d',
-    path: '/$d',
-    getParentRoute: () => DashboardLayoutDashboardAppSettingsPagesRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsRoutesPathRoute =
-  DashboardLayoutDashboardAppSettingsRoutesPathRouteImport.update({
-    id: '/$path',
-    path: '/$path',
-    getParentRoute: () => DashboardLayoutDashboardAppSettingsRoutesRoute,
-  } as any)
-const DashboardLayoutDashboardAppSettingsRoutesNewRoute =
-  DashboardLayoutDashboardAppSettingsRoutesNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => DashboardLayoutDashboardAppSettingsRoutesRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute =
-  DashboardLayoutDashboardCatalogAuctionsAuctionIdRouteImport.update({
-    id: '/$auctionId',
-    path: '/$auctionId',
-    getParentRoute: () => DashboardLayoutDashboardCatalogAuctionsRoute,
-  } as any)
+const AdminLayoutAdminRoutesPathRoute = AdminLayoutAdminRoutesPathRouteImport.update({
+	id: '/$path',
+	path: '/$path',
+	getParentRoute: () => AdminLayoutAdminRoutesRoute,
+} as any)
+const AdminLayoutAdminRoutesNewRoute = AdminLayoutAdminRoutesNewRouteImport.update({
+	id: '/new',
+	path: '/new',
+	getParentRoute: () => AdminLayoutAdminRoutesRoute,
+} as any)
+const DashboardLayoutDashboardAccountCausesRoute = DashboardLayoutDashboardAccountCausesRouteImport.update({
+	id: '/dashboard/account/causes',
+	path: '/dashboard/account/causes',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountInvitesRoute = DashboardLayoutDashboardAccountInvitesRouteImport.update({
+	id: '/dashboard/account/invites',
+	path: '/dashboard/account/invites',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountNetworkRoute = DashboardLayoutDashboardAccountNetworkRouteImport.update({
+	id: '/dashboard/account/network',
+	path: '/dashboard/account/network',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountNostrAddressRoute = DashboardLayoutDashboardAccountNostrAddressRouteImport.update({
+	id: '/dashboard/account/nostr-address',
+	path: '/dashboard/account/nostr-address',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountPreferencesRoute = DashboardLayoutDashboardAccountPreferencesRouteImport.update({
+	id: '/dashboard/account/preferences',
+	path: '/dashboard/account/preferences',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountProfileRoute = DashboardLayoutDashboardAccountProfileRouteImport.update({
+	id: '/dashboard/account/profile',
+	path: '/dashboard/account/profile',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountProfilePageRoute = DashboardLayoutDashboardAccountProfilePageRouteImport.update({
+	id: '/dashboard/account/profile-page',
+	path: '/dashboard/account/profile-page',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountReceivingPaymentsRoute = DashboardLayoutDashboardAccountReceivingPaymentsRouteImport.update({
+	id: '/dashboard/account/receiving-payments',
+	path: '/dashboard/account/receiving-payments',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountVanityUrlRoute = DashboardLayoutDashboardAccountVanityUrlRouteImport.update({
+	id: '/dashboard/account/vanity-url',
+	path: '/dashboard/account/vanity-url',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAccountYourPurchasesRoute = DashboardLayoutDashboardAccountYourPurchasesRouteImport.update({
+	id: '/dashboard/account/your-purchases',
+	path: '/dashboard/account/your-purchases',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute = DashboardLayoutDashboardAppSettingsAppMiscelleneousRouteImport.update({
+	id: '/dashboard/app-settings/app-miscelleneous',
+	path: '/dashboard/app-settings/app-miscelleneous',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsBlacklistsRoute = DashboardLayoutDashboardAppSettingsBlacklistsRouteImport.update({
+	id: '/dashboard/app-settings/blacklists',
+	path: '/dashboard/app-settings/blacklists',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsFeaturedItemsRoute = DashboardLayoutDashboardAppSettingsFeaturedItemsRouteImport.update({
+	id: '/dashboard/app-settings/featured-items',
+	path: '/dashboard/app-settings/featured-items',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsPagesRoute = DashboardLayoutDashboardAppSettingsPagesRouteImport.update({
+	id: '/dashboard/app-settings/pages',
+	path: '/dashboard/app-settings/pages',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsRelaysRoute = DashboardLayoutDashboardAppSettingsRelaysRouteImport.update({
+	id: '/dashboard/app-settings/relays',
+	path: '/dashboard/app-settings/relays',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsRoutesRoute = DashboardLayoutDashboardAppSettingsRoutesRouteImport.update({
+	id: '/dashboard/app-settings/routes',
+	path: '/dashboard/app-settings/routes',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsTeamRoute = DashboardLayoutDashboardAppSettingsTeamRouteImport.update({
+	id: '/dashboard/app-settings/team',
+	path: '/dashboard/app-settings/team',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogAuctionsRoute = DashboardLayoutDashboardCatalogAuctionsRouteImport.update({
+	id: '/dashboard/catalog/auctions',
+	path: '/dashboard/catalog/auctions',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogCollectionsRoute = DashboardLayoutDashboardCatalogCollectionsRouteImport.update({
+	id: '/dashboard/catalog/collections',
+	path: '/dashboard/catalog/collections',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogListsRoute = DashboardLayoutDashboardCatalogListsRouteImport.update({
+	id: '/dashboard/catalog/lists',
+	path: '/dashboard/catalog/lists',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogMigrationToolRoute = DashboardLayoutDashboardCatalogMigrationToolRouteImport.update({
+	id: '/dashboard/catalog/migration-tool',
+	path: '/dashboard/catalog/migration-tool',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogProductsRoute = DashboardLayoutDashboardCatalogProductsRouteImport.update({
+	id: '/dashboard/catalog/products',
+	path: '/dashboard/catalog/products',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogShippingOptionsRoute = DashboardLayoutDashboardCatalogShippingOptionsRouteImport.update({
+	id: '/dashboard/catalog/shipping-options',
+	path: '/dashboard/catalog/shipping-options',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardCatalogStorefrontRoute = DashboardLayoutDashboardCatalogStorefrontRouteImport.update({
+	id: '/dashboard/catalog/storefront',
+	path: '/dashboard/catalog/storefront',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardHomeCircularEconomyRoute = DashboardLayoutDashboardHomeCircularEconomyRouteImport.update({
+	id: '/dashboard/home/circular-economy',
+	path: '/dashboard/home/circular-economy',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardHomeMessagesRoute = DashboardLayoutDashboardHomeMessagesRouteImport.update({
+	id: '/dashboard/home/messages',
+	path: '/dashboard/home/messages',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardHomeNotificationsRoute = DashboardLayoutDashboardHomeNotificationsRouteImport.update({
+	id: '/dashboard/home/notifications',
+	path: '/dashboard/home/notifications',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardHomeSalesRoute = DashboardLayoutDashboardHomeSalesRouteImport.update({
+	id: '/dashboard/home/sales',
+	path: '/dashboard/home/sales',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardMessagesPubkeyRoute = DashboardLayoutDashboardMessagesPubkeyRouteImport.update({
+	id: '/$pubkey',
+	path: '/$pubkey',
+	getParentRoute: () => DashboardLayoutDashboardMessagesRoute,
+} as any)
+const DashboardLayoutDashboardOrdersOrderIdRoute = DashboardLayoutDashboardOrdersOrderIdRouteImport.update({
+	id: '/dashboard/orders/$orderId',
+	path: '/dashboard/orders/$orderId',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardOtherAboutRoute = DashboardLayoutDashboardOtherAboutRouteImport.update({
+	id: '/dashboard/other/about',
+	path: '/dashboard/other/about',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardOtherPreferencesRoute = DashboardLayoutDashboardOtherPreferencesRouteImport.update({
+	id: '/dashboard/other/preferences',
+	path: '/dashboard/other/preferences',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardProductsSplatRoute = DashboardLayoutDashboardProductsSplatRouteImport.update({
+	id: '/dashboard/products/$',
+	path: '/dashboard/products/$',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardProductsBidsRoute = DashboardLayoutDashboardProductsBidsRouteImport.update({
+	id: '/dashboard/products/bids',
+	path: '/dashboard/products/bids',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardProfileProfileIdRoute = DashboardLayoutDashboardProfileProfileIdRouteImport.update({
+	id: '/dashboard/profile/$profileId',
+	path: '/dashboard/profile/$profileId',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardSalesSplatRoute = DashboardLayoutDashboardSalesSplatRouteImport.update({
+	id: '/dashboard/sales/$',
+	path: '/dashboard/sales/$',
+	getParentRoute: () => DashboardLayoutRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsPagesDRoute = DashboardLayoutDashboardAppSettingsPagesDRouteImport.update({
+	id: '/$d',
+	path: '/$d',
+	getParentRoute: () => DashboardLayoutDashboardAppSettingsPagesRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsRoutesPathRoute = DashboardLayoutDashboardAppSettingsRoutesPathRouteImport.update({
+	id: '/$path',
+	path: '/$path',
+	getParentRoute: () => DashboardLayoutDashboardAppSettingsRoutesRoute,
+} as any)
+const DashboardLayoutDashboardAppSettingsRoutesNewRoute = DashboardLayoutDashboardAppSettingsRoutesNewRouteImport.update({
+	id: '/new',
+	path: '/new',
+	getParentRoute: () => DashboardLayoutDashboardAppSettingsRoutesRoute,
+} as any)
+const DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute = DashboardLayoutDashboardCatalogAuctionsAuctionIdRouteImport.update({
+	id: '/$auctionId',
+	path: '/$auctionId',
+	getParentRoute: () => DashboardLayoutDashboardCatalogAuctionsRoute,
+} as any)
 const DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute =
-  DashboardLayoutDashboardCatalogCollectionsCollectionIdRouteImport.update({
-    id: '/$collectionId',
-    path: '/$collectionId',
-    getParentRoute: () => DashboardLayoutDashboardCatalogCollectionsRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogCollectionsNewRoute =
-  DashboardLayoutDashboardCatalogCollectionsNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => DashboardLayoutDashboardCatalogCollectionsRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogProductsProductIdRoute =
-  DashboardLayoutDashboardCatalogProductsProductIdRouteImport.update({
-    id: '/$productId',
-    path: '/$productId',
-    getParentRoute: () => DashboardLayoutDashboardCatalogProductsRoute,
-  } as any)
-const DashboardLayoutDashboardCatalogProductsNewRoute =
-  DashboardLayoutDashboardCatalogProductsNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => DashboardLayoutDashboardCatalogProductsRoute,
-  } as any)
-const DashboardLayoutDashboardHomeMessagesPubkeyRoute =
-  DashboardLayoutDashboardHomeMessagesPubkeyRouteImport.update({
-    id: '/$pubkey',
-    path: '/$pubkey',
-    getParentRoute: () => DashboardLayoutDashboardHomeMessagesRoute,
-  } as any)
+	DashboardLayoutDashboardCatalogCollectionsCollectionIdRouteImport.update({
+		id: '/$collectionId',
+		path: '/$collectionId',
+		getParentRoute: () => DashboardLayoutDashboardCatalogCollectionsRoute,
+	} as any)
+const DashboardLayoutDashboardCatalogCollectionsNewRoute = DashboardLayoutDashboardCatalogCollectionsNewRouteImport.update({
+	id: '/new',
+	path: '/new',
+	getParentRoute: () => DashboardLayoutDashboardCatalogCollectionsRoute,
+} as any)
+const DashboardLayoutDashboardCatalogProductsProductIdRoute = DashboardLayoutDashboardCatalogProductsProductIdRouteImport.update({
+	id: '/$productId',
+	path: '/$productId',
+	getParentRoute: () => DashboardLayoutDashboardCatalogProductsRoute,
+} as any)
+const DashboardLayoutDashboardCatalogProductsNewRoute = DashboardLayoutDashboardCatalogProductsNewRouteImport.update({
+	id: '/new',
+	path: '/new',
+	getParentRoute: () => DashboardLayoutDashboardCatalogProductsRoute,
+} as any)
+const DashboardLayoutDashboardHomeMessagesPubkeyRoute = DashboardLayoutDashboardHomeMessagesPubkeyRouteImport.update({
+	id: '/$pubkey',
+	path: '/$pubkey',
+	getParentRoute: () => DashboardLayoutDashboardHomeMessagesRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/$vanityName': typeof VanityNameRoute
-  '/bids': typeof BidsRoute
-  '/checkout': typeof CheckoutRoute
-  '/faqs': typeof FaqsRoute
-  '/lists': typeof ListsRoute
-  '/messages': typeof MessagesRouteWithChildren
-  '/notifications': typeof NotificationsRoute
-  '/preferences': typeof PreferencesRoute
-  '/purchases': typeof PurchasesRoute
-  '/setup': typeof SetupRoute
-  '/wallet': typeof WalletRoute
-  '/workshop': typeof WorkshopRoute
-  '/auctions/$auctionId': typeof AuctionsAuctionIdRoute
-  '/collection/$collectionId': typeof CollectionCollectionIdRoute
-  '/join/$': typeof JoinSplatRoute
-  '/messages/$pubkey': typeof MessagesPubkeyRoute
-  '/posts/$postId': typeof PostsPostIdRoute
-  '/profile/$profileId': typeof ProfileProfileIdRoute
-  '/search/products': typeof SearchProductsRoute
-  '/tip/$': typeof TipSplatRoute
-  '/auctions/': typeof AuctionsIndexRoute
-  '/community/': typeof CommunityIndexRoute
-  '/nostr/': typeof NostrIndexRoute
-  '/posts/': typeof PostsIndexRoute
-  '/products/': typeof ProductsIndexRoute
-  '/tip/': typeof TipIndexRoute
-  '/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
-  '/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
-  '/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
-  '/admin/lists': typeof AdminLayoutAdminListsRoute
-  '/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
-  '/admin/plugins': typeof AdminLayoutAdminPluginsRoute
-  '/admin/relays': typeof AdminLayoutAdminRelaysRoute
-  '/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
-  '/admin/security': typeof AdminLayoutAdminSecurityRoute
-  '/admin/team': typeof AdminLayoutAdminTeamRoute
-  '/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
-  '/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
-  '/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
-  '/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
-  '/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
-  '/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
-  '/products/$category/$slug': typeof ProductsCategorySlugRoute
-  '/admin/': typeof AdminLayoutAdminIndexRoute
-  '/dashboard/': typeof DashboardLayoutDashboardIndexRoute
-  '/products/$category/': typeof ProductsCategoryIndexRoute
-  '/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
-  '/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
-  '/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
-  '/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
-  '/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
-  '/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
-  '/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
-  '/dashboard/account/preferences': typeof DashboardLayoutDashboardAccountPreferencesRoute
-  '/dashboard/account/profile': typeof DashboardLayoutDashboardAccountProfileRoute
-  '/dashboard/account/profile-page': typeof DashboardLayoutDashboardAccountProfilePageRoute
-  '/dashboard/account/receiving-payments': typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
-  '/dashboard/account/vanity-url': typeof DashboardLayoutDashboardAccountVanityUrlRoute
-  '/dashboard/account/your-purchases': typeof DashboardLayoutDashboardAccountYourPurchasesRoute
-  '/dashboard/app-settings/app-miscelleneous': typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
-  '/dashboard/app-settings/blacklists': typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
-  '/dashboard/app-settings/featured-items': typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
-  '/dashboard/app-settings/pages': typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
-  '/dashboard/app-settings/relays': typeof DashboardLayoutDashboardAppSettingsRelaysRoute
-  '/dashboard/app-settings/routes': typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
-  '/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
-  '/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
-  '/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
-  '/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
-  '/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
-  '/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
-  '/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
-  '/dashboard/catalog/storefront': typeof DashboardLayoutDashboardCatalogStorefrontRoute
-  '/dashboard/home/circular-economy': typeof DashboardLayoutDashboardHomeCircularEconomyRoute
-  '/dashboard/home/messages': typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
-  '/dashboard/home/notifications': typeof DashboardLayoutDashboardHomeNotificationsRoute
-  '/dashboard/home/sales': typeof DashboardLayoutDashboardHomeSalesRoute
-  '/dashboard/messages/$pubkey': typeof DashboardLayoutDashboardMessagesPubkeyRoute
-  '/dashboard/orders/$orderId': typeof DashboardLayoutDashboardOrdersOrderIdRoute
-  '/dashboard/other/about': typeof DashboardLayoutDashboardOtherAboutRoute
-  '/dashboard/other/preferences': typeof DashboardLayoutDashboardOtherPreferencesRoute
-  '/dashboard/products/$': typeof DashboardLayoutDashboardProductsSplatRoute
-  '/dashboard/products/bids': typeof DashboardLayoutDashboardProductsBidsRoute
-  '/dashboard/profile/$profileId': typeof DashboardLayoutDashboardProfileProfileIdRoute
-  '/dashboard/sales/$': typeof DashboardLayoutDashboardSalesSplatRoute
-  '/dashboard/app-settings/pages/$d': typeof DashboardLayoutDashboardAppSettingsPagesDRoute
-  '/dashboard/app-settings/routes/$path': typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
-  '/dashboard/app-settings/routes/new': typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
-  '/dashboard/catalog/auctions/$auctionId': typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
-  '/dashboard/catalog/collections/$collectionId': typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
-  '/dashboard/catalog/collections/new': typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
-  '/dashboard/catalog/products/$productId': typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
-  '/dashboard/catalog/products/new': typeof DashboardLayoutDashboardCatalogProductsNewRoute
-  '/dashboard/home/messages/$pubkey': typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
+	'/': typeof IndexRoute
+	'/$vanityName': typeof VanityNameRoute
+	'/bids': typeof BidsRoute
+	'/checkout': typeof CheckoutRoute
+	'/faqs': typeof FaqsRoute
+	'/lists': typeof ListsRoute
+	'/messages': typeof MessagesRouteWithChildren
+	'/notifications': typeof NotificationsRoute
+	'/preferences': typeof PreferencesRoute
+	'/purchases': typeof PurchasesRoute
+	'/setup': typeof SetupRoute
+	'/wallet': typeof WalletRoute
+	'/workshop': typeof WorkshopRoute
+	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
+	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
+	'/messages/$pubkey': typeof MessagesPubkeyRoute
+	'/posts/$postId': typeof PostsPostIdRoute
+	'/profile/$profileId': typeof ProfileProfileIdRoute
+	'/search/products': typeof SearchProductsRoute
+	'/tip/$': typeof TipSplatRoute
+	'/auctions/': typeof AuctionsIndexRoute
+	'/community/': typeof CommunityIndexRoute
+	'/nostr/': typeof NostrIndexRoute
+	'/posts/': typeof PostsIndexRoute
+	'/products/': typeof ProductsIndexRoute
+	'/tip/': typeof TipIndexRoute
+	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
+	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/admin/fake-auctions': typeof AdminLayoutAdminFakeAuctionsRoute
+	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/admin/lists': typeof AdminLayoutAdminListsRoute
+	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/admin/plugins': typeof AdminLayoutAdminPluginsRoute
+	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
+	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/admin/security': typeof AdminLayoutAdminSecurityRoute
+	'/admin/team': typeof AdminLayoutAdminTeamRoute
+	'/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
+	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
+	'/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
+	'/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
+	'/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
+	'/products/$category/$slug': typeof ProductsCategorySlugRoute
+	'/admin/': typeof AdminLayoutAdminIndexRoute
+	'/dashboard/': typeof DashboardLayoutDashboardIndexRoute
+	'/products/$category/': typeof ProductsCategoryIndexRoute
+	'/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
+	'/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
+	'/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
+	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
+	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
+	'/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
+	'/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
+	'/dashboard/account/preferences': typeof DashboardLayoutDashboardAccountPreferencesRoute
+	'/dashboard/account/profile': typeof DashboardLayoutDashboardAccountProfileRoute
+	'/dashboard/account/profile-page': typeof DashboardLayoutDashboardAccountProfilePageRoute
+	'/dashboard/account/receiving-payments': typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
+	'/dashboard/account/vanity-url': typeof DashboardLayoutDashboardAccountVanityUrlRoute
+	'/dashboard/account/your-purchases': typeof DashboardLayoutDashboardAccountYourPurchasesRoute
+	'/dashboard/app-settings/app-miscelleneous': typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
+	'/dashboard/app-settings/blacklists': typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
+	'/dashboard/app-settings/featured-items': typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
+	'/dashboard/app-settings/pages': typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
+	'/dashboard/app-settings/relays': typeof DashboardLayoutDashboardAppSettingsRelaysRoute
+	'/dashboard/app-settings/routes': typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
+	'/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
+	'/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
+	'/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	'/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
+	'/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
+	'/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
+	'/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
+	'/dashboard/catalog/storefront': typeof DashboardLayoutDashboardCatalogStorefrontRoute
+	'/dashboard/home/circular-economy': typeof DashboardLayoutDashboardHomeCircularEconomyRoute
+	'/dashboard/home/messages': typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
+	'/dashboard/home/notifications': typeof DashboardLayoutDashboardHomeNotificationsRoute
+	'/dashboard/home/sales': typeof DashboardLayoutDashboardHomeSalesRoute
+	'/dashboard/messages/$pubkey': typeof DashboardLayoutDashboardMessagesPubkeyRoute
+	'/dashboard/orders/$orderId': typeof DashboardLayoutDashboardOrdersOrderIdRoute
+	'/dashboard/other/about': typeof DashboardLayoutDashboardOtherAboutRoute
+	'/dashboard/other/preferences': typeof DashboardLayoutDashboardOtherPreferencesRoute
+	'/dashboard/products/$': typeof DashboardLayoutDashboardProductsSplatRoute
+	'/dashboard/products/bids': typeof DashboardLayoutDashboardProductsBidsRoute
+	'/dashboard/profile/$profileId': typeof DashboardLayoutDashboardProfileProfileIdRoute
+	'/dashboard/sales/$': typeof DashboardLayoutDashboardSalesSplatRoute
+	'/dashboard/app-settings/pages/$d': typeof DashboardLayoutDashboardAppSettingsPagesDRoute
+	'/dashboard/app-settings/routes/$path': typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
+	'/dashboard/app-settings/routes/new': typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
+	'/dashboard/catalog/auctions/$auctionId': typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
+	'/dashboard/catalog/collections/$collectionId': typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
+	'/dashboard/catalog/collections/new': typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
+	'/dashboard/catalog/products/$productId': typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
+	'/dashboard/catalog/products/new': typeof DashboardLayoutDashboardCatalogProductsNewRoute
+	'/dashboard/home/messages/$pubkey': typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/$vanityName': typeof VanityNameRoute
-  '/bids': typeof BidsRoute
-  '/checkout': typeof CheckoutRoute
-  '/faqs': typeof FaqsRoute
-  '/lists': typeof ListsRoute
-  '/messages': typeof MessagesRouteWithChildren
-  '/notifications': typeof NotificationsRoute
-  '/preferences': typeof PreferencesRoute
-  '/purchases': typeof PurchasesRoute
-  '/setup': typeof SetupRoute
-  '/wallet': typeof WalletRoute
-  '/workshop': typeof WorkshopRoute
-  '/auctions/$auctionId': typeof AuctionsAuctionIdRoute
-  '/collection/$collectionId': typeof CollectionCollectionIdRoute
-  '/join/$': typeof JoinSplatRoute
-  '/messages/$pubkey': typeof MessagesPubkeyRoute
-  '/posts/$postId': typeof PostsPostIdRoute
-  '/profile/$profileId': typeof ProfileProfileIdRoute
-  '/search/products': typeof SearchProductsRoute
-  '/tip/$': typeof TipSplatRoute
-  '/auctions': typeof AuctionsIndexRoute
-  '/community': typeof CommunityIndexRoute
-  '/nostr': typeof NostrIndexRoute
-  '/posts': typeof PostsIndexRoute
-  '/products': typeof ProductsIndexRoute
-  '/tip': typeof TipIndexRoute
-  '/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
-  '/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
-  '/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
-  '/admin/lists': typeof AdminLayoutAdminListsRoute
-  '/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
-  '/admin/plugins': typeof AdminLayoutAdminPluginsRoute
-  '/admin/relays': typeof AdminLayoutAdminRelaysRoute
-  '/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
-  '/admin/security': typeof AdminLayoutAdminSecurityRoute
-  '/admin/team': typeof AdminLayoutAdminTeamRoute
-  '/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
-  '/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
-  '/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
-  '/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
-  '/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
-  '/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
-  '/products/$category/$slug': typeof ProductsCategorySlugRoute
-  '/admin': typeof AdminLayoutAdminIndexRoute
-  '/dashboard': typeof DashboardLayoutDashboardIndexRoute
-  '/products/$category': typeof ProductsCategoryIndexRoute
-  '/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
-  '/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
-  '/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
-  '/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
-  '/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
-  '/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
-  '/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
-  '/dashboard/account/preferences': typeof DashboardLayoutDashboardAccountPreferencesRoute
-  '/dashboard/account/profile': typeof DashboardLayoutDashboardAccountProfileRoute
-  '/dashboard/account/profile-page': typeof DashboardLayoutDashboardAccountProfilePageRoute
-  '/dashboard/account/receiving-payments': typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
-  '/dashboard/account/vanity-url': typeof DashboardLayoutDashboardAccountVanityUrlRoute
-  '/dashboard/account/your-purchases': typeof DashboardLayoutDashboardAccountYourPurchasesRoute
-  '/dashboard/app-settings/app-miscelleneous': typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
-  '/dashboard/app-settings/blacklists': typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
-  '/dashboard/app-settings/featured-items': typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
-  '/dashboard/app-settings/pages': typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
-  '/dashboard/app-settings/relays': typeof DashboardLayoutDashboardAppSettingsRelaysRoute
-  '/dashboard/app-settings/routes': typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
-  '/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
-  '/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
-  '/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
-  '/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
-  '/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
-  '/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
-  '/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
-  '/dashboard/catalog/storefront': typeof DashboardLayoutDashboardCatalogStorefrontRoute
-  '/dashboard/home/circular-economy': typeof DashboardLayoutDashboardHomeCircularEconomyRoute
-  '/dashboard/home/messages': typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
-  '/dashboard/home/notifications': typeof DashboardLayoutDashboardHomeNotificationsRoute
-  '/dashboard/home/sales': typeof DashboardLayoutDashboardHomeSalesRoute
-  '/dashboard/messages/$pubkey': typeof DashboardLayoutDashboardMessagesPubkeyRoute
-  '/dashboard/orders/$orderId': typeof DashboardLayoutDashboardOrdersOrderIdRoute
-  '/dashboard/other/about': typeof DashboardLayoutDashboardOtherAboutRoute
-  '/dashboard/other/preferences': typeof DashboardLayoutDashboardOtherPreferencesRoute
-  '/dashboard/products/$': typeof DashboardLayoutDashboardProductsSplatRoute
-  '/dashboard/products/bids': typeof DashboardLayoutDashboardProductsBidsRoute
-  '/dashboard/profile/$profileId': typeof DashboardLayoutDashboardProfileProfileIdRoute
-  '/dashboard/sales/$': typeof DashboardLayoutDashboardSalesSplatRoute
-  '/dashboard/app-settings/pages/$d': typeof DashboardLayoutDashboardAppSettingsPagesDRoute
-  '/dashboard/app-settings/routes/$path': typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
-  '/dashboard/app-settings/routes/new': typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
-  '/dashboard/catalog/auctions/$auctionId': typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
-  '/dashboard/catalog/collections/$collectionId': typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
-  '/dashboard/catalog/collections/new': typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
-  '/dashboard/catalog/products/$productId': typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
-  '/dashboard/catalog/products/new': typeof DashboardLayoutDashboardCatalogProductsNewRoute
-  '/dashboard/home/messages/$pubkey': typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
+	'/': typeof IndexRoute
+	'/$vanityName': typeof VanityNameRoute
+	'/bids': typeof BidsRoute
+	'/checkout': typeof CheckoutRoute
+	'/faqs': typeof FaqsRoute
+	'/lists': typeof ListsRoute
+	'/messages': typeof MessagesRouteWithChildren
+	'/notifications': typeof NotificationsRoute
+	'/preferences': typeof PreferencesRoute
+	'/purchases': typeof PurchasesRoute
+	'/setup': typeof SetupRoute
+	'/wallet': typeof WalletRoute
+	'/workshop': typeof WorkshopRoute
+	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
+	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
+	'/messages/$pubkey': typeof MessagesPubkeyRoute
+	'/posts/$postId': typeof PostsPostIdRoute
+	'/profile/$profileId': typeof ProfileProfileIdRoute
+	'/search/products': typeof SearchProductsRoute
+	'/tip/$': typeof TipSplatRoute
+	'/auctions': typeof AuctionsIndexRoute
+	'/community': typeof CommunityIndexRoute
+	'/nostr': typeof NostrIndexRoute
+	'/posts': typeof PostsIndexRoute
+	'/products': typeof ProductsIndexRoute
+	'/tip': typeof TipIndexRoute
+	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
+	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/admin/fake-auctions': typeof AdminLayoutAdminFakeAuctionsRoute
+	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/admin/lists': typeof AdminLayoutAdminListsRoute
+	'/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/admin/plugins': typeof AdminLayoutAdminPluginsRoute
+	'/admin/relays': typeof AdminLayoutAdminRelaysRoute
+	'/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/admin/security': typeof AdminLayoutAdminSecurityRoute
+	'/admin/team': typeof AdminLayoutAdminTeamRoute
+	'/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
+	'/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
+	'/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
+	'/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
+	'/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
+	'/products/$category/$slug': typeof ProductsCategorySlugRoute
+	'/admin': typeof AdminLayoutAdminIndexRoute
+	'/dashboard': typeof DashboardLayoutDashboardIndexRoute
+	'/products/$category': typeof ProductsCategoryIndexRoute
+	'/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
+	'/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
+	'/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
+	'/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
+	'/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
+	'/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
+	'/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
+	'/dashboard/account/preferences': typeof DashboardLayoutDashboardAccountPreferencesRoute
+	'/dashboard/account/profile': typeof DashboardLayoutDashboardAccountProfileRoute
+	'/dashboard/account/profile-page': typeof DashboardLayoutDashboardAccountProfilePageRoute
+	'/dashboard/account/receiving-payments': typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
+	'/dashboard/account/vanity-url': typeof DashboardLayoutDashboardAccountVanityUrlRoute
+	'/dashboard/account/your-purchases': typeof DashboardLayoutDashboardAccountYourPurchasesRoute
+	'/dashboard/app-settings/app-miscelleneous': typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
+	'/dashboard/app-settings/blacklists': typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
+	'/dashboard/app-settings/featured-items': typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
+	'/dashboard/app-settings/pages': typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
+	'/dashboard/app-settings/relays': typeof DashboardLayoutDashboardAppSettingsRelaysRoute
+	'/dashboard/app-settings/routes': typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
+	'/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
+	'/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
+	'/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	'/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
+	'/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
+	'/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
+	'/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
+	'/dashboard/catalog/storefront': typeof DashboardLayoutDashboardCatalogStorefrontRoute
+	'/dashboard/home/circular-economy': typeof DashboardLayoutDashboardHomeCircularEconomyRoute
+	'/dashboard/home/messages': typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
+	'/dashboard/home/notifications': typeof DashboardLayoutDashboardHomeNotificationsRoute
+	'/dashboard/home/sales': typeof DashboardLayoutDashboardHomeSalesRoute
+	'/dashboard/messages/$pubkey': typeof DashboardLayoutDashboardMessagesPubkeyRoute
+	'/dashboard/orders/$orderId': typeof DashboardLayoutDashboardOrdersOrderIdRoute
+	'/dashboard/other/about': typeof DashboardLayoutDashboardOtherAboutRoute
+	'/dashboard/other/preferences': typeof DashboardLayoutDashboardOtherPreferencesRoute
+	'/dashboard/products/$': typeof DashboardLayoutDashboardProductsSplatRoute
+	'/dashboard/products/bids': typeof DashboardLayoutDashboardProductsBidsRoute
+	'/dashboard/profile/$profileId': typeof DashboardLayoutDashboardProfileProfileIdRoute
+	'/dashboard/sales/$': typeof DashboardLayoutDashboardSalesSplatRoute
+	'/dashboard/app-settings/pages/$d': typeof DashboardLayoutDashboardAppSettingsPagesDRoute
+	'/dashboard/app-settings/routes/$path': typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
+	'/dashboard/app-settings/routes/new': typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
+	'/dashboard/catalog/auctions/$auctionId': typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
+	'/dashboard/catalog/collections/$collectionId': typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
+	'/dashboard/catalog/collections/new': typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
+	'/dashboard/catalog/products/$productId': typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
+	'/dashboard/catalog/products/new': typeof DashboardLayoutDashboardCatalogProductsNewRoute
+	'/dashboard/home/messages/$pubkey': typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/$vanityName': typeof VanityNameRoute
-  '/_admin-layout': typeof AdminLayoutRouteWithChildren
-  '/_dashboard-layout': typeof DashboardLayoutRouteWithChildren
-  '/bids': typeof BidsRoute
-  '/checkout': typeof CheckoutRoute
-  '/faqs': typeof FaqsRoute
-  '/lists': typeof ListsRoute
-  '/messages': typeof MessagesRouteWithChildren
-  '/notifications': typeof NotificationsRoute
-  '/preferences': typeof PreferencesRoute
-  '/purchases': typeof PurchasesRoute
-  '/setup': typeof SetupRoute
-  '/wallet': typeof WalletRoute
-  '/workshop': typeof WorkshopRoute
-  '/auctions/$auctionId': typeof AuctionsAuctionIdRoute
-  '/collection/$collectionId': typeof CollectionCollectionIdRoute
-  '/join/$': typeof JoinSplatRoute
-  '/messages/$pubkey': typeof MessagesPubkeyRoute
-  '/posts/$postId': typeof PostsPostIdRoute
-  '/profile/$profileId': typeof ProfileProfileIdRoute
-  '/search/products': typeof SearchProductsRoute
-  '/tip/$': typeof TipSplatRoute
-  '/auctions/': typeof AuctionsIndexRoute
-  '/community/': typeof CommunityIndexRoute
-  '/nostr/': typeof NostrIndexRoute
-  '/posts/': typeof PostsIndexRoute
-  '/products/': typeof ProductsIndexRoute
-  '/tip/': typeof TipIndexRoute
-  '/_admin-layout/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
-  '/_admin-layout/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
-  '/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
-  '/_admin-layout/admin/lists': typeof AdminLayoutAdminListsRoute
-  '/_admin-layout/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
-  '/_admin-layout/admin/plugins': typeof AdminLayoutAdminPluginsRoute
-  '/_admin-layout/admin/relays': typeof AdminLayoutAdminRelaysRoute
-  '/_admin-layout/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
-  '/_admin-layout/admin/security': typeof AdminLayoutAdminSecurityRoute
-  '/_admin-layout/admin/team': typeof AdminLayoutAdminTeamRoute
-  '/_admin-layout/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
-  '/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
-  '/_dashboard-layout/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
-  '/_dashboard-layout/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
-  '/_dashboard-layout/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
-  '/_dashboard-layout/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
-  '/products/$category/$slug': typeof ProductsCategorySlugRoute
-  '/_admin-layout/admin/': typeof AdminLayoutAdminIndexRoute
-  '/_dashboard-layout/dashboard/': typeof DashboardLayoutDashboardIndexRoute
-  '/products/$category/': typeof ProductsCategoryIndexRoute
-  '/_admin-layout/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
-  '/_admin-layout/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
-  '/_admin-layout/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
-  '/_dashboard-layout/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
-  '/_dashboard-layout/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
-  '/_dashboard-layout/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
-  '/_dashboard-layout/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
-  '/_dashboard-layout/dashboard/account/preferences': typeof DashboardLayoutDashboardAccountPreferencesRoute
-  '/_dashboard-layout/dashboard/account/profile': typeof DashboardLayoutDashboardAccountProfileRoute
-  '/_dashboard-layout/dashboard/account/profile-page': typeof DashboardLayoutDashboardAccountProfilePageRoute
-  '/_dashboard-layout/dashboard/account/receiving-payments': typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
-  '/_dashboard-layout/dashboard/account/vanity-url': typeof DashboardLayoutDashboardAccountVanityUrlRoute
-  '/_dashboard-layout/dashboard/account/your-purchases': typeof DashboardLayoutDashboardAccountYourPurchasesRoute
-  '/_dashboard-layout/dashboard/app-settings/app-miscelleneous': typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
-  '/_dashboard-layout/dashboard/app-settings/blacklists': typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
-  '/_dashboard-layout/dashboard/app-settings/featured-items': typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
-  '/_dashboard-layout/dashboard/app-settings/pages': typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
-  '/_dashboard-layout/dashboard/app-settings/relays': typeof DashboardLayoutDashboardAppSettingsRelaysRoute
-  '/_dashboard-layout/dashboard/app-settings/routes': typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
-  '/_dashboard-layout/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
-  '/_dashboard-layout/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
-  '/_dashboard-layout/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
-  '/_dashboard-layout/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
-  '/_dashboard-layout/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
-  '/_dashboard-layout/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
-  '/_dashboard-layout/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
-  '/_dashboard-layout/dashboard/catalog/storefront': typeof DashboardLayoutDashboardCatalogStorefrontRoute
-  '/_dashboard-layout/dashboard/home/circular-economy': typeof DashboardLayoutDashboardHomeCircularEconomyRoute
-  '/_dashboard-layout/dashboard/home/messages': typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
-  '/_dashboard-layout/dashboard/home/notifications': typeof DashboardLayoutDashboardHomeNotificationsRoute
-  '/_dashboard-layout/dashboard/home/sales': typeof DashboardLayoutDashboardHomeSalesRoute
-  '/_dashboard-layout/dashboard/messages/$pubkey': typeof DashboardLayoutDashboardMessagesPubkeyRoute
-  '/_dashboard-layout/dashboard/orders/$orderId': typeof DashboardLayoutDashboardOrdersOrderIdRoute
-  '/_dashboard-layout/dashboard/other/about': typeof DashboardLayoutDashboardOtherAboutRoute
-  '/_dashboard-layout/dashboard/other/preferences': typeof DashboardLayoutDashboardOtherPreferencesRoute
-  '/_dashboard-layout/dashboard/products/$': typeof DashboardLayoutDashboardProductsSplatRoute
-  '/_dashboard-layout/dashboard/products/bids': typeof DashboardLayoutDashboardProductsBidsRoute
-  '/_dashboard-layout/dashboard/profile/$profileId': typeof DashboardLayoutDashboardProfileProfileIdRoute
-  '/_dashboard-layout/dashboard/sales/$': typeof DashboardLayoutDashboardSalesSplatRoute
-  '/_dashboard-layout/dashboard/app-settings/pages/$d': typeof DashboardLayoutDashboardAppSettingsPagesDRoute
-  '/_dashboard-layout/dashboard/app-settings/routes/$path': typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
-  '/_dashboard-layout/dashboard/app-settings/routes/new': typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
-  '/_dashboard-layout/dashboard/catalog/auctions/$auctionId': typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
-  '/_dashboard-layout/dashboard/catalog/collections/$collectionId': typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
-  '/_dashboard-layout/dashboard/catalog/collections/new': typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
-  '/_dashboard-layout/dashboard/catalog/products/$productId': typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
-  '/_dashboard-layout/dashboard/catalog/products/new': typeof DashboardLayoutDashboardCatalogProductsNewRoute
-  '/_dashboard-layout/dashboard/home/messages/$pubkey': typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
+	__root__: typeof rootRouteImport
+	'/': typeof IndexRoute
+	'/$vanityName': typeof VanityNameRoute
+	'/_admin-layout': typeof AdminLayoutRouteWithChildren
+	'/_dashboard-layout': typeof DashboardLayoutRouteWithChildren
+	'/bids': typeof BidsRoute
+	'/checkout': typeof CheckoutRoute
+	'/faqs': typeof FaqsRoute
+	'/lists': typeof ListsRoute
+	'/messages': typeof MessagesRouteWithChildren
+	'/notifications': typeof NotificationsRoute
+	'/preferences': typeof PreferencesRoute
+	'/purchases': typeof PurchasesRoute
+	'/setup': typeof SetupRoute
+	'/wallet': typeof WalletRoute
+	'/workshop': typeof WorkshopRoute
+	'/auctions/$auctionId': typeof AuctionsAuctionIdRoute
+	'/collection/$collectionId': typeof CollectionCollectionIdRoute
+	'/join/$': typeof JoinSplatRoute
+	'/messages/$pubkey': typeof MessagesPubkeyRoute
+	'/posts/$postId': typeof PostsPostIdRoute
+	'/profile/$profileId': typeof ProfileProfileIdRoute
+	'/search/products': typeof SearchProductsRoute
+	'/tip/$': typeof TipSplatRoute
+	'/auctions/': typeof AuctionsIndexRoute
+	'/community/': typeof CommunityIndexRoute
+	'/nostr/': typeof NostrIndexRoute
+	'/posts/': typeof PostsIndexRoute
+	'/products/': typeof ProductsIndexRoute
+	'/tip/': typeof TipIndexRoute
+	'/_admin-layout/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
+	'/_admin-layout/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/_admin-layout/admin/fake-auctions': typeof AdminLayoutAdminFakeAuctionsRoute
+	'/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
+	'/_admin-layout/admin/lists': typeof AdminLayoutAdminListsRoute
+	'/_admin-layout/admin/pages': typeof AdminLayoutAdminPagesRouteWithChildren
+	'/_admin-layout/admin/plugins': typeof AdminLayoutAdminPluginsRoute
+	'/_admin-layout/admin/relays': typeof AdminLayoutAdminRelaysRoute
+	'/_admin-layout/admin/routes': typeof AdminLayoutAdminRoutesRouteWithChildren
+	'/_admin-layout/admin/security': typeof AdminLayoutAdminSecurityRoute
+	'/_admin-layout/admin/team': typeof AdminLayoutAdminTeamRoute
+	'/_admin-layout/admin/tip-jar': typeof AdminLayoutAdminTipJarRoute
+	'/_dashboard-layout/dashboard/about': typeof DashboardLayoutDashboardAboutRoute
+	'/_dashboard-layout/dashboard/messages': typeof DashboardLayoutDashboardMessagesRouteWithChildren
+	'/_dashboard-layout/dashboard/notifications': typeof DashboardLayoutDashboardNotificationsRoute
+	'/_dashboard-layout/dashboard/onboarding': typeof DashboardLayoutDashboardOnboardingRoute
+	'/_dashboard-layout/dashboard/preferences': typeof DashboardLayoutDashboardPreferencesRoute
+	'/products/$category/$slug': typeof ProductsCategorySlugRoute
+	'/_admin-layout/admin/': typeof AdminLayoutAdminIndexRoute
+	'/_dashboard-layout/dashboard/': typeof DashboardLayoutDashboardIndexRoute
+	'/products/$category/': typeof ProductsCategoryIndexRoute
+	'/_admin-layout/admin/pages/$d': typeof AdminLayoutAdminPagesDRoute
+	'/_admin-layout/admin/routes/$path': typeof AdminLayoutAdminRoutesPathRoute
+	'/_admin-layout/admin/routes/new': typeof AdminLayoutAdminRoutesNewRoute
+	'/_dashboard-layout/dashboard/account/causes': typeof DashboardLayoutDashboardAccountCausesRoute
+	'/_dashboard-layout/dashboard/account/invites': typeof DashboardLayoutDashboardAccountInvitesRoute
+	'/_dashboard-layout/dashboard/account/network': typeof DashboardLayoutDashboardAccountNetworkRoute
+	'/_dashboard-layout/dashboard/account/nostr-address': typeof DashboardLayoutDashboardAccountNostrAddressRoute
+	'/_dashboard-layout/dashboard/account/preferences': typeof DashboardLayoutDashboardAccountPreferencesRoute
+	'/_dashboard-layout/dashboard/account/profile': typeof DashboardLayoutDashboardAccountProfileRoute
+	'/_dashboard-layout/dashboard/account/profile-page': typeof DashboardLayoutDashboardAccountProfilePageRoute
+	'/_dashboard-layout/dashboard/account/receiving-payments': typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
+	'/_dashboard-layout/dashboard/account/vanity-url': typeof DashboardLayoutDashboardAccountVanityUrlRoute
+	'/_dashboard-layout/dashboard/account/your-purchases': typeof DashboardLayoutDashboardAccountYourPurchasesRoute
+	'/_dashboard-layout/dashboard/app-settings/app-miscelleneous': typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
+	'/_dashboard-layout/dashboard/app-settings/blacklists': typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
+	'/_dashboard-layout/dashboard/app-settings/featured-items': typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
+	'/_dashboard-layout/dashboard/app-settings/pages': typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
+	'/_dashboard-layout/dashboard/app-settings/relays': typeof DashboardLayoutDashboardAppSettingsRelaysRoute
+	'/_dashboard-layout/dashboard/app-settings/routes': typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
+	'/_dashboard-layout/dashboard/app-settings/team': typeof DashboardLayoutDashboardAppSettingsTeamRoute
+	'/_dashboard-layout/dashboard/catalog/auctions': typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
+	'/_dashboard-layout/dashboard/catalog/collections': typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	'/_dashboard-layout/dashboard/catalog/lists': typeof DashboardLayoutDashboardCatalogListsRoute
+	'/_dashboard-layout/dashboard/catalog/migration-tool': typeof DashboardLayoutDashboardCatalogMigrationToolRoute
+	'/_dashboard-layout/dashboard/catalog/products': typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
+	'/_dashboard-layout/dashboard/catalog/shipping-options': typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
+	'/_dashboard-layout/dashboard/catalog/storefront': typeof DashboardLayoutDashboardCatalogStorefrontRoute
+	'/_dashboard-layout/dashboard/home/circular-economy': typeof DashboardLayoutDashboardHomeCircularEconomyRoute
+	'/_dashboard-layout/dashboard/home/messages': typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
+	'/_dashboard-layout/dashboard/home/notifications': typeof DashboardLayoutDashboardHomeNotificationsRoute
+	'/_dashboard-layout/dashboard/home/sales': typeof DashboardLayoutDashboardHomeSalesRoute
+	'/_dashboard-layout/dashboard/messages/$pubkey': typeof DashboardLayoutDashboardMessagesPubkeyRoute
+	'/_dashboard-layout/dashboard/orders/$orderId': typeof DashboardLayoutDashboardOrdersOrderIdRoute
+	'/_dashboard-layout/dashboard/other/about': typeof DashboardLayoutDashboardOtherAboutRoute
+	'/_dashboard-layout/dashboard/other/preferences': typeof DashboardLayoutDashboardOtherPreferencesRoute
+	'/_dashboard-layout/dashboard/products/$': typeof DashboardLayoutDashboardProductsSplatRoute
+	'/_dashboard-layout/dashboard/products/bids': typeof DashboardLayoutDashboardProductsBidsRoute
+	'/_dashboard-layout/dashboard/profile/$profileId': typeof DashboardLayoutDashboardProfileProfileIdRoute
+	'/_dashboard-layout/dashboard/sales/$': typeof DashboardLayoutDashboardSalesSplatRoute
+	'/_dashboard-layout/dashboard/app-settings/pages/$d': typeof DashboardLayoutDashboardAppSettingsPagesDRoute
+	'/_dashboard-layout/dashboard/app-settings/routes/$path': typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
+	'/_dashboard-layout/dashboard/app-settings/routes/new': typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
+	'/_dashboard-layout/dashboard/catalog/auctions/$auctionId': typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
+	'/_dashboard-layout/dashboard/catalog/collections/$collectionId': typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
+	'/_dashboard-layout/dashboard/catalog/collections/new': typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
+	'/_dashboard-layout/dashboard/catalog/products/$productId': typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
+	'/_dashboard-layout/dashboard/catalog/products/new': typeof DashboardLayoutDashboardCatalogProductsNewRoute
+	'/_dashboard-layout/dashboard/home/messages/$pubkey': typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/$vanityName'
-    | '/bids'
-    | '/checkout'
-    | '/faqs'
-    | '/lists'
-    | '/messages'
-    | '/notifications'
-    | '/preferences'
-    | '/purchases'
-    | '/setup'
-    | '/wallet'
-    | '/workshop'
-    | '/auctions/$auctionId'
-    | '/collection/$collectionId'
-    | '/join/$'
-    | '/messages/$pubkey'
-    | '/posts/$postId'
-    | '/profile/$profileId'
-    | '/search/products'
-    | '/tip/$'
-    | '/auctions/'
-    | '/community/'
-    | '/nostr/'
-    | '/posts/'
-    | '/products/'
-    | '/tip/'
-    | '/admin/app-miscelleneous'
-    | '/admin/blacklists'
-    | '/admin/featured-items'
-    | '/admin/lists'
-    | '/admin/pages'
-    | '/admin/plugins'
-    | '/admin/relays'
-    | '/admin/routes'
-    | '/admin/security'
-    | '/admin/team'
-    | '/admin/tip-jar'
-    | '/dashboard/about'
-    | '/dashboard/messages'
-    | '/dashboard/notifications'
-    | '/dashboard/onboarding'
-    | '/dashboard/preferences'
-    | '/products/$category/$slug'
-    | '/admin/'
-    | '/dashboard/'
-    | '/products/$category/'
-    | '/admin/pages/$d'
-    | '/admin/routes/$path'
-    | '/admin/routes/new'
-    | '/dashboard/account/causes'
-    | '/dashboard/account/invites'
-    | '/dashboard/account/network'
-    | '/dashboard/account/nostr-address'
-    | '/dashboard/account/preferences'
-    | '/dashboard/account/profile'
-    | '/dashboard/account/profile-page'
-    | '/dashboard/account/receiving-payments'
-    | '/dashboard/account/vanity-url'
-    | '/dashboard/account/your-purchases'
-    | '/dashboard/app-settings/app-miscelleneous'
-    | '/dashboard/app-settings/blacklists'
-    | '/dashboard/app-settings/featured-items'
-    | '/dashboard/app-settings/pages'
-    | '/dashboard/app-settings/relays'
-    | '/dashboard/app-settings/routes'
-    | '/dashboard/app-settings/team'
-    | '/dashboard/catalog/auctions'
-    | '/dashboard/catalog/collections'
-    | '/dashboard/catalog/lists'
-    | '/dashboard/catalog/migration-tool'
-    | '/dashboard/catalog/products'
-    | '/dashboard/catalog/shipping-options'
-    | '/dashboard/catalog/storefront'
-    | '/dashboard/home/circular-economy'
-    | '/dashboard/home/messages'
-    | '/dashboard/home/notifications'
-    | '/dashboard/home/sales'
-    | '/dashboard/messages/$pubkey'
-    | '/dashboard/orders/$orderId'
-    | '/dashboard/other/about'
-    | '/dashboard/other/preferences'
-    | '/dashboard/products/$'
-    | '/dashboard/products/bids'
-    | '/dashboard/profile/$profileId'
-    | '/dashboard/sales/$'
-    | '/dashboard/app-settings/pages/$d'
-    | '/dashboard/app-settings/routes/$path'
-    | '/dashboard/app-settings/routes/new'
-    | '/dashboard/catalog/auctions/$auctionId'
-    | '/dashboard/catalog/collections/$collectionId'
-    | '/dashboard/catalog/collections/new'
-    | '/dashboard/catalog/products/$productId'
-    | '/dashboard/catalog/products/new'
-    | '/dashboard/home/messages/$pubkey'
-  fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/'
-    | '/$vanityName'
-    | '/bids'
-    | '/checkout'
-    | '/faqs'
-    | '/lists'
-    | '/messages'
-    | '/notifications'
-    | '/preferences'
-    | '/purchases'
-    | '/setup'
-    | '/wallet'
-    | '/workshop'
-    | '/auctions/$auctionId'
-    | '/collection/$collectionId'
-    | '/join/$'
-    | '/messages/$pubkey'
-    | '/posts/$postId'
-    | '/profile/$profileId'
-    | '/search/products'
-    | '/tip/$'
-    | '/auctions'
-    | '/community'
-    | '/nostr'
-    | '/posts'
-    | '/products'
-    | '/tip'
-    | '/admin/app-miscelleneous'
-    | '/admin/blacklists'
-    | '/admin/featured-items'
-    | '/admin/lists'
-    | '/admin/pages'
-    | '/admin/plugins'
-    | '/admin/relays'
-    | '/admin/routes'
-    | '/admin/security'
-    | '/admin/team'
-    | '/admin/tip-jar'
-    | '/dashboard/about'
-    | '/dashboard/messages'
-    | '/dashboard/notifications'
-    | '/dashboard/onboarding'
-    | '/dashboard/preferences'
-    | '/products/$category/$slug'
-    | '/admin'
-    | '/dashboard'
-    | '/products/$category'
-    | '/admin/pages/$d'
-    | '/admin/routes/$path'
-    | '/admin/routes/new'
-    | '/dashboard/account/causes'
-    | '/dashboard/account/invites'
-    | '/dashboard/account/network'
-    | '/dashboard/account/nostr-address'
-    | '/dashboard/account/preferences'
-    | '/dashboard/account/profile'
-    | '/dashboard/account/profile-page'
-    | '/dashboard/account/receiving-payments'
-    | '/dashboard/account/vanity-url'
-    | '/dashboard/account/your-purchases'
-    | '/dashboard/app-settings/app-miscelleneous'
-    | '/dashboard/app-settings/blacklists'
-    | '/dashboard/app-settings/featured-items'
-    | '/dashboard/app-settings/pages'
-    | '/dashboard/app-settings/relays'
-    | '/dashboard/app-settings/routes'
-    | '/dashboard/app-settings/team'
-    | '/dashboard/catalog/auctions'
-    | '/dashboard/catalog/collections'
-    | '/dashboard/catalog/lists'
-    | '/dashboard/catalog/migration-tool'
-    | '/dashboard/catalog/products'
-    | '/dashboard/catalog/shipping-options'
-    | '/dashboard/catalog/storefront'
-    | '/dashboard/home/circular-economy'
-    | '/dashboard/home/messages'
-    | '/dashboard/home/notifications'
-    | '/dashboard/home/sales'
-    | '/dashboard/messages/$pubkey'
-    | '/dashboard/orders/$orderId'
-    | '/dashboard/other/about'
-    | '/dashboard/other/preferences'
-    | '/dashboard/products/$'
-    | '/dashboard/products/bids'
-    | '/dashboard/profile/$profileId'
-    | '/dashboard/sales/$'
-    | '/dashboard/app-settings/pages/$d'
-    | '/dashboard/app-settings/routes/$path'
-    | '/dashboard/app-settings/routes/new'
-    | '/dashboard/catalog/auctions/$auctionId'
-    | '/dashboard/catalog/collections/$collectionId'
-    | '/dashboard/catalog/collections/new'
-    | '/dashboard/catalog/products/$productId'
-    | '/dashboard/catalog/products/new'
-    | '/dashboard/home/messages/$pubkey'
-  id:
-    | '__root__'
-    | '/'
-    | '/$vanityName'
-    | '/_admin-layout'
-    | '/_dashboard-layout'
-    | '/bids'
-    | '/checkout'
-    | '/faqs'
-    | '/lists'
-    | '/messages'
-    | '/notifications'
-    | '/preferences'
-    | '/purchases'
-    | '/setup'
-    | '/wallet'
-    | '/workshop'
-    | '/auctions/$auctionId'
-    | '/collection/$collectionId'
-    | '/join/$'
-    | '/messages/$pubkey'
-    | '/posts/$postId'
-    | '/profile/$profileId'
-    | '/search/products'
-    | '/tip/$'
-    | '/auctions/'
-    | '/community/'
-    | '/nostr/'
-    | '/posts/'
-    | '/products/'
-    | '/tip/'
-    | '/_admin-layout/admin/app-miscelleneous'
-    | '/_admin-layout/admin/blacklists'
-    | '/_admin-layout/admin/featured-items'
-    | '/_admin-layout/admin/lists'
-    | '/_admin-layout/admin/pages'
-    | '/_admin-layout/admin/plugins'
-    | '/_admin-layout/admin/relays'
-    | '/_admin-layout/admin/routes'
-    | '/_admin-layout/admin/security'
-    | '/_admin-layout/admin/team'
-    | '/_admin-layout/admin/tip-jar'
-    | '/_dashboard-layout/dashboard/about'
-    | '/_dashboard-layout/dashboard/messages'
-    | '/_dashboard-layout/dashboard/notifications'
-    | '/_dashboard-layout/dashboard/onboarding'
-    | '/_dashboard-layout/dashboard/preferences'
-    | '/products/$category/$slug'
-    | '/_admin-layout/admin/'
-    | '/_dashboard-layout/dashboard/'
-    | '/products/$category/'
-    | '/_admin-layout/admin/pages/$d'
-    | '/_admin-layout/admin/routes/$path'
-    | '/_admin-layout/admin/routes/new'
-    | '/_dashboard-layout/dashboard/account/causes'
-    | '/_dashboard-layout/dashboard/account/invites'
-    | '/_dashboard-layout/dashboard/account/network'
-    | '/_dashboard-layout/dashboard/account/nostr-address'
-    | '/_dashboard-layout/dashboard/account/preferences'
-    | '/_dashboard-layout/dashboard/account/profile'
-    | '/_dashboard-layout/dashboard/account/profile-page'
-    | '/_dashboard-layout/dashboard/account/receiving-payments'
-    | '/_dashboard-layout/dashboard/account/vanity-url'
-    | '/_dashboard-layout/dashboard/account/your-purchases'
-    | '/_dashboard-layout/dashboard/app-settings/app-miscelleneous'
-    | '/_dashboard-layout/dashboard/app-settings/blacklists'
-    | '/_dashboard-layout/dashboard/app-settings/featured-items'
-    | '/_dashboard-layout/dashboard/app-settings/pages'
-    | '/_dashboard-layout/dashboard/app-settings/relays'
-    | '/_dashboard-layout/dashboard/app-settings/routes'
-    | '/_dashboard-layout/dashboard/app-settings/team'
-    | '/_dashboard-layout/dashboard/catalog/auctions'
-    | '/_dashboard-layout/dashboard/catalog/collections'
-    | '/_dashboard-layout/dashboard/catalog/lists'
-    | '/_dashboard-layout/dashboard/catalog/migration-tool'
-    | '/_dashboard-layout/dashboard/catalog/products'
-    | '/_dashboard-layout/dashboard/catalog/shipping-options'
-    | '/_dashboard-layout/dashboard/catalog/storefront'
-    | '/_dashboard-layout/dashboard/home/circular-economy'
-    | '/_dashboard-layout/dashboard/home/messages'
-    | '/_dashboard-layout/dashboard/home/notifications'
-    | '/_dashboard-layout/dashboard/home/sales'
-    | '/_dashboard-layout/dashboard/messages/$pubkey'
-    | '/_dashboard-layout/dashboard/orders/$orderId'
-    | '/_dashboard-layout/dashboard/other/about'
-    | '/_dashboard-layout/dashboard/other/preferences'
-    | '/_dashboard-layout/dashboard/products/$'
-    | '/_dashboard-layout/dashboard/products/bids'
-    | '/_dashboard-layout/dashboard/profile/$profileId'
-    | '/_dashboard-layout/dashboard/sales/$'
-    | '/_dashboard-layout/dashboard/app-settings/pages/$d'
-    | '/_dashboard-layout/dashboard/app-settings/routes/$path'
-    | '/_dashboard-layout/dashboard/app-settings/routes/new'
-    | '/_dashboard-layout/dashboard/catalog/auctions/$auctionId'
-    | '/_dashboard-layout/dashboard/catalog/collections/$collectionId'
-    | '/_dashboard-layout/dashboard/catalog/collections/new'
-    | '/_dashboard-layout/dashboard/catalog/products/$productId'
-    | '/_dashboard-layout/dashboard/catalog/products/new'
-    | '/_dashboard-layout/dashboard/home/messages/$pubkey'
-  fileRoutesById: FileRoutesById
+	fileRoutesByFullPath: FileRoutesByFullPath
+	fullPaths:
+		| '/'
+		| '/$vanityName'
+		| '/bids'
+		| '/checkout'
+		| '/faqs'
+		| '/lists'
+		| '/messages'
+		| '/notifications'
+		| '/preferences'
+		| '/purchases'
+		| '/setup'
+		| '/wallet'
+		| '/workshop'
+		| '/auctions/$auctionId'
+		| '/collection/$collectionId'
+		| '/join/$'
+		| '/messages/$pubkey'
+		| '/posts/$postId'
+		| '/profile/$profileId'
+		| '/search/products'
+		| '/tip/$'
+		| '/auctions/'
+		| '/community/'
+		| '/nostr/'
+		| '/posts/'
+		| '/products/'
+		| '/tip/'
+		| '/admin/app-miscelleneous'
+		| '/admin/blacklists'
+		| '/admin/fake-auctions'
+		| '/admin/featured-items'
+		| '/admin/lists'
+		| '/admin/pages'
+		| '/admin/plugins'
+		| '/admin/relays'
+		| '/admin/routes'
+		| '/admin/security'
+		| '/admin/team'
+		| '/admin/tip-jar'
+		| '/dashboard/about'
+		| '/dashboard/messages'
+		| '/dashboard/notifications'
+		| '/dashboard/onboarding'
+		| '/dashboard/preferences'
+		| '/products/$category/$slug'
+		| '/admin/'
+		| '/dashboard/'
+		| '/products/$category/'
+		| '/admin/pages/$d'
+		| '/admin/routes/$path'
+		| '/admin/routes/new'
+		| '/dashboard/account/causes'
+		| '/dashboard/account/invites'
+		| '/dashboard/account/network'
+		| '/dashboard/account/nostr-address'
+		| '/dashboard/account/preferences'
+		| '/dashboard/account/profile'
+		| '/dashboard/account/profile-page'
+		| '/dashboard/account/receiving-payments'
+		| '/dashboard/account/vanity-url'
+		| '/dashboard/account/your-purchases'
+		| '/dashboard/app-settings/app-miscelleneous'
+		| '/dashboard/app-settings/blacklists'
+		| '/dashboard/app-settings/featured-items'
+		| '/dashboard/app-settings/pages'
+		| '/dashboard/app-settings/relays'
+		| '/dashboard/app-settings/routes'
+		| '/dashboard/app-settings/team'
+		| '/dashboard/catalog/auctions'
+		| '/dashboard/catalog/collections'
+		| '/dashboard/catalog/lists'
+		| '/dashboard/catalog/migration-tool'
+		| '/dashboard/catalog/products'
+		| '/dashboard/catalog/shipping-options'
+		| '/dashboard/catalog/storefront'
+		| '/dashboard/home/circular-economy'
+		| '/dashboard/home/messages'
+		| '/dashboard/home/notifications'
+		| '/dashboard/home/sales'
+		| '/dashboard/messages/$pubkey'
+		| '/dashboard/orders/$orderId'
+		| '/dashboard/other/about'
+		| '/dashboard/other/preferences'
+		| '/dashboard/products/$'
+		| '/dashboard/products/bids'
+		| '/dashboard/profile/$profileId'
+		| '/dashboard/sales/$'
+		| '/dashboard/app-settings/pages/$d'
+		| '/dashboard/app-settings/routes/$path'
+		| '/dashboard/app-settings/routes/new'
+		| '/dashboard/catalog/auctions/$auctionId'
+		| '/dashboard/catalog/collections/$collectionId'
+		| '/dashboard/catalog/collections/new'
+		| '/dashboard/catalog/products/$productId'
+		| '/dashboard/catalog/products/new'
+		| '/dashboard/home/messages/$pubkey'
+	fileRoutesByTo: FileRoutesByTo
+	to:
+		| '/'
+		| '/$vanityName'
+		| '/bids'
+		| '/checkout'
+		| '/faqs'
+		| '/lists'
+		| '/messages'
+		| '/notifications'
+		| '/preferences'
+		| '/purchases'
+		| '/setup'
+		| '/wallet'
+		| '/workshop'
+		| '/auctions/$auctionId'
+		| '/collection/$collectionId'
+		| '/join/$'
+		| '/messages/$pubkey'
+		| '/posts/$postId'
+		| '/profile/$profileId'
+		| '/search/products'
+		| '/tip/$'
+		| '/auctions'
+		| '/community'
+		| '/nostr'
+		| '/posts'
+		| '/products'
+		| '/tip'
+		| '/admin/app-miscelleneous'
+		| '/admin/blacklists'
+		| '/admin/fake-auctions'
+		| '/admin/featured-items'
+		| '/admin/lists'
+		| '/admin/pages'
+		| '/admin/plugins'
+		| '/admin/relays'
+		| '/admin/routes'
+		| '/admin/security'
+		| '/admin/team'
+		| '/admin/tip-jar'
+		| '/dashboard/about'
+		| '/dashboard/messages'
+		| '/dashboard/notifications'
+		| '/dashboard/onboarding'
+		| '/dashboard/preferences'
+		| '/products/$category/$slug'
+		| '/admin'
+		| '/dashboard'
+		| '/products/$category'
+		| '/admin/pages/$d'
+		| '/admin/routes/$path'
+		| '/admin/routes/new'
+		| '/dashboard/account/causes'
+		| '/dashboard/account/invites'
+		| '/dashboard/account/network'
+		| '/dashboard/account/nostr-address'
+		| '/dashboard/account/preferences'
+		| '/dashboard/account/profile'
+		| '/dashboard/account/profile-page'
+		| '/dashboard/account/receiving-payments'
+		| '/dashboard/account/vanity-url'
+		| '/dashboard/account/your-purchases'
+		| '/dashboard/app-settings/app-miscelleneous'
+		| '/dashboard/app-settings/blacklists'
+		| '/dashboard/app-settings/featured-items'
+		| '/dashboard/app-settings/pages'
+		| '/dashboard/app-settings/relays'
+		| '/dashboard/app-settings/routes'
+		| '/dashboard/app-settings/team'
+		| '/dashboard/catalog/auctions'
+		| '/dashboard/catalog/collections'
+		| '/dashboard/catalog/lists'
+		| '/dashboard/catalog/migration-tool'
+		| '/dashboard/catalog/products'
+		| '/dashboard/catalog/shipping-options'
+		| '/dashboard/catalog/storefront'
+		| '/dashboard/home/circular-economy'
+		| '/dashboard/home/messages'
+		| '/dashboard/home/notifications'
+		| '/dashboard/home/sales'
+		| '/dashboard/messages/$pubkey'
+		| '/dashboard/orders/$orderId'
+		| '/dashboard/other/about'
+		| '/dashboard/other/preferences'
+		| '/dashboard/products/$'
+		| '/dashboard/products/bids'
+		| '/dashboard/profile/$profileId'
+		| '/dashboard/sales/$'
+		| '/dashboard/app-settings/pages/$d'
+		| '/dashboard/app-settings/routes/$path'
+		| '/dashboard/app-settings/routes/new'
+		| '/dashboard/catalog/auctions/$auctionId'
+		| '/dashboard/catalog/collections/$collectionId'
+		| '/dashboard/catalog/collections/new'
+		| '/dashboard/catalog/products/$productId'
+		| '/dashboard/catalog/products/new'
+		| '/dashboard/home/messages/$pubkey'
+	id:
+		| '__root__'
+		| '/'
+		| '/$vanityName'
+		| '/_admin-layout'
+		| '/_dashboard-layout'
+		| '/bids'
+		| '/checkout'
+		| '/faqs'
+		| '/lists'
+		| '/messages'
+		| '/notifications'
+		| '/preferences'
+		| '/purchases'
+		| '/setup'
+		| '/wallet'
+		| '/workshop'
+		| '/auctions/$auctionId'
+		| '/collection/$collectionId'
+		| '/join/$'
+		| '/messages/$pubkey'
+		| '/posts/$postId'
+		| '/profile/$profileId'
+		| '/search/products'
+		| '/tip/$'
+		| '/auctions/'
+		| '/community/'
+		| '/nostr/'
+		| '/posts/'
+		| '/products/'
+		| '/tip/'
+		| '/_admin-layout/admin/app-miscelleneous'
+		| '/_admin-layout/admin/blacklists'
+		| '/_admin-layout/admin/fake-auctions'
+		| '/_admin-layout/admin/featured-items'
+		| '/_admin-layout/admin/lists'
+		| '/_admin-layout/admin/pages'
+		| '/_admin-layout/admin/plugins'
+		| '/_admin-layout/admin/relays'
+		| '/_admin-layout/admin/routes'
+		| '/_admin-layout/admin/security'
+		| '/_admin-layout/admin/team'
+		| '/_admin-layout/admin/tip-jar'
+		| '/_dashboard-layout/dashboard/about'
+		| '/_dashboard-layout/dashboard/messages'
+		| '/_dashboard-layout/dashboard/notifications'
+		| '/_dashboard-layout/dashboard/onboarding'
+		| '/_dashboard-layout/dashboard/preferences'
+		| '/products/$category/$slug'
+		| '/_admin-layout/admin/'
+		| '/_dashboard-layout/dashboard/'
+		| '/products/$category/'
+		| '/_admin-layout/admin/pages/$d'
+		| '/_admin-layout/admin/routes/$path'
+		| '/_admin-layout/admin/routes/new'
+		| '/_dashboard-layout/dashboard/account/causes'
+		| '/_dashboard-layout/dashboard/account/invites'
+		| '/_dashboard-layout/dashboard/account/network'
+		| '/_dashboard-layout/dashboard/account/nostr-address'
+		| '/_dashboard-layout/dashboard/account/preferences'
+		| '/_dashboard-layout/dashboard/account/profile'
+		| '/_dashboard-layout/dashboard/account/profile-page'
+		| '/_dashboard-layout/dashboard/account/receiving-payments'
+		| '/_dashboard-layout/dashboard/account/vanity-url'
+		| '/_dashboard-layout/dashboard/account/your-purchases'
+		| '/_dashboard-layout/dashboard/app-settings/app-miscelleneous'
+		| '/_dashboard-layout/dashboard/app-settings/blacklists'
+		| '/_dashboard-layout/dashboard/app-settings/featured-items'
+		| '/_dashboard-layout/dashboard/app-settings/pages'
+		| '/_dashboard-layout/dashboard/app-settings/relays'
+		| '/_dashboard-layout/dashboard/app-settings/routes'
+		| '/_dashboard-layout/dashboard/app-settings/team'
+		| '/_dashboard-layout/dashboard/catalog/auctions'
+		| '/_dashboard-layout/dashboard/catalog/collections'
+		| '/_dashboard-layout/dashboard/catalog/lists'
+		| '/_dashboard-layout/dashboard/catalog/migration-tool'
+		| '/_dashboard-layout/dashboard/catalog/products'
+		| '/_dashboard-layout/dashboard/catalog/shipping-options'
+		| '/_dashboard-layout/dashboard/catalog/storefront'
+		| '/_dashboard-layout/dashboard/home/circular-economy'
+		| '/_dashboard-layout/dashboard/home/messages'
+		| '/_dashboard-layout/dashboard/home/notifications'
+		| '/_dashboard-layout/dashboard/home/sales'
+		| '/_dashboard-layout/dashboard/messages/$pubkey'
+		| '/_dashboard-layout/dashboard/orders/$orderId'
+		| '/_dashboard-layout/dashboard/other/about'
+		| '/_dashboard-layout/dashboard/other/preferences'
+		| '/_dashboard-layout/dashboard/products/$'
+		| '/_dashboard-layout/dashboard/products/bids'
+		| '/_dashboard-layout/dashboard/profile/$profileId'
+		| '/_dashboard-layout/dashboard/sales/$'
+		| '/_dashboard-layout/dashboard/app-settings/pages/$d'
+		| '/_dashboard-layout/dashboard/app-settings/routes/$path'
+		| '/_dashboard-layout/dashboard/app-settings/routes/new'
+		| '/_dashboard-layout/dashboard/catalog/auctions/$auctionId'
+		| '/_dashboard-layout/dashboard/catalog/collections/$collectionId'
+		| '/_dashboard-layout/dashboard/catalog/collections/new'
+		| '/_dashboard-layout/dashboard/catalog/products/$productId'
+		| '/_dashboard-layout/dashboard/catalog/products/new'
+		| '/_dashboard-layout/dashboard/home/messages/$pubkey'
+	fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  VanityNameRoute: typeof VanityNameRoute
-  AdminLayoutRoute: typeof AdminLayoutRouteWithChildren
-  DashboardLayoutRoute: typeof DashboardLayoutRouteWithChildren
-  BidsRoute: typeof BidsRoute
-  CheckoutRoute: typeof CheckoutRoute
-  FaqsRoute: typeof FaqsRoute
-  ListsRoute: typeof ListsRoute
-  MessagesRoute: typeof MessagesRouteWithChildren
-  NotificationsRoute: typeof NotificationsRoute
-  PreferencesRoute: typeof PreferencesRoute
-  PurchasesRoute: typeof PurchasesRoute
-  SetupRoute: typeof SetupRoute
-  WalletRoute: typeof WalletRoute
-  WorkshopRoute: typeof WorkshopRoute
-  AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
-  CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
-  JoinSplatRoute: typeof JoinSplatRoute
-  PostsPostIdRoute: typeof PostsPostIdRoute
-  ProfileProfileIdRoute: typeof ProfileProfileIdRoute
-  SearchProductsRoute: typeof SearchProductsRoute
-  TipSplatRoute: typeof TipSplatRoute
-  AuctionsIndexRoute: typeof AuctionsIndexRoute
-  CommunityIndexRoute: typeof CommunityIndexRoute
-  NostrIndexRoute: typeof NostrIndexRoute
-  PostsIndexRoute: typeof PostsIndexRoute
-  ProductsIndexRoute: typeof ProductsIndexRoute
-  TipIndexRoute: typeof TipIndexRoute
-  ProductsCategorySlugRoute: typeof ProductsCategorySlugRoute
-  ProductsCategoryIndexRoute: typeof ProductsCategoryIndexRoute
+	IndexRoute: typeof IndexRoute
+	VanityNameRoute: typeof VanityNameRoute
+	AdminLayoutRoute: typeof AdminLayoutRouteWithChildren
+	DashboardLayoutRoute: typeof DashboardLayoutRouteWithChildren
+	BidsRoute: typeof BidsRoute
+	CheckoutRoute: typeof CheckoutRoute
+	FaqsRoute: typeof FaqsRoute
+	ListsRoute: typeof ListsRoute
+	MessagesRoute: typeof MessagesRouteWithChildren
+	NotificationsRoute: typeof NotificationsRoute
+	PreferencesRoute: typeof PreferencesRoute
+	PurchasesRoute: typeof PurchasesRoute
+	SetupRoute: typeof SetupRoute
+	WalletRoute: typeof WalletRoute
+	WorkshopRoute: typeof WorkshopRoute
+	AuctionsAuctionIdRoute: typeof AuctionsAuctionIdRoute
+	CollectionCollectionIdRoute: typeof CollectionCollectionIdRoute
+	JoinSplatRoute: typeof JoinSplatRoute
+	PostsPostIdRoute: typeof PostsPostIdRoute
+	ProfileProfileIdRoute: typeof ProfileProfileIdRoute
+	SearchProductsRoute: typeof SearchProductsRoute
+	TipSplatRoute: typeof TipSplatRoute
+	AuctionsIndexRoute: typeof AuctionsIndexRoute
+	CommunityIndexRoute: typeof CommunityIndexRoute
+	NostrIndexRoute: typeof NostrIndexRoute
+	PostsIndexRoute: typeof PostsIndexRoute
+	ProductsIndexRoute: typeof ProductsIndexRoute
+	TipIndexRoute: typeof TipIndexRoute
+	ProductsCategorySlugRoute: typeof ProductsCategorySlugRoute
+	ProductsCategoryIndexRoute: typeof ProductsCategoryIndexRoute
 }
 
 declare module '@tanstack/react-router' {
-  interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$vanityName': {
-      id: '/$vanityName'
-      path: '/$vanityName'
-      fullPath: '/$vanityName'
-      preLoaderRoute: typeof VanityNameRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_admin-layout': {
-      id: '/_admin-layout'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AdminLayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_dashboard-layout': {
-      id: '/_dashboard-layout'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof DashboardLayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/bids': {
-      id: '/bids'
-      path: '/bids'
-      fullPath: '/bids'
-      preLoaderRoute: typeof BidsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/checkout': {
-      id: '/checkout'
-      path: '/checkout'
-      fullPath: '/checkout'
-      preLoaderRoute: typeof CheckoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/faqs': {
-      id: '/faqs'
-      path: '/faqs'
-      fullPath: '/faqs'
-      preLoaderRoute: typeof FaqsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lists': {
-      id: '/lists'
-      path: '/lists'
-      fullPath: '/lists'
-      preLoaderRoute: typeof ListsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/messages': {
-      id: '/messages'
-      path: '/messages'
-      fullPath: '/messages'
-      preLoaderRoute: typeof MessagesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/notifications': {
-      id: '/notifications'
-      path: '/notifications'
-      fullPath: '/notifications'
-      preLoaderRoute: typeof NotificationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/preferences': {
-      id: '/preferences'
-      path: '/preferences'
-      fullPath: '/preferences'
-      preLoaderRoute: typeof PreferencesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/purchases': {
-      id: '/purchases'
-      path: '/purchases'
-      fullPath: '/purchases'
-      preLoaderRoute: typeof PurchasesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof SetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/wallet': {
-      id: '/wallet'
-      path: '/wallet'
-      fullPath: '/wallet'
-      preLoaderRoute: typeof WalletRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/workshop': {
-      id: '/workshop'
-      path: '/workshop'
-      fullPath: '/workshop'
-      preLoaderRoute: typeof WorkshopRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auctions/': {
-      id: '/auctions/'
-      path: '/auctions'
-      fullPath: '/auctions/'
-      preLoaderRoute: typeof AuctionsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auctions/$auctionId': {
-      id: '/auctions/$auctionId'
-      path: '/auctions/$auctionId'
-      fullPath: '/auctions/$auctionId'
-      preLoaderRoute: typeof AuctionsAuctionIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/collection/$collectionId': {
-      id: '/collection/$collectionId'
-      path: '/collection/$collectionId'
-      fullPath: '/collection/$collectionId'
-      preLoaderRoute: typeof CollectionCollectionIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/community/': {
-      id: '/community/'
-      path: '/community'
-      fullPath: '/community/'
-      preLoaderRoute: typeof CommunityIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/join/$': {
-      id: '/join/$'
-      path: '/join/$'
-      fullPath: '/join/$'
-      preLoaderRoute: typeof JoinSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/messages/$pubkey': {
-      id: '/messages/$pubkey'
-      path: '/$pubkey'
-      fullPath: '/messages/$pubkey'
-      preLoaderRoute: typeof MessagesPubkeyRouteImport
-      parentRoute: typeof MessagesRoute
-    }
-    '/nostr/': {
-      id: '/nostr/'
-      path: '/nostr'
-      fullPath: '/nostr/'
-      preLoaderRoute: typeof NostrIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/posts/': {
-      id: '/posts/'
-      path: '/posts'
-      fullPath: '/posts/'
-      preLoaderRoute: typeof PostsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/posts/$postId': {
-      id: '/posts/$postId'
-      path: '/posts/$postId'
-      fullPath: '/posts/$postId'
-      preLoaderRoute: typeof PostsPostIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/products/': {
-      id: '/products/'
-      path: '/products'
-      fullPath: '/products/'
-      preLoaderRoute: typeof ProductsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profile/$profileId': {
-      id: '/profile/$profileId'
-      path: '/profile/$profileId'
-      fullPath: '/profile/$profileId'
-      preLoaderRoute: typeof ProfileProfileIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/search/products': {
-      id: '/search/products'
-      path: '/search/products'
-      fullPath: '/search/products'
-      preLoaderRoute: typeof SearchProductsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tip/': {
-      id: '/tip/'
-      path: '/tip'
-      fullPath: '/tip/'
-      preLoaderRoute: typeof TipIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tip/$': {
-      id: '/tip/$'
-      path: '/tip/$'
-      fullPath: '/tip/$'
-      preLoaderRoute: typeof TipSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_admin-layout/admin/': {
-      id: '/_admin-layout/admin/'
-      path: '/admin'
-      fullPath: '/admin/'
-      preLoaderRoute: typeof AdminLayoutAdminIndexRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/app-miscelleneous': {
-      id: '/_admin-layout/admin/app-miscelleneous'
-      path: '/admin/app-miscelleneous'
-      fullPath: '/admin/app-miscelleneous'
-      preLoaderRoute: typeof AdminLayoutAdminAppMiscelleneousRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/blacklists': {
-      id: '/_admin-layout/admin/blacklists'
-      path: '/admin/blacklists'
-      fullPath: '/admin/blacklists'
-      preLoaderRoute: typeof AdminLayoutAdminBlacklistsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/featured-items': {
-      id: '/_admin-layout/admin/featured-items'
-      path: '/admin/featured-items'
-      fullPath: '/admin/featured-items'
-      preLoaderRoute: typeof AdminLayoutAdminFeaturedItemsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/lists': {
-      id: '/_admin-layout/admin/lists'
-      path: '/admin/lists'
-      fullPath: '/admin/lists'
-      preLoaderRoute: typeof AdminLayoutAdminListsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/pages': {
-      id: '/_admin-layout/admin/pages'
-      path: '/admin/pages'
-      fullPath: '/admin/pages'
-      preLoaderRoute: typeof AdminLayoutAdminPagesRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/plugins': {
-      id: '/_admin-layout/admin/plugins'
-      path: '/admin/plugins'
-      fullPath: '/admin/plugins'
-      preLoaderRoute: typeof AdminLayoutAdminPluginsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/relays': {
-      id: '/_admin-layout/admin/relays'
-      path: '/admin/relays'
-      fullPath: '/admin/relays'
-      preLoaderRoute: typeof AdminLayoutAdminRelaysRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/routes': {
-      id: '/_admin-layout/admin/routes'
-      path: '/admin/routes'
-      fullPath: '/admin/routes'
-      preLoaderRoute: typeof AdminLayoutAdminRoutesRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/security': {
-      id: '/_admin-layout/admin/security'
-      path: '/admin/security'
-      fullPath: '/admin/security'
-      preLoaderRoute: typeof AdminLayoutAdminSecurityRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/team': {
-      id: '/_admin-layout/admin/team'
-      path: '/admin/team'
-      fullPath: '/admin/team'
-      preLoaderRoute: typeof AdminLayoutAdminTeamRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_admin-layout/admin/tip-jar': {
-      id: '/_admin-layout/admin/tip-jar'
-      path: '/admin/tip-jar'
-      fullPath: '/admin/tip-jar'
-      preLoaderRoute: typeof AdminLayoutAdminTipJarRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/': {
-      id: '/_dashboard-layout/dashboard/'
-      path: '/dashboard'
-      fullPath: '/dashboard/'
-      preLoaderRoute: typeof DashboardLayoutDashboardIndexRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/about': {
-      id: '/_dashboard-layout/dashboard/about'
-      path: '/dashboard/about'
-      fullPath: '/dashboard/about'
-      preLoaderRoute: typeof DashboardLayoutDashboardAboutRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/messages': {
-      id: '/_dashboard-layout/dashboard/messages'
-      path: '/dashboard/messages'
-      fullPath: '/dashboard/messages'
-      preLoaderRoute: typeof DashboardLayoutDashboardMessagesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/notifications': {
-      id: '/_dashboard-layout/dashboard/notifications'
-      path: '/dashboard/notifications'
-      fullPath: '/dashboard/notifications'
-      preLoaderRoute: typeof DashboardLayoutDashboardNotificationsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/onboarding': {
-      id: '/_dashboard-layout/dashboard/onboarding'
-      path: '/dashboard/onboarding'
-      fullPath: '/dashboard/onboarding'
-      preLoaderRoute: typeof DashboardLayoutDashboardOnboardingRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/preferences': {
-      id: '/_dashboard-layout/dashboard/preferences'
-      path: '/dashboard/preferences'
-      fullPath: '/dashboard/preferences'
-      preLoaderRoute: typeof DashboardLayoutDashboardPreferencesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/products/$category/': {
-      id: '/products/$category/'
-      path: '/products/$category'
-      fullPath: '/products/$category/'
-      preLoaderRoute: typeof ProductsCategoryIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/products/$category/$slug': {
-      id: '/products/$category/$slug'
-      path: '/products/$category/$slug'
-      fullPath: '/products/$category/$slug'
-      preLoaderRoute: typeof ProductsCategorySlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_admin-layout/admin/pages/$d': {
-      id: '/_admin-layout/admin/pages/$d'
-      path: '/$d'
-      fullPath: '/admin/pages/$d'
-      preLoaderRoute: typeof AdminLayoutAdminPagesDRouteImport
-      parentRoute: typeof AdminLayoutAdminPagesRoute
-    }
-    '/_admin-layout/admin/routes/$path': {
-      id: '/_admin-layout/admin/routes/$path'
-      path: '/$path'
-      fullPath: '/admin/routes/$path'
-      preLoaderRoute: typeof AdminLayoutAdminRoutesPathRouteImport
-      parentRoute: typeof AdminLayoutAdminRoutesRoute
-    }
-    '/_admin-layout/admin/routes/new': {
-      id: '/_admin-layout/admin/routes/new'
-      path: '/new'
-      fullPath: '/admin/routes/new'
-      preLoaderRoute: typeof AdminLayoutAdminRoutesNewRouteImport
-      parentRoute: typeof AdminLayoutAdminRoutesRoute
-    }
-    '/_dashboard-layout/dashboard/account/causes': {
-      id: '/_dashboard-layout/dashboard/account/causes'
-      path: '/dashboard/account/causes'
-      fullPath: '/dashboard/account/causes'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountCausesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/invites': {
-      id: '/_dashboard-layout/dashboard/account/invites'
-      path: '/dashboard/account/invites'
-      fullPath: '/dashboard/account/invites'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountInvitesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/network': {
-      id: '/_dashboard-layout/dashboard/account/network'
-      path: '/dashboard/account/network'
-      fullPath: '/dashboard/account/network'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountNetworkRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/nostr-address': {
-      id: '/_dashboard-layout/dashboard/account/nostr-address'
-      path: '/dashboard/account/nostr-address'
-      fullPath: '/dashboard/account/nostr-address'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountNostrAddressRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/preferences': {
-      id: '/_dashboard-layout/dashboard/account/preferences'
-      path: '/dashboard/account/preferences'
-      fullPath: '/dashboard/account/preferences'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountPreferencesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/profile': {
-      id: '/_dashboard-layout/dashboard/account/profile'
-      path: '/dashboard/account/profile'
-      fullPath: '/dashboard/account/profile'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountProfileRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/profile-page': {
-      id: '/_dashboard-layout/dashboard/account/profile-page'
-      path: '/dashboard/account/profile-page'
-      fullPath: '/dashboard/account/profile-page'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountProfilePageRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/receiving-payments': {
-      id: '/_dashboard-layout/dashboard/account/receiving-payments'
-      path: '/dashboard/account/receiving-payments'
-      fullPath: '/dashboard/account/receiving-payments'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountReceivingPaymentsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/vanity-url': {
-      id: '/_dashboard-layout/dashboard/account/vanity-url'
-      path: '/dashboard/account/vanity-url'
-      fullPath: '/dashboard/account/vanity-url'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountVanityUrlRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/account/your-purchases': {
-      id: '/_dashboard-layout/dashboard/account/your-purchases'
-      path: '/dashboard/account/your-purchases'
-      fullPath: '/dashboard/account/your-purchases'
-      preLoaderRoute: typeof DashboardLayoutDashboardAccountYourPurchasesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/app-miscelleneous': {
-      id: '/_dashboard-layout/dashboard/app-settings/app-miscelleneous'
-      path: '/dashboard/app-settings/app-miscelleneous'
-      fullPath: '/dashboard/app-settings/app-miscelleneous'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/blacklists': {
-      id: '/_dashboard-layout/dashboard/app-settings/blacklists'
-      path: '/dashboard/app-settings/blacklists'
-      fullPath: '/dashboard/app-settings/blacklists'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsBlacklistsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/featured-items': {
-      id: '/_dashboard-layout/dashboard/app-settings/featured-items'
-      path: '/dashboard/app-settings/featured-items'
-      fullPath: '/dashboard/app-settings/featured-items'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/pages': {
-      id: '/_dashboard-layout/dashboard/app-settings/pages'
-      path: '/dashboard/app-settings/pages'
-      fullPath: '/dashboard/app-settings/pages'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsPagesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/relays': {
-      id: '/_dashboard-layout/dashboard/app-settings/relays'
-      path: '/dashboard/app-settings/relays'
-      fullPath: '/dashboard/app-settings/relays'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRelaysRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/routes': {
-      id: '/_dashboard-layout/dashboard/app-settings/routes'
-      path: '/dashboard/app-settings/routes'
-      fullPath: '/dashboard/app-settings/routes'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/team': {
-      id: '/_dashboard-layout/dashboard/app-settings/team'
-      path: '/dashboard/app-settings/team'
-      fullPath: '/dashboard/app-settings/team'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsTeamRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/auctions': {
-      id: '/_dashboard-layout/dashboard/catalog/auctions'
-      path: '/dashboard/catalog/auctions'
-      fullPath: '/dashboard/catalog/auctions'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogAuctionsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/collections': {
-      id: '/_dashboard-layout/dashboard/catalog/collections'
-      path: '/dashboard/catalog/collections'
-      fullPath: '/dashboard/catalog/collections'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogCollectionsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/lists': {
-      id: '/_dashboard-layout/dashboard/catalog/lists'
-      path: '/dashboard/catalog/lists'
-      fullPath: '/dashboard/catalog/lists'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogListsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/migration-tool': {
-      id: '/_dashboard-layout/dashboard/catalog/migration-tool'
-      path: '/dashboard/catalog/migration-tool'
-      fullPath: '/dashboard/catalog/migration-tool'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogMigrationToolRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/products': {
-      id: '/_dashboard-layout/dashboard/catalog/products'
-      path: '/dashboard/catalog/products'
-      fullPath: '/dashboard/catalog/products'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogProductsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/shipping-options': {
-      id: '/_dashboard-layout/dashboard/catalog/shipping-options'
-      path: '/dashboard/catalog/shipping-options'
-      fullPath: '/dashboard/catalog/shipping-options'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogShippingOptionsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/storefront': {
-      id: '/_dashboard-layout/dashboard/catalog/storefront'
-      path: '/dashboard/catalog/storefront'
-      fullPath: '/dashboard/catalog/storefront'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogStorefrontRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/home/circular-economy': {
-      id: '/_dashboard-layout/dashboard/home/circular-economy'
-      path: '/dashboard/home/circular-economy'
-      fullPath: '/dashboard/home/circular-economy'
-      preLoaderRoute: typeof DashboardLayoutDashboardHomeCircularEconomyRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/home/messages': {
-      id: '/_dashboard-layout/dashboard/home/messages'
-      path: '/dashboard/home/messages'
-      fullPath: '/dashboard/home/messages'
-      preLoaderRoute: typeof DashboardLayoutDashboardHomeMessagesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/home/notifications': {
-      id: '/_dashboard-layout/dashboard/home/notifications'
-      path: '/dashboard/home/notifications'
-      fullPath: '/dashboard/home/notifications'
-      preLoaderRoute: typeof DashboardLayoutDashboardHomeNotificationsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/home/sales': {
-      id: '/_dashboard-layout/dashboard/home/sales'
-      path: '/dashboard/home/sales'
-      fullPath: '/dashboard/home/sales'
-      preLoaderRoute: typeof DashboardLayoutDashboardHomeSalesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/messages/$pubkey': {
-      id: '/_dashboard-layout/dashboard/messages/$pubkey'
-      path: '/$pubkey'
-      fullPath: '/dashboard/messages/$pubkey'
-      preLoaderRoute: typeof DashboardLayoutDashboardMessagesPubkeyRouteImport
-      parentRoute: typeof DashboardLayoutDashboardMessagesRoute
-    }
-    '/_dashboard-layout/dashboard/orders/$orderId': {
-      id: '/_dashboard-layout/dashboard/orders/$orderId'
-      path: '/dashboard/orders/$orderId'
-      fullPath: '/dashboard/orders/$orderId'
-      preLoaderRoute: typeof DashboardLayoutDashboardOrdersOrderIdRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/other/about': {
-      id: '/_dashboard-layout/dashboard/other/about'
-      path: '/dashboard/other/about'
-      fullPath: '/dashboard/other/about'
-      preLoaderRoute: typeof DashboardLayoutDashboardOtherAboutRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/other/preferences': {
-      id: '/_dashboard-layout/dashboard/other/preferences'
-      path: '/dashboard/other/preferences'
-      fullPath: '/dashboard/other/preferences'
-      preLoaderRoute: typeof DashboardLayoutDashboardOtherPreferencesRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/products/$': {
-      id: '/_dashboard-layout/dashboard/products/$'
-      path: '/dashboard/products/$'
-      fullPath: '/dashboard/products/$'
-      preLoaderRoute: typeof DashboardLayoutDashboardProductsSplatRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/products/bids': {
-      id: '/_dashboard-layout/dashboard/products/bids'
-      path: '/dashboard/products/bids'
-      fullPath: '/dashboard/products/bids'
-      preLoaderRoute: typeof DashboardLayoutDashboardProductsBidsRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/profile/$profileId': {
-      id: '/_dashboard-layout/dashboard/profile/$profileId'
-      path: '/dashboard/profile/$profileId'
-      fullPath: '/dashboard/profile/$profileId'
-      preLoaderRoute: typeof DashboardLayoutDashboardProfileProfileIdRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/sales/$': {
-      id: '/_dashboard-layout/dashboard/sales/$'
-      path: '/dashboard/sales/$'
-      fullPath: '/dashboard/sales/$'
-      preLoaderRoute: typeof DashboardLayoutDashboardSalesSplatRouteImport
-      parentRoute: typeof DashboardLayoutRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/pages/$d': {
-      id: '/_dashboard-layout/dashboard/app-settings/pages/$d'
-      path: '/$d'
-      fullPath: '/dashboard/app-settings/pages/$d'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsPagesDRouteImport
-      parentRoute: typeof DashboardLayoutDashboardAppSettingsPagesRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/routes/$path': {
-      id: '/_dashboard-layout/dashboard/app-settings/routes/$path'
-      path: '/$path'
-      fullPath: '/dashboard/app-settings/routes/$path'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRoutesPathRouteImport
-      parentRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRoute
-    }
-    '/_dashboard-layout/dashboard/app-settings/routes/new': {
-      id: '/_dashboard-layout/dashboard/app-settings/routes/new'
-      path: '/new'
-      fullPath: '/dashboard/app-settings/routes/new'
-      preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRoutesNewRouteImport
-      parentRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/auctions/$auctionId': {
-      id: '/_dashboard-layout/dashboard/catalog/auctions/$auctionId'
-      path: '/$auctionId'
-      fullPath: '/dashboard/catalog/auctions/$auctionId'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRouteImport
-      parentRoute: typeof DashboardLayoutDashboardCatalogAuctionsRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/collections/$collectionId': {
-      id: '/_dashboard-layout/dashboard/catalog/collections/$collectionId'
-      path: '/$collectionId'
-      fullPath: '/dashboard/catalog/collections/$collectionId'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRouteImport
-      parentRoute: typeof DashboardLayoutDashboardCatalogCollectionsRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/collections/new': {
-      id: '/_dashboard-layout/dashboard/catalog/collections/new'
-      path: '/new'
-      fullPath: '/dashboard/catalog/collections/new'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogCollectionsNewRouteImport
-      parentRoute: typeof DashboardLayoutDashboardCatalogCollectionsRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/products/$productId': {
-      id: '/_dashboard-layout/dashboard/catalog/products/$productId'
-      path: '/$productId'
-      fullPath: '/dashboard/catalog/products/$productId'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogProductsProductIdRouteImport
-      parentRoute: typeof DashboardLayoutDashboardCatalogProductsRoute
-    }
-    '/_dashboard-layout/dashboard/catalog/products/new': {
-      id: '/_dashboard-layout/dashboard/catalog/products/new'
-      path: '/new'
-      fullPath: '/dashboard/catalog/products/new'
-      preLoaderRoute: typeof DashboardLayoutDashboardCatalogProductsNewRouteImport
-      parentRoute: typeof DashboardLayoutDashboardCatalogProductsRoute
-    }
-    '/_dashboard-layout/dashboard/home/messages/$pubkey': {
-      id: '/_dashboard-layout/dashboard/home/messages/$pubkey'
-      path: '/$pubkey'
-      fullPath: '/dashboard/home/messages/$pubkey'
-      preLoaderRoute: typeof DashboardLayoutDashboardHomeMessagesPubkeyRouteImport
-      parentRoute: typeof DashboardLayoutDashboardHomeMessagesRoute
-    }
-  }
+	interface FileRoutesByPath {
+		'/': {
+			id: '/'
+			path: '/'
+			fullPath: '/'
+			preLoaderRoute: typeof IndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/$vanityName': {
+			id: '/$vanityName'
+			path: '/$vanityName'
+			fullPath: '/$vanityName'
+			preLoaderRoute: typeof VanityNameRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/_admin-layout': {
+			id: '/_admin-layout'
+			path: ''
+			fullPath: '/'
+			preLoaderRoute: typeof AdminLayoutRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/_dashboard-layout': {
+			id: '/_dashboard-layout'
+			path: ''
+			fullPath: '/'
+			preLoaderRoute: typeof DashboardLayoutRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/bids': {
+			id: '/bids'
+			path: '/bids'
+			fullPath: '/bids'
+			preLoaderRoute: typeof BidsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/checkout': {
+			id: '/checkout'
+			path: '/checkout'
+			fullPath: '/checkout'
+			preLoaderRoute: typeof CheckoutRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/faqs': {
+			id: '/faqs'
+			path: '/faqs'
+			fullPath: '/faqs'
+			preLoaderRoute: typeof FaqsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/lists': {
+			id: '/lists'
+			path: '/lists'
+			fullPath: '/lists'
+			preLoaderRoute: typeof ListsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/messages': {
+			id: '/messages'
+			path: '/messages'
+			fullPath: '/messages'
+			preLoaderRoute: typeof MessagesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/notifications': {
+			id: '/notifications'
+			path: '/notifications'
+			fullPath: '/notifications'
+			preLoaderRoute: typeof NotificationsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/preferences': {
+			id: '/preferences'
+			path: '/preferences'
+			fullPath: '/preferences'
+			preLoaderRoute: typeof PreferencesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/purchases': {
+			id: '/purchases'
+			path: '/purchases'
+			fullPath: '/purchases'
+			preLoaderRoute: typeof PurchasesRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/setup': {
+			id: '/setup'
+			path: '/setup'
+			fullPath: '/setup'
+			preLoaderRoute: typeof SetupRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/wallet': {
+			id: '/wallet'
+			path: '/wallet'
+			fullPath: '/wallet'
+			preLoaderRoute: typeof WalletRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/workshop': {
+			id: '/workshop'
+			path: '/workshop'
+			fullPath: '/workshop'
+			preLoaderRoute: typeof WorkshopRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/auctions/': {
+			id: '/auctions/'
+			path: '/auctions'
+			fullPath: '/auctions/'
+			preLoaderRoute: typeof AuctionsIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/auctions/$auctionId': {
+			id: '/auctions/$auctionId'
+			path: '/auctions/$auctionId'
+			fullPath: '/auctions/$auctionId'
+			preLoaderRoute: typeof AuctionsAuctionIdRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/collection/$collectionId': {
+			id: '/collection/$collectionId'
+			path: '/collection/$collectionId'
+			fullPath: '/collection/$collectionId'
+			preLoaderRoute: typeof CollectionCollectionIdRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/community/': {
+			id: '/community/'
+			path: '/community'
+			fullPath: '/community/'
+			preLoaderRoute: typeof CommunityIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/join/$': {
+			id: '/join/$'
+			path: '/join/$'
+			fullPath: '/join/$'
+			preLoaderRoute: typeof JoinSplatRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/messages/$pubkey': {
+			id: '/messages/$pubkey'
+			path: '/$pubkey'
+			fullPath: '/messages/$pubkey'
+			preLoaderRoute: typeof MessagesPubkeyRouteImport
+			parentRoute: typeof MessagesRoute
+		}
+		'/nostr/': {
+			id: '/nostr/'
+			path: '/nostr'
+			fullPath: '/nostr/'
+			preLoaderRoute: typeof NostrIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/posts/': {
+			id: '/posts/'
+			path: '/posts'
+			fullPath: '/posts/'
+			preLoaderRoute: typeof PostsIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/posts/$postId': {
+			id: '/posts/$postId'
+			path: '/posts/$postId'
+			fullPath: '/posts/$postId'
+			preLoaderRoute: typeof PostsPostIdRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/products/': {
+			id: '/products/'
+			path: '/products'
+			fullPath: '/products/'
+			preLoaderRoute: typeof ProductsIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/profile/$profileId': {
+			id: '/profile/$profileId'
+			path: '/profile/$profileId'
+			fullPath: '/profile/$profileId'
+			preLoaderRoute: typeof ProfileProfileIdRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/search/products': {
+			id: '/search/products'
+			path: '/search/products'
+			fullPath: '/search/products'
+			preLoaderRoute: typeof SearchProductsRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/tip/': {
+			id: '/tip/'
+			path: '/tip'
+			fullPath: '/tip/'
+			preLoaderRoute: typeof TipIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/tip/$': {
+			id: '/tip/$'
+			path: '/tip/$'
+			fullPath: '/tip/$'
+			preLoaderRoute: typeof TipSplatRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/_admin-layout/admin/': {
+			id: '/_admin-layout/admin/'
+			path: '/admin'
+			fullPath: '/admin/'
+			preLoaderRoute: typeof AdminLayoutAdminIndexRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/app-miscelleneous': {
+			id: '/_admin-layout/admin/app-miscelleneous'
+			path: '/admin/app-miscelleneous'
+			fullPath: '/admin/app-miscelleneous'
+			preLoaderRoute: typeof AdminLayoutAdminAppMiscelleneousRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/blacklists': {
+			id: '/_admin-layout/admin/blacklists'
+			path: '/admin/blacklists'
+			fullPath: '/admin/blacklists'
+			preLoaderRoute: typeof AdminLayoutAdminBlacklistsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/fake-auctions': {
+			id: '/_admin-layout/admin/fake-auctions'
+			path: '/admin/fake-auctions'
+			fullPath: '/admin/fake-auctions'
+			preLoaderRoute: typeof AdminLayoutAdminFakeAuctionsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/featured-items': {
+			id: '/_admin-layout/admin/featured-items'
+			path: '/admin/featured-items'
+			fullPath: '/admin/featured-items'
+			preLoaderRoute: typeof AdminLayoutAdminFeaturedItemsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/lists': {
+			id: '/_admin-layout/admin/lists'
+			path: '/admin/lists'
+			fullPath: '/admin/lists'
+			preLoaderRoute: typeof AdminLayoutAdminListsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/pages': {
+			id: '/_admin-layout/admin/pages'
+			path: '/admin/pages'
+			fullPath: '/admin/pages'
+			preLoaderRoute: typeof AdminLayoutAdminPagesRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/plugins': {
+			id: '/_admin-layout/admin/plugins'
+			path: '/admin/plugins'
+			fullPath: '/admin/plugins'
+			preLoaderRoute: typeof AdminLayoutAdminPluginsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/relays': {
+			id: '/_admin-layout/admin/relays'
+			path: '/admin/relays'
+			fullPath: '/admin/relays'
+			preLoaderRoute: typeof AdminLayoutAdminRelaysRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/routes': {
+			id: '/_admin-layout/admin/routes'
+			path: '/admin/routes'
+			fullPath: '/admin/routes'
+			preLoaderRoute: typeof AdminLayoutAdminRoutesRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/security': {
+			id: '/_admin-layout/admin/security'
+			path: '/admin/security'
+			fullPath: '/admin/security'
+			preLoaderRoute: typeof AdminLayoutAdminSecurityRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/team': {
+			id: '/_admin-layout/admin/team'
+			path: '/admin/team'
+			fullPath: '/admin/team'
+			preLoaderRoute: typeof AdminLayoutAdminTeamRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/tip-jar': {
+			id: '/_admin-layout/admin/tip-jar'
+			path: '/admin/tip-jar'
+			fullPath: '/admin/tip-jar'
+			preLoaderRoute: typeof AdminLayoutAdminTipJarRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/': {
+			id: '/_dashboard-layout/dashboard/'
+			path: '/dashboard'
+			fullPath: '/dashboard/'
+			preLoaderRoute: typeof DashboardLayoutDashboardIndexRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/about': {
+			id: '/_dashboard-layout/dashboard/about'
+			path: '/dashboard/about'
+			fullPath: '/dashboard/about'
+			preLoaderRoute: typeof DashboardLayoutDashboardAboutRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/messages': {
+			id: '/_dashboard-layout/dashboard/messages'
+			path: '/dashboard/messages'
+			fullPath: '/dashboard/messages'
+			preLoaderRoute: typeof DashboardLayoutDashboardMessagesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/notifications': {
+			id: '/_dashboard-layout/dashboard/notifications'
+			path: '/dashboard/notifications'
+			fullPath: '/dashboard/notifications'
+			preLoaderRoute: typeof DashboardLayoutDashboardNotificationsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/onboarding': {
+			id: '/_dashboard-layout/dashboard/onboarding'
+			path: '/dashboard/onboarding'
+			fullPath: '/dashboard/onboarding'
+			preLoaderRoute: typeof DashboardLayoutDashboardOnboardingRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/preferences': {
+			id: '/_dashboard-layout/dashboard/preferences'
+			path: '/dashboard/preferences'
+			fullPath: '/dashboard/preferences'
+			preLoaderRoute: typeof DashboardLayoutDashboardPreferencesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/products/$category/': {
+			id: '/products/$category/'
+			path: '/products/$category'
+			fullPath: '/products/$category/'
+			preLoaderRoute: typeof ProductsCategoryIndexRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/products/$category/$slug': {
+			id: '/products/$category/$slug'
+			path: '/products/$category/$slug'
+			fullPath: '/products/$category/$slug'
+			preLoaderRoute: typeof ProductsCategorySlugRouteImport
+			parentRoute: typeof rootRouteImport
+		}
+		'/_admin-layout/admin/pages/$d': {
+			id: '/_admin-layout/admin/pages/$d'
+			path: '/$d'
+			fullPath: '/admin/pages/$d'
+			preLoaderRoute: typeof AdminLayoutAdminPagesDRouteImport
+			parentRoute: typeof AdminLayoutAdminPagesRoute
+		}
+		'/_admin-layout/admin/routes/$path': {
+			id: '/_admin-layout/admin/routes/$path'
+			path: '/$path'
+			fullPath: '/admin/routes/$path'
+			preLoaderRoute: typeof AdminLayoutAdminRoutesPathRouteImport
+			parentRoute: typeof AdminLayoutAdminRoutesRoute
+		}
+		'/_admin-layout/admin/routes/new': {
+			id: '/_admin-layout/admin/routes/new'
+			path: '/new'
+			fullPath: '/admin/routes/new'
+			preLoaderRoute: typeof AdminLayoutAdminRoutesNewRouteImport
+			parentRoute: typeof AdminLayoutAdminRoutesRoute
+		}
+		'/_dashboard-layout/dashboard/account/causes': {
+			id: '/_dashboard-layout/dashboard/account/causes'
+			path: '/dashboard/account/causes'
+			fullPath: '/dashboard/account/causes'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountCausesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/invites': {
+			id: '/_dashboard-layout/dashboard/account/invites'
+			path: '/dashboard/account/invites'
+			fullPath: '/dashboard/account/invites'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountInvitesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/network': {
+			id: '/_dashboard-layout/dashboard/account/network'
+			path: '/dashboard/account/network'
+			fullPath: '/dashboard/account/network'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountNetworkRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/nostr-address': {
+			id: '/_dashboard-layout/dashboard/account/nostr-address'
+			path: '/dashboard/account/nostr-address'
+			fullPath: '/dashboard/account/nostr-address'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountNostrAddressRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/preferences': {
+			id: '/_dashboard-layout/dashboard/account/preferences'
+			path: '/dashboard/account/preferences'
+			fullPath: '/dashboard/account/preferences'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountPreferencesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/profile': {
+			id: '/_dashboard-layout/dashboard/account/profile'
+			path: '/dashboard/account/profile'
+			fullPath: '/dashboard/account/profile'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountProfileRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/profile-page': {
+			id: '/_dashboard-layout/dashboard/account/profile-page'
+			path: '/dashboard/account/profile-page'
+			fullPath: '/dashboard/account/profile-page'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountProfilePageRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/receiving-payments': {
+			id: '/_dashboard-layout/dashboard/account/receiving-payments'
+			path: '/dashboard/account/receiving-payments'
+			fullPath: '/dashboard/account/receiving-payments'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountReceivingPaymentsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/vanity-url': {
+			id: '/_dashboard-layout/dashboard/account/vanity-url'
+			path: '/dashboard/account/vanity-url'
+			fullPath: '/dashboard/account/vanity-url'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountVanityUrlRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/account/your-purchases': {
+			id: '/_dashboard-layout/dashboard/account/your-purchases'
+			path: '/dashboard/account/your-purchases'
+			fullPath: '/dashboard/account/your-purchases'
+			preLoaderRoute: typeof DashboardLayoutDashboardAccountYourPurchasesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/app-miscelleneous': {
+			id: '/_dashboard-layout/dashboard/app-settings/app-miscelleneous'
+			path: '/dashboard/app-settings/app-miscelleneous'
+			fullPath: '/dashboard/app-settings/app-miscelleneous'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/blacklists': {
+			id: '/_dashboard-layout/dashboard/app-settings/blacklists'
+			path: '/dashboard/app-settings/blacklists'
+			fullPath: '/dashboard/app-settings/blacklists'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsBlacklistsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/featured-items': {
+			id: '/_dashboard-layout/dashboard/app-settings/featured-items'
+			path: '/dashboard/app-settings/featured-items'
+			fullPath: '/dashboard/app-settings/featured-items'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/pages': {
+			id: '/_dashboard-layout/dashboard/app-settings/pages'
+			path: '/dashboard/app-settings/pages'
+			fullPath: '/dashboard/app-settings/pages'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsPagesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/relays': {
+			id: '/_dashboard-layout/dashboard/app-settings/relays'
+			path: '/dashboard/app-settings/relays'
+			fullPath: '/dashboard/app-settings/relays'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRelaysRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/routes': {
+			id: '/_dashboard-layout/dashboard/app-settings/routes'
+			path: '/dashboard/app-settings/routes'
+			fullPath: '/dashboard/app-settings/routes'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/team': {
+			id: '/_dashboard-layout/dashboard/app-settings/team'
+			path: '/dashboard/app-settings/team'
+			fullPath: '/dashboard/app-settings/team'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsTeamRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/auctions': {
+			id: '/_dashboard-layout/dashboard/catalog/auctions'
+			path: '/dashboard/catalog/auctions'
+			fullPath: '/dashboard/catalog/auctions'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogAuctionsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/collections': {
+			id: '/_dashboard-layout/dashboard/catalog/collections'
+			path: '/dashboard/catalog/collections'
+			fullPath: '/dashboard/catalog/collections'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogCollectionsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/lists': {
+			id: '/_dashboard-layout/dashboard/catalog/lists'
+			path: '/dashboard/catalog/lists'
+			fullPath: '/dashboard/catalog/lists'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogListsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/migration-tool': {
+			id: '/_dashboard-layout/dashboard/catalog/migration-tool'
+			path: '/dashboard/catalog/migration-tool'
+			fullPath: '/dashboard/catalog/migration-tool'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogMigrationToolRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/products': {
+			id: '/_dashboard-layout/dashboard/catalog/products'
+			path: '/dashboard/catalog/products'
+			fullPath: '/dashboard/catalog/products'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogProductsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/shipping-options': {
+			id: '/_dashboard-layout/dashboard/catalog/shipping-options'
+			path: '/dashboard/catalog/shipping-options'
+			fullPath: '/dashboard/catalog/shipping-options'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogShippingOptionsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/storefront': {
+			id: '/_dashboard-layout/dashboard/catalog/storefront'
+			path: '/dashboard/catalog/storefront'
+			fullPath: '/dashboard/catalog/storefront'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogStorefrontRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/home/circular-economy': {
+			id: '/_dashboard-layout/dashboard/home/circular-economy'
+			path: '/dashboard/home/circular-economy'
+			fullPath: '/dashboard/home/circular-economy'
+			preLoaderRoute: typeof DashboardLayoutDashboardHomeCircularEconomyRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/home/messages': {
+			id: '/_dashboard-layout/dashboard/home/messages'
+			path: '/dashboard/home/messages'
+			fullPath: '/dashboard/home/messages'
+			preLoaderRoute: typeof DashboardLayoutDashboardHomeMessagesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/home/notifications': {
+			id: '/_dashboard-layout/dashboard/home/notifications'
+			path: '/dashboard/home/notifications'
+			fullPath: '/dashboard/home/notifications'
+			preLoaderRoute: typeof DashboardLayoutDashboardHomeNotificationsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/home/sales': {
+			id: '/_dashboard-layout/dashboard/home/sales'
+			path: '/dashboard/home/sales'
+			fullPath: '/dashboard/home/sales'
+			preLoaderRoute: typeof DashboardLayoutDashboardHomeSalesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/messages/$pubkey': {
+			id: '/_dashboard-layout/dashboard/messages/$pubkey'
+			path: '/$pubkey'
+			fullPath: '/dashboard/messages/$pubkey'
+			preLoaderRoute: typeof DashboardLayoutDashboardMessagesPubkeyRouteImport
+			parentRoute: typeof DashboardLayoutDashboardMessagesRoute
+		}
+		'/_dashboard-layout/dashboard/orders/$orderId': {
+			id: '/_dashboard-layout/dashboard/orders/$orderId'
+			path: '/dashboard/orders/$orderId'
+			fullPath: '/dashboard/orders/$orderId'
+			preLoaderRoute: typeof DashboardLayoutDashboardOrdersOrderIdRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/other/about': {
+			id: '/_dashboard-layout/dashboard/other/about'
+			path: '/dashboard/other/about'
+			fullPath: '/dashboard/other/about'
+			preLoaderRoute: typeof DashboardLayoutDashboardOtherAboutRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/other/preferences': {
+			id: '/_dashboard-layout/dashboard/other/preferences'
+			path: '/dashboard/other/preferences'
+			fullPath: '/dashboard/other/preferences'
+			preLoaderRoute: typeof DashboardLayoutDashboardOtherPreferencesRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/products/$': {
+			id: '/_dashboard-layout/dashboard/products/$'
+			path: '/dashboard/products/$'
+			fullPath: '/dashboard/products/$'
+			preLoaderRoute: typeof DashboardLayoutDashboardProductsSplatRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/products/bids': {
+			id: '/_dashboard-layout/dashboard/products/bids'
+			path: '/dashboard/products/bids'
+			fullPath: '/dashboard/products/bids'
+			preLoaderRoute: typeof DashboardLayoutDashboardProductsBidsRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/profile/$profileId': {
+			id: '/_dashboard-layout/dashboard/profile/$profileId'
+			path: '/dashboard/profile/$profileId'
+			fullPath: '/dashboard/profile/$profileId'
+			preLoaderRoute: typeof DashboardLayoutDashboardProfileProfileIdRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/sales/$': {
+			id: '/_dashboard-layout/dashboard/sales/$'
+			path: '/dashboard/sales/$'
+			fullPath: '/dashboard/sales/$'
+			preLoaderRoute: typeof DashboardLayoutDashboardSalesSplatRouteImport
+			parentRoute: typeof DashboardLayoutRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/pages/$d': {
+			id: '/_dashboard-layout/dashboard/app-settings/pages/$d'
+			path: '/$d'
+			fullPath: '/dashboard/app-settings/pages/$d'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsPagesDRouteImport
+			parentRoute: typeof DashboardLayoutDashboardAppSettingsPagesRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/routes/$path': {
+			id: '/_dashboard-layout/dashboard/app-settings/routes/$path'
+			path: '/$path'
+			fullPath: '/dashboard/app-settings/routes/$path'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRoutesPathRouteImport
+			parentRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRoute
+		}
+		'/_dashboard-layout/dashboard/app-settings/routes/new': {
+			id: '/_dashboard-layout/dashboard/app-settings/routes/new'
+			path: '/new'
+			fullPath: '/dashboard/app-settings/routes/new'
+			preLoaderRoute: typeof DashboardLayoutDashboardAppSettingsRoutesNewRouteImport
+			parentRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/auctions/$auctionId': {
+			id: '/_dashboard-layout/dashboard/catalog/auctions/$auctionId'
+			path: '/$auctionId'
+			fullPath: '/dashboard/catalog/auctions/$auctionId'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRouteImport
+			parentRoute: typeof DashboardLayoutDashboardCatalogAuctionsRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/collections/$collectionId': {
+			id: '/_dashboard-layout/dashboard/catalog/collections/$collectionId'
+			path: '/$collectionId'
+			fullPath: '/dashboard/catalog/collections/$collectionId'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRouteImport
+			parentRoute: typeof DashboardLayoutDashboardCatalogCollectionsRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/collections/new': {
+			id: '/_dashboard-layout/dashboard/catalog/collections/new'
+			path: '/new'
+			fullPath: '/dashboard/catalog/collections/new'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogCollectionsNewRouteImport
+			parentRoute: typeof DashboardLayoutDashboardCatalogCollectionsRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/products/$productId': {
+			id: '/_dashboard-layout/dashboard/catalog/products/$productId'
+			path: '/$productId'
+			fullPath: '/dashboard/catalog/products/$productId'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogProductsProductIdRouteImport
+			parentRoute: typeof DashboardLayoutDashboardCatalogProductsRoute
+		}
+		'/_dashboard-layout/dashboard/catalog/products/new': {
+			id: '/_dashboard-layout/dashboard/catalog/products/new'
+			path: '/new'
+			fullPath: '/dashboard/catalog/products/new'
+			preLoaderRoute: typeof DashboardLayoutDashboardCatalogProductsNewRouteImport
+			parentRoute: typeof DashboardLayoutDashboardCatalogProductsRoute
+		}
+		'/_dashboard-layout/dashboard/home/messages/$pubkey': {
+			id: '/_dashboard-layout/dashboard/home/messages/$pubkey'
+			path: '/$pubkey'
+			fullPath: '/dashboard/home/messages/$pubkey'
+			preLoaderRoute: typeof DashboardLayoutDashboardHomeMessagesPubkeyRouteImport
+			parentRoute: typeof DashboardLayoutDashboardHomeMessagesRoute
+		}
+	}
 }
 
 interface AdminLayoutAdminPagesRouteChildren {
-  AdminLayoutAdminPagesDRoute: typeof AdminLayoutAdminPagesDRoute
+	AdminLayoutAdminPagesDRoute: typeof AdminLayoutAdminPagesDRoute
 }
 
 const AdminLayoutAdminPagesRouteChildren: AdminLayoutAdminPagesRouteChildren = {
-  AdminLayoutAdminPagesDRoute: AdminLayoutAdminPagesDRoute,
+	AdminLayoutAdminPagesDRoute: AdminLayoutAdminPagesDRoute,
 }
 
-const AdminLayoutAdminPagesRouteWithChildren =
-  AdminLayoutAdminPagesRoute._addFileChildren(
-    AdminLayoutAdminPagesRouteChildren,
-  )
+const AdminLayoutAdminPagesRouteWithChildren = AdminLayoutAdminPagesRoute._addFileChildren(AdminLayoutAdminPagesRouteChildren)
 
 interface AdminLayoutAdminRoutesRouteChildren {
-  AdminLayoutAdminRoutesPathRoute: typeof AdminLayoutAdminRoutesPathRoute
-  AdminLayoutAdminRoutesNewRoute: typeof AdminLayoutAdminRoutesNewRoute
+	AdminLayoutAdminRoutesPathRoute: typeof AdminLayoutAdminRoutesPathRoute
+	AdminLayoutAdminRoutesNewRoute: typeof AdminLayoutAdminRoutesNewRoute
 }
 
-const AdminLayoutAdminRoutesRouteChildren: AdminLayoutAdminRoutesRouteChildren =
-  {
-    AdminLayoutAdminRoutesPathRoute: AdminLayoutAdminRoutesPathRoute,
-    AdminLayoutAdminRoutesNewRoute: AdminLayoutAdminRoutesNewRoute,
-  }
+const AdminLayoutAdminRoutesRouteChildren: AdminLayoutAdminRoutesRouteChildren = {
+	AdminLayoutAdminRoutesPathRoute: AdminLayoutAdminRoutesPathRoute,
+	AdminLayoutAdminRoutesNewRoute: AdminLayoutAdminRoutesNewRoute,
+}
 
-const AdminLayoutAdminRoutesRouteWithChildren =
-  AdminLayoutAdminRoutesRoute._addFileChildren(
-    AdminLayoutAdminRoutesRouteChildren,
-  )
+const AdminLayoutAdminRoutesRouteWithChildren = AdminLayoutAdminRoutesRoute._addFileChildren(AdminLayoutAdminRoutesRouteChildren)
 
 interface AdminLayoutRouteChildren {
-  AdminLayoutAdminAppMiscelleneousRoute: typeof AdminLayoutAdminAppMiscelleneousRoute
-  AdminLayoutAdminBlacklistsRoute: typeof AdminLayoutAdminBlacklistsRoute
-  AdminLayoutAdminFeaturedItemsRoute: typeof AdminLayoutAdminFeaturedItemsRoute
-  AdminLayoutAdminListsRoute: typeof AdminLayoutAdminListsRoute
-  AdminLayoutAdminPagesRoute: typeof AdminLayoutAdminPagesRouteWithChildren
-  AdminLayoutAdminPluginsRoute: typeof AdminLayoutAdminPluginsRoute
-  AdminLayoutAdminRelaysRoute: typeof AdminLayoutAdminRelaysRoute
-  AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
-  AdminLayoutAdminSecurityRoute: typeof AdminLayoutAdminSecurityRoute
-  AdminLayoutAdminTeamRoute: typeof AdminLayoutAdminTeamRoute
-  AdminLayoutAdminTipJarRoute: typeof AdminLayoutAdminTipJarRoute
-  AdminLayoutAdminIndexRoute: typeof AdminLayoutAdminIndexRoute
+	AdminLayoutAdminAppMiscelleneousRoute: typeof AdminLayoutAdminAppMiscelleneousRoute
+	AdminLayoutAdminBlacklistsRoute: typeof AdminLayoutAdminBlacklistsRoute
+	AdminLayoutAdminFakeAuctionsRoute: typeof AdminLayoutAdminFakeAuctionsRoute
+	AdminLayoutAdminFeaturedItemsRoute: typeof AdminLayoutAdminFeaturedItemsRoute
+	AdminLayoutAdminListsRoute: typeof AdminLayoutAdminListsRoute
+	AdminLayoutAdminPagesRoute: typeof AdminLayoutAdminPagesRouteWithChildren
+	AdminLayoutAdminPluginsRoute: typeof AdminLayoutAdminPluginsRoute
+	AdminLayoutAdminRelaysRoute: typeof AdminLayoutAdminRelaysRoute
+	AdminLayoutAdminRoutesRoute: typeof AdminLayoutAdminRoutesRouteWithChildren
+	AdminLayoutAdminSecurityRoute: typeof AdminLayoutAdminSecurityRoute
+	AdminLayoutAdminTeamRoute: typeof AdminLayoutAdminTeamRoute
+	AdminLayoutAdminTipJarRoute: typeof AdminLayoutAdminTipJarRoute
+	AdminLayoutAdminIndexRoute: typeof AdminLayoutAdminIndexRoute
 }
 
 const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
-  AdminLayoutAdminAppMiscelleneousRoute: AdminLayoutAdminAppMiscelleneousRoute,
-  AdminLayoutAdminBlacklistsRoute: AdminLayoutAdminBlacklistsRoute,
-  AdminLayoutAdminFeaturedItemsRoute: AdminLayoutAdminFeaturedItemsRoute,
-  AdminLayoutAdminListsRoute: AdminLayoutAdminListsRoute,
-  AdminLayoutAdminPagesRoute: AdminLayoutAdminPagesRouteWithChildren,
-  AdminLayoutAdminPluginsRoute: AdminLayoutAdminPluginsRoute,
-  AdminLayoutAdminRelaysRoute: AdminLayoutAdminRelaysRoute,
-  AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
-  AdminLayoutAdminSecurityRoute: AdminLayoutAdminSecurityRoute,
-  AdminLayoutAdminTeamRoute: AdminLayoutAdminTeamRoute,
-  AdminLayoutAdminTipJarRoute: AdminLayoutAdminTipJarRoute,
-  AdminLayoutAdminIndexRoute: AdminLayoutAdminIndexRoute,
+	AdminLayoutAdminAppMiscelleneousRoute: AdminLayoutAdminAppMiscelleneousRoute,
+	AdminLayoutAdminBlacklistsRoute: AdminLayoutAdminBlacklistsRoute,
+	AdminLayoutAdminFakeAuctionsRoute: AdminLayoutAdminFakeAuctionsRoute,
+	AdminLayoutAdminFeaturedItemsRoute: AdminLayoutAdminFeaturedItemsRoute,
+	AdminLayoutAdminListsRoute: AdminLayoutAdminListsRoute,
+	AdminLayoutAdminPagesRoute: AdminLayoutAdminPagesRouteWithChildren,
+	AdminLayoutAdminPluginsRoute: AdminLayoutAdminPluginsRoute,
+	AdminLayoutAdminRelaysRoute: AdminLayoutAdminRelaysRoute,
+	AdminLayoutAdminRoutesRoute: AdminLayoutAdminRoutesRouteWithChildren,
+	AdminLayoutAdminSecurityRoute: AdminLayoutAdminSecurityRoute,
+	AdminLayoutAdminTeamRoute: AdminLayoutAdminTeamRoute,
+	AdminLayoutAdminTipJarRoute: AdminLayoutAdminTipJarRoute,
+	AdminLayoutAdminIndexRoute: AdminLayoutAdminIndexRoute,
 }
 
-const AdminLayoutRouteWithChildren = AdminLayoutRoute._addFileChildren(
-  AdminLayoutRouteChildren,
-)
+const AdminLayoutRouteWithChildren = AdminLayoutRoute._addFileChildren(AdminLayoutRouteChildren)
 
 interface DashboardLayoutDashboardMessagesRouteChildren {
-  DashboardLayoutDashboardMessagesPubkeyRoute: typeof DashboardLayoutDashboardMessagesPubkeyRoute
+	DashboardLayoutDashboardMessagesPubkeyRoute: typeof DashboardLayoutDashboardMessagesPubkeyRoute
 }
 
-const DashboardLayoutDashboardMessagesRouteChildren: DashboardLayoutDashboardMessagesRouteChildren =
-  {
-    DashboardLayoutDashboardMessagesPubkeyRoute:
-      DashboardLayoutDashboardMessagesPubkeyRoute,
-  }
+const DashboardLayoutDashboardMessagesRouteChildren: DashboardLayoutDashboardMessagesRouteChildren = {
+	DashboardLayoutDashboardMessagesPubkeyRoute: DashboardLayoutDashboardMessagesPubkeyRoute,
+}
 
-const DashboardLayoutDashboardMessagesRouteWithChildren =
-  DashboardLayoutDashboardMessagesRoute._addFileChildren(
-    DashboardLayoutDashboardMessagesRouteChildren,
-  )
+const DashboardLayoutDashboardMessagesRouteWithChildren = DashboardLayoutDashboardMessagesRoute._addFileChildren(
+	DashboardLayoutDashboardMessagesRouteChildren,
+)
 
 interface DashboardLayoutDashboardAppSettingsPagesRouteChildren {
-  DashboardLayoutDashboardAppSettingsPagesDRoute: typeof DashboardLayoutDashboardAppSettingsPagesDRoute
+	DashboardLayoutDashboardAppSettingsPagesDRoute: typeof DashboardLayoutDashboardAppSettingsPagesDRoute
 }
 
-const DashboardLayoutDashboardAppSettingsPagesRouteChildren: DashboardLayoutDashboardAppSettingsPagesRouteChildren =
-  {
-    DashboardLayoutDashboardAppSettingsPagesDRoute:
-      DashboardLayoutDashboardAppSettingsPagesDRoute,
-  }
+const DashboardLayoutDashboardAppSettingsPagesRouteChildren: DashboardLayoutDashboardAppSettingsPagesRouteChildren = {
+	DashboardLayoutDashboardAppSettingsPagesDRoute: DashboardLayoutDashboardAppSettingsPagesDRoute,
+}
 
-const DashboardLayoutDashboardAppSettingsPagesRouteWithChildren =
-  DashboardLayoutDashboardAppSettingsPagesRoute._addFileChildren(
-    DashboardLayoutDashboardAppSettingsPagesRouteChildren,
-  )
+const DashboardLayoutDashboardAppSettingsPagesRouteWithChildren = DashboardLayoutDashboardAppSettingsPagesRoute._addFileChildren(
+	DashboardLayoutDashboardAppSettingsPagesRouteChildren,
+)
 
 interface DashboardLayoutDashboardAppSettingsRoutesRouteChildren {
-  DashboardLayoutDashboardAppSettingsRoutesPathRoute: typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
-  DashboardLayoutDashboardAppSettingsRoutesNewRoute: typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
+	DashboardLayoutDashboardAppSettingsRoutesPathRoute: typeof DashboardLayoutDashboardAppSettingsRoutesPathRoute
+	DashboardLayoutDashboardAppSettingsRoutesNewRoute: typeof DashboardLayoutDashboardAppSettingsRoutesNewRoute
 }
 
-const DashboardLayoutDashboardAppSettingsRoutesRouteChildren: DashboardLayoutDashboardAppSettingsRoutesRouteChildren =
-  {
-    DashboardLayoutDashboardAppSettingsRoutesPathRoute:
-      DashboardLayoutDashboardAppSettingsRoutesPathRoute,
-    DashboardLayoutDashboardAppSettingsRoutesNewRoute:
-      DashboardLayoutDashboardAppSettingsRoutesNewRoute,
-  }
+const DashboardLayoutDashboardAppSettingsRoutesRouteChildren: DashboardLayoutDashboardAppSettingsRoutesRouteChildren = {
+	DashboardLayoutDashboardAppSettingsRoutesPathRoute: DashboardLayoutDashboardAppSettingsRoutesPathRoute,
+	DashboardLayoutDashboardAppSettingsRoutesNewRoute: DashboardLayoutDashboardAppSettingsRoutesNewRoute,
+}
 
-const DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren =
-  DashboardLayoutDashboardAppSettingsRoutesRoute._addFileChildren(
-    DashboardLayoutDashboardAppSettingsRoutesRouteChildren,
-  )
+const DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren = DashboardLayoutDashboardAppSettingsRoutesRoute._addFileChildren(
+	DashboardLayoutDashboardAppSettingsRoutesRouteChildren,
+)
 
 interface DashboardLayoutDashboardCatalogAuctionsRouteChildren {
-  DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute: typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
+	DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute: typeof DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute
 }
 
-const DashboardLayoutDashboardCatalogAuctionsRouteChildren: DashboardLayoutDashboardCatalogAuctionsRouteChildren =
-  {
-    DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute:
-      DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute,
-  }
+const DashboardLayoutDashboardCatalogAuctionsRouteChildren: DashboardLayoutDashboardCatalogAuctionsRouteChildren = {
+	DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute: DashboardLayoutDashboardCatalogAuctionsAuctionIdRoute,
+}
 
-const DashboardLayoutDashboardCatalogAuctionsRouteWithChildren =
-  DashboardLayoutDashboardCatalogAuctionsRoute._addFileChildren(
-    DashboardLayoutDashboardCatalogAuctionsRouteChildren,
-  )
+const DashboardLayoutDashboardCatalogAuctionsRouteWithChildren = DashboardLayoutDashboardCatalogAuctionsRoute._addFileChildren(
+	DashboardLayoutDashboardCatalogAuctionsRouteChildren,
+)
 
 interface DashboardLayoutDashboardCatalogCollectionsRouteChildren {
-  DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute: typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
-  DashboardLayoutDashboardCatalogCollectionsNewRoute: typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
+	DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute: typeof DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute
+	DashboardLayoutDashboardCatalogCollectionsNewRoute: typeof DashboardLayoutDashboardCatalogCollectionsNewRoute
 }
 
-const DashboardLayoutDashboardCatalogCollectionsRouteChildren: DashboardLayoutDashboardCatalogCollectionsRouteChildren =
-  {
-    DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute:
-      DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute,
-    DashboardLayoutDashboardCatalogCollectionsNewRoute:
-      DashboardLayoutDashboardCatalogCollectionsNewRoute,
-  }
+const DashboardLayoutDashboardCatalogCollectionsRouteChildren: DashboardLayoutDashboardCatalogCollectionsRouteChildren = {
+	DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute: DashboardLayoutDashboardCatalogCollectionsCollectionIdRoute,
+	DashboardLayoutDashboardCatalogCollectionsNewRoute: DashboardLayoutDashboardCatalogCollectionsNewRoute,
+}
 
-const DashboardLayoutDashboardCatalogCollectionsRouteWithChildren =
-  DashboardLayoutDashboardCatalogCollectionsRoute._addFileChildren(
-    DashboardLayoutDashboardCatalogCollectionsRouteChildren,
-  )
+const DashboardLayoutDashboardCatalogCollectionsRouteWithChildren = DashboardLayoutDashboardCatalogCollectionsRoute._addFileChildren(
+	DashboardLayoutDashboardCatalogCollectionsRouteChildren,
+)
 
 interface DashboardLayoutDashboardCatalogProductsRouteChildren {
-  DashboardLayoutDashboardCatalogProductsProductIdRoute: typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
-  DashboardLayoutDashboardCatalogProductsNewRoute: typeof DashboardLayoutDashboardCatalogProductsNewRoute
+	DashboardLayoutDashboardCatalogProductsProductIdRoute: typeof DashboardLayoutDashboardCatalogProductsProductIdRoute
+	DashboardLayoutDashboardCatalogProductsNewRoute: typeof DashboardLayoutDashboardCatalogProductsNewRoute
 }
 
-const DashboardLayoutDashboardCatalogProductsRouteChildren: DashboardLayoutDashboardCatalogProductsRouteChildren =
-  {
-    DashboardLayoutDashboardCatalogProductsProductIdRoute:
-      DashboardLayoutDashboardCatalogProductsProductIdRoute,
-    DashboardLayoutDashboardCatalogProductsNewRoute:
-      DashboardLayoutDashboardCatalogProductsNewRoute,
-  }
+const DashboardLayoutDashboardCatalogProductsRouteChildren: DashboardLayoutDashboardCatalogProductsRouteChildren = {
+	DashboardLayoutDashboardCatalogProductsProductIdRoute: DashboardLayoutDashboardCatalogProductsProductIdRoute,
+	DashboardLayoutDashboardCatalogProductsNewRoute: DashboardLayoutDashboardCatalogProductsNewRoute,
+}
 
-const DashboardLayoutDashboardCatalogProductsRouteWithChildren =
-  DashboardLayoutDashboardCatalogProductsRoute._addFileChildren(
-    DashboardLayoutDashboardCatalogProductsRouteChildren,
-  )
+const DashboardLayoutDashboardCatalogProductsRouteWithChildren = DashboardLayoutDashboardCatalogProductsRoute._addFileChildren(
+	DashboardLayoutDashboardCatalogProductsRouteChildren,
+)
 
 interface DashboardLayoutDashboardHomeMessagesRouteChildren {
-  DashboardLayoutDashboardHomeMessagesPubkeyRoute: typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
+	DashboardLayoutDashboardHomeMessagesPubkeyRoute: typeof DashboardLayoutDashboardHomeMessagesPubkeyRoute
 }
 
-const DashboardLayoutDashboardHomeMessagesRouteChildren: DashboardLayoutDashboardHomeMessagesRouteChildren =
-  {
-    DashboardLayoutDashboardHomeMessagesPubkeyRoute:
-      DashboardLayoutDashboardHomeMessagesPubkeyRoute,
-  }
+const DashboardLayoutDashboardHomeMessagesRouteChildren: DashboardLayoutDashboardHomeMessagesRouteChildren = {
+	DashboardLayoutDashboardHomeMessagesPubkeyRoute: DashboardLayoutDashboardHomeMessagesPubkeyRoute,
+}
 
-const DashboardLayoutDashboardHomeMessagesRouteWithChildren =
-  DashboardLayoutDashboardHomeMessagesRoute._addFileChildren(
-    DashboardLayoutDashboardHomeMessagesRouteChildren,
-  )
+const DashboardLayoutDashboardHomeMessagesRouteWithChildren = DashboardLayoutDashboardHomeMessagesRoute._addFileChildren(
+	DashboardLayoutDashboardHomeMessagesRouteChildren,
+)
 
 interface DashboardLayoutRouteChildren {
-  DashboardLayoutDashboardAboutRoute: typeof DashboardLayoutDashboardAboutRoute
-  DashboardLayoutDashboardMessagesRoute: typeof DashboardLayoutDashboardMessagesRouteWithChildren
-  DashboardLayoutDashboardNotificationsRoute: typeof DashboardLayoutDashboardNotificationsRoute
-  DashboardLayoutDashboardOnboardingRoute: typeof DashboardLayoutDashboardOnboardingRoute
-  DashboardLayoutDashboardPreferencesRoute: typeof DashboardLayoutDashboardPreferencesRoute
-  DashboardLayoutDashboardIndexRoute: typeof DashboardLayoutDashboardIndexRoute
-  DashboardLayoutDashboardAccountCausesRoute: typeof DashboardLayoutDashboardAccountCausesRoute
-  DashboardLayoutDashboardAccountInvitesRoute: typeof DashboardLayoutDashboardAccountInvitesRoute
-  DashboardLayoutDashboardAccountNetworkRoute: typeof DashboardLayoutDashboardAccountNetworkRoute
-  DashboardLayoutDashboardAccountNostrAddressRoute: typeof DashboardLayoutDashboardAccountNostrAddressRoute
-  DashboardLayoutDashboardAccountPreferencesRoute: typeof DashboardLayoutDashboardAccountPreferencesRoute
-  DashboardLayoutDashboardAccountProfileRoute: typeof DashboardLayoutDashboardAccountProfileRoute
-  DashboardLayoutDashboardAccountProfilePageRoute: typeof DashboardLayoutDashboardAccountProfilePageRoute
-  DashboardLayoutDashboardAccountReceivingPaymentsRoute: typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
-  DashboardLayoutDashboardAccountVanityUrlRoute: typeof DashboardLayoutDashboardAccountVanityUrlRoute
-  DashboardLayoutDashboardAccountYourPurchasesRoute: typeof DashboardLayoutDashboardAccountYourPurchasesRoute
-  DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute: typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
-  DashboardLayoutDashboardAppSettingsBlacklistsRoute: typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
-  DashboardLayoutDashboardAppSettingsFeaturedItemsRoute: typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
-  DashboardLayoutDashboardAppSettingsPagesRoute: typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
-  DashboardLayoutDashboardAppSettingsRelaysRoute: typeof DashboardLayoutDashboardAppSettingsRelaysRoute
-  DashboardLayoutDashboardAppSettingsRoutesRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
-  DashboardLayoutDashboardAppSettingsTeamRoute: typeof DashboardLayoutDashboardAppSettingsTeamRoute
-  DashboardLayoutDashboardCatalogAuctionsRoute: typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
-  DashboardLayoutDashboardCatalogCollectionsRoute: typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
-  DashboardLayoutDashboardCatalogListsRoute: typeof DashboardLayoutDashboardCatalogListsRoute
-  DashboardLayoutDashboardCatalogMigrationToolRoute: typeof DashboardLayoutDashboardCatalogMigrationToolRoute
-  DashboardLayoutDashboardCatalogProductsRoute: typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
-  DashboardLayoutDashboardCatalogShippingOptionsRoute: typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
-  DashboardLayoutDashboardCatalogStorefrontRoute: typeof DashboardLayoutDashboardCatalogStorefrontRoute
-  DashboardLayoutDashboardHomeCircularEconomyRoute: typeof DashboardLayoutDashboardHomeCircularEconomyRoute
-  DashboardLayoutDashboardHomeMessagesRoute: typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
-  DashboardLayoutDashboardHomeNotificationsRoute: typeof DashboardLayoutDashboardHomeNotificationsRoute
-  DashboardLayoutDashboardHomeSalesRoute: typeof DashboardLayoutDashboardHomeSalesRoute
-  DashboardLayoutDashboardOrdersOrderIdRoute: typeof DashboardLayoutDashboardOrdersOrderIdRoute
-  DashboardLayoutDashboardOtherAboutRoute: typeof DashboardLayoutDashboardOtherAboutRoute
-  DashboardLayoutDashboardOtherPreferencesRoute: typeof DashboardLayoutDashboardOtherPreferencesRoute
-  DashboardLayoutDashboardProductsSplatRoute: typeof DashboardLayoutDashboardProductsSplatRoute
-  DashboardLayoutDashboardProductsBidsRoute: typeof DashboardLayoutDashboardProductsBidsRoute
-  DashboardLayoutDashboardProfileProfileIdRoute: typeof DashboardLayoutDashboardProfileProfileIdRoute
-  DashboardLayoutDashboardSalesSplatRoute: typeof DashboardLayoutDashboardSalesSplatRoute
+	DashboardLayoutDashboardAboutRoute: typeof DashboardLayoutDashboardAboutRoute
+	DashboardLayoutDashboardMessagesRoute: typeof DashboardLayoutDashboardMessagesRouteWithChildren
+	DashboardLayoutDashboardNotificationsRoute: typeof DashboardLayoutDashboardNotificationsRoute
+	DashboardLayoutDashboardOnboardingRoute: typeof DashboardLayoutDashboardOnboardingRoute
+	DashboardLayoutDashboardPreferencesRoute: typeof DashboardLayoutDashboardPreferencesRoute
+	DashboardLayoutDashboardIndexRoute: typeof DashboardLayoutDashboardIndexRoute
+	DashboardLayoutDashboardAccountCausesRoute: typeof DashboardLayoutDashboardAccountCausesRoute
+	DashboardLayoutDashboardAccountInvitesRoute: typeof DashboardLayoutDashboardAccountInvitesRoute
+	DashboardLayoutDashboardAccountNetworkRoute: typeof DashboardLayoutDashboardAccountNetworkRoute
+	DashboardLayoutDashboardAccountNostrAddressRoute: typeof DashboardLayoutDashboardAccountNostrAddressRoute
+	DashboardLayoutDashboardAccountPreferencesRoute: typeof DashboardLayoutDashboardAccountPreferencesRoute
+	DashboardLayoutDashboardAccountProfileRoute: typeof DashboardLayoutDashboardAccountProfileRoute
+	DashboardLayoutDashboardAccountProfilePageRoute: typeof DashboardLayoutDashboardAccountProfilePageRoute
+	DashboardLayoutDashboardAccountReceivingPaymentsRoute: typeof DashboardLayoutDashboardAccountReceivingPaymentsRoute
+	DashboardLayoutDashboardAccountVanityUrlRoute: typeof DashboardLayoutDashboardAccountVanityUrlRoute
+	DashboardLayoutDashboardAccountYourPurchasesRoute: typeof DashboardLayoutDashboardAccountYourPurchasesRoute
+	DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute: typeof DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute
+	DashboardLayoutDashboardAppSettingsBlacklistsRoute: typeof DashboardLayoutDashboardAppSettingsBlacklistsRoute
+	DashboardLayoutDashboardAppSettingsFeaturedItemsRoute: typeof DashboardLayoutDashboardAppSettingsFeaturedItemsRoute
+	DashboardLayoutDashboardAppSettingsPagesRoute: typeof DashboardLayoutDashboardAppSettingsPagesRouteWithChildren
+	DashboardLayoutDashboardAppSettingsRelaysRoute: typeof DashboardLayoutDashboardAppSettingsRelaysRoute
+	DashboardLayoutDashboardAppSettingsRoutesRoute: typeof DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren
+	DashboardLayoutDashboardAppSettingsTeamRoute: typeof DashboardLayoutDashboardAppSettingsTeamRoute
+	DashboardLayoutDashboardCatalogAuctionsRoute: typeof DashboardLayoutDashboardCatalogAuctionsRouteWithChildren
+	DashboardLayoutDashboardCatalogCollectionsRoute: typeof DashboardLayoutDashboardCatalogCollectionsRouteWithChildren
+	DashboardLayoutDashboardCatalogListsRoute: typeof DashboardLayoutDashboardCatalogListsRoute
+	DashboardLayoutDashboardCatalogMigrationToolRoute: typeof DashboardLayoutDashboardCatalogMigrationToolRoute
+	DashboardLayoutDashboardCatalogProductsRoute: typeof DashboardLayoutDashboardCatalogProductsRouteWithChildren
+	DashboardLayoutDashboardCatalogShippingOptionsRoute: typeof DashboardLayoutDashboardCatalogShippingOptionsRoute
+	DashboardLayoutDashboardCatalogStorefrontRoute: typeof DashboardLayoutDashboardCatalogStorefrontRoute
+	DashboardLayoutDashboardHomeCircularEconomyRoute: typeof DashboardLayoutDashboardHomeCircularEconomyRoute
+	DashboardLayoutDashboardHomeMessagesRoute: typeof DashboardLayoutDashboardHomeMessagesRouteWithChildren
+	DashboardLayoutDashboardHomeNotificationsRoute: typeof DashboardLayoutDashboardHomeNotificationsRoute
+	DashboardLayoutDashboardHomeSalesRoute: typeof DashboardLayoutDashboardHomeSalesRoute
+	DashboardLayoutDashboardOrdersOrderIdRoute: typeof DashboardLayoutDashboardOrdersOrderIdRoute
+	DashboardLayoutDashboardOtherAboutRoute: typeof DashboardLayoutDashboardOtherAboutRoute
+	DashboardLayoutDashboardOtherPreferencesRoute: typeof DashboardLayoutDashboardOtherPreferencesRoute
+	DashboardLayoutDashboardProductsSplatRoute: typeof DashboardLayoutDashboardProductsSplatRoute
+	DashboardLayoutDashboardProductsBidsRoute: typeof DashboardLayoutDashboardProductsBidsRoute
+	DashboardLayoutDashboardProfileProfileIdRoute: typeof DashboardLayoutDashboardProfileProfileIdRoute
+	DashboardLayoutDashboardSalesSplatRoute: typeof DashboardLayoutDashboardSalesSplatRoute
 }
 
 const DashboardLayoutRouteChildren: DashboardLayoutRouteChildren = {
-  DashboardLayoutDashboardAboutRoute: DashboardLayoutDashboardAboutRoute,
-  DashboardLayoutDashboardMessagesRoute:
-    DashboardLayoutDashboardMessagesRouteWithChildren,
-  DashboardLayoutDashboardNotificationsRoute:
-    DashboardLayoutDashboardNotificationsRoute,
-  DashboardLayoutDashboardOnboardingRoute:
-    DashboardLayoutDashboardOnboardingRoute,
-  DashboardLayoutDashboardPreferencesRoute:
-    DashboardLayoutDashboardPreferencesRoute,
-  DashboardLayoutDashboardIndexRoute: DashboardLayoutDashboardIndexRoute,
-  DashboardLayoutDashboardAccountCausesRoute:
-    DashboardLayoutDashboardAccountCausesRoute,
-  DashboardLayoutDashboardAccountInvitesRoute:
-    DashboardLayoutDashboardAccountInvitesRoute,
-  DashboardLayoutDashboardAccountNetworkRoute:
-    DashboardLayoutDashboardAccountNetworkRoute,
-  DashboardLayoutDashboardAccountNostrAddressRoute:
-    DashboardLayoutDashboardAccountNostrAddressRoute,
-  DashboardLayoutDashboardAccountPreferencesRoute:
-    DashboardLayoutDashboardAccountPreferencesRoute,
-  DashboardLayoutDashboardAccountProfileRoute:
-    DashboardLayoutDashboardAccountProfileRoute,
-  DashboardLayoutDashboardAccountProfilePageRoute:
-    DashboardLayoutDashboardAccountProfilePageRoute,
-  DashboardLayoutDashboardAccountReceivingPaymentsRoute:
-    DashboardLayoutDashboardAccountReceivingPaymentsRoute,
-  DashboardLayoutDashboardAccountVanityUrlRoute:
-    DashboardLayoutDashboardAccountVanityUrlRoute,
-  DashboardLayoutDashboardAccountYourPurchasesRoute:
-    DashboardLayoutDashboardAccountYourPurchasesRoute,
-  DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute:
-    DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute,
-  DashboardLayoutDashboardAppSettingsBlacklistsRoute:
-    DashboardLayoutDashboardAppSettingsBlacklistsRoute,
-  DashboardLayoutDashboardAppSettingsFeaturedItemsRoute:
-    DashboardLayoutDashboardAppSettingsFeaturedItemsRoute,
-  DashboardLayoutDashboardAppSettingsPagesRoute:
-    DashboardLayoutDashboardAppSettingsPagesRouteWithChildren,
-  DashboardLayoutDashboardAppSettingsRelaysRoute:
-    DashboardLayoutDashboardAppSettingsRelaysRoute,
-  DashboardLayoutDashboardAppSettingsRoutesRoute:
-    DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren,
-  DashboardLayoutDashboardAppSettingsTeamRoute:
-    DashboardLayoutDashboardAppSettingsTeamRoute,
-  DashboardLayoutDashboardCatalogAuctionsRoute:
-    DashboardLayoutDashboardCatalogAuctionsRouteWithChildren,
-  DashboardLayoutDashboardCatalogCollectionsRoute:
-    DashboardLayoutDashboardCatalogCollectionsRouteWithChildren,
-  DashboardLayoutDashboardCatalogListsRoute:
-    DashboardLayoutDashboardCatalogListsRoute,
-  DashboardLayoutDashboardCatalogMigrationToolRoute:
-    DashboardLayoutDashboardCatalogMigrationToolRoute,
-  DashboardLayoutDashboardCatalogProductsRoute:
-    DashboardLayoutDashboardCatalogProductsRouteWithChildren,
-  DashboardLayoutDashboardCatalogShippingOptionsRoute:
-    DashboardLayoutDashboardCatalogShippingOptionsRoute,
-  DashboardLayoutDashboardCatalogStorefrontRoute:
-    DashboardLayoutDashboardCatalogStorefrontRoute,
-  DashboardLayoutDashboardHomeCircularEconomyRoute:
-    DashboardLayoutDashboardHomeCircularEconomyRoute,
-  DashboardLayoutDashboardHomeMessagesRoute:
-    DashboardLayoutDashboardHomeMessagesRouteWithChildren,
-  DashboardLayoutDashboardHomeNotificationsRoute:
-    DashboardLayoutDashboardHomeNotificationsRoute,
-  DashboardLayoutDashboardHomeSalesRoute:
-    DashboardLayoutDashboardHomeSalesRoute,
-  DashboardLayoutDashboardOrdersOrderIdRoute:
-    DashboardLayoutDashboardOrdersOrderIdRoute,
-  DashboardLayoutDashboardOtherAboutRoute:
-    DashboardLayoutDashboardOtherAboutRoute,
-  DashboardLayoutDashboardOtherPreferencesRoute:
-    DashboardLayoutDashboardOtherPreferencesRoute,
-  DashboardLayoutDashboardProductsSplatRoute:
-    DashboardLayoutDashboardProductsSplatRoute,
-  DashboardLayoutDashboardProductsBidsRoute:
-    DashboardLayoutDashboardProductsBidsRoute,
-  DashboardLayoutDashboardProfileProfileIdRoute:
-    DashboardLayoutDashboardProfileProfileIdRoute,
-  DashboardLayoutDashboardSalesSplatRoute:
-    DashboardLayoutDashboardSalesSplatRoute,
+	DashboardLayoutDashboardAboutRoute: DashboardLayoutDashboardAboutRoute,
+	DashboardLayoutDashboardMessagesRoute: DashboardLayoutDashboardMessagesRouteWithChildren,
+	DashboardLayoutDashboardNotificationsRoute: DashboardLayoutDashboardNotificationsRoute,
+	DashboardLayoutDashboardOnboardingRoute: DashboardLayoutDashboardOnboardingRoute,
+	DashboardLayoutDashboardPreferencesRoute: DashboardLayoutDashboardPreferencesRoute,
+	DashboardLayoutDashboardIndexRoute: DashboardLayoutDashboardIndexRoute,
+	DashboardLayoutDashboardAccountCausesRoute: DashboardLayoutDashboardAccountCausesRoute,
+	DashboardLayoutDashboardAccountInvitesRoute: DashboardLayoutDashboardAccountInvitesRoute,
+	DashboardLayoutDashboardAccountNetworkRoute: DashboardLayoutDashboardAccountNetworkRoute,
+	DashboardLayoutDashboardAccountNostrAddressRoute: DashboardLayoutDashboardAccountNostrAddressRoute,
+	DashboardLayoutDashboardAccountPreferencesRoute: DashboardLayoutDashboardAccountPreferencesRoute,
+	DashboardLayoutDashboardAccountProfileRoute: DashboardLayoutDashboardAccountProfileRoute,
+	DashboardLayoutDashboardAccountProfilePageRoute: DashboardLayoutDashboardAccountProfilePageRoute,
+	DashboardLayoutDashboardAccountReceivingPaymentsRoute: DashboardLayoutDashboardAccountReceivingPaymentsRoute,
+	DashboardLayoutDashboardAccountVanityUrlRoute: DashboardLayoutDashboardAccountVanityUrlRoute,
+	DashboardLayoutDashboardAccountYourPurchasesRoute: DashboardLayoutDashboardAccountYourPurchasesRoute,
+	DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute: DashboardLayoutDashboardAppSettingsAppMiscelleneousRoute,
+	DashboardLayoutDashboardAppSettingsBlacklistsRoute: DashboardLayoutDashboardAppSettingsBlacklistsRoute,
+	DashboardLayoutDashboardAppSettingsFeaturedItemsRoute: DashboardLayoutDashboardAppSettingsFeaturedItemsRoute,
+	DashboardLayoutDashboardAppSettingsPagesRoute: DashboardLayoutDashboardAppSettingsPagesRouteWithChildren,
+	DashboardLayoutDashboardAppSettingsRelaysRoute: DashboardLayoutDashboardAppSettingsRelaysRoute,
+	DashboardLayoutDashboardAppSettingsRoutesRoute: DashboardLayoutDashboardAppSettingsRoutesRouteWithChildren,
+	DashboardLayoutDashboardAppSettingsTeamRoute: DashboardLayoutDashboardAppSettingsTeamRoute,
+	DashboardLayoutDashboardCatalogAuctionsRoute: DashboardLayoutDashboardCatalogAuctionsRouteWithChildren,
+	DashboardLayoutDashboardCatalogCollectionsRoute: DashboardLayoutDashboardCatalogCollectionsRouteWithChildren,
+	DashboardLayoutDashboardCatalogListsRoute: DashboardLayoutDashboardCatalogListsRoute,
+	DashboardLayoutDashboardCatalogMigrationToolRoute: DashboardLayoutDashboardCatalogMigrationToolRoute,
+	DashboardLayoutDashboardCatalogProductsRoute: DashboardLayoutDashboardCatalogProductsRouteWithChildren,
+	DashboardLayoutDashboardCatalogShippingOptionsRoute: DashboardLayoutDashboardCatalogShippingOptionsRoute,
+	DashboardLayoutDashboardCatalogStorefrontRoute: DashboardLayoutDashboardCatalogStorefrontRoute,
+	DashboardLayoutDashboardHomeCircularEconomyRoute: DashboardLayoutDashboardHomeCircularEconomyRoute,
+	DashboardLayoutDashboardHomeMessagesRoute: DashboardLayoutDashboardHomeMessagesRouteWithChildren,
+	DashboardLayoutDashboardHomeNotificationsRoute: DashboardLayoutDashboardHomeNotificationsRoute,
+	DashboardLayoutDashboardHomeSalesRoute: DashboardLayoutDashboardHomeSalesRoute,
+	DashboardLayoutDashboardOrdersOrderIdRoute: DashboardLayoutDashboardOrdersOrderIdRoute,
+	DashboardLayoutDashboardOtherAboutRoute: DashboardLayoutDashboardOtherAboutRoute,
+	DashboardLayoutDashboardOtherPreferencesRoute: DashboardLayoutDashboardOtherPreferencesRoute,
+	DashboardLayoutDashboardProductsSplatRoute: DashboardLayoutDashboardProductsSplatRoute,
+	DashboardLayoutDashboardProductsBidsRoute: DashboardLayoutDashboardProductsBidsRoute,
+	DashboardLayoutDashboardProfileProfileIdRoute: DashboardLayoutDashboardProfileProfileIdRoute,
+	DashboardLayoutDashboardSalesSplatRoute: DashboardLayoutDashboardSalesSplatRoute,
 }
 
-const DashboardLayoutRouteWithChildren = DashboardLayoutRoute._addFileChildren(
-  DashboardLayoutRouteChildren,
-)
+const DashboardLayoutRouteWithChildren = DashboardLayoutRoute._addFileChildren(DashboardLayoutRouteChildren)
 
 interface MessagesRouteChildren {
-  MessagesPubkeyRoute: typeof MessagesPubkeyRoute
+	MessagesPubkeyRoute: typeof MessagesPubkeyRoute
 }
 
 const MessagesRouteChildren: MessagesRouteChildren = {
-  MessagesPubkeyRoute: MessagesPubkeyRoute,
+	MessagesPubkeyRoute: MessagesPubkeyRoute,
 }
 
-const MessagesRouteWithChildren = MessagesRoute._addFileChildren(
-  MessagesRouteChildren,
-)
+const MessagesRouteWithChildren = MessagesRoute._addFileChildren(MessagesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  VanityNameRoute: VanityNameRoute,
-  AdminLayoutRoute: AdminLayoutRouteWithChildren,
-  DashboardLayoutRoute: DashboardLayoutRouteWithChildren,
-  BidsRoute: BidsRoute,
-  CheckoutRoute: CheckoutRoute,
-  FaqsRoute: FaqsRoute,
-  ListsRoute: ListsRoute,
-  MessagesRoute: MessagesRouteWithChildren,
-  NotificationsRoute: NotificationsRoute,
-  PreferencesRoute: PreferencesRoute,
-  PurchasesRoute: PurchasesRoute,
-  SetupRoute: SetupRoute,
-  WalletRoute: WalletRoute,
-  WorkshopRoute: WorkshopRoute,
-  AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
-  CollectionCollectionIdRoute: CollectionCollectionIdRoute,
-  JoinSplatRoute: JoinSplatRoute,
-  PostsPostIdRoute: PostsPostIdRoute,
-  ProfileProfileIdRoute: ProfileProfileIdRoute,
-  SearchProductsRoute: SearchProductsRoute,
-  TipSplatRoute: TipSplatRoute,
-  AuctionsIndexRoute: AuctionsIndexRoute,
-  CommunityIndexRoute: CommunityIndexRoute,
-  NostrIndexRoute: NostrIndexRoute,
-  PostsIndexRoute: PostsIndexRoute,
-  ProductsIndexRoute: ProductsIndexRoute,
-  TipIndexRoute: TipIndexRoute,
-  ProductsCategorySlugRoute: ProductsCategorySlugRoute,
-  ProductsCategoryIndexRoute: ProductsCategoryIndexRoute,
+	IndexRoute: IndexRoute,
+	VanityNameRoute: VanityNameRoute,
+	AdminLayoutRoute: AdminLayoutRouteWithChildren,
+	DashboardLayoutRoute: DashboardLayoutRouteWithChildren,
+	BidsRoute: BidsRoute,
+	CheckoutRoute: CheckoutRoute,
+	FaqsRoute: FaqsRoute,
+	ListsRoute: ListsRoute,
+	MessagesRoute: MessagesRouteWithChildren,
+	NotificationsRoute: NotificationsRoute,
+	PreferencesRoute: PreferencesRoute,
+	PurchasesRoute: PurchasesRoute,
+	SetupRoute: SetupRoute,
+	WalletRoute: WalletRoute,
+	WorkshopRoute: WorkshopRoute,
+	AuctionsAuctionIdRoute: AuctionsAuctionIdRoute,
+	CollectionCollectionIdRoute: CollectionCollectionIdRoute,
+	JoinSplatRoute: JoinSplatRoute,
+	PostsPostIdRoute: PostsPostIdRoute,
+	ProfileProfileIdRoute: ProfileProfileIdRoute,
+	SearchProductsRoute: SearchProductsRoute,
+	TipSplatRoute: TipSplatRoute,
+	AuctionsIndexRoute: AuctionsIndexRoute,
+	CommunityIndexRoute: CommunityIndexRoute,
+	NostrIndexRoute: NostrIndexRoute,
+	PostsIndexRoute: PostsIndexRoute,
+	ProductsIndexRoute: ProductsIndexRoute,
+	TipIndexRoute: TipIndexRoute,
+	ProductsCategorySlugRoute: ProductsCategorySlugRoute,
+	ProductsCategoryIndexRoute: ProductsCategoryIndexRoute,
 }
-export const routeTree = rootRouteImport
-  ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>()
+export const routeTree = rootRouteImport._addFileChildren(rootRouteChildren)._addFileTypes<FileRouteTypes>()

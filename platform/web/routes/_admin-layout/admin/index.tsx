@@ -41,6 +41,7 @@ const ADMIN_TILE_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'/admin/plugins': 'Add-ons from the Workshop',
 	'/admin/security': 'Security check-up and fixes',
 	'/admin/tip-jar': 'Tips, spends and credits',
+	'/admin/fake-auctions': 'Fake-sats test lots on a schedule',
 }
 
 const ADMIN_TILES = ADMIN_NAV.flatMap((section) =>
