@@ -20,11 +20,7 @@
 import type { EventFilter, EventReadContext, EventStorePort, NostrEventLike } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import { ARENA_PARAMS_KIND } from '@sdk/commerce/auctions/constants'
-import {
-	selectNewestArenaParams,
-	type ArenaParamsEventLike,
-	type ArenaParamsSelection,
-} from '@sdk/commerce/auctions/arena'
+import { selectNewestArenaParams, type ArenaParamsEventLike, type ArenaParamsSelection } from '@sdk/commerce/auctions/arena'
 import { createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 
 // =========================================================================
@@ -57,6 +53,15 @@ export interface ArenaParamsReadInit {
 }
 
 /**
+ * How many recent kind-1448s a terms read asks for. Each validator republishes the
+ * same terms every few minutes, so an unbounded read pulled the relay's cap (500
+ * events, measured 2026-12-01) and the browser verified every signature: 6–20 s
+ * while the relay was busy, against 78 ms for the newest few. The newest four
+ * rounds from four validators still carry the newest anchored reading (ADR-0071).
+ */
+export const ARENA_PARAMS_READ_LIMIT = 16
+
+/**
  * Read the escrow's terms: subscribe to kind 1448, collect to caught-up (or the
  * deadline), and keep the newest anchored reading. A read that delivered nothing
  * usable resolves with `params: null` — the caller refuses; it never reaches for
@@ -65,7 +70,7 @@ export interface ArenaParamsReadInit {
 export async function readArenaParams(init: ArenaParamsReadInit): Promise<ArenaParamsSelection> {
 	const controller = new AbortController()
 	const timer = setTimeout(() => controller.abort(), init.deadlineMs ?? DEFAULT_DEADLINE_MS)
-	const filters: EventFilter[] = [{ kinds: [ARENA_PARAMS_KIND] }]
+	const filters: EventFilter[] = [{ kinds: [ARENA_PARAMS_KIND], limit: ARENA_PARAMS_READ_LIMIT }]
 	const byId = new Map<string, ArenaParamsEventLike>()
 	try {
 		for await (const item of init.context.stream(filters, { signal: controller.signal, bounded: true })) {

@@ -41,3 +41,7 @@ Decision: a tip read asks for the last `ARENA_TIP_READ_LIMIT` (16) commitments a
 Measured after the head fix: the anchor was on the relay before the 1451, yet the claim's first round took 8 s. Its receipts read (`kinds: [1443, 1444], limit: 200`) and terms read (`kinds: [1448]`) each returned zero events but took 8–20 s to end while the relay was busy with a block; tag and id reads answered in about 0.4 s at the same moment. The per-move reads only started when the 8 s deadline cut the slow pair off.
 
 Decision: a claim given move hints reads receipts by `#bid` for those bids only, and may reuse the chain's terms read within the last 30 s. The background sweep without hints keeps the kind-wide receipt read and always reads the terms fresh, so a receipt or a regenerated group key is still seen within one sweep.
+
+## Amendment (2026-12-01): the terms read asks for the newest 16
+
+Measured after the scan fix: the terms read alone still took 6.6 s on a page's first claim. The read had no limit, and the validators republish the same terms every few minutes, so the relay sent its cap of 500 kind-1448s (one group key across all of them) and the browser verified every signature. With a limit the same read takes about 80 ms. `readArenaParams` now asks for `ARENA_PARAMS_READ_LIMIT` (16), four rounds from four validators. The selection still keeps the newest anchored reading. This also shortens every bid, which reads the terms fresh.

@@ -34,7 +34,7 @@ import {
 	type ArenaParamsEventLike,
 	type ArenaParamsRefusalName,
 } from '@sdk/commerce/auctions/arena'
-import { readArenaParams } from './arenaParamsRead'
+import { ARENA_PARAMS_READ_LIMIT, readArenaParams } from './arenaParamsRead'
 
 // ---------- The real fixtures ---------------------------------------------
 
@@ -380,6 +380,21 @@ const readContextOf = (events: ArenaParamsEventLike[]): EventReadContext<NostrEv
 })
 
 describe('readArenaParams', () => {
+	test('asks the relay for the newest few terms only, never the whole history', async () => {
+		const seen: unknown[] = []
+		const context: EventReadContext<NostrEventLike> = {
+			...readContextOf([LIVE_EVENT]),
+			stream: async function* (filters: unknown) {
+				seen.push(filters)
+				yield { type: 'event', event: LIVE_EVENT as unknown as NostrEventLike }
+				yield { type: 'caught-up', info: { eose: [], pending: [], complete: true } }
+			} as EventReadContext<NostrEventLike>['stream'],
+		}
+		const selection = await readArenaParams({ context })
+		expect(selection.params?.eventId).toBe(LIVE_EVENT.id)
+		expect(seen).toEqual([[{ kinds: [ARENA_PARAMS_KIND], limit: ARENA_PARAMS_READ_LIMIT }]])
+	})
+
 	test('keeps the newest anchored reading from the relay stream', async () => {
 		const selection = await readArenaParams({ context: readContextOf([FOREIGN_EVENT, LIVE_EVENT]) })
 		expect(selection.params?.eventId).toBe(LIVE_EVENT.id)
