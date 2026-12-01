@@ -334,7 +334,11 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 			console.log('[cashu] Initializing coco manager...')
 
 			// Create IndexedDB repositories with user-specific database name
-			const [{ initializeCoco }, { IndexedDbRepositories }] = await Promise.all([loadCoco(), import('@cashu/coco-indexeddb')])
+			const [{ Manager }, { IndexedDbRepositories }, { startCocoManager }] = await Promise.all([
+				loadCoco(),
+				import('@cashu/coco-indexeddb'),
+				import('./cocoStart'),
+			])
 			const repos = new IndexedDbRepositories({
 				name: `cashu_wallet_${pubkey.slice(0, 8)}`,
 			})
@@ -346,7 +350,9 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 			// processor. The deposit path still rides coco's quote state (see the deposit
 			// manager adapter below), and the mint operation processor auto-claims paid
 			// quotes, so its default 3000ms cadence is kept explicit here.
-			const manager = await initializeCoco({
+			// The start-up recovery runs in the background so the wallet opens without waiting for
+			// every pending bid escrow to be re-checked at the mint (ADR-0074).
+			const { manager } = await startCocoManager(Manager, {
 				repo: repos,
 				seedGetter: async () => seed,
 				watchers: {
