@@ -58,6 +58,8 @@ const DEFAULT_MINT_KEY = 'cashu_default_mint'
 
 /** The app's deposit confirmation window. Same value the NIP-60 deposit path used. */
 export const CASHU_DEPOSIT_CONFIRMATION_TIMEOUT_MS = 15_000
+/** How long a deposit waits for the wallet to register its mint before asking for the quote anyway. */
+export const CASHU_DEPOSIT_MINT_ADD_TIMEOUT_MS = 5_000
 
 const AUCTION_DEPOSIT_PADDING_RATE = 0.005
 const AUCTION_DEPOSIT_MIN_PADDING_SATS = 5
@@ -313,115 +315,125 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 		}))
 	}
 
+	/** One start of the coco manager; `initialize` shares it with every concurrent caller. */
+	let initializing: Promise<void> | null = null
+	const initializeOnce = async (): Promise<void> => {
+		const pubkey = getPubkey()
+		if (!pubkey) {
+			console.warn('[cashu] Cannot initialize without authenticated user')
+			return
+		}
+
+		cashuState.set((s) => ({
+			...s,
+			status: 'initializing',
+			error: null,
+		}))
+
+		try {
+			console.log('[cashu] Initializing coco manager...')
+
+			// Create IndexedDB repositories with user-specific database name
+			const [{ initializeCoco }, { IndexedDbRepositories }] = await Promise.all([loadCoco(), import('@cashu/coco-indexeddb')])
+			const repos = new IndexedDbRepositories({
+				name: `cashu_wallet_${pubkey.slice(0, 8)}`,
+			})
+
+			const seed = await getOrCreateSeed()
+
+			// Initialize coco with watchers enabled. coco 2.0 renamed the mint-side pair:
+			// the quote watcher and processor are now the mint *operation* watcher and
+			// processor. The deposit path still rides coco's quote state (see the deposit
+			// manager adapter below), and the mint operation processor auto-claims paid
+			// quotes, so its default 3000ms cadence is kept explicit here.
+			const manager = await initializeCoco({
+				repo: repos,
+				seedGetter: async () => seed,
+				watchers: {
+					mintOperationWatcher: { watchExistingPendingOnStart: true },
+					proofStateWatcher: {},
+				},
+				processors: {
+					mintOperationProcessor: { processIntervalMs: 3000 },
+				},
+			})
+
+			console.log('[cashu] Coco manager initialized')
+
+			// The wallet object the rails spend through: coco's proof repository behind the
+			// synchronous proof read they are written against. Built here, from the same
+			// repositories the manager was initialised with, so there is exactly one proof
+			// store and one mint list behind it.
+			const walletSource = createCocoWalletSource({
+				getMints: () => cashuState.get().mints,
+				proofs: {
+					saveProofs: (mintUrl, proofs) =>
+						repos.proofRepository.saveProofs(mintUrl, proofs as Parameters<typeof repos.proofRepository.saveProofs>[1]),
+					getReadyProofs: (mintUrl) => repos.proofRepository.getReadyProofs(mintUrl),
+					deleteProofs: (mintUrl, secrets) => repos.proofRepository.deleteProofs(mintUrl, secrets),
+				},
+			})
+
+			// Subscribe to balance updates
+			manager.on('proofs:saved', async () => {
+				await cashuActions.refreshBalances()
+			})
+			manager.on('proofs:state-changed', async () => {
+				await cashuActions.refreshBalances()
+			})
+			manager.on('proofs:deleted', async () => {
+				await cashuActions.refreshBalances()
+			})
+
+			// Load pending tokens from localStorage
+			const pendingTokens = loadPendingTokens()
+			const { createCashuMintQuoteClient } = await import('../wallet/depositMintQuoteClient')
+
+			cashuState.set((s) => ({
+				...s,
+				manager,
+				walletSource,
+				// The deposit's own read of the mint. It is built here, with the manager, because a
+				// deposit cannot be started without both.
+				depositMintQuotes: createCashuMintQuoteClient(),
+				status: 'ready',
+				pendingTokens,
+			}))
+
+			// Initial balance fetch
+			await cashuActions.refreshBalances()
+
+			// Load the mint list coco itself holds
+			await cashuActions.syncMints()
+
+			// A fresh identity holds no mint, so nothing can be deposited and the deposit form
+			// has nothing to offer. Register the chain's mint before the wallet is used.
+			await cashuActions.seedMintsIfEmpty()
+		} catch (err) {
+			console.error('[cashu] Failed to initialize:', err)
+			cashuState.set((s) => ({
+				...s,
+				status: 'error',
+				error: err instanceof Error ? err.message : 'Failed to initialize wallet',
+			}))
+		}
+	}
+
 	const cashuActions = {
 		/**
 		 * Initialize the coco manager with IndexedDB persistence
 		 */
 		initialize: async (): Promise<void> => {
 			const state = cashuState.get()
-			if (state.status === 'initializing' || state.status === 'ready') {
-				return
-			}
-
-			const pubkey = getPubkey()
-			if (!pubkey) {
-				console.warn('[cashu] Cannot initialize without authenticated user')
-				return
-			}
-
-			cashuState.set((s) => ({
-				...s,
-				status: 'initializing',
-				error: null,
-			}))
-
-			try {
-				console.log('[cashu] Initializing coco manager...')
-
-				// Create IndexedDB repositories with user-specific database name
-				const [{ initializeCoco }, { IndexedDbRepositories }] = await Promise.all([loadCoco(), import('@cashu/coco-indexeddb')])
-				const repos = new IndexedDbRepositories({
-					name: `cashu_wallet_${pubkey.slice(0, 8)}`,
-				})
-
-				const seed = await getOrCreateSeed()
-
-				// Initialize coco with watchers enabled. coco 2.0 renamed the mint-side pair:
-				// the quote watcher and processor are now the mint *operation* watcher and
-				// processor. The deposit path still rides coco's quote state (see the deposit
-				// manager adapter below), and the mint operation processor auto-claims paid
-				// quotes, so its default 3000ms cadence is kept explicit here.
-				const manager = await initializeCoco({
-					repo: repos,
-					seedGetter: async () => seed,
-					watchers: {
-						mintOperationWatcher: { watchExistingPendingOnStart: true },
-						proofStateWatcher: {},
-					},
-					processors: {
-						mintOperationProcessor: { processIntervalMs: 3000 },
-					},
-				})
-
-				console.log('[cashu] Coco manager initialized')
-
-				// The wallet object the rails spend through: coco's proof repository behind the
-				// synchronous proof read they are written against. Built here, from the same
-				// repositories the manager was initialised with, so there is exactly one proof
-				// store and one mint list behind it.
-				const walletSource = createCocoWalletSource({
-					getMints: () => cashuState.get().mints,
-					proofs: {
-						saveProofs: (mintUrl, proofs) =>
-							repos.proofRepository.saveProofs(mintUrl, proofs as Parameters<typeof repos.proofRepository.saveProofs>[1]),
-						getReadyProofs: (mintUrl) => repos.proofRepository.getReadyProofs(mintUrl),
-						deleteProofs: (mintUrl, secrets) => repos.proofRepository.deleteProofs(mintUrl, secrets),
-					},
-				})
-
-				// Subscribe to balance updates
-				manager.on('proofs:saved', async () => {
-					await cashuActions.refreshBalances()
-				})
-				manager.on('proofs:state-changed', async () => {
-					await cashuActions.refreshBalances()
-				})
-				manager.on('proofs:deleted', async () => {
-					await cashuActions.refreshBalances()
-				})
-
-				// Load pending tokens from localStorage
-				const pendingTokens = loadPendingTokens()
-				const { createCashuMintQuoteClient } = await import('../wallet/depositMintQuoteClient')
-
-				cashuState.set((s) => ({
-					...s,
-					manager,
-					walletSource,
-					// The deposit's own read of the mint. It is built here, with the manager, because a
-					// deposit cannot be started without both.
-					depositMintQuotes: createCashuMintQuoteClient(),
-					status: 'ready',
-					pendingTokens,
-				}))
-
-				// Initial balance fetch
-				await cashuActions.refreshBalances()
-
-				// Load the mint list coco itself holds
-				await cashuActions.syncMints()
-
-				// A fresh identity holds no mint, so nothing can be deposited and the deposit form
-				// has nothing to offer. Register the chain's mint before the wallet is used.
-				await cashuActions.seedMintsIfEmpty()
-			} catch (err) {
-				console.error('[cashu] Failed to initialize:', err)
-				cashuState.set((s) => ({
-					...s,
-					status: 'error',
-					error: err instanceof Error ? err.message : 'Failed to initialize wallet',
-				}))
-			}
+			if (state.status === 'ready') return
+			// A second caller while the first is still starting the manager waits for that same
+			// start (ADR-0070). Returning at once, as before, let `startDeposit` read a missing
+			// manager and give up silently, which left the bid deposit dialog spinning.
+			if (initializing) return initializing
+			initializing = initializeOnce().finally(() => {
+				initializing = null
+			})
+			return initializing
 		},
 
 		/**
@@ -803,13 +815,21 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 			// The deposit engine is coco's mint quote, so coco must be up before a quote exists.
 			// Initializing is idempotent, so it is done here rather than assumed to have happened on
 			// some earlier screen; without a manager there is nothing to deposit into.
+			// Every step before the invoice is bounded too (ADR-0070): a wallet that never finishes
+			// starting, or a mint that never answers, ends in a visible failure the user can retry,
+			// never in a dialog that waits for ever.
 			if (!state.manager) {
-				await cashuActions.initialize()
+				try {
+					await withTimeout(cashuActions.initialize(), CASHU_DEPOSIT_CONFIRMATION_TIMEOUT_MS, 'wallet start')
+				} catch {
+					// Reported below as a missing manager.
+				}
 			}
 			const cashuManager = cashuState.get().manager
 			const depositMintQuotes = cashuState.get().depositMintQuotes
 			if (!cashuManager || !depositMintQuotes) {
 				console.warn('[cashu] Cannot deposit without a coco manager and a mint quote client')
+				setDepositPhase('failed', { error: 'Your wallet did not start. Please try again.', activeDeposit: null, depositInvoice: null })
 				return null
 			}
 
@@ -828,7 +848,7 @@ export const createCashuStore = (getPubkey: () => string | null, options: CashuS
 			// Ensure coco knows the target mint. Best effort: a mint coco already holds is not an
 			// error, and a fake manager without a mint API must not turn the deposit into a failure.
 			try {
-				await cashuManager.mint.addMint(targetMint, { trusted: true })
+				await withTimeout(cashuManager.mint.addMint(targetMint, { trusted: true }), CASHU_DEPOSIT_MINT_ADD_TIMEOUT_MS, 'mint add')
 			} catch {
 				// Mint already known (or unavailable on this manager) — the quote call will surface
 				// a real problem.
