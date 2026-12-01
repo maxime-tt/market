@@ -1,9 +1,12 @@
 /**
  * `useArenaSettlementCourier.ts` — the app is its own courier.
  *
- * The facilitator exists so settlement happens while the parties are offline.
- * When it died (2026-11-24 → 2026-11-27) nothing settled, so while the app is
- * open and holds the money, it now does the courier's job itself:
+ * The validators carry out every settlement themselves (ADR-0072, arena ADR
+ * 0012), so an outbid bid comes back within seconds with nobody online. While
+ * the app is open it also does the courier's job itself, at once (ADR-0071):
+ * running both is harmless, because the mint refuses a second swap and the
+ * claim recovers a swap someone else made. It also claims each validator
+ * receipt (1443/1444) the moment it lands:
  *
  *  - **discovery** — the signed-in user's own kind-1441 bids name the moves;
  *  - **watch** — live kind-1451 subscriptions per bid (plus kind-1452 carriers),
@@ -31,6 +34,8 @@ import {
 	ARENA_AUCTION_BID_KIND,
 	ARENA_COMMITTEE_SIGNATURE_KIND,
 	ARENA_SETTLEMENT_CARRIER_KIND,
+	ARENA_AUCTION_REFUND_KIND,
+	ARENA_AUCTION_SETTLE_KIND,
 	ARENA_STATE_COMMITMENT_KIND,
 } from '@sdk/commerce/auctions/constants'
 import {
@@ -56,6 +61,8 @@ import {
 	arenaMovesToSweep,
 	highestArenaCommitment,
 } from '@platform/web/wallet/arenaCourierPolicy'
+import { refundFeedItem } from '@platform/web/notifications/feed'
+import { notificationFeedActions } from '@platform/web/notifications/feedStore'
 
 const POLL_INTERVAL_MS = 60_000
 /** A live event is followed up soon, but batched: several relays may emit the same event. */
@@ -158,8 +165,14 @@ export function useArenaSettlementCourier() {
 		const ownBidIds = new Set<string>()
 		/** Escrow sats per own bid, from the bid's own funding content (for "returning"). */
 		const escrowByBid = new Map<string, number>()
+		/** The lot each own bid is on (`a` tag), for the refund notification. */
+		const lotByBid = new Map<string, string>()
+		/** Refunds already announced in the feed this session. */
+		const announcedRefunds = new Set<string>()
 		const learnBid = (event: Event): void => {
 			if (!event.id || escrowByBid.has(event.id)) return
+			const lot = event.tags.find((tag) => tag[0] === 'a')?.[1]
+			if (lot) lotByBid.set(event.id, lot)
 			try {
 				const funding = parseArenaBidFundingContent(event)
 				escrowByBid.set(
@@ -184,6 +197,13 @@ export function useArenaSettlementCourier() {
 				else markArenaReturning(move.bidEventId, escrowByBid.get(move.bidEventId) ?? 0)
 			}
 			clearArenaReturning(done)
+			// "N sats back in your wallet" (ADR-0072), once per refunded bid.
+			for (const bidEventId of done) {
+				if (announcedRefunds.has(bidEventId)) continue
+				announcedRefunds.add(bidEventId)
+				const item = refundFeedItem(bidEventId, lotByBid.get(bidEventId) ?? '', escrowByBid.get(bidEventId) ?? 0, Math.floor(Date.now() / 1000))
+				if (item) notificationFeedActions.upsert(item)
+			}
 		}
 		/** Bids with an open 1451/1452 watch, and the closers of those watches. */
 		const watchedBids = new Set<string>()
@@ -300,6 +320,7 @@ export function useArenaSettlementCourier() {
 			const reads = batches([...wanted]).flatMap((ids) => [
 				read.fetch([{ kinds: [ARENA_COMMITTEE_SIGNATURE_KIND], '#bid': ids, limit: ids.length * 4 }]),
 				read.fetch([{ kinds: [ARENA_SETTLEMENT_CARRIER_KIND], '#bid': ids, limit: ids.length * 4 }]),
+				read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': ids, limit: ids.length * 8 }]),
 			])
 			const events = (await Promise.all(reads)).flat()
 			for (const event of events) {
@@ -308,6 +329,11 @@ export function useArenaSettlementCourier() {
 				if (event.kind === ARENA_SETTLEMENT_CARRIER_KIND) {
 					const outcome = carrierOutcome(event)
 					if (outcome !== null) rememberMove({ bidEventId, outcome })
+					continue
+				}
+				// A validator receipt: the move is done (ADR-0072); the claim picks it up.
+				if (event.kind === ARENA_AUCTION_REFUND_KIND || event.kind === ARENA_AUCTION_SETTLE_KIND) {
+					rememberMove({ bidEventId, outcome: event.kind === ARENA_AUCTION_REFUND_KIND ? 'refund' : 'settle' })
 					continue
 				}
 				await handleSignature(event, bidEventId, read, false)
@@ -386,6 +412,21 @@ export function useArenaSettlementCourier() {
 							if (bidEventId === null || outcome === null || !wanted.has(bidEventId)) return
 							rememberMove({ bidEventId, outcome })
 							scheduleCheck()
+						},
+						{ relayUrls },
+					),
+				)
+				// The validators' receipts (ADR-0072): the refund (1443) or settle (1444)
+				// is done, so claim it into the wallet at once.
+				bidUnsubscribes.push(
+					applesauceIo.subscribe(
+						{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': ids },
+						(event) => {
+							const bidEventId = taggedBid(event as Event)
+							if (bidEventId === null || !wanted.has(bidEventId)) return
+							const move: MoveHint = { bidEventId, outcome: event.kind === ARENA_AUCTION_REFUND_KIND ? 'refund' : 'settle' }
+							rememberMove(move)
+							claimNow(move)
 						},
 						{ relayUrls },
 					),

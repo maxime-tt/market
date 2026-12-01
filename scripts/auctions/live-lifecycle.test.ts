@@ -893,7 +893,7 @@ describe('live lifecycle (chain + mint + relay)', () => {
 					seller: sellerPubkey,
 					bids: {
 						A: { eventId: A.bidEventId, amount: BID_A_SATS, note: 'outbid; refunded and claimed' },
-						B: { eventId: B.bidEventId, amount: BID_B_SATS, note: 'outbid leader; loser refund due at close' },
+						B: { eventId: B.bidEventId, amount: BID_B_SATS, note: 'outbid leader; refunded as soon as the sniper took the lead (ADR-0072)' },
 						sniper: {
 							eventId: Sniper.bidEventId,
 							amount: BID_EXTEND_SATS,

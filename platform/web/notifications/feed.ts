@@ -73,6 +73,7 @@ export type NotificationFeedItem =
 	  })
 	| (FeedItemBase & { readonly type: 'product-comment'; readonly productKey: string; readonly authorPubkey: string })
 	| (FeedItemBase & { readonly type: 'bid-outbid'; readonly lot: LotRef; readonly bidderPubkey: string })
+	| (FeedItemBase & { readonly type: 'bid-refunded'; readonly lot: LotRef; readonly sats: number })
 	| (FeedItemBase & { readonly type: 'bid-verdict'; readonly lot: LotRef })
 	| (FeedItemBase & { readonly type: 'auction-won'; readonly lot: LotRef })
 
@@ -105,6 +106,7 @@ const CATEGORY_BY_TYPE: Record<NotificationFeedItemType, FeedCategory> = {
 	'order-shipping': 'shipping',
 	message: 'messages',
 	'bid-outbid': 'bids',
+	'bid-refunded': 'bids',
 	'bid-verdict': 'bids',
 	'auction-won': 'bids',
 	'auction-bid': 'auctions',
@@ -168,6 +170,7 @@ export function lastSeenFor(item: NotificationFeedItem, marks: FeedReadMarks): n
 		case 'auction-settlement':
 			return marks.getLastSeenAuctionSettlementBegins(item.lot.coordinate)
 		case 'bid-outbid':
+		case 'bid-refunded':
 		case 'bid-verdict':
 			return marks.getLastSeenBidUpdates()
 		case 'auction-won':
@@ -357,6 +360,16 @@ export function outbidFeedItem(event: FeedSourceEvent, coordinate: string, now: 
 	return { type: 'bid-outbid', id: event.id, createdAt: createdAtOf(event, now), lot, bidderPubkey: event.pubkey }
 }
 
+/**
+ * An outbid leg's sats are back in `me`'s wallet (ADR-0072): the validators refunded it and the
+ * wallet claimed it, with no click. One item per refunded bid.
+ */
+export function refundFeedItem(bidEventId: string, coordinate: string, sats: number, createdAt: number): NotificationFeedItem | null {
+	const lot = lotRefFromCoordinate(coordinate)
+	if (!bidEventId || !lot || !(sats > 0)) return null
+	return { type: 'bid-refunded', id: `bid-refunded:${bidEventId}`, createdAt, lot, sats }
+}
+
 /** A verdict on a lot `me` bid on. */
 export function verdictFeedItem(event: FeedSourceEvent, coordinate: string, now: number): NotificationFeedItem | null {
 	const lot = lotRefFromCoordinate(coordinate)
@@ -449,6 +462,7 @@ export function notificationActionsFor(item: NotificationFeedItem): Notification
 		case 'message':
 			return [nav('reply', 'Reply', feedPaths.conversation(item.senderPubkey), true)]
 		case 'bid-outbid':
+		case 'bid-refunded':
 			return [nav('bid-again', 'Bid again', feedPaths.lot(item.lot), true)]
 		case 'bid-verdict':
 			return [nav('view-result', 'View result', feedPaths.lot(item.lot), true)]
@@ -515,6 +529,11 @@ export function presentFeedItem(item: NotificationFeedItem): { title: string; bo
 			return { title: 'Comment on your product', body: `From ${shortPubkey(item.authorPubkey)}` }
 		case 'bid-outbid':
 			return { title: `You were outbid on ${item.lot.d}`, body: `By ${shortPubkey(item.bidderPubkey)}` }
+		case 'bid-refunded':
+			return {
+				title: `${item.sats.toLocaleString('en-GB')} sats back in your wallet`,
+				body: `Refunded from ${item.lot.d}, ready to bid again`,
+			}
 		case 'bid-verdict':
 			return { title: `Result posted for ${item.lot.d}`, body: 'See whether your bid won' }
 		case 'auction-won':

@@ -62,7 +62,10 @@ Measured live on 2026-11-30 after ADR-0065:
   restart.
 - A swipe changes the board in the same frame.
 - A refund is claimed as soon as the committee signs it, instead of after a
-  walk over every bid. Refunds still happen at close: refunding an outbid
+  walk over every bid. ~~Refunds still happen at close: refunding an outbid
   bidder mid-auction needs the chain to let a bidder leave a lot, which is
-  @maxime-tt's call.
+  @maxime-tt's call.~~ **Corrected by ADR-0072:** the chain has always made an
+  outbid leg refundable at once; refunds only landed at close because, after
+  2026-11-24, no always-on executor carried out the signed refunds. ADR-0072
+  puts that back in the validators' hands.
 - The courier holds about 2 REQs per 100 bids instead of 2 per bid.
