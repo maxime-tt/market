@@ -201,7 +201,12 @@ export function useArenaSettlementCourier() {
 			for (const bidEventId of done) {
 				if (announcedRefunds.has(bidEventId)) continue
 				announcedRefunds.add(bidEventId)
-				const item = refundFeedItem(bidEventId, lotByBid.get(bidEventId) ?? '', escrowByBid.get(bidEventId) ?? 0, Math.floor(Date.now() / 1000))
+				const item = refundFeedItem(
+					bidEventId,
+					lotByBid.get(bidEventId) ?? '',
+					escrowByBid.get(bidEventId) ?? 0,
+					Math.floor(Date.now() / 1000),
+				)
 				if (item) notificationFeedActions.upsert(item)
 			}
 		}
@@ -245,9 +250,16 @@ export function useArenaSettlementCourier() {
 			}
 		}
 
+		/** The tip read in flight, shared by every caller (ADR-0071): a sweep over many past bids used to open one 1447 read per bid at once. */
+		let tipRead: Promise<{ height: number | null; time: number | null }> | null = null
 		const readTip = async (read: ReturnType<typeof createWebRelayReadContext>, roster: readonly string[] | null, fresh = false) => {
 			if (!fresh && tipCache !== null && Date.now() - tipCache.at < TIP_CACHE_MS) return tipCache
-			const tip = await readCommittedTip(read, roster)
+			if (tipRead === null) {
+				tipRead = readCommittedTip(read, roster).finally(() => {
+					tipRead = null
+				})
+			}
+			const tip = await tipRead
 			// The head only moves forward: a read that saw fewer validators never lowers it.
 			if (tipCache === null || (tip.height ?? -1) >= (tipCache.height ?? -1)) tipCache = { at: Date.now(), ...tip }
 			else tipCache = { ...tipCache, at: Date.now() }

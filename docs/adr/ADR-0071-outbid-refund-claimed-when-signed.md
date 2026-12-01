@@ -49,3 +49,7 @@ Measured after the scan fix: the terms read alone still took 6.6 s on a page's f
 ## Amendment (2026-12-01): a claim of known moves gives the receipt read 1.5 s
 
 Measured after the terms fix: the `#bid` receipt read for one bid took 8.2 s with zero results while a block landed (0.3 s idle), because the relay filters every receipt ever published for that tag. A claim with move hints now gives that read 1.5 s (`ARENA_CLAIM_RECEIPT_HINT_DEADLINE_MS`). A receipt missed there is harmless: the mint refuses a second swap and the claim restores a swap someone else made (ADR-0072). The background sweep keeps the full 8 s deadline and the full receipt read.
+
+## Amendment (2026-12-01): one chain-tip read at a time
+
+Measured after the receipt deadline: the relay itself was the bottleneck while a block landed (the refund's own 1451 read took 6.0 s), and the page added to it with about 20 concurrent `kinds: [1447], limit: 16` reads in 10 s, one per past bid the courier re-checked with a stale tip. Concurrent tip reads now share one request. A caller that joins a read already in flight may miss a 1447 published a moment later; the live 1447 subscription re-checks every pending 1451 when it lands.
