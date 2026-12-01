@@ -787,7 +787,16 @@ export function verifyArenaBidFunding(funding: ArenaBidFunding, terms: ArenaBidF
 			}
 			if (recipient === null) refuse('template.bad-output')
 			if (xOnly(recipient) === xOnly(terms.committeeKey)) refuse('template.escrow-relock')
-			if (outcome === 'refund' && splitRecipients.has(xOnly(recipient))) refuse('template.refund-pays-split')
+			// A refund pays the bidder and nobody else. The bidder may itself be a committed
+			// split recipient (a seller may name a patron who also bids), and paying them back
+			// their own escrow is still a refund, not a split payout — so exempt the bidder's key.
+			if (
+				outcome === 'refund' &&
+				splitRecipients.has(xOnly(recipient)) &&
+				xOnly(recipient) !== xOnly(terms.bidderWallet)
+			) {
+				refuse('template.refund-pays-split')
+			}
 			if (xOnly(recipient) !== xOnly(expected[index].recipient)) refuse('template.destination')
 			if (output.amount !== expected[index].amount) refuse('template.amount')
 		})

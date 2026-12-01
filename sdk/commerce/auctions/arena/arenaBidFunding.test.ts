@@ -607,6 +607,25 @@ describe('the outcome templates', () => {
 		expect(refusalOf(() => verifyArenaBidFunding(tampered, terms({ v4vSplit: split })))).toBe('template.refund-pays-split')
 	})
 
+	test('a bidder who is also a committed split recipient still refunds to itself', async () => {
+		// A seller may name a patron who also bids on the lot. The refund pays the bidder, which
+		// happens to be a split recipient: that is still a refund, not a split payout, so the
+		// payload must verify rather than be refused as `template.refund-pays-split`.
+		const split = [{ role: 'v4v', recipientPubkey: BIDDER, allocationBps: 500 }]
+		const funding = (await buildArenaBidFunding({
+			proofs: escrowProofs(1000),
+			sellerWallet: SELLER,
+			bidderWallet: BIDDER,
+			committeeKey: COMMITTEE,
+			keysetId: KEYSET,
+			keys: KEYSET_KEYS,
+			minLocktime: LOCKTIME,
+			signer: walletSigner,
+			v4vSplit: split,
+		})) as ArenaBidFunding
+		expect(() => verifyArenaBidFunding(funding, terms({ v4vSplit: split }))).not.toThrow()
+	})
+
 	test('an output that re-locks the escrow to the committee key is refused', async () => {
 		const proofs = escrowProofs(1000)
 		const settle = await buildArenaOutcomeTemplate({
