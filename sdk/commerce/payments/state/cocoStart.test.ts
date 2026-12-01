@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Manager as CocoManager, MemoryRepositories, type CocoConfig, type Manager } from '@cashu/coco-core'
-import { startCocoManager } from './cocoStart'
+import { settleIssuedQuotes, startCocoManager } from './cocoStart'
 
 /** A stand-in for coco's Manager that records each start-up step (ADR-0074). */
 const fakeManagerClass = (steps: string[], recovery: { release?: () => void; failSend?: boolean }) =>
@@ -16,6 +16,10 @@ const fakeManagerClass = (steps: string[], recovery: { release?: () => void; fai
 				},
 			},
 			melt: { recovery: { run: async () => void steps.push('recover:melt') } },
+		}
+		quotes = { mint: { listPending: async () => [], refresh: async () => undefined } }
+		on() {
+			return () => undefined
 		}
 		async initPlugins() {
 			steps.push('plugins')
@@ -47,7 +51,17 @@ const fakeManagerClass = (steps: string[], recovery: { release?: () => void; fai
 	} as unknown as typeof Manager
 
 const config = (steps: string[], extra: Partial<CocoConfig> = {}): CocoConfig =>
-	({ repo: { init: async () => void steps.push('repo') }, seedGetter: async () => new Uint8Array(64), ...extra }) as unknown as CocoConfig
+	({
+		repo: { init: async () => void steps.push('repo'), mintOperationRepository: { getByQuoteId: async () => [] } },
+		seedGetter: async () => new Uint8Array(64),
+		...extra,
+	}) as unknown as CocoConfig
+
+/** Wait for the send recovery pass to start, then let it finish. */
+const release = async (gate: { release?: () => void }): Promise<void> => {
+	while (!gate.release) await new Promise((resolve) => setTimeout(resolve, 0))
+	gate.release()
+}
 
 const START = ['repo', 'plugins', 'reconcile', 'watch:mint', 'watch:proofs', 'watch:melt', 'process:mint', 'process:melt']
 
@@ -58,9 +72,10 @@ describe('startCocoManager (ADR-0074)', () => {
 		const { manager, recovery } = await startCocoManager(fakeManagerClass(steps, gate), config(steps))
 
 		expect(manager).toBeDefined()
+		while (!gate.release) await new Promise((resolve) => setTimeout(resolve, 0))
 		expect(steps).toEqual([...START, 'recover:send'])
 
-		gate.release?.()
+		gate.release()
 		await recovery
 		expect(steps).toEqual([...START, 'recover:send', 'recover:melt', 'recover:payment-request', 'recover:mint'])
 	})
@@ -70,7 +85,7 @@ describe('startCocoManager (ADR-0074)', () => {
 		const gate: { release?: () => void; failSend?: boolean } = { failSend: true }
 		const logged: string[] = []
 		const { recovery } = await startCocoManager(fakeManagerClass(steps, gate), config(steps), (message) => logged.push(message))
-		gate.release?.()
+		await release(gate)
 		await recovery
 		expect(logged).toEqual(['[cashu] send recovery failed'])
 		expect(steps.slice(-3)).toEqual(['recover:melt', 'recover:payment-request', 'recover:mint'])
@@ -86,7 +101,7 @@ describe('startCocoManager (ADR-0074)', () => {
 				processors: { meltSettlementProcessor: { disabled: true } },
 			} as Partial<CocoConfig>),
 		)
-		gate.release?.()
+		await release(gate)
 		await recovery
 		expect(steps).not.toContain('watch:melt')
 		expect(steps).not.toContain('process:melt')
@@ -100,5 +115,62 @@ describe('startCocoManager (ADR-0074)', () => {
 		await recovery
 		expect(manager).toBeInstanceOf(CocoManager)
 		await manager.dispose?.()
+	})
+
+	describe('settleIssuedQuotes (ADR-0075)', () => {
+		const quote = (quoteId: string) => ({ mintUrl: 'https://mint.test', method: 'bolt11', quoteId })
+		const setup = (finalized: Record<string, string[]>, failRefresh = false) => {
+			const refreshed: string[] = []
+			const manager = {
+				quotes: {
+					mint: {
+						listPending: async () => [quote('issued'), quote('waiting'), quote('failed-op')],
+						refresh: async ({ quoteId }: { quoteId: string }) => {
+							if (failRefresh) throw new Error('mint offline')
+							refreshed.push(quoteId)
+						},
+					},
+				},
+			} as unknown as Manager
+			const repo = {
+				mintOperationRepository: {
+					getByQuoteId: async (_m: string, _method: string, id: string) => (finalized[id] ?? []).map((state) => ({ state })),
+				},
+			} as unknown as Parameters<typeof settleIssuedQuotes>[1]
+			return { manager, repo, refreshed }
+		}
+
+		test('re-reads only pending quotes whose mint operation finalized', async () => {
+			const { manager, repo, refreshed } = setup({ issued: ['finalized'], 'failed-op': ['failed'] })
+			await settleIssuedQuotes(manager, repo, () => undefined)
+			expect(refreshed).toEqual(['issued'])
+		})
+
+		test('a failed refresh is logged and never throws', async () => {
+			const { manager, repo } = setup({ issued: ['finalized'] }, true)
+			const logged: string[] = []
+			await settleIssuedQuotes(manager, repo, (message) => logged.push(message))
+			expect(logged).toEqual(['[cashu] mint quote refresh failed'])
+		})
+	})
+
+	test('a bolt11 mint operation that finalizes refreshes its quote', async () => {
+		const steps: string[] = []
+		const gate: { release?: () => void } = {}
+		const handlers: Record<string, (payload: unknown) => void> = {}
+		const refreshed: string[] = []
+		const Ctor = class extends (fakeManagerClass(steps, gate) as unknown as new () => Record<string, unknown>) {
+			quotes = { mint: { listPending: async () => [], refresh: async ({ quoteId }: { quoteId: string }) => void refreshed.push(quoteId) } }
+			on(event: string, handler: (payload: unknown) => void) {
+				handlers[event] = handler
+				return () => undefined
+			}
+		} as unknown as typeof Manager
+		const { recovery } = await startCocoManager(Ctor, config(steps))
+		handlers['mint-op:finalized']?.({ operation: { method: 'bolt11', mintUrl: 'https://mint.test', quoteId: 'q1' } })
+		handlers['mint-op:finalized']?.({ operation: { method: 'onchain', mintUrl: 'https://mint.test', quoteId: 'q2' } })
+		await release(gate)
+		await recovery
+		expect(refreshed).toEqual(['q1'])
 	})
 })
