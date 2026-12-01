@@ -157,6 +157,16 @@ export interface ReadMarks {
 	getLastSeenAuctionLive(auctionKey?: string): number
 	getLastSeenAuctionSettlementBegins(auctionKey?: string): number
 	getLastSeenBidUpdates(): number
+	// Sharing (ADR-0073) — the marks as one map, so the node and the Plebeian Signer read the same state.
+	/** Every stream's own mark above 0, as `stream -> unix seconds`. */
+	exportMarks(): Record<string, number>
+	/**
+	 * Raise local marks to the shared ones. Monotonic (a lower shared mark is ignored), persisted like a
+	 * local mark, and NOT a user action: counts are left to the caller. Returns the streams it raised.
+	 */
+	mergeRemote(marks: Readonly<Record<string, number>>): string[]
+	/** Called after every local (user) mark. Returns the unsubscribe. */
+	onLocalMark(listener: (stream: string, at: number) => void): () => void
 }
 
 /** A scope's mark, floored by the ledger's global floor — the mechanism's own `lastSeen` relation. */
@@ -336,10 +346,18 @@ export function createReadMarks(notifications: AppNotifications, options: ReadMa
 	const markOf = (scope: string): number => ledger.lastSeen(scope)
 
 	/** Zero a scope's count and stamp its mark; the count is zeroed even when the stamp does not advance. */
+	const localListeners = new Set<(stream: string, at: number) => void>()
 	const mark = (scope: string, at: number) => {
 		const stamp = Math.max(at, markOf(scope))
 		ledger.markSeen(scope, stamp)
 		void persist(scope, stamp)
+		for (const listener of localListeners) {
+			try {
+				listener(scope, stamp)
+			} catch (error) {
+				console.error('[readMarks] a local-mark listener failed', error)
+			}
+		}
 	}
 
 	/**
@@ -396,6 +414,32 @@ export function createReadMarks(notifications: AppNotifications, options: ReadMa
 		hydrate,
 		whenHydrated,
 		whenPersisted,
+		exportMarks: () => {
+			const snapshot = ledger.scopes()
+			const marks: Record<string, number> = {}
+			const own = notifications.snapshot().ledger.lastSeenByScope
+			for (const scope of snapshot) {
+				const at = own[scope] ?? 0
+				if (at > 0) marks[scope] = at
+			}
+			return marks
+		},
+		mergeRemote: (marks) => {
+			const raised: string[] = []
+			const own = notifications.snapshot().ledger.lastSeenByScope
+			for (const [stream, at] of Object.entries(marks)) {
+				if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) continue
+				if (at <= (own[stream] ?? 0)) continue
+				ledger.hydrateMark(stream, at)
+				void persist(stream, at)
+				raised.push(stream)
+			}
+			return raised
+		},
+		onLocalMark: (listener) => {
+			localListeners.add(listener)
+			return () => localListeners.delete(listener)
+		},
 		markOrdersSeen: (at = now()) => mark(readMarkFamilies.orders, at),
 		markPurchasesSeen: (at = now()) => mark(readMarkFamilies.purchases, at),
 		markBidUpdatesSeen: (at = now()) => mark(readMarkFamilies.bidUpdates, at),

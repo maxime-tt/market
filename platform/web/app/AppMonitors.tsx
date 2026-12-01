@@ -2,6 +2,7 @@ import { useAuctionWinMonitor } from '@platform/web/auctions/useAuctionWinMonito
 import { useBlacklistSync } from '@platform/web/app/useBlacklistSync'
 import { useNip05Sync } from '@platform/web/app/useNip05Sync'
 import { useNotificationMonitor } from '@platform/web/notifications/monitor'
+import { useReadMarkSync } from '@platform/web/notifications/useReadMarkSync'
 import { useVanitySync } from '@platform/web/app/useVanitySync'
 import { useArenaSettlementCourier } from '@platform/web/wallet/useArenaSettlementCourier'
 
@@ -26,6 +27,8 @@ export function AppMonitors() {
 
 	// Notification pipeline: watch once an authenticated user is present.
 	useNotificationMonitor()
+	// Read marks shared with the Plebeian Signer and the user's other browsers (ADR-0073).
+	useReadMarkSync()
 	useAuctionWinMonitor()
 	// The app as its own settlement courier: while it is open and holds the escrow
 	// for a bid whose outcome is due, it watches the relay for the kind-1451,

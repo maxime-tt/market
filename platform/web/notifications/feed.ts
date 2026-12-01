@@ -14,6 +14,7 @@ import { ORDER_MESSAGE_TYPE, ORDER_PROCESS_KIND } from '@sdk/commerce/orders/ord
 import type { AuctionWonPayload } from '@sdk/commerce/auctions/arena'
 import { ARENA_AUCTION_CREATE_KIND } from '@sdk/commerce/auctions/constants'
 import type { ReadMarks } from './readMarks'
+import { notificationScopes } from './types'
 
 // ---------------------------------------------------------------------------
 // The item
@@ -176,6 +177,41 @@ export function lastSeenFor(item: NotificationFeedItem, marks: FeedReadMarks): n
 		case 'auction-won':
 			// A queued win is unread until it is settled or dismissed: it leaves the queue, and so the feed.
 			return Number.NEGATIVE_INFINITY
+	}
+}
+
+/**
+ * The read-mark stream an item counts under (ADR-0073): the key the shared read marks use, and the one the
+ * Plebeian Signer records on its own items. `null` for a queued win, which no mark clears.
+ */
+export function streamOfFeedItem(item: NotificationFeedItem): string | null {
+	switch (item.type) {
+		case 'order':
+			return notificationScopes.orders
+		case 'order-payment-request':
+		case 'order-status':
+		case 'order-shipping':
+			return notificationScopes.purchases
+		case 'message':
+			return notificationScopes.messages(item.senderPubkey)
+		case 'auction-bid':
+			return notificationScopes.auctionBids(item.lot.coordinate)
+		case 'auction-comment':
+			return item.channel === 'live-chat'
+				? notificationScopes.auctionComments(item.lot.coordinate)
+				: notificationScopes.auctionThreadComments(item.lot.coordinate)
+		case 'product-comment':
+			return notificationScopes.productComments(item.productKey)
+		case 'auction-live':
+			return notificationScopes.auctionLive(item.lot.coordinate)
+		case 'auction-settlement':
+			return notificationScopes.auctionSettlement(item.lot.coordinate)
+		case 'bid-outbid':
+		case 'bid-refunded':
+		case 'bid-verdict':
+			return notificationScopes.bidUpdates
+		case 'auction-won':
+			return null
 	}
 }
 
