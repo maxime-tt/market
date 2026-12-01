@@ -15,6 +15,7 @@ import {
 } from './catalog'
 import { securityAuditExtension } from '../security-audit/manifest'
 import { tipJarExtension } from '../tip-jar/manifest'
+import { fakeAuctionsExtension } from '../fake-auctions/manifest'
 
 const good: WorkshopManifestInput = {
 	kind: 'plugin',
@@ -33,9 +34,14 @@ describe('workshop catalogue', () => {
 		expect(new Set(ids).size).toBe(ids.length)
 	})
 	test('only real plugins are installable, and they match their extension manifest', () => {
-		expect(BUILT_IN_PLUGINS.map((p) => p.id)).toEqual([securityAuditExtension.manifest.id, tipJarExtension.manifest.id])
+		expect(BUILT_IN_PLUGINS.map((p) => p.id)).toEqual([
+			securityAuditExtension.manifest.id,
+			tipJarExtension.manifest.id,
+			fakeAuctionsExtension.manifest.id,
+		])
 		expect(BUILT_IN_PLUGINS[0].version).toBe(securityAuditExtension.manifest.version)
 		expect(BUILT_IN_PLUGINS[1].version).toBe(tipJarExtension.manifest.version)
+		expect(BUILT_IN_PLUGINS[2].version).toBe(fakeAuctionsExtension.manifest.version)
 		for (const item of WORKSHOP_ITEMS.filter((i) => i.status === 'wanted')) expect(item.by).toBeUndefined()
 	})
 	test('every app links to its public code', () => {

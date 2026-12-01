@@ -76,6 +76,7 @@ export const DASHBOARD_NAV_ICONS: Readonly<Record<string, LucideIcon>> = {
 	'/admin/plugins': Puzzle,
 	'/admin/security': ShieldCheck,
 	'/admin/tip-jar': HandHeart,
+	'/admin/fake-auctions': Gavel,
 	'/dashboard/other/about': Info,
 	'/dashboard/account/invites': UserPlus,
 	'/dashboard/account/causes': Megaphone,

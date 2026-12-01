@@ -102,18 +102,19 @@ function isLocalHttp(request: Request): boolean {
 	}
 }
 
-export function sessionCookie(token: string, request: Request, maxAge = SESSION_TTL_SECONDS): string {
+/** `path` scopes the cookie to one plugin's API (default: the Security page's). */
+export function sessionCookie(token: string, request: Request, maxAge = SESSION_TTL_SECONDS, path = SESSION_PATH): string {
 	return [
 		`${SESSION_COOKIE}=${token}`,
 		'HttpOnly',
 		...(isLocalHttp(request) ? [] : ['Secure']),
 		'SameSite=Strict',
-		`Path=${SESSION_PATH}`,
+		`Path=${path}`,
 		`Max-Age=${maxAge}`,
 	].join('; ')
 }
 
 /** Clears the cookie in the browser (same attributes, Max-Age=0). */
-export function clearSessionCookie(request: Request): string {
-	return sessionCookie('', request, 0)
+export function clearSessionCookie(request: Request, path = SESSION_PATH): string {
+	return sessionCookie('', request, 0, path)
 }

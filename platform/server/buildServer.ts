@@ -7,6 +7,7 @@ import { auctionLotSeedRoutes } from './http/auctionLotSeed'
 import { buildImageProxyRoutes } from './http/imageProxy'
 import { buildSecurityAuditRoutes } from './http/securityAudit'
 import { buildTipJarRoutes } from './http/tipJar'
+import { buildFakeAuctionRoutes } from './http/fakeAuctions'
 import { nip05Routes } from './http/nip05'
 import { ogRoutes } from './http/og'
 import { seoRoutes, withCompiledInPageMeta } from './seo/routes'
@@ -358,6 +359,8 @@ export function buildServer({
 		...buildSecurityAuditRoutes(),
 		// ADR-0062: Tip Jar onchain addresses; 404 until the plugin is added.
 		...buildTipJarRoutes(),
+		// ADR-0078: Fake Auctions test lots, published on schedule; 404 until the plugin is added.
+		...buildFakeAuctionRoutes(),
 		...zapPurchaseRoutes,
 		...nip05Routes,
 		...staticRoutes,

@@ -664,7 +664,9 @@ function AddSheet({ item, site, onClose }: { item: WorkshopItem; site: WorkshopS
 							? 'Adding it checks your shop from the outside straight away: TLS, security headers, leaked files, trackers and your Nostr relays. The deeper weekly server check needs your server operator to install a timer once; the steps are on the Security page. The clanker threat group comes later and stays off until you join.'
 							: item.id === 'plebeian.tip-jar'
 								? 'Adding it opens a public /tip page. Set your dedicated tip wallet on the Tip Jar page first: a Nostr key whose Lightning address accepts zaps, kept apart from your shop and auction wallets.'
-								: 'Its code ships with Plebeian. You can remove it any time.'}
+								: item.id === 'plebeian.fake-auctions'
+									? "Adding it opens a Fake Auctions page for the owner and admins. Pick how many lots, which durations and over what span, then Start. Fake sats only, on this site's own relay."
+									: 'Its code ships with Plebeian. You can remove it any time.'}
 					</div>
 					{!site.loading && !site.signedIn && <div className="err">Sign in as this shop's owner or an admin to add plugins.</div>}
 					{!site.loading && site.signedIn && !site.canManage && (
