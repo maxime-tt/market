@@ -510,6 +510,8 @@ export interface ArenaClaimMoveHint {
 }
 
 const ARENA_CLAIM_READ_DEADLINE_MS = 8000
+/** The receipts read of a claim of known moves: short, because a missed receipt is harmless (ADR-0071). */
+const ARENA_CLAIM_RECEIPT_HINT_DEADLINE_MS = 1500
 /** Hinted moves read at once by one claim sweep (ADR-0071). */
 const ARENA_CLAIM_READ_CONCURRENCY = 4
 
@@ -535,9 +537,9 @@ const toArenaRelayEventLike = (event: Event): ArenaReceiptEventLike => ({
  * `arenaParamsRelays` documents for the terms read. Each extra relay also added
  * a socket round trip to every step of a refund claim.
  */
-const createArenaClaimReadContext = () =>
+const createArenaClaimReadContext = (deadlineMs: number = ARENA_CLAIM_READ_DEADLINE_MS) =>
 	createWebRelayReadContext(getReadContext().store as unknown as EventStorePort<Event>, webArenaRelays(), {
-		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+		deadlineMs,
 	})
 
 /**
@@ -616,10 +618,13 @@ async function readArenaClaimFacts(
 	// The terms are read fresh each sweep — `arena init` regenerates the key.
 	const hintedBidIds = [...new Set(hints.map((hint) => hint.bidEventId))]
 	const [rawReceiptEvents, { params }, commitmentEvents] = await Promise.all([
-		// A claim of known moves reads only those bids' receipts, by tag: a relay busy
-		// with a block answered the kind-wide scan in 8–20 s but a tag read in about
-		// 0.4 s (ADR-0071). The background sweep (no hints) still reads every receipt.
-		read.fetch([
+		// A claim of known moves reads only those bids' receipts, by tag, and gives
+		// them a short deadline (ADR-0071): the relay filters every receipt ever
+		// published for that tag, 0.3 s idle and up to 8 s while a block lands. A
+		// receipt missed here is harmless — the mint refuses a second swap and the
+		// claim restores a swap someone else made (ADR-0072). The background sweep
+		// (no hints) still reads every receipt with the full deadline.
+		(hintedBidIds.length > 0 ? createArenaClaimReadContext(ARENA_CLAIM_RECEIPT_HINT_DEADLINE_MS) : read).fetch([
 			hintedBidIds.length > 0
 				? { kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': hintedBidIds, limit: hintedBidIds.length * 4 }
 				: { kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },

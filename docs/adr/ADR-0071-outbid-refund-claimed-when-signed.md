@@ -45,3 +45,7 @@ Decision: a claim given move hints reads receipts by `#bid` for those bids only,
 ## Amendment (2026-12-01): the terms read asks for the newest 16
 
 Measured after the scan fix: the terms read alone still took 6.6 s on a page's first claim. The read had no limit, and the validators republish the same terms every few minutes, so the relay sent its cap of 500 kind-1448s (one group key across all of them) and the browser verified every signature. With a limit the same read takes about 80 ms. `readArenaParams` now asks for `ARENA_PARAMS_READ_LIMIT` (16), four rounds from four validators. The selection still keeps the newest anchored reading. This also shortens every bid, which reads the terms fresh.
+
+## Amendment (2026-12-01): a claim of known moves gives the receipt read 1.5 s
+
+Measured after the terms fix: the `#bid` receipt read for one bid took 8.2 s with zero results while a block landed (0.3 s idle), because the relay filters every receipt ever published for that tag. A claim with move hints now gives that read 1.5 s (`ARENA_CLAIM_RECEIPT_HINT_DEADLINE_MS`). A receipt missed there is harmless: the mint refuses a second swap and the claim restores a swap someone else made (ADR-0072). The background sweep keeps the full 8 s deadline and the full receipt read.
