@@ -400,6 +400,10 @@ mock.module('@sdk/commerce/auctions/arena', () => ({
 	publishArenaBid: async () => ({ state: presumedState, eventId: BID_ID }),
 }))
 
+mock.module('@platform/web/auctions/relay/arenaFreshAdmissions', () => ({
+	readFreshArenaAdmissions: async () => [],
+}))
+
 const { useAuctionBidController } = await import('@platform/web/auctions/relay/AuctionBidHost')
 const { ArenaBidPanel, isTerminalSubmission } = await import('@ui/auction/arena/bid-panel')
 

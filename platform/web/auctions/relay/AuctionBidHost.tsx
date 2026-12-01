@@ -85,12 +85,15 @@ import {
 	ARENA_BID_SETTLE_POLL_MS,
 	ARENA_BID_VERDICT_GRACE_MS,
 	arenaBidBlock,
+	bidBlockedCopy,
 	checkArenaBid,
 	nextPublishedBidState,
 	publishArenaBid,
 	submissionFromError,
+	withFreshArenaAdmissions,
 	type ArenaBidderState,
 } from '@sdk/commerce/auctions/arena'
+import { readFreshArenaAdmissions } from '@platform/web/auctions/relay/arenaFreshAdmissions'
 import type { ArenaAuctionDetailModel, ArenaSurfaceStatus } from '@sdk/commerce/auctions/arena'
 
 /**
@@ -578,6 +581,13 @@ export function useAuctionBidController({
 			// bid the check did not allow locks nothing, so it starts at publish.
 			const willLock = model !== null && check !== null && check.allowed && check.amount !== null
 			setSubmission(willLock ? { phase: 'locking', amount: submissionAmount } : { phase: 'publishing', amount: submissionAmount })
+			// The chain's current top, read fresh (ADR-0076). The page's read may
+			// have fallen behind; started now, it runs alongside the spend-key
+			// check below and is awaited before any sats are locked.
+			const freshAdmissions = willLock && model !== null ? readFreshArenaAdmissions(model.coordinate) : Promise.resolve(null)
+			// The model this bid is checked and published against: the page's,
+			// raised to the fresh top when the read shows one the page missed.
+			let bidModel = model
 			// Non-null once the escrow was actually locked: a failure after that point
 			// means the bidder's money is committed at the mint, and the panel has to
 			// say so (see `withEscrowLockedNote`).
@@ -619,13 +629,36 @@ export function useAuctionBidController({
 					// the bidder is missing. The shortfall is stated as the Lightning
 					// invoice it is, at the escrow mint (`arenaBidTopUpFor`), and the same
 					// raw position is submitted again once that invoice is paid.
-					const topUp = await arenaBidTopUpFor(check.amount)
+					// A bid that only ties (or trails) the chain's real top is refused
+					// here, before any sats move: the chain would drop it at admission
+					// without a word, and the panel would wait for the close.
+					let lockAmount = check.amount
+					const fresh = await freshAdmissions
+					if (fresh !== null) {
+						const merged = withFreshArenaAdmissions(model, fresh)
+						bidModel = merged.model
+						if (merged.topMoved) {
+							onRefreshRef.current()
+							const recheck = checkArenaBid({ model: merged.model, status: readStatus, now, bidder, raw })
+							if (!recheck.allowed || recheck.amount === null) {
+								const top = merged.topBidTotal
+								const lead =
+									top !== null
+										? `Another bid already holds ${top.toLocaleString()} sats, so this bid was not sent. `
+										: 'The top bid has moved, so this bid was not sent. '
+								setSubmission({ phase: 'failed', amount: check.amount, reason: lead + bidBlockedCopy(recheck.reason, recheck) })
+								return
+							}
+							lockAmount = recheck.amount
+						}
+					}
+					const topUp = await arenaBidTopUpFor(lockAmount)
 					if (topUp !== null) {
 						setSubmission({ phase: 'idle' })
-						setDepositRequest({ ...topUp, raw, delta: check.amount })
+						setDepositRequest({ ...topUp, raw, delta: lockAmount })
 						return
 					}
-					const assembled = await assembleArenaBidFunding({ model, amount: check.amount, now: nowSec }, arenaBidFundPorts)
+					const assembled = await assembleArenaBidFunding({ model: bidModel ?? model, amount: lockAmount, now: nowSec }, arenaBidFundPorts)
 					funding = assembled.funding
 					fundingTerms = assembled.fundingTerms
 					// The escrow's own locktime, from the funds that were actually
@@ -634,10 +667,10 @@ export function useAuctionBidController({
 					setEscrowLocktime(assembled.funding.locktime)
 					// The lock is written: step 1 of the stepper is done, and the signed
 					// event is now being offered (step 2).
-					setSubmission({ phase: 'publishing', amount: submissionAmount })
+					setSubmission({ phase: 'publishing', amount: lockAmount })
 				}
 				const result = await publishArenaBid(
-					{ model, status: readStatus, bidder, raw },
+					{ model: bidModel, status: readStatus, bidder, raw },
 					{
 						signer: {
 							pubkey,
