@@ -3,6 +3,7 @@ import { buildBrowseSearchRoutes } from './http/browseSearch'
 import { buildAuctionSearchRoutes } from './http/auctionSearch'
 import { buildResolveRoutes } from './http/resolve'
 import { configRoutes } from './http/config'
+import { auctionLotSeedRoutes } from './http/auctionLotSeed'
 import { buildImageProxyRoutes } from './http/imageProxy'
 import { buildSecurityAuditRoutes } from './http/securityAudit'
 import { buildTipJarRoutes } from './http/tipJar'
@@ -380,6 +381,8 @@ export function buildServer({
 		// Product pages get og: meta tags server-rendered into the initial
 		// HTML (issue #459) — must beat the catch-all below.
 		...ogRoutes(indexHtml),
+		// ADR-0069: a lot page's shell carries the lot's relay events.
+		...auctionLotSeedRoutes(indexHtml),
 		// `/sitemap.xml` and `/robots.txt` (ADR-0048).
 		...seoRoutes,
 		// Invite links (`/join/…`, ADR-0042): the inviter is resolved
