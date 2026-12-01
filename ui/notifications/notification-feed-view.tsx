@@ -157,8 +157,13 @@ export function NotificationFeedView({
 				</div>
 			)}
 
-			<div className={cn('flex items-center gap-2', isPanel ? 'px-1 py-1.5' : 'px-3 py-3')}>
-				<div role="tablist" aria-label="Filter notifications" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+			<div className={cn('flex gap-2', isPanel ? 'items-center px-1 py-1.5' : 'items-start px-3 py-3')}>
+				{/* The panel scrolls its chips sideways; the full page wraps them so none hide behind Mark read. */}
+				<div
+					role="tablist"
+					aria-label="Filter notifications"
+					className={cn('flex min-w-0 flex-1 gap-1', isPanel ? 'overflow-x-auto' : 'flex-wrap gap-y-1.5')}
+				>
 					{filters.map((filter) => {
 						const active = filter.id === activeFilter
 						return (
@@ -197,7 +202,7 @@ export function NotificationFeedView({
 						onClick={onMarkRead}
 						className={cn(
 							'shrink-0 rounded-md text-text-mid underline-offset-2 hover:text-text-high hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-40',
-							isPanel ? 'text-[11px]' : 'text-xs',
+							isPanel ? 'text-[11px]' : 'py-1 text-xs',
 							FOCUS,
 						)}
 					>
