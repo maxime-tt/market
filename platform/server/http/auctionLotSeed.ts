@@ -19,7 +19,8 @@
  */
 import type { Filter } from 'nostr-tools'
 import { arenaLotFilters, arenaLotFollowUpFilters, decodeArenaEvent, type ArenaAuctionEvent } from '@sdk/commerce/auctions/arena'
-import { requestEvents, withRelay, type RelayEvent } from '../ogMeta'
+import { Relay } from 'nostr-tools'
+import { requestEvents, type RelayEvent } from '../ogMeta'
 import { RELAY_URL } from '../runtime'
 import { serverOrigins } from '../seo/instance'
 import { shellFetcher } from './og'
@@ -28,7 +29,7 @@ import type { BunRoutes } from './types'
 /** How long the server waits for the relay before serving the plain shell. */
 export const LOT_SEED_DEADLINE_MS = 450
 /** How long the follow-up filters may add once the lot's create is in. */
-export const LOT_SEED_FOLLOW_UP_WINDOW_MS = 200
+export const LOT_SEED_FOLLOW_UP_WINDOW_MS = 150
 /** How long it waits for its own shell. */
 const SHELL_FETCH_TIMEOUT_MS = 2_500
 /** Most events one seed carries; a lot past this is read by the page as before. */
@@ -51,11 +52,42 @@ type LotReader = (d: string, seller: string | null) => Promise<RelayEvent[] | nu
 const D_TAG = /^[A-Za-z0-9._:-]{1,128}$/
 const HEX64 = /^[0-9a-f]{64}$/
 
+/**
+ * One socket to our relay, kept open between page loads. Opening one per
+ * request cost about 0.3 s of TLS and WebSocket handshake on every lot page
+ * (measured 2026-12-01); the read itself is a few REQs.
+ */
+let warm: { url: string; relay: Promise<Relay> } | null = null
+
+function relayFor(url: string): Promise<Relay> {
+	if (warm && warm.url === url) return warm.relay
+	const relay = Relay.connect(url).then((connected) => {
+		connected.onclose = () => {
+			if (warm?.relay === relay) warm = null
+		}
+		return connected
+	})
+	relay.catch(() => {
+		if (warm?.relay === relay) warm = null
+	})
+	warm = { url, relay }
+	return relay
+}
+
 /** Read one lot's events from our relay, or null when it could not be read in time. */
 export async function readLotEvents(d: string, seller: string | null, relayUrl = RELAY_URL): Promise<RelayEvent[] | null> {
 	if (!relayUrl) return null
-	const deadline = Date.now() + LOT_SEED_DEADLINE_MS
-	return withRelay(relayUrl, deadline, async (relay, until) => {
+	const until = Date.now() + LOT_SEED_DEADLINE_MS
+	let timer: ReturnType<typeof setTimeout> | undefined
+	const timeout = new Promise<null>((resolve) => {
+		timer = setTimeout(() => resolve(null), LOT_SEED_DEADLINE_MS)
+	})
+	const work = (async (): Promise<RelayEvent[] | null> => {
+		const relay = await relayFor(relayUrl)
+		if (!relay.connected) {
+			if (warm?.url === relayUrl) warm = null
+			return null
+		}
 		const byId = new Map<string, RelayEvent>()
 		const keep = (batch: readonly RelayEvent[]) => {
 			for (const event of batch) byId.set(event.id, event)
@@ -73,14 +105,19 @@ export async function readLotEvents(d: string, seller: string | null, relayUrl =
 		// an answer; the page's own live read asks for the rest as it always has.
 		const followUps = arenaLotFollowUpFilters(seller, d)(decoded) as unknown as Filter[]
 		if (followUps.length > 0) {
-			const windowEnds = Math.min(until - 40, Date.now() + LOT_SEED_FOLLOW_UP_WINDOW_MS)
+			const windowEnds = Math.min(until - 20, Date.now() + LOT_SEED_FOLLOW_UP_WINDOW_MS)
 			const done: RelayEvent[][] = []
 			const all = Promise.all(followUps.map((filter) => requestEvents(relay, filter, until).then((batch) => void done.push(batch))))
 			await Promise.race([all, new Promise((resolve) => setTimeout(resolve, Math.max(windowEnds - Date.now(), 0)))])
 			for (const batch of done) keep(batch)
 		}
 		return [...byId.values()]
-	})
+	})().catch(() => null)
+	try {
+		return await Promise.race([work, timeout])
+	} finally {
+		clearTimeout(timer)
+	}
 }
 
 /** JSON that is safe inside a `<script>` element. */
