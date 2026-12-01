@@ -18,7 +18,7 @@
  * ledger are not operations it can express, so this host keeps calling the app's coco manager directly
  * through `cashuActions` for exactly those flows:
  *
- * - `cashuActions.initialize`         — the app's wallet bring-up (`initializeCoco`); the host's engine
+ * - `cashuActions.initialize`         — the app's wallet bring-up (`startCocoManager`, ADR-0074); the host's engine
  *                                       source delegates to it too, and cannot replace it.
  * - `cashuActions.refreshBalances`    — keeps the store's cache (which the send/withdraw modals read)
  *                                       current; the panel's own numbers come from `host.balance`.

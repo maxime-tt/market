@@ -9,7 +9,7 @@
  * module supplies the binding between that host and this app's own wallet:
  *
  *   - **the engine is the app's**, never a new one: `sdk/config/cashu.ts` initialises the coco `Manager`
- *     (`initializeCoco`) and holds it on `cashuState.manager`, and the deposit/withdraw hosts drive it
+ *     (`startCocoManager`, ADR-0074) and holds it on `cashuState.manager`, and the deposit/withdraw hosts drive it
  *     through `cashuActions`. The binding reads that live manager per call, through an injected
  *     {@link CocoWalletEngineSource} — it constructs no manager, opens no seed and owns no repository.
  *     The engine surface is declared STRUCTURALLY below rather than imported, so the pin's `Manager`
