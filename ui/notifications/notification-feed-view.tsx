@@ -226,7 +226,8 @@ export function NotificationFeedView({
 								data-category={row.category}
 								data-unread={row.unread ? 'true' : 'false'}
 								className={cn(
-									'flex gap-2.5',
+									// On phones the actions wrap onto their own line under the text, so titles get the full width.
+									'flex flex-wrap gap-2.5 sm:flex-nowrap',
 									isPanel ? 'rounded-md px-2 py-2' : 'border-b border-border-default px-3 py-3 last:border-b-0',
 									row.unread ? 'bg-surface-sunken' : 'opacity-80',
 								)}
@@ -239,7 +240,8 @@ export function NotificationFeedView({
 									<div className="flex items-baseline gap-2">
 										<p
 											className={cn(
-												'min-w-0 flex-1 truncate text-text-high',
+												'min-w-0 flex-1 text-text-high',
+												isPanel ? 'truncate' : 'line-clamp-2 sm:line-clamp-1',
 												isPanel ? 'text-xs' : 'text-sm',
 												row.unread && 'font-semibold',
 											)}
@@ -253,10 +255,17 @@ export function NotificationFeedView({
 									)}
 								</div>
 								{row.actions.length > 0 && (
-									/* Capped at half the row so a long action set wraps instead of squeezing the text. */
+									/*
+									 * Phones: a full-width line under the text, lined up with the title (icon + gap).
+									 * Wider screens: beside the text, capped at half the row so it wraps instead of squeezing it.
+									 */
 									<div
 										data-testid={`notification-actions-${row.id}`}
-										className="flex max-w-[50%] shrink-0 flex-wrap items-center justify-end gap-1.5 self-center"
+										className={cn(
+											'flex basis-full flex-wrap items-center justify-start gap-1.5',
+											isPanel ? 'pl-[26px]' : 'pl-[30px]',
+											'sm:max-w-[50%] sm:shrink-0 sm:basis-auto sm:justify-end sm:self-center sm:pl-0',
+										)}
 									>
 										{row.actions.map((action) => (
 											<FeedAction key={action.id} action={action} isPanel={isPanel} renderLink={renderLink} />
