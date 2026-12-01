@@ -85,7 +85,10 @@ describe('useAuctionIndexRead provider gate', () => {
 	test('with the provider rabbithole the seeded summary frame reads settled', () => {
 		configureAuctionSearch({ provider: 'rabbithole' })
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-		client.setQueryData(auctionSearchQueryOptions({ limit: AUCTION_INDEX_LIST_LIMIT }).queryKey, result([hit(), hit({ coordinate: `1440:${SELLER}:lot-2` })]))
+		client.setQueryData(
+			auctionSearchQueryOptions({ limit: AUCTION_INDEX_LIST_LIMIT }).queryKey,
+			result([hit(), hit({ coordinate: `1440:${SELLER}:lot-2` })]),
+		)
 		expect(renderWith(client)).toContain('settled|2')
 		expect(fetchCalls).toBe(0)
 	})

@@ -748,7 +748,6 @@ describe('bidBlockedCopy — no disabled button without a sentence', () => {
 // ADR-0076: the fresh top read just before the escrow locks
 // =========================================================================
 
-
 function parsedAdmit(over: { bidId: string; bidder: string; position: number; height: number; auctionId?: string }): ParsedArenaBidAdmit {
 	return {
 		eventId: `admit-${over.bidId}`,
