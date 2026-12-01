@@ -568,6 +568,34 @@ const readArenaEscrowState = async (escrow: readonly ArenaEscrowProof[], params:
 	}
 }
 
+/** How long a claim of known moves may reuse the chain's terms (ADR-0071). */
+const ARENA_CLAIM_PARAMS_REUSE_MS = 30_000
+let claimParamsCache: { at: number; read: Awaited<ReturnType<ReturnType<typeof createWebArenaParamsRead>>> } | null = null
+
+/**
+ * The chain's terms for a claim. The background sweep always reads them fresh
+ * (`arena init` regenerates the group key). A claim of a just-signed move may reuse
+ * a reading from the last 30 s: the kind-1448 scan took 8–20 s while the relay was
+ * busy with a block, and it held every immediate refund claim behind it.
+ */
+async function readClaimParams(allowReuse: boolean) {
+	if (
+		allowReuse &&
+		claimParamsCache !== null &&
+		claimParamsCache.read.params !== null &&
+		Date.now() - claimParamsCache.at < ARENA_CLAIM_PARAMS_REUSE_MS
+	) {
+		return claimParamsCache.read
+	}
+	const read = await createWebArenaParamsRead({
+		relays: webArenaRelays(),
+		store: getReadContext().store as unknown as EventStorePort<Event>,
+		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+	})()
+	if (read.params !== null) claimParamsCache = { at: Date.now(), read }
+	return read
+}
+
 /**
  * The moves one claim sweep can act on, from one bounded read: the verified anchored receipts
  * (1443/1444) always, plus one observed move per hint the surface named — whose committed 1441
@@ -586,13 +614,17 @@ async function readArenaClaimFacts(
 	// run them together (ADR-0071) rather than one after another. The terms gate the
 	// receipt parse and the 1451 parse below, so nothing is parsed before all three land.
 	// The terms are read fresh each sweep — `arena init` regenerates the key.
+	const hintedBidIds = [...new Set(hints.map((hint) => hint.bidEventId))]
 	const [rawReceiptEvents, { params }, commitmentEvents] = await Promise.all([
-		read.fetch([{ kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 }]),
-		createWebArenaParamsRead({
-			relays: webArenaRelays(),
-			store: getReadContext().store as unknown as EventStorePort<Event>,
-			deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
-		})(),
+		// A claim of known moves reads only those bids' receipts, by tag: a relay busy
+		// with a block answered the kind-wide scan in 8–20 s but a tag read in about
+		// 0.4 s (ADR-0071). The background sweep (no hints) still reads every receipt.
+		read.fetch([
+			hintedBidIds.length > 0
+				? { kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], '#bid': hintedBidIds, limit: hintedBidIds.length * 4 }
+				: { kinds: [ARENA_AUCTION_REFUND_KIND, ARENA_AUCTION_SETTLE_KIND], limit: 200 },
+		]),
+		readClaimParams(hintedBidIds.length > 0),
 		// The chain's own clock and anchor bound. The 1451 parse refuses an outcome the
 		// chain has not committed yet, and the swap's deadline is judged against
 		// committed time rather than the device clock alone.

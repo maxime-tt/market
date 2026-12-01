@@ -35,3 +35,9 @@ Measured after the first release: a refund 1451 for height 23826 arrived at 02:1
 Cause: both the courier and the claim read took the chain head from `kinds: [1447], limit: 1`, the newest event by `created_at`. Each validator publishes its own 1447 for every block and they land out of order, so the newest event was often a lagging validator one height behind. The claim then refused the fresh 1451 as ahead of the chain and fell back to the retry ladder.
 
 Decision: a tip read asks for the last `ARENA_TIP_READ_LIMIT` (16) commitments and takes the highest anchored height among those authored by the committed roster (`highestArenaCommitment`). A commitment from outside the roster cannot raise the head. The courier's cached head only moves forward.
+
+## Amendment (2026-12-01): a claim of known moves does not wait on kind-wide scans
+
+Measured after the head fix: the anchor was on the relay before the 1451, yet the claim's first round took 8 s. Its receipts read (`kinds: [1443, 1444], limit: 200`) and terms read (`kinds: [1448]`) each returned zero events but took 8–20 s to end while the relay was busy with a block; tag and id reads answered in about 0.4 s at the same moment. The per-move reads only started when the 8 s deadline cut the slow pair off.
+
+Decision: a claim given move hints reads receipts by `#bid` for those bids only, and may reuse the chain's terms read within the last 30 s. The background sweep without hints keeps the kind-wide receipt read and always reads the terms fresh, so a receipt or a regenerated group key is still seen within one sweep.
