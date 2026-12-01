@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { Manager as CocoManager, MemoryRepositories, type CocoConfig, type Manager } from '@cashu/coco-core'
+import { Amount, Manager as CocoManager, MemoryRepositories, type CocoConfig, type Manager } from '@cashu/coco-core'
 import { settleIssuedQuotes, startCocoManager } from './cocoStart'
 
 /** A stand-in for coco's Manager that records each start-up step (ADR-0074). */
@@ -52,7 +52,11 @@ const fakeManagerClass = (steps: string[], recovery: { release?: () => void; fai
 
 const config = (steps: string[], extra: Partial<CocoConfig> = {}): CocoConfig =>
 	({
-		repo: { init: async () => void steps.push('repo'), mintOperationRepository: { getByQuoteId: async () => [] } },
+		repo: {
+			init: async () => void steps.push('repo'),
+			mintOperationRepository: { getByQuoteId: async () => [] },
+			mintQuoteRepository: { getPendingMintQuotes: async () => [], getMintQuote: async () => null },
+		},
 		seedGetter: async () => new Uint8Array(64),
 		...extra,
 	}) as unknown as CocoConfig
@@ -118,59 +122,103 @@ describe('startCocoManager (ADR-0074)', () => {
 	})
 
 	describe('settleIssuedQuotes (ADR-0075)', () => {
-		const quote = (quoteId: string) => ({ mintUrl: 'https://mint.test', method: 'bolt11', quoteId })
-		const setup = (finalized: Record<string, string[]>, failRefresh = false) => {
-			const refreshed: string[] = []
-			const manager = {
-				quotes: {
-					mint: {
-						listPending: async () => [quote('issued'), quote('waiting'), quote('failed-op')],
-						refresh: async ({ quoteId }: { quoteId: string }) => {
-							if (failRefresh) throw new Error('mint offline')
-							refreshed.push(quoteId)
-						},
-					},
+		const quote = (quoteId: string, amount = 6) => ({
+			mintUrl: 'https://mint.test',
+			method: 'bolt11',
+			quoteId,
+			amount: Amount.from(amount),
+			amountPaid: Amount.from(amount),
+			amountIssued: Amount.from(0),
+			state: 'PAID',
+		})
+		const setup = (finalized: Record<string, string[]>, remote: Record<string, [number, number]>) => {
+			const written: { quoteId: string; state: string; issued: string }[] = []
+			const repos = {
+				mintQuoteRepository: {
+					getPendingMintQuotes: async () => [quote('issued'), quote('waiting'), quote('failed-op'), quote('not-issued')],
+					upsertMintQuote: async (q: { quoteId: string; state: string; amountIssued: Amount }) =>
+						void written.push({ quoteId: q.quoteId, state: q.state, issued: q.amountIssued.toString() }),
 				},
-			} as unknown as Manager
-			const repo = {
 				mintOperationRepository: {
 					getByQuoteId: async (_m: string, _method: string, id: string) => (finalized[id] ?? []).map((state) => ({ state })),
 				},
-			} as unknown as Parameters<typeof settleIssuedQuotes>[1]
-			return { manager, repo, refreshed }
+			} as unknown as Parameters<typeof settleIssuedQuotes>[0]
+			const checked: string[] = []
+			const checkRemote = async (_mint: string, id: string) => {
+				checked.push(id)
+				const [paid, issued] = remote[id] ?? [0, 0]
+				if (id === 'boom') throw new Error('mint offline')
+				return { amountPaid: BigInt(paid), amountIssued: BigInt(issued) }
+			}
+			return { repos, written, checked, checkRemote }
 		}
 
-		test('re-reads only pending quotes whose mint operation finalized', async () => {
-			const { manager, repo, refreshed } = setup({ issued: ['finalized'], 'failed-op': ['failed'] })
-			await settleIssuedQuotes(manager, repo, () => undefined)
-			expect(refreshed).toEqual(['issued'])
+		test('settles only a quote with a finalized operation that the mint confirms issued', async () => {
+			const { repos, written, checked, checkRemote } = setup(
+				{ issued: ['finalized'], 'failed-op': ['failed'], 'not-issued': ['finalized'] },
+				{ issued: [6, 6], 'not-issued': [6, 0] },
+			)
+			await settleIssuedQuotes(repos, checkRemote, () => undefined)
+			expect(checked.sort()).toEqual(['issued', 'not-issued'])
+			expect(written).toEqual([{ quoteId: 'issued', state: 'ISSUED', issued: '6' }])
 		})
 
-		test('a failed refresh is logged and never throws', async () => {
-			const { manager, repo } = setup({ issued: ['finalized'] }, true)
+		test('a mint that cannot be reached is logged and nothing is written', async () => {
+			const { repos, written } = setup({ issued: ['finalized'] }, {})
 			const logged: string[] = []
-			await settleIssuedQuotes(manager, repo, (message) => logged.push(message))
-			expect(logged).toEqual(['[cashu] mint quote refresh failed'])
+			await settleIssuedQuotes(
+				repos,
+				async () => {
+					throw new Error('mint offline')
+				},
+				(message) => logged.push(message),
+			)
+			expect(written).toEqual([])
+			expect(logged).toEqual(['[cashu] settling an issued mint quote failed'])
 		})
 	})
 
-	test('a bolt11 mint operation that finalizes refreshes its quote', async () => {
+	test('a bolt11 deposit that finalizes mid-session is refreshed, then settled if coco still holds it', async () => {
 		const steps: string[] = []
 		const gate: { release?: () => void } = {}
-		const handlers: Record<string, (payload: unknown) => void> = {}
+		const handlers: Record<string, (payload: unknown) => Promise<void>> = {}
 		const refreshed: string[] = []
+		const written: string[] = []
 		const Ctor = class extends (fakeManagerClass(steps, gate) as unknown as new () => Record<string, unknown>) {
-			quotes = { mint: { listPending: async () => [], refresh: async ({ quoteId }: { quoteId: string }) => void refreshed.push(quoteId) } }
-			on(event: string, handler: (payload: unknown) => void) {
+			quotes = { mint: { refresh: async ({ quoteId }: { quoteId: string }) => void refreshed.push(quoteId) } }
+			on(event: string, handler: (payload: unknown) => Promise<void>) {
 				handlers[event] = handler
 				return () => undefined
 			}
 		} as unknown as typeof Manager
-		const { recovery } = await startCocoManager(Ctor, config(steps))
-		handlers['mint-op:finalized']?.({ operation: { method: 'bolt11', mintUrl: 'https://mint.test', quoteId: 'q1' } })
-		handlers['mint-op:finalized']?.({ operation: { method: 'onchain', mintUrl: 'https://mint.test', quoteId: 'q2' } })
+		const stale = {
+			mintUrl: 'https://mint.test',
+			method: 'bolt11',
+			quoteId: 'q1',
+			amount: Amount.from(5),
+			amountPaid: Amount.from(5),
+			amountIssued: Amount.from(0),
+		}
+		const cfg = config(steps)
+		Object.assign((cfg as unknown as { repo: Record<string, unknown> }).repo, {
+			mintOperationRepository: { getByQuoteId: async () => [{ state: 'finalized' }] },
+			mintQuoteRepository: {
+				getPendingMintQuotes: async () => [],
+				getMintQuote: async () => stale,
+				upsertMintQuote: async (q: { quoteId: string }) => void written.push(q.quoteId),
+			},
+		})
+		const { recovery } = await startCocoManager(
+			Ctor,
+			cfg,
+			() => undefined,
+			async () => ({ amountPaid: 5n, amountIssued: 5n }),
+		)
+		await handlers['mint-op:finalized']?.({ operation: { method: 'bolt11', mintUrl: 'https://mint.test', quoteId: 'q1' } })
+		await handlers['mint-op:finalized']?.({ operation: { method: 'onchain', mintUrl: 'https://mint.test', quoteId: 'q2' } })
 		await release(gate)
 		await recovery
 		expect(refreshed).toEqual(['q1'])
+		expect(written).toEqual(['q1'])
 	})
 })
