@@ -25,7 +25,7 @@
  */
 import type { EventStorePort } from '@sdk/core/event-store'
 import type { Event } from '@sdk/core/nostr-io'
-import { configStore } from '@sdk/config/app-config'
+import { configStore, getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { fetchMintKeysets } from '@sdk/commerce/auctions/validation'
 import type { ChainMintResolution, ChainMintTerms } from '@sdk/commerce/payments/chainMint'
 import { resolveChainMintFrom } from '@sdk/commerce/payments/chainMint'
@@ -108,6 +108,8 @@ async function readChainMintTerms(): Promise<ChainMintTerms | null> {
 			relays: chainRelays(),
 			store: getReadContext().store as unknown as EventStorePort<Event>,
 			deadlineMs: MINT_PARAMS_DEADLINE_MS,
+			expectVersion: getArenaParamsVersion(),
+			heldVersion: getArenaParamsHeldVersion(),
 		})
 		const { params } = await read()
 		return params === null ? null : { mintUrl: params.terms.mint_url, keysetId: params.terms.keyset_id }

@@ -116,7 +116,11 @@ export const AppSettingsSchema = z.object({
 	 *
 	 * Persisted in the same app-settings document as the pin (published as the
 	 * instance's kind-31990 and resolved server-side), so it travels the same
-	 * route; `getArenaParamsHeldVersion` reads it.
+	 * route; `getArenaParamsHeldVersion` reads it. This field is the SEED every
+	 * browser receives. A generation is ADOPTED by a reading client, which cannot
+	 * republish the owner's document, so the adopted generation is also recorded
+	 * by that device (`setArenaParamsHeldVersion`, device storage) and the
+	 * device's own newer record answers first. A device with neither is a cold start.
 	 *
 	 *   - SET: the read adopts only a generation that links to it.
 	 *   - UNSET: a cold start. A chain that has links is refused

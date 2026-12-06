@@ -41,6 +41,49 @@ const initialState: ConfigState = {
  */
 export const configStore: StateStore<ConfigState> = createStateStore<ConfigState>({ initial: initialState })
 
+/**
+ * WHERE THE HELD GENERATION LIVES.
+ *
+ * `AppSettings.arenaParamsHeldVersion` is the operator-published seed (it travels
+ * in the owner-signed kind-31990 and reaches every browser through
+ * `/api/config`). But a generation is ADOPTED by a reading client — this browser
+ * — and a reader cannot republish the owner's settings document: it holds no
+ * owner key, and a server that republished a client's claim would hand the
+ * anti-takeover root to anyone who can reach it. So the adopted generation is
+ * recorded on this device, beside the published seed, and read back on every
+ * arena terms read.
+ *
+ * Fail-closed by construction: a record that cannot be written or read answers
+ * the published seed (or `null`), and `null` is the cold start — the selector
+ * then refuses a linked chain rather than adopting one by recency. It never
+ * invents a generation.
+ */
+const ARENA_PARAMS_HELD_STORAGE_KEY = 'arena_params_held_version_v1'
+
+/** The device's record, or `null` when it has none (or the storage is unavailable). */
+function storedArenaParamsHeldVersion(): string | null {
+	try {
+		if (typeof localStorage === 'undefined') return null
+		const raw = localStorage.getItem(ARENA_PARAMS_HELD_STORAGE_KEY)
+		return raw !== null && ARENA_PARAMS_VERSION_PATTERN.test(raw) ? raw : null
+	} catch {
+		// Disabled storage is health, not a decision: fall back to the seed.
+		return null
+	}
+}
+
+/** Persist (or clear) the device's record. A failure is swallowed: the in-memory hold stands. */
+function writeStoredArenaParamsHeldVersion(version: string | null): void {
+	try {
+		if (typeof localStorage === 'undefined') return
+		if (version === null) localStorage.removeItem(ARENA_PARAMS_HELD_STORAGE_KEY)
+		else localStorage.setItem(ARENA_PARAMS_HELD_STORAGE_KEY, version)
+	} catch {
+		// Quota/denied: the app-settings state above still answers this session,
+		// and `setArenaParamsHeldVersion` retries the write on the next adoption.
+	}
+}
+
 export const configActions = {
 	setConfig: (config: PublicAppConfig) => {
 		configStore.set((state) => ({
@@ -80,9 +123,38 @@ export const configActions = {
 	 * The generation this instance is FOLLOWING — the app's own record of the last
 	 * generation it verified by lineage (`AppSettings.arenaParamsHeldVersion`),
 	 * or `null` on a cold start. See {@link getArenaParamsHeldVersion}.
+	 *
+	 * This device's own adopted record answers first, then the published seed.
 	 */
 	getArenaParamsHeldVersion: (): string | null => {
-		return configStore.get().config.appSettings?.arenaParamsHeldVersion ?? null
+		return storedArenaParamsHeldVersion() ?? configStore.get().config.appSettings?.arenaParamsHeldVersion ?? null
+	},
+
+	/**
+	 * Record the generation an arena terms read just ADOPTED, so the next read
+	 * follows from it (`selectNewestArenaParams`'s `heldVersion`). See
+	 * {@link setArenaParamsHeldVersion}.
+	 */
+	setArenaParamsHeldVersion: (version: string | null): void => {
+		const next = typeof version === 'string' ? version.trim() : null
+		// Never persist a value that cannot be a generation id: the schema would
+		// reject it, and a malformed hold would silently refuse every chain.
+		if (next !== null && !ARENA_PARAMS_VERSION_PATTERN.test(next)) return
+		// Idempotent against DURABLE state, not against the read: a write that
+		// failed last time is retried on the next adoption instead of being
+		// short-circuited by the in-memory value.
+		if (next !== null && storedArenaParamsHeldVersion() === next) return
+		configStore.set((state) => {
+			const settings = state.config.appSettings
+			// There is no settings document to amend before the config resolves;
+			// the device record below still carries the hold.
+			if (!settings) return state
+			return {
+				...state,
+				config: { ...state.config, appSettings: { ...settings, arenaParamsHeldVersion: next ?? undefined } },
+			}
+		})
+		writeStoredArenaParamsHeldVersion(next)
 	},
 
 	needsSetup: () => {
@@ -124,15 +196,32 @@ export const getArenaParamsVersion = (): string | null => configActions.getArena
  * generation it verified by lineage (Item 7), or `null` on a cold start.
  *
  * This is the datum `selectNewestArenaParams` needs as `heldVersion`: a candidate
- * generation is adoptable only if its `prev_params_version` is this value. It sits
- * beside the pin (which seeds it when unset), not instead of it — the pin remains
- * the operator's override.
- *
- * An adopted generation is persisted by the app-settings publish path (kind 31990,
- * owner-signed) — the same path that saves the pin. This module only reads it.
- * See `sdk/commerce/auctions/arena/arenaParams.ts`.
- */
+  * generation is adoptable only if its `prev_params_version` is this value. It sits
+  * beside the pin (which seeds it when unset), not instead of it — the pin remains
+  * the operator's override.
+  *
+  * Read order: this device's own record of the generation it last adopted, then
+  * the operator-published seed (`AppSettings.arenaParamsHeldVersion`, carried in
+  * the owner-signed kind-31990). A device with neither is a cold start. The
+  * adopted generation is recorded by {@link setArenaParamsHeldVersion}.
+  * See `sdk/commerce/auctions/arena/arenaParams.ts`.
+  */
 export const getArenaParamsHeldVersion = (): string | null => configActions.getArenaParamsHeldVersion()
+
+/**
+ * Record the generation an arena terms read just adopted (`params_version`).
+ *
+ * Called by the production terms read (`createWebArenaParamsRead`) for a
+ * selection that ADOPTED a generation — never for a refusal, a cold-start
+ * refusal, or an empty read. Idempotent (a hold already durable is a no-op), and
+ * it refuses a value that is not a 64-hex generation rather than persisting
+ * garbage.
+ *
+ * The write is saved to this device first and amended into the resolved
+ * app-settings state beside it; a failed write keeps the in-session hold and is
+ * retried on the next adoption. See {@link configActions.setArenaParamsHeldVersion}.
+ */
+export const setArenaParamsHeldVersion = (version: string | null): void => configActions.setArenaParamsHeldVersion(version)
 
 /** A 64-character lowercase hex string — the shape of a chain `params_version`. */
 const ARENA_PARAMS_VERSION_PATTERN = /^[0-9a-f]{64}$/

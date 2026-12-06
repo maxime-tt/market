@@ -52,6 +52,7 @@ import { getReadContext } from '@platform/web/readContext'
 import { createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 import { applesauceIo } from '@platform/web/applesauceIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import { cashuStore, walletOps } from '@platform/web/wallet/walletOps'
 import { clearArenaReturning, markArenaReturning, resetArenaReturning } from '@platform/web/wallet/arenaReturningStore'
@@ -241,6 +242,8 @@ export function useArenaSettlementCourier() {
 					relays: webArenaRelays(),
 					store: getReadContext().store as unknown as EventStorePort<Event>,
 					deadlineMs: DISCOVERY_TIMEOUT_MS,
+					expectVersion: getArenaParamsVersion(),
+					heldVersion: getArenaParamsHeldVersion(),
 				})()
 				paramsCache = { at: Date.now(), params }
 				return params

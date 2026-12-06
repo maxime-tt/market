@@ -93,6 +93,7 @@ import { ARENA_TIP_READ_LIMIT, highestArenaCommitment } from '@platform/web/wall
 import { getCurrentPubkey, getReadContext } from '@platform/web/readContext'
 import { createWebNostrIo, createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import type { EventStorePort } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
@@ -647,6 +648,8 @@ async function readClaimParams(allowReuse: boolean) {
 		relays: webArenaRelays(),
 		store: getReadContext().store as unknown as EventStorePort<Event>,
 		deadlineMs: ARENA_CLAIM_READ_DEADLINE_MS,
+		expectVersion: getArenaParamsVersion(),
+		heldVersion: getArenaParamsHeldVersion(),
 	})()
 	if (read.params !== null) claimParamsCache = { at: Date.now(), read }
 	return read

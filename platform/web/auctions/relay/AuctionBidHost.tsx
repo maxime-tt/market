@@ -67,6 +67,7 @@ import { normalizeMintUrl } from '@sdk/commerce/payments/display'
 import { authStore, getActiveSignerCapability } from '@platform/web/auth/authStore'
 import { createWebNostrIo } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { resolveEscrowMintUrl } from '@platform/web/chainMint'
 import { getReadContext } from '@platform/web/readContext'
 import type { ArenaBidFunding, ArenaBidFundingTerms, ArenaBidSubmissionState } from '@sdk/commerce/auctions/arena'
@@ -204,6 +205,8 @@ async function readArenaBidFundConfig(): Promise<ArenaBidFundConfig> {
 	const read = createWebArenaParamsRead({
 		relays: webArenaRelays(),
 		store: getReadContext().store as unknown as EventStorePort<Event>,
+		expectVersion: getArenaParamsVersion(),
+		heldVersion: getArenaParamsHeldVersion(),
 	})
 	const { params } = await read()
 	if (params === null) throw new Error('no anchored arena.params.v1 reading is available on the configured relays')

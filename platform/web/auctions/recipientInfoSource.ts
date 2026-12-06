@@ -30,6 +30,7 @@ import { NUTZAP_INFO_KIND, type NutzapInfoSource } from '@sdk/commerce/payments/
 import { getReadContext } from '@platform/web/readContext'
 import { createWebRelayReadContext, webRelayPolicy } from '@platform/web/sdkNostrIo'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 
 /**
@@ -116,6 +117,8 @@ export async function readCommittedAuctionMintUrl(): Promise<string | null> {
 			relays: webArenaRelays(),
 			store: getReadContext().store as unknown as EventStorePort<Event>,
 			deadlineMs: RECIPIENT_INFO_READ_DEADLINE_MS,
+			expectVersion: getArenaParamsVersion(),
+			heldVersion: getArenaParamsHeldVersion(),
 		})
 		const { params } = await read()
 		return params === null ? null : params.terms.mint_url

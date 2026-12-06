@@ -23,12 +23,16 @@ import type { Event } from '@sdk/core/nostr-io'
 import { ARENA_PARAMS_KIND } from '@sdk/commerce/auctions/constants'
 import { selectNewestArenaParams, type ArenaParamsEventLike, type ArenaParamsSelection } from '@sdk/commerce/auctions/arena'
 import { createWebRelayReadContext } from '@platform/web/sdkNostrIo'
+import { setArenaParamsHeldVersion } from '@sdk/config/app-config'
 
 // =========================================================================
 // The read (transport)
 // =========================================================================
 
 const DEFAULT_DEADLINE_MS = 8000
+
+/** The shape of a chain `params_version` — the only value worth recording as a hold. */
+const ARENA_PARAMS_VERSION_PATTERN = /^[0-9a-f]{64}$/
 
 /**
  * How long an open page may go before it **re-reads** the chain's terms.
@@ -65,6 +69,18 @@ export interface ArenaParamsReadInit {
 	 * Forwarded to `selectNewestArenaParams`; absent is a cold start.
 	 */
 	heldVersion?: string | null
+	/**
+	 * Called with the `params_version` of a generation this read **adopted**.
+	 *
+	 * An adoption is a selection that carries terms and did NOT refuse by lineage:
+	 * a refusal (`arena.params.prev_mismatch` / `prev_absent` / `unseeded`) and an
+	 * empty read never call it, so the held generation a refusal preserves is
+	 * never overwritten. The host decides where the record lives — the web
+	 * factory persists it (`AppSettings.arenaParamsHeldVersion` via the device
+	 * record) — because the pump must stay pure for the scripts and tests that
+	 * read terms without an app config.
+	 */
+	onAdopt?: (adoptedVersion: string) => void
 }
 
 /**
@@ -99,10 +115,26 @@ export async function readArenaParams(init: ArenaParamsReadInit): Promise<ArenaP
 	} finally {
 		clearTimeout(timer)
 	}
-	return selectNewestArenaParams([...byId.values()], {
+	const selection = selectNewestArenaParams([...byId.values()], {
 		expectVersion: init.expectVersion,
 		heldVersion: init.heldVersion,
 	})
+	// Hand an ADOPTED generation to the host, which records it as the new held
+	// version. A lineage refusal (params is the KEPT held terms, `refusal` is set)
+	// or an empty read is not an adoption: the hold must survive a refusal
+	// untouched, and a null reading says nothing about which generation is current.
+	if (init.onAdopt && selection.refusal === undefined && selection.params !== null) {
+		const adopted = selection.params.paramsVersion
+		if (adopted !== null && ARENA_PARAMS_VERSION_PATTERN.test(adopted)) {
+			try {
+				init.onAdopt(adopted)
+			} catch {
+				// Recording is not the read: a storage failure must not turn a
+				// usable selection into a throw, and the selector's answer stands.
+			}
+		}
+	}
+	return selection
 }
 
 // =========================================================================
@@ -117,8 +149,16 @@ export interface WebArenaParamsReadInit {
 	deadlineMs?: number
 	/** The admin's chain pin, when one is set. See `ArenaParamsReadInit.expectVersion`. */
 	expectVersion?: string | null
-	/** The app's lineage root, as in `ArenaParamsReadInit.heldVersion`. */
-	heldVersion?: string | null
+	/**
+	 * The app's lineage root, as in `ArenaParamsReadInit.heldVersion`.
+	 *
+	 * REQUIRED: a caller that omits it reads as a permanent cold start, which is
+	 * exactly the wiring defect this field exists to close (Item 7). A caller with
+	 * no hold passes `null` explicitly.
+	 */
+	heldVersion: string | null
+	/** Where an adopted generation is recorded; defaults to the app-settings held record. */
+	onAdopt?: (adoptedVersion: string) => void
 }
 
 /**
@@ -137,5 +177,9 @@ export function createWebArenaParamsRead(init: WebArenaParamsReadInit): () => Pr
 			deadlineMs: init.deadlineMs,
 			expectVersion: init.expectVersion,
 			heldVersion: init.heldVersion,
+			// THE WRITER, wired once for every call site: an adopted generation
+			// becomes the app's held version, so the next read follows its
+			// successor instead of behaving as a permanent cold start.
+			onAdopt: init.onAdopt ?? setArenaParamsHeldVersion,
 		})
 }

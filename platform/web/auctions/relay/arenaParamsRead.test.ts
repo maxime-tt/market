@@ -25,8 +25,10 @@ import {
 	ARENA_PARAMS_REFUSAL_BAD_KIND,
 	ARENA_PARAMS_REFUSAL_BAD_SCHEMA,
 	ARENA_PARAMS_REFUSAL_BAD_SIGNATURE,
+	ARENA_PARAMS_REFUSAL_PREV_MISMATCH,
 	ARENA_PARAMS_REFUSAL_SIGNER_NOT_IN_ROSTER,
 	ARENA_PARAMS_REFUSAL_UNANCHORED,
+	ARENA_PARAMS_REFUSAL_UNSEEDED,
 	ArenaParamsError,
 	isVerifiedArenaParamsEvent,
 	parseArenaParamsEvent,
@@ -364,6 +366,65 @@ describe('selectNewestArenaParams', () => {
 	test('nothing that arrived is a reading of null, not a guess', () => {
 		expect(selectNewestArenaParams([])).toEqual({ params: null, refusals: [] })
 	})
+
+	// THE DEFECT THIS ORDERING EXISTS FOR. Measured on the live relay 2026-12-04: a
+	// RETIRED chain generation sat at anchor height 34600 while the live chain was
+	// at 5100, so ordering by height alone read the dead chain's group_key and
+	// would lock a bid to a key this instance's validators do not hold.
+	test('a DEAD generation at a far taller anchor does not win', () => {
+		const dead = rosterSigned({
+			content: { height: 34600, params_version: 'd'.repeat(64), group_key: '03' + 'e'.repeat(64) },
+		})
+		dead.created_at = 1794000000 // published two days before the live chain
+		const live = rosterSigned()
+		live.created_at = 1794941149
+		for (const order of [
+			[dead, live],
+			[live, dead],
+		]) {
+			const selection = selectNewestArenaParams(order)
+			expect(selection.params?.eventId).toBe(live.id)
+			// Compare against the key the EVENT declares, not the raw fixture: the
+			// fixture is `Record<string, unknown>` from JSON.parse, so comparing to it
+			// asserts nothing about types and would let a wrong value through as a
+			// stringified one.
+			expect(selection.params?.terms.group_key).toBe(parseArenaParamsEvent(live).terms.group_key)
+		}
+	})
+
+	// And the generation that IS publishing keeps its own height ordering.
+	test('within the live generation, the newest anchor still wins', () => {
+		const older = rosterSigned({ content: { height: 300 } })
+		older.created_at = 1794940000
+		const newer = rosterSigned({ content: { height: 344 } })
+		newer.created_at = 1794941149
+		expect(selectNewestArenaParams([older, newer]).params?.height).toBe(344)
+		expect(selectNewestArenaParams([newer, older]).params?.height).toBe(344)
+	})
+
+	// A PIN, when the caller knows which chain this instance is on. It must beat a
+	// taller AND more recent foreign generation, because recency alone is only a
+	// heuristic when two chains are both publishing.
+	test('expectVersion pins the generation outright', () => {
+		const foreign = rosterSigned({
+			content: { height: 99999, params_version: 'f'.repeat(64), group_key: '03' + 'a'.repeat(64) },
+		})
+		foreign.created_at = 1794999999 // taller AND more recent than the live one
+		const live = rosterSigned()
+		const selection = selectNewestArenaParams([foreign, live], {
+			expectVersion: parseArenaParamsEvent(live).paramsVersion ?? undefined,
+		})
+		expect(selection.params?.eventId).toBe(live.id)
+	})
+
+	// With a pin and no match it REFUSES. A bid locked to a foreign chain's key is
+	// worse than a bid not placed, so there is no fallback to the tallest anchor.
+	test('expectVersion with no match refuses instead of guessing', () => {
+		const foreign = rosterSigned({ content: { height: 99999, params_version: 'f'.repeat(64) } })
+		foreign.created_at = 1794999999
+		const selection = selectNewestArenaParams([foreign], { expectVersion: 'c'.repeat(64) })
+		expect(selection.params).toBeNull()
+	})
 })
 
 // ==========================================================================
@@ -377,6 +438,122 @@ const readContextOf = (events: ArenaParamsEventLike[]): EventReadContext<NostrEv
 		yield { type: 'caught-up', info: { eose: [], pending: [], complete: true } }
 	},
 	fetch: async () => events as unknown as NostrEventLike[],
+})
+
+describe('readArenaParams — the adopted generation is handed to the host to record', () => {
+	const HELD = 'a1'.repeat(32)
+	const SUCCESSOR = 'b2'.repeat(32)
+	const FOREIGN = 'c3'.repeat(32)
+	const STRANGER_PREV = 'd4'.repeat(32)
+
+	const generation = (paramsVersion: string, prevParamsVersion: string | null, height: number): ArenaParamsEventLike =>
+		rosterSigned({
+			content: {
+				height,
+				params_version: paramsVersion,
+				...(prevParamsVersion === null ? {} : { prev_params_version: prevParamsVersion }),
+			},
+		})
+
+	const adoptions = () => {
+		const seen: string[] = []
+		return { seen, onAdopt: (version: string) => seen.push(version) }
+	}
+
+	// ACCEPTANCE 1 — the case that is impossible today: a held generation, a
+	// successor that links to it, no pin. The app adopts and RECORDS the successor.
+	test('follows a linked successor and records it — no pin, no restart, no config edit', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({
+			context: readContextOf([generation(HELD, null, 400), generation(SUCCESSOR, HELD, 900)]),
+			heldVersion: HELD,
+			onAdopt,
+		})
+		expect(selection.params?.paramsVersion).toBe(SUCCESSOR)
+		expect(selection.refusal).toBeUndefined()
+		expect(seen).toEqual([SUCCESSOR])
+	})
+
+	// ACCEPTANCE 2 — a foreign generation is refused and nothing is recorded, so
+	// the next decision still starts from the generation this app holds.
+	test('a refused foreign generation records nothing', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({
+			context: readContextOf([generation(HELD, null, 400), generation(FOREIGN, STRANGER_PREV, 9999)]),
+			heldVersion: HELD,
+			onAdopt,
+		})
+		expect(selection.refusal).toBe(ARENA_PARAMS_REFUSAL_PREV_MISMATCH)
+		// The held terms are kept, because the held generation is on the relay.
+		expect(selection.params?.paramsVersion).toBe(HELD)
+		expect(seen).toEqual([])
+	})
+
+	// ACCEPTANCE 3a — cold start, nothing held, and the relay's generations claim
+	// predecessors: refuse rather than guess.
+	test('a cold start with no held generation refuses an unseeded linked chain', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({
+			context: readContextOf([generation(SUCCESSOR, HELD, 900)]),
+			onAdopt,
+		})
+		expect(selection.params).toBeNull()
+		expect(selection.refusal).toBe(ARENA_PARAMS_REFUSAL_UNSEEDED)
+		expect(seen).toEqual([])
+	})
+
+	// ACCEPTANCE 3b — cold start on a chain from before lineage: no link to check,
+	// so the newest generation is adopted exactly as it always was.
+	test('a cold start on a chain with no links adopts the newest generation', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({
+			context: readContextOf([generation(HELD, null, 400), generation(SUCCESSOR, null, 800)]),
+			onAdopt,
+		})
+		expect(selection.params?.paramsVersion).toBe(SUCCESSOR)
+		expect(selection.refusal).toBeUndefined()
+		expect(seen).toEqual([SUCCESSOR])
+	})
+
+	// ACCEPTANCE 5 — a single-generation chain reads as it did before. The
+	// selector answer is unchanged; the record is the same generation, so a
+	// second read is a no-op for the host.
+	test('a single-generation chain is unchanged', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({
+			context: readContextOf([generation(HELD, null, 400)]),
+			heldVersion: HELD,
+			onAdopt,
+		})
+		expect(selection.params?.paramsVersion).toBe(HELD)
+		expect(selection.refusal).toBeUndefined()
+		expect(selection.refusals).toEqual([])
+		expect(seen).toEqual([HELD])
+	})
+
+	// ACCEPTANCE 4 (the read half) — an empty read is not an adoption.
+	test('a relay that delivered nothing records nothing', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({ context: readContextOf([]), onAdopt })
+		expect(selection.params).toBeNull()
+		expect(seen).toEqual([])
+	})
+
+	// THE PIN WINS LAST. It is evaluated after the lineage rule, so a pin adopts
+	// a generation lineage would refuse — and that adoption is recorded too.
+	test('a matching pin adopts despite lineage, and that generation is recorded', async () => {
+		const { seen, onAdopt } = adoptions()
+		const selection = await readArenaParams({
+			context: readContextOf([generation(HELD, null, 400), generation(FOREIGN, STRANGER_PREV, 9999)]),
+			heldVersion: HELD,
+			expectVersion: FOREIGN,
+			onAdopt,
+		})
+		expect(selection.params?.paramsVersion).toBe(FOREIGN)
+		expect(selection.refusal).toBeUndefined()
+		expect(selection.refusals).toEqual([])
+		expect(seen).toEqual([FOREIGN])
+	})
 })
 
 describe('readArenaParams', () => {

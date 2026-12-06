@@ -39,6 +39,7 @@ import type { ArenaCreatePublisher, ArenaCreatePublishResult, ArenaCreateSigner 
 import { republishArenaCreate, selectArenaRepublishRoot, type StoredArenaCreate } from '@sdk/commerce/auctions/arena/arenaRepublish'
 import type { ArenaCreateRules } from '@sdk/commerce/auctions/auctionPublishValidation'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { arenaCreateRulesFromParams } from '@sdk/commerce/auctions/arena'
 import { publishArenaCreate } from '@sdk/commerce/auctions/arena'
 import {
@@ -124,6 +125,8 @@ export const publishAuctionCreate = async (formData: AuctionFormData): Promise<A
 		relays: [...webRelayPolicy('query')],
 		store: getReadContext().store as unknown as EventStorePort<Event>,
 		deadlineMs: 8000,
+		expectVersion: getArenaParamsVersion(),
+		heldVersion: getArenaParamsHeldVersion(),
 	})
 	const { params } = await paramsRead()
 	const mintUrl = params?.terms.mint_url ?? null
@@ -175,6 +178,8 @@ export const useArenaCreateRules = (): ArenaCreateRules | null => {
 			const read = createWebArenaParamsRead({
 				relays: [...webRelayPolicy('query')],
 				store: getReadContext().store as unknown as EventStorePort<Event>,
+				expectVersion: getArenaParamsVersion(),
+				heldVersion: getArenaParamsHeldVersion(),
 			})
 			const { params } = await read()
 			return params === null ? null : arenaCreateRulesFromParams(params.terms)

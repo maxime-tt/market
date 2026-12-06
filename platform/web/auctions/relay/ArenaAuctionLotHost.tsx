@@ -47,6 +47,7 @@ import { ndkStore } from '@platform/web/ndk/ndkStore'
 import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
 import { authStore } from '@platform/web/auth/authStore'
 import { createWebArenaParamsRead, ARENA_PARAMS_REFRESH_MS } from '@platform/web/auctions/relay/arenaParamsRead'
+import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { arenaParamsRelays } from '@sdk/commerce/auctions/arena'
 import {
 	ARENA_CHAIN_CLOCK_STALE_AFTER_SEC,
@@ -245,6 +246,8 @@ function useArenaMinIncrementBps(): number | null {
 		const read = createWebArenaParamsRead({
 			relays: arenaParamsRelays(getAppRelayUrl(), webRelayPolicy('query')),
 			store: getReadContext().store as unknown as EventStorePort<Event>,
+			expectVersion: getArenaParamsVersion(),
+			heldVersion: getArenaParamsHeldVersion(),
 		})
 		const refresh = (): void => {
 			void read()
