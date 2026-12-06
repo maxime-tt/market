@@ -76,6 +76,59 @@ export const AppSettingsSchema = z.object({
 	socialLinks: SocialLinksSchema.optional(),
 	supportContact: z.string().min(1).optional(),
 	relaySelection: RelaySelectionSchema.optional(),
+	/**
+	 * WHICH CHAIN GENERATION THIS INSTANCE SERVES (see `selectNewestArenaParams`).
+	 *
+	 * Every `arena init` rotates the terms, so a relay accumulates a reading per
+	 * generation. A reader that ranked by anchored HEIGHT alone could pick a
+	 * RETIRED chain — a dead generation usually has the tallest anchor precisely
+	 * because it ran longest (measured 2026-12-04: a retired chain at 34600
+	 * against the live chain's 5100) — and then lock a bid to a group key this
+	 * instance's validators do not hold.
+	 *
+	 * The value is the `params_version` the chain publishes inside its kind-1448
+	 * terms: the sha256 of the committed params, which two readings of the same
+	 * chain state share.
+	 *
+	 *   - SET: the terms read is PINNED to this generation. A reading that does
+	 *     not carry it is ignored, and if none matches the read REFUSES rather
+	 *     than falling back — a bid locked to a foreign chain's key is worse than
+	 *     a bid not placed.
+	 *   - UNSET: the read follows the chain by LINEAGE — the newest generation
+	 *     whose `prev_params_version` is the generation this instance holds
+	 *     (`arenaParamsHeldVersion` below), never "the most recently published".
+	 *     With nothing held (a cold start) the read refuses to auto-follow a
+	 *     linked chain and asks for a pin seed.
+	 */
+	arenaParamsVersion: z
+		.string()
+		.regex(/^[0-9a-f]{64}$/)
+		.optional(),
+	/**
+	 * THE GENERATION THIS INSTANCE IS FOLLOWING — the app's own record, beside the
+	 * operator's pin above.
+	 *
+	 * `params_version` of the last generation the read verified by **lineage**
+	 * (`selectNewestArenaParams`, Item 7): the next generation it will adopt is the
+	 * one whose `prev_params_version` equals this value. It is the datum the
+	 * anti-takeover rule needs, and the reason a cold start can be told apart from
+	 * a repoint.
+	 *
+	 * Persisted in the same app-settings document as the pin (published as the
+	 * instance's kind-31990 and resolved server-side), so it travels the same
+	 * route; `getArenaParamsHeldVersion` reads it.
+	 *
+	 *   - SET: the read adopts only a generation that links to it.
+	 *   - UNSET: a cold start. A chain that has links is refused
+	 *     (`arena.params.unseeded`) until an operator pins once — the pin holds
+	 *     the site on one generation while lineage can be established — and a
+	 *     chain from before lineage (no `prev` anywhere) is still followed by
+	 *     recency.
+	 */
+	arenaParamsHeldVersion: z
+		.string()
+		.regex(/^[0-9a-f]{64}$/)
+		.optional(),
 	plugins: z.array(PluginSettingSchema).max(50).optional(),
 	/**
 	 * Tip Jar (ADR-0062): the dedicated tip wallet's Nostr key. Tips are zaps

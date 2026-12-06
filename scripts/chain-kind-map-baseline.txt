@@ -1,0 +1,61 @@
+# The arena chain's auction kind map — a COPIED baseline, with provenance.
+#
+# Why a copy, and not a read of the other repository: `sdk/commerce/auctions/arena/retiredKinds.test.ts`
+# must run in this repo's CI alone, and a test that reaches into a sibling working
+# tree (or a network) is a test that fails on a machine that does not have one.
+# The copy is therefore the contract, and it is refreshed by hand when the chain's
+# map moves:
+#
+#   source repo:  chain (the arena validator/settler)
+#   source file:  chain/nostr.go  (`const (...)` + `AuctionKinds`)
+#   source commit 475e2cc3236e6745db18741fe0218748270f417f  (feat/item-8-identity-addressing)
+#
+#   Verified against that commit: `KindMembership = 1453` and
+#   `AuctionKinds["membership"]` are present in `chain/nostr.go`, and
+#   `docs/PROTOCOL.md` §7 documents 1453 as the membership fact.
+#
+# The chain's own `TestKindMapIsRegularRange` (chain/editable_allowlist_test.go)
+# pins this same series to NIP-01's regular range inside the chain. It does not
+# span this repository, which is exactly how kinds 1443/1444 stayed declared here
+# for weeks after the chain retired them. This file closes that gap in the one
+# direction that is honest: the market asserts its own map AGAINST this copy.
+#
+# Format: <kind> <name> <note>
+#
+# --- The chain's published kinds ------------------------------------------
+1440 create            create / root: the auction listing and its supersessions
+1441 bid               bid
+1442 chat              chat (the POC's; we publish nothing on it)
+1445 outcome           outcome / validator verdict
+1446 funding_abort     funding abort
+1447 state_commit      state commitment: the STORED anchor that proves a chain of time
+1448 params            state params: the escrow terms committed in the app hash the event names
+1449 lot               lot state: a lot's committed end, the bid that moved it, and a bid's admission
+1450 refused           refusal: the chain's own reason for dropping a client event
+1451 committee_signature  committee signature: the elected coordinator's FROST aggregate over a committed outcome
+1453 membership        membership fact: the new cohort, its FROST public key package and the pre-change roster's approvals (a chain TRANSACTION; never published to a relay)
+21447 state_pulse     ephemeral heartbeat twin of the 1447 commitment (NIP-01 ephemeral)
+#
+# --- NOT chain kinds: relay events under the off-chain approval model ----
+# 1455 (join request) and 1456 (acceptance/approval) are RELAY events: they are
+# collected off-chain and their signatures are carried INSIDE the 1453 fact that
+# a validator submits to the chain (spec §3.5, `docs/PROTOCOL.md` §7). They are
+# deliberately absent from the chain's map above, so they must never be added
+# here — a relay-only subject in the chain's map would be a false copy.
+#
+# --- A client envelope, not a chain kind ----------------------------------
+# 1452 is NOT in the chain's map: a settlement carrier is signed by any key (the
+# courier, the facilitator or the recipient's own wallet) and the chain's
+# acceptance is the `settle:` transaction it commits. It is listed here only so
+# the market-side assertion that "every market kind is either a chain kind or a
+# documented client envelope" has an explicit, reviewable answer.
+1452 CLIENT            settlement_carrier (arena.settlement.v1); published by the courier, never by the chain
+#
+# --- RETIRED: never re-add ------------------------------------------------
+# These were the chain's money receipts. The chain's own header states it
+# (`chain/verdict.go` lines 10-12: "THE CHAIN PUBLISHES NO MONEY RECEIPTS ...
+# Kinds 1443/1444 are retired with the settlement record (ADR 0012)"), and
+# `grep -rn '1443\|1444' chain/*.go` returns nothing but that comment. Market
+# ADR-0071 claims a refund from the signed 1451 plus the mint's NUT-07 proof state.
+1443 RETIRED           arena refund receipt (arena.refund.v1) — retired by chain ADR 0012; replaced by 1451 + mint NUT-07
+1444 RETIRED           arena settle receipt (arena.settle.v1) — retired by chain ADR 0012; replaced by 1451 + mint NUT-07

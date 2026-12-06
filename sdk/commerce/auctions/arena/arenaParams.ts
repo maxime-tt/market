@@ -91,6 +91,21 @@ export const ARENA_PARAMS_REFUSAL_BAD_ANCHOR = 'arena.params.bad_anchor' as cons
 export const ARENA_PARAMS_REFUSAL_ANCHOR_MISMATCH = 'arena.params.anchor_mismatch' as const
 export const ARENA_PARAMS_REFUSAL_SIGNER_NOT_IN_ROSTER = 'arena.params.signer_not_in_roster' as const
 
+/**
+ * **Lineage refusals** (Item 7). Unlike the parse refusals above, these are not
+ * thrown by `parseArenaParamsEvent` — they are the SELECTION's verdict on a
+ * candidate generation, and they are named because a caller must be able to tell
+ * "the relay carried a stranger" from "the relay carried nothing".
+ */
+export const ARENA_PARAMS_REFUSAL_PREV_MISMATCH = 'arena.params.prev_mismatch' as const
+export const ARENA_PARAMS_REFUSAL_PREV_ABSENT = 'arena.params.prev_absent' as const
+export const ARENA_PARAMS_REFUSAL_UNSEEDED = 'arena.params.unseeded' as const
+
+export type ArenaParamsLineageRefusalName =
+	| typeof ARENA_PARAMS_REFUSAL_PREV_MISMATCH
+	| typeof ARENA_PARAMS_REFUSAL_PREV_ABSENT
+	| typeof ARENA_PARAMS_REFUSAL_UNSEEDED
+
 export type ArenaParamsRefusalName =
 	| typeof ARENA_PARAMS_REFUSAL_BAD_KIND
 	| typeof ARENA_PARAMS_REFUSAL_BAD_SIGNATURE
@@ -185,6 +200,14 @@ export interface ParsedArenaParams {
 	/** The anchored app hash (tag and content agree). */
 	appHash: string
 	/**
+	 * The **link**: the digest of the generation this one supersedes
+	 * (`prev_params_version`). It is deliberately **not** part of the generation
+	 * id — the id is the digest of this generation's own terms, so a
+	 * republishment of unchanged terms stays one generation. `null` on the first
+	 * generation, which has no predecessor.
+	 */
+	prevParamsVersion: string | null
+	/**
 	 * The chain's sha256 over its canonical `Params` JSON. **Opaque**: carried to
 	 * be compared ("same digest, same terms"), never recomputed from `terms`.
 	 * `null` when the event omitted it.
@@ -196,7 +219,7 @@ export interface ParsedArenaParams {
 /** One refusal, tagged with the event it came from, for a health/counters view. */
 export interface ArenaParamsRefusal {
 	eventId: string
-	refusal: ArenaParamsRefusalName
+	refusal: ArenaParamsRefusalName | ArenaParamsLineageRefusalName
 	detail: string
 }
 
@@ -410,6 +433,7 @@ export function parseArenaParamsEvent(event: ArenaParamsEventLike): ParsedArenaP
 		signerPubkey: event.pubkey,
 		height: anchor.height,
 		appHash: anchor.hash,
+		prevParamsVersion: asNonEmptyString(content.prev_params_version),
 		paramsVersion: asNonEmptyString(content.params_version),
 		terms: {
 			group_key: asNonEmptyString(content.group_key),
@@ -451,27 +475,138 @@ export function isVerifiedArenaParamsEvent(event: ArenaParamsEventLike): boolean
 }
 
 // =========================================================================
-// The selection — the newest anchored reading wins
+// The selection — newest REACHABLE wins (Item 7)
 // =========================================================================
 
 export interface ArenaParamsSelection {
-	/** The newest valid, anchored reading, or `null` when none arrived. */
+	/**
+	 * The reading to use: the adopted generation's newest anchored reading, the
+	 * held generation's reading when a stranger was refused and the held one is
+	 * still on the relay, or `null` when the read produced nothing usable (the
+	 * caller then keeps whatever terms it already holds).
+	 */
 	params: ParsedArenaParams | null
 	/** Every event that was refused, with its stable name — never silently dropped. */
 	refusals: ArenaParamsRefusal[]
+	/**
+	 * Present **only** when the lineage rule refused a candidate generation
+	 * (Item 7). `params` is then the held generation's reading if it is on the
+	 * relay, else `null`. Its absence means no lineage refusal.
+	 */
+	refusal?: ArenaParamsLineageRefusalName
+	/** Why, for a health view: which generation was refused and on what basis. */
+	detail?: string
+}
+
+export interface ArenaParamsSelectionOptions {
+	/**
+	 * The operator's PIN — the `params_version` this instance serves
+	 * (`AppSettings.arenaParamsVersion`). An override applied **after** the
+	 * lineage rule: a pin with a match wins outright; a pin with no match refuses
+	 * (`params: null`) rather than falling back.
+	 */
+	expectVersion?: string | null
+	/**
+	 * The generation the app last verified and is following
+	 * (`AppSettings.arenaParamsHeldVersion`). `null`/absent is a COLD START — see
+	 * {@link selectNewestArenaParams}.
+	 */
+	heldVersion?: string | null
+}
+
+/** The newest reading within one generation: anchor height, then time, then id. */
+function newestReading(
+	readings: readonly ParsedArenaParams[],
+	at: (params: ParsedArenaParams) => number,
+): ParsedArenaParams {
+	return readings.reduce((best, candidate) => {
+		if (candidate.height !== best.height) return candidate.height > best.height ? candidate : best
+		if (at(candidate) !== at(best)) return at(candidate) > at(best) ? candidate : best
+		return candidate.eventId.localeCompare(best.eventId) < 0 ? candidate : best
+	})
 }
 
 /**
- * Reduce a set of params events to the newest **anchored** reading.
+ * Reduce a set of params events to the newest **REACHABLE** reading of one chain
+ * generation.
  *
- * Each event is parsed (and refused by name if it fails); the survivors are
- * ordered by **anchored height descending**, then `created_at` descending, then
- * the lexically lowest event id — so the live chain's reading (height 344+)
- * always beats a foreign test chain's (height 2 / 20), and two chain states at
- * different heights are always ordered by the chain, not by relay arrival.
+ * WHY GENERATION MATTERS, AND WHY HEIGHT ALONE WAS WRONG. Every `arena init`
+ * rotates the terms, so a relay accumulates a reading per generation. Ordering by
+ * anchored height ALONE picks whichever generation ever reached the highest
+ * block — and a DEAD generation usually has: measured on the live relay
+ * 2026-12-04, a retired chain sat at anchor height 34600 while the live chain was
+ * at 5100. The app would read the dead chain's `group_key` and lock a bid to a key
+ * this instance's validators do not hold.
+ *
+ * WHY RECENCY ALONE WAS STILL WRONG — THE HOLE ITEM 7 CLOSES. A generation is
+ * identified by its `params_version`. Ordering generations by RECENCY (the
+ * newest `created_at`) still adopts a **foreign, self-consistent** generation:
+ * its roster lists its own signer, so the roster check passes, and a test chain
+ * can publish after the live one. The census's 34600-vs-5100 pair is exactly that
+ * shape. Recency is not evidence of descent.
+ *
+ * So adoption is a **lineage** decision. A generation carries `prevParamsVersion`,
+ * the digest of the generation it supersedes (the link — NOT part of the id). With
+ * a held generation `H`, a candidate is adoptable only if
+ * `candidate.prevParamsVersion === H`:
+ *
+ *  - (i)   `prev` matches `H`                       -> **adopt** the newest
+ *          reachable successor (ties by `created_at`, then the lexically lowest
+ *          generation id);
+ *  - (ii)  `prev` present but different             -> **refuse**
+ *          `arena.params.prev_mismatch` — the foreign generation;
+ *  - (iii) `prev` absent while a generation is held -> **refuse**
+ *          `arena.params.prev_absent` — a publisher older than this change emits
+ *          no `prev`. It is acceptable only when there is no held generation to
+ *          descend from, i.e. a first generation on a cold start.
+ *
+ * On a refusal the held terms are KEPT: if the held generation is among the
+ * readings it is returned; if it is not (a limited read can miss it) `params` is
+ * `null` and the caller keeps the terms it already persisted. There is **never**
+ * a fall back to recency.
+ *
+ * COLD START — THE CASE THAT MADE THIS NECESSARY. A cold load holds nothing, so
+ * case (i) can never match. The chosen behaviour, and why:
+ *  - if **no** generation claims a predecessor at all, the chain predates this
+ *    change; the newest generation is adopted exactly as before (there is no link
+ *    to check, and refusing would strand every deployment);
+ *  - if **any** generation claims a predecessor, the app refuses to auto-follow
+ *    (`arena.params.unseeded`) and an operator seeds the pin once. Picking "the
+ *    newest" here on the strength of an event's own embedded roster is the
+ *    takeover this rule exists to stop.
+ *
+ * WHERE "held" LIVES. Persisted beside the pin in the app-settings document
+ * (`AppSettings.arenaParamsHeldVersion` in `sdk/config/schemas/app.ts`, the same
+ * kind-31990 that carries `AppSettings.arenaParamsVersion`), read through
+ * `getArenaParamsHeldVersion` in `sdk/config/app-config.ts`. This function takes
+ * it as `heldVersion`, and the host's app-settings publish is what records an
+ * adopted generation — persisting it is not this pure function's job.
+ *
+ * THE PIN AND THE COLD START. The two are different brakes. `heldVersion` is
+ * how the app FOLLOWS; `expectVersion` is an operator override. On a cold start
+ * with nothing held, an operator seeds the PIN once: it holds the site on one
+ * generation while the stranger is refused. To let lineage follow instead, the
+ * operator records the generation to hold (`arenaParamsHeldVersion`) and clears
+ * the pin — with neither set and links on the relay, the read refuses
+ * (`arena.params.unseeded`).
+ *
+ * THE PIN. `expectVersion` is the operator's override and manual brake, applied
+ * **after** the lineage rule: it selects its generation outright, so an operator
+ * can adopt what lineage would refuse. A pin that matches nothing still refuses.
+ *
+ * ⚠️ WHAT LINEAGE DOES NOT DO. `prevParamsVersion` is set by the **same roster
+ * that signed the event**, so a hostile generation that knows the digest it is
+ * replacing **can still forge a valid link**. Lineage makes adoption traceable
+ * and non-accidental — it defeats the recency takeover — but it is **not** a
+ * substitute for the roster check (spec §7.8), and it does not authenticate the
+ * chain's sequence.
+ *
  * Deduped by event id first, because two relays can only agree on an id.
  */
-export function selectNewestArenaParams(events: readonly ArenaParamsEventLike[]): ArenaParamsSelection {
+export function selectNewestArenaParams(
+	events: readonly ArenaParamsEventLike[],
+	opts?: ArenaParamsSelectionOptions,
+): ArenaParamsSelection {
 	const byId = new Map<string, ArenaParamsEventLike>()
 	for (const event of events) {
 		if (typeof event?.id === 'string' && event.id.length > 0) byId.set(event.id, event)
@@ -493,13 +628,129 @@ export function selectNewestArenaParams(events: readonly ArenaParamsEventLike[])
 
 	if (parsed.length === 0) return { params: null, refusals }
 
-	const newest = parsed.reduce((best, candidate) => {
-		if (candidate.height !== best.height) return candidate.height > best.height ? candidate : best
-		const candidateAt = byId.get(candidate.eventId)?.created_at ?? 0
-		const bestAt = byId.get(best.eventId)?.created_at ?? 0
-		if (candidateAt !== bestAt) return candidateAt > bestAt ? candidate : best
-		return candidate.eventId.localeCompare(best.eventId) < 0 ? candidate : best
-	})
+	const generationOf = (p: ParsedArenaParams): string => p.paramsVersion ?? p.terms.group_key ?? `event:${p.eventId}`
+	const at = (p: ParsedArenaParams): number => byId.get(p.eventId)?.created_at ?? 0
+	const readingsOf = (generation: string): ParsedArenaParams[] => parsed.filter((p) => generationOf(p) === generation)
+	const newestAtOf = (generation: string): number => readingsOf(generation).reduce((newest, p) => Math.max(newest, at(p)), 0)
 
-	return { params: newest, refusals }
+	const lineage = selectByLineage(parsed, opts?.heldVersion?.trim() || null, generationOf, at, readingsOf, newestAtOf)
+
+	// The pin is an OVERRIDE, evaluated after the lineage rule (§7.3: it is the
+	// operator's manual brake, not the mechanism a repoint depends on). When it
+	// matches, the lineage verdict is not a refusal at all — nothing was refused —
+	// so its per-event entries are not recorded.
+	const pin = opts?.expectVersion?.trim() || null
+	if (pin) {
+		const matching = parsed.filter((p) => generationOf(p) === pin)
+		// A pin that matches nothing refuses — never a fallback to the tallest anchor.
+		if (matching.length === 0) return { params: null, refusals }
+		return { params: newestReading(matching, at), refusals }
+	}
+
+	for (const refused of lineage.refused) {
+		refusals.push({
+			eventId: refused.eventId,
+			refusal: refused.refusal,
+			detail: refused.detail,
+		})
+	}
+
+	if (lineage.refusal === undefined) return { params: lineage.params, refusals }
+	return { params: lineage.params, refusals, refusal: lineage.refusal, detail: lineage.detail }
+}
+
+/**
+ * The lineage decision on its own, with no pin. Kept separate so the pin stays a
+ * clearly visible override in `selectNewestArenaParams` rather than an `if` woven
+ * through the rule.
+ */
+function selectByLineage(
+	parsed: readonly ParsedArenaParams[],
+	held: string | null,
+	generationOf: (params: ParsedArenaParams) => string,
+	at: (params: ParsedArenaParams) => number,
+	readingsOf: (generation: string) => ParsedArenaParams[],
+	newestAtOf: (generation: string) => number,
+): {
+	params: ParsedArenaParams | null
+	refusal?: ArenaParamsLineageRefusalName
+	detail?: string
+	refused: { eventId: string; refusal: ArenaParamsLineageRefusalName; detail: string }[]
+} {
+	// ---- Cold start: the app holds no generation -------------------------
+	if (held === null) {
+		const claiming = parsed.filter((p) => p.prevParamsVersion !== null)
+		if (claiming.length === 0) {
+			// A chain from before lineage: no link exists to check, so the newest
+			// generation is adopted as it always was.
+			return { params: newestReading(parsed, at), refused: [] }
+		}
+		// Something claims a predecessor and we hold nothing to connect it to.
+		// Refusing is the only honest answer: the alternative is "newest wins",
+		// which is the takeover.
+		return {
+			params: null,
+			refusal: ARENA_PARAMS_REFUSAL_UNSEEDED,
+			detail:
+				'no held generation, and the relay carries generation(s) that name a predecessor — seed the pin once (arenaParamsVersion), then the app can follow the links',
+			refused: claiming.map((p) => ({
+				eventId: p.eventId,
+				refusal: ARENA_PARAMS_REFUSAL_UNSEEDED,
+				detail: `generation ${generationOf(p)} names prev ${p.prevParamsVersion} but this instance holds no generation`,
+			})),
+		}
+	}
+
+	// ---- A generation is held -------------------------------------------
+	// (i) Reachable successors: a generation whose link IS the held generation.
+	// The held generation itself is excluded even if it names itself.
+	const successorGenerations = [
+		...new Set(
+			parsed.filter((p) => p.prevParamsVersion === held && generationOf(p) !== held).map((p) => generationOf(p)),
+		),
+	]
+	if (successorGenerations.length > 0) {
+		let chosen = successorGenerations[0]
+		for (const generation of successorGenerations) {
+			const candidateAt = newestAtOf(generation)
+			const bestAt = newestAtOf(chosen)
+			// Newest reachable wins; ties go to the lexically lowest id so the
+			// choice is deterministic rather than map-order dependent.
+			if (candidateAt > bestAt || (candidateAt === bestAt && generation.localeCompare(chosen) < 0)) chosen = generation
+		}
+		return { params: newestReading(readingsOf(chosen), at), refused: [] }
+	}
+
+	// Nothing links to the held generation. If the held generation is the only
+	// thing on the relay, there is no candidate at all: keep reading it.
+	const others = parsed.filter((p) => generationOf(p) !== held)
+	if (others.length === 0) return { params: newestReading(readingsOf(held), at), refused: [] }
+
+	// (ii) / (iii) — name the refusal per event. A generation that names a
+	// DIFFERENT predecessor is the foreign case; one that names none cannot be
+	// descended from at all.
+	const refused = others.map((p) => ({
+		eventId: p.eventId,
+		refusal:
+			p.prevParamsVersion === null ? ARENA_PARAMS_REFUSAL_PREV_ABSENT : ARENA_PARAMS_REFUSAL_PREV_MISMATCH,
+		detail:
+			p.prevParamsVersion === null
+				? `generation ${generationOf(p)} names no predecessor, but this instance holds ${held}`
+				: `generation ${generationOf(p)} names prev ${p.prevParamsVersion}, not the held generation ${held}`,
+	}))
+	const refusal = refused.some((entry) => entry.refusal === ARENA_PARAMS_REFUSAL_PREV_MISMATCH)
+		? ARENA_PARAMS_REFUSAL_PREV_MISMATCH
+		: ARENA_PARAMS_REFUSAL_PREV_ABSENT
+	const heldReadings = readingsOf(held)
+	return {
+		// Keep the held terms when they are on the relay; otherwise the caller
+		// keeps the terms it persisted. Either way: no recency fallback.
+		params: heldReadings.length > 0 ? newestReading(heldReadings, at) : null,
+		refusal,
+		detail:
+			refusal === ARENA_PARAMS_REFUSAL_PREV_MISMATCH
+				? `a generation that does not descend from the held generation ${held} was refused`
+				: `a generation with no predecessor was refused while this instance holds ${held}`,
+		refused,
+	}
 }

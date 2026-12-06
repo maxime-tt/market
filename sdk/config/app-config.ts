@@ -67,6 +67,24 @@ export const configActions = {
 		return configStore.get().config.appSettings
 	},
 
+	/**
+	 * The admin's chain pin — the `params_version` of the chain generation this
+	 * instance serves (`AppSettings.arenaParamsVersion`), or `null` when unset.
+	 * See {@link getArenaParamsVersion}.
+	 */
+	getArenaParamsVersion: (): string | null => {
+		return configStore.get().config.appSettings?.arenaParamsVersion ?? null
+	},
+
+	/**
+	 * The generation this instance is FOLLOWING — the app's own record of the last
+	 * generation it verified by lineage (`AppSettings.arenaParamsHeldVersion`),
+	 * or `null` on a cold start. See {@link getArenaParamsHeldVersion}.
+	 */
+	getArenaParamsHeldVersion: (): string | null => {
+		return configStore.get().config.appSettings?.arenaParamsHeldVersion ?? null
+	},
+
 	needsSetup: () => {
 		return configStore.get().config.needsSetup
 	},
@@ -86,4 +104,59 @@ export const useConfig = () => {
 		...configStore.get(),
 		...configActions,
 	}
+}
+
+/**
+ * Non-reactive read of the admin's chain pin — the `params_version` of the chain
+ * generation this instance serves (`AppSettings.arenaParamsVersion`).
+ *
+ * Returns the pinned value, or `null` when unset (absent, or an empty string).
+ * Every arena terms read passes it to `selectNewestArenaParams` as
+ * `expectVersion`: a pin that matches nothing makes the read REFUSE rather than
+ * fall back to the tallest anchor, which is a retired generation's key.
+ * See `sdk/commerce/auctions/arena/arenaParams.ts`.
+ */
+export const getArenaParamsVersion = (): string | null => configActions.getArenaParamsVersion()
+
+/**
+ * Non-reactive read of the generation this instance is FOLLOWING —
+ * `AppSettings.arenaParamsHeldVersion`, the app's own record of the last
+ * generation it verified by lineage (Item 7), or `null` on a cold start.
+ *
+ * This is the datum `selectNewestArenaParams` needs as `heldVersion`: a candidate
+ * generation is adoptable only if its `prev_params_version` is this value. It sits
+ * beside the pin (which seeds it when unset), not instead of it — the pin remains
+ * the operator's override.
+ *
+ * An adopted generation is persisted by the app-settings publish path (kind 31990,
+ * owner-signed) — the same path that saves the pin. This module only reads it.
+ * See `sdk/commerce/auctions/arena/arenaParams.ts`.
+ */
+export const getArenaParamsHeldVersion = (): string | null => configActions.getArenaParamsHeldVersion()
+
+/** A 64-character lowercase hex string — the shape of a chain `params_version`. */
+const ARENA_PARAMS_VERSION_PATTERN = /^[0-9a-f]{64}$/
+
+/** The outcome of validating the admin field: an accepted value, or a message to show. */
+export type ArenaParamsVersionValidation = { ok: true; value: string | undefined } | { ok: false; error: string }
+
+/**
+ * Validate the admin's chain-pin field before it is saved.
+ *
+ * Accepts a 64-character lowercase hex `params_version`, or the empty string
+ * (which means UNSET — follow the most recently published generation). Any
+ * other value is refused WITH A MESSAGE so a typo cannot be saved to
+ * app-settings and silently mis-pin the site. The same rule the schema applies
+ * (`AppSettingsSchema.arenaParamsVersion`), with an operator-facing message.
+ */
+export function validateArenaParamsVersion(raw: string): ArenaParamsVersionValidation {
+	const value = raw.trim()
+	if (value === '') return { ok: true, value: undefined }
+	if (!ARENA_PARAMS_VERSION_PATTERN.test(value)) {
+		return {
+			ok: false,
+			error: 'Enter the 64-character lowercase hex params version, or leave it empty to follow the most recent generation.',
+		}
+	}
+	return { ok: true, value }
 }
