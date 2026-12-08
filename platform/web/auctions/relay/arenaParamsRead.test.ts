@@ -200,6 +200,7 @@ describe('parseArenaParamsEvent — the live relay fixture', () => {
 		expect(parsed.terms).toEqual({
 			group_key: null,
 			mint_url: null,
+			mint_origin: null,
 			keyset_id: null,
 			keys: null,
 			settlement_safety_sec: null,

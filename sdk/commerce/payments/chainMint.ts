@@ -35,6 +35,14 @@
 export interface ChainMintTerms {
 	mintUrl: string | null
 	keysetId: string | null
+	/**
+	 * The chain's own **advertised dial-able origin** (`terms.mint_origin` in the
+	 * anchored kind-1448 reading), preferred over the instance's configured
+	 * substitutes. `null`/absent when the chain did not advertise one (an older
+	 * chain), in which case the committed `mintUrl` and the configured mints are
+	 * the only candidates.
+	 */
+	advertisedOrigin?: string | null
 }
 
 /**
@@ -207,7 +215,15 @@ export async function resolveChainMintFrom(input: ChainMintResolutionInput): Pro
 	}
 
 	const chainMintReachable = isBrowserReachableMintUrl(chainMintUrl, input.pageOrigin)
-	const candidates = [...(chainMintReachable ? [chainMintUrl] : []), ...configured.filter((mint) => mint !== chainMintUrl)]
+	// Precedence: the chain's OWN advertised dial-able origin first (it is not a
+	// substitution), then the committed URL when a browser may reach it, then the
+	// instance's configured mints. A candidate equal to an earlier one is dropped.
+	const advertised = (terms.advertisedOrigin ?? '').trim().replace(/\/+$/, '')
+	const candidates = [
+		...(advertised && advertised !== chainMintUrl && isBrowserReachableMintUrl(advertised, input.pageOrigin) ? [advertised] : []),
+		...(chainMintReachable ? [chainMintUrl] : []),
+		...configured.filter((mint) => mint !== chainMintUrl && mint !== advertised),
+	]
 
 	if (candidates.length === 0) {
 		return {
@@ -215,7 +231,8 @@ export async function resolveChainMintFrom(input: ChainMintResolutionInput): Pro
 			refusal: 'chain.mint.no-reachable-origin',
 			message:
 				`The chain's mint ${chainMintUrl} (keyset ${chainKeysetId}) is not one a browser may reach, and the instance configures ` +
-				'no browser-reachable origin to stand in for it.',
+				'no browser-reachable origin to stand in for it.' +
+				(advertised ? ` The chain advertised ${advertised}, which this page cannot reach either.` : ''),
 		}
 	}
 

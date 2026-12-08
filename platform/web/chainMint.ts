@@ -56,7 +56,7 @@ const MINT_PARAMS_DEADLINE_MS = 4000
 const CONFIG_WAIT_MS = 2000
 
 /** The page's own origin, when there is a page: Local Network Access is relative to it. */
-function pageOrigin(): string | null {
+export function pageOrigin(): string | null {
 	return typeof window === 'undefined' ? null : window.location.origin
 }
 
@@ -112,7 +112,9 @@ async function readChainMintTerms(): Promise<ChainMintTerms | null> {
 			heldVersion: getArenaParamsHeldVersion(),
 		})
 		const { params } = await read()
-		return params === null ? null : { mintUrl: params.terms.mint_url, keysetId: params.terms.keyset_id }
+		return params === null
+			? null
+			: { mintUrl: params.terms.mint_url, keysetId: params.terms.keyset_id, advertisedOrigin: params.terms.mint_origin }
 	} catch (err) {
 		// A relay that cannot be read is health, not a throw: the resolver's no-terms path is the
 		// honest answer, and it says so in the notice it returns.

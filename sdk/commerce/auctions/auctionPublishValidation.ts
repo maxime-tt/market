@@ -102,6 +102,13 @@ export type ArenaCreateRefusal =
 	 * the chain refuses a root create that does not name its mint. Refused here instead.
 	 */
 	| 'create.no-chain-mint'
+	/**
+	 * The chain's committed mint is not reachable from this page (a genesis-bound
+	 * loopback URL) and no browser-reachable, keyset-verified origin stands in for
+	 * it — the chain's advertised `mint_origin` or a configured substitute. The
+	 * create is refused, never published with a substituted mint the chain rejects.
+	 */
+	| 'create.mint-unreachable'
 	/** The title is longer than the chain's published `max_title_chars`. */
 	| 'create.title-too-long'
 	/** The description is longer than the chain's published `max_description_chars`. */

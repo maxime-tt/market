@@ -21,7 +21,14 @@
 import type { EventFilter, EventReadContext, EventStorePort, NostrEventLike } from '@sdk/core'
 import type { Event } from '@sdk/core/nostr-io'
 import { ARENA_PARAMS_KIND } from '@sdk/commerce/auctions/constants'
-import { selectNewestArenaParams, type ArenaParamsEventLike, type ArenaParamsSelection } from '@sdk/commerce/auctions/arena'
+import {
+	parseArenaParamsReadings,
+	selectNewestArenaParams,
+	type ArenaParamsEventLike,
+	type ArenaParamsRefusal,
+	type ArenaParamsSelection,
+	type ParsedArenaParams,
+} from '@sdk/commerce/auctions/arena'
 import { createWebRelayReadContext } from '@platform/web/sdkNostrIo'
 import { setArenaParamsHeldVersion } from '@sdk/config/app-config'
 
@@ -93,12 +100,12 @@ export interface ArenaParamsReadInit {
 export const ARENA_PARAMS_READ_LIMIT = 16
 
 /**
- * Read the escrow's terms: subscribe to kind 1448, collect to caught-up (or the
- * deadline), and keep the newest anchored reading. A read that delivered nothing
- * usable resolves with `params: null` — the caller refuses; it never reaches for
- * an HTTP fallback.
+ * Stream kind 1448 to caught-up (or the deadline) and return the deduped events.
+ * The one copy of the transport/deadline logic; both the selection read and the
+ * candidates read go through it. A relay that fails mid-stream is health, not a
+ * throw: what arrived is what the read answers with.
  */
-export async function readArenaParams(init: ArenaParamsReadInit): Promise<ArenaParamsSelection> {
+async function collectArenaParamsEvents(init: ArenaParamsReadInit): Promise<ArenaParamsEventLike[]> {
 	const controller = new AbortController()
 	const timer = setTimeout(() => controller.abort(), init.deadlineMs ?? DEFAULT_DEADLINE_MS)
 	const filters: EventFilter[] = [{ kinds: [ARENA_PARAMS_KIND], limit: ARENA_PARAMS_READ_LIMIT }]
@@ -115,7 +122,17 @@ export async function readArenaParams(init: ArenaParamsReadInit): Promise<ArenaP
 	} finally {
 		clearTimeout(timer)
 	}
-	const selection = selectNewestArenaParams([...byId.values()], {
+	return [...byId.values()]
+}
+
+/**
+ * Read the escrow's terms: subscribe to kind 1448, collect to caught-up (or the
+ * deadline), and keep the newest anchored reading. A read that delivered nothing
+ * usable resolves with `params: null` — the caller refuses; it never reaches for
+ * an HTTP fallback.
+ */
+export async function readArenaParams(init: ArenaParamsReadInit): Promise<ArenaParamsSelection> {
+	const selection = selectNewestArenaParams(await collectArenaParamsEvents(init), {
 		expectVersion: init.expectVersion,
 		heldVersion: init.heldVersion,
 	})
@@ -135,6 +152,19 @@ export async function readArenaParams(init: ArenaParamsReadInit): Promise<ArenaP
 		}
 	}
 	return selection
+}
+
+/**
+ * Read the kind-1448 candidates as a plain list of readings and refusals — the
+ * admin generation picker's input. Shares the transport and deadline handling with
+ * {@link readArenaParams}, but runs no lineage/pin decision and records no adoption:
+ * a listing is not an adoption.
+ */
+export async function readArenaParamsReadings(init: ArenaParamsReadInit): Promise<{
+	readings: ParsedArenaParams[]
+	refusals: ArenaParamsRefusal[]
+}> {
+	return parseArenaParamsReadings(await collectArenaParamsEvents(init))
 }
 
 // =========================================================================
@@ -182,4 +212,20 @@ export function createWebArenaParamsRead(init: WebArenaParamsReadInit): () => Pr
 			// successor instead of behaving as a permanent cold start.
 			onAdopt: init.onAdopt ?? setArenaParamsHeldVersion,
 		})
+}
+
+/**
+ * The production candidates read for the admin generation picker: the same relays
+ * and deadline as {@link createWebArenaParamsRead}, but returning every readable
+ * generation (with the refusals) rather than one selected reading. No `onAdopt`:
+ * listing the generations is not adopting one.
+ */
+export function createWebArenaParamsReadings(init: WebArenaParamsReadInit): () => Promise<{
+	readings: ParsedArenaParams[]
+	refusals: ArenaParamsRefusal[]
+}> {
+	const context = createWebRelayReadContext(init.store, init.relays, {
+		deadlineMs: init.deadlineMs ?? DEFAULT_DEADLINE_MS,
+	})
+	return () => readArenaParamsReadings({ context, deadlineMs: init.deadlineMs })
 }

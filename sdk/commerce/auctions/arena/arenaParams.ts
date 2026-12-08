@@ -146,6 +146,15 @@ export interface ArenaParamsValidator {
 export interface ArenaParamsTerms {
 	group_key: string | null
 	mint_url: string | null
+	/**
+	 * The chain's **advertised dial-able origin** for its mint (`ParamsContent`
+	 * only — deliberately not on `Params`, so `params_version` does not move).
+	 * The committed `mint_url` can be a genesis-bound loopback URL a
+	 * public-origin page may not reach; this is the origin the chain says a
+	 * browser client should dial instead. `null` when unstated (an older chain).
+	 * A non-`http:`/`https:` value is refused here and read as `null`.
+	 */
+	mint_origin: string | null
 	keyset_id: string | null
 	keys: Record<string, string> | null
 	settlement_safety_sec: number | null
@@ -252,6 +261,19 @@ function parseContentObject(content: string): Record<string, unknown> {
 /** A non-empty string, kept verbatim; anything else is unknown (`null`). */
 function asNonEmptyString(value: unknown): string | null {
 	return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+/** A trimmed `http:`/`https:` origin; anything else (junk, other schemes, non-strings) is unknown (`null`). */
+function asHttpOrigin(value: unknown): string | null {
+	const raw = asNonEmptyString(value)
+	if (raw === null) return null
+	const trimmed = raw.trim()
+	try {
+		const protocol = new URL(trimmed).protocol
+		return protocol === 'http:' || protocol === 'https:' ? trimmed : null
+	} catch {
+		return null
+	}
 }
 
 /**
@@ -438,6 +460,7 @@ export function parseArenaParamsEvent(event: ArenaParamsEventLike): ParsedArenaP
 		terms: {
 			group_key: asNonEmptyString(content.group_key),
 			mint_url: asNonEmptyString(content.mint_url),
+			mint_origin: asHttpOrigin(content.mint_origin),
 			keyset_id: asNonEmptyString(content.keyset_id),
 			keys: asKeys(content.keys),
 			settlement_safety_sec: asCount(content.settlement_safety_sec),
@@ -462,6 +485,40 @@ export function parseArenaParamsEvent(event: ArenaParamsEventLike): ParsedArenaP
 			increment_max: asCount(content.increment_max),
 		},
 	}
+}
+
+/**
+ * Parse a **set** of params events into readings and refusals — the dedupe-and-parse
+ * half of {@link selectNewestArenaParams}, split out so a caller that only needs the
+ * list (the admin generation picker) does not run the lineage/pin decision.
+ *
+ * Deduped by event id first, because two relays can only agree on an id; then each
+ * event is parsed and either its reading is kept or its stable refusal is recorded —
+ * never silently dropped.
+ */
+export function parseArenaParamsReadings(events: readonly ArenaParamsEventLike[]): {
+	readings: ParsedArenaParams[]
+	refusals: ArenaParamsRefusal[]
+} {
+	const byId = new Map<string, ArenaParamsEventLike>()
+	for (const event of events) {
+		if (typeof event?.id === 'string' && event.id.length > 0) byId.set(event.id, event)
+	}
+
+	const refusals: ArenaParamsRefusal[] = []
+	const readings: ParsedArenaParams[] = []
+	for (const event of byId.values()) {
+		try {
+			readings.push(parseArenaParamsEvent(event))
+		} catch (error) {
+			if (error instanceof ArenaParamsError) {
+				refusals.push({ eventId: event.id, refusal: error.refusal, detail: error.message })
+			} else {
+				throw error
+			}
+		}
+	}
+	return { readings, refusals }
 }
 
 /** A refusal predicate, for the edge that must "ignore, not merely distrust". */
@@ -607,29 +664,19 @@ export function selectNewestArenaParams(
 	events: readonly ArenaParamsEventLike[],
 	opts?: ArenaParamsSelectionOptions,
 ): ArenaParamsSelection {
-	const byId = new Map<string, ArenaParamsEventLike>()
-	for (const event of events) {
-		if (typeof event?.id === 'string' && event.id.length > 0) byId.set(event.id, event)
-	}
-
-	const refusals: ArenaParamsRefusal[] = []
-	const parsed: ParsedArenaParams[] = []
-	for (const event of byId.values()) {
-		try {
-			parsed.push(parseArenaParamsEvent(event))
-		} catch (error) {
-			if (error instanceof ArenaParamsError) {
-				refusals.push({ eventId: event.id, refusal: error.refusal, detail: error.message })
-			} else {
-				throw error
-			}
-		}
-	}
+	const { readings: parsed, refusals } = parseArenaParamsReadings(events)
 
 	if (parsed.length === 0) return { params: null, refusals }
 
+	// `at` orders readings within a generation by their event time; the parse above
+	// keeps only the projection, so the timestamps come from the same event set.
+	const createdAtById = new Map<string, number>()
+	for (const event of events) {
+		if (typeof event?.id === 'string' && event.id.length > 0) createdAtById.set(event.id, event.created_at)
+	}
+
 	const generationOf = (p: ParsedArenaParams): string => p.paramsVersion ?? p.terms.group_key ?? `event:${p.eventId}`
-	const at = (p: ParsedArenaParams): number => byId.get(p.eventId)?.created_at ?? 0
+	const at = (p: ParsedArenaParams): number => createdAtById.get(p.eventId) ?? 0
 	const readingsOf = (generation: string): ParsedArenaParams[] => parsed.filter((p) => generationOf(p) === generation)
 	const newestAtOf = (generation: string): number => readingsOf(generation).reduce((newest, p) => Math.max(newest, at(p)), 0)
 

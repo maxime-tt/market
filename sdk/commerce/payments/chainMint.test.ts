@@ -171,6 +171,81 @@ describe('the degraded and missing cases', () => {
 	})
 })
 
+describe('the chain’s advertised dial-able origin', () => {
+	test('the advertised origin is used for the committed loopback URL, and only when it serves the chain’s keyset', async () => {
+		const result = await resolveChainMintFrom({
+			terms: { mintUrl: DEMO_MINT, keysetId: CHAIN_KEYSET, advertisedOrigin: 'https://mint.example' },
+			configuredMints: [],
+			pageOrigin: PUBLIC_PAGE,
+			readKeysetIds: keysetsFrom({ 'https://mint.example': [CHAIN_KEYSET] }),
+		})
+
+		expect(result).toEqual({ ok: true, mintUrl: 'https://mint.example', keysetId: CHAIN_KEYSET })
+	})
+
+	test('the advertised origin outranks a configured substitute', async () => {
+		const result = await resolveChainMintFrom({
+			terms: { mintUrl: DEMO_MINT, keysetId: CHAIN_KEYSET, advertisedOrigin: 'https://chain.example' },
+			configuredMints: [LOCAL_ORIGIN],
+			pageOrigin: PUBLIC_PAGE,
+			readKeysetIds: keysetsFrom({ 'https://chain.example': [CHAIN_KEYSET], [LOCAL_ORIGIN]: [CHAIN_KEYSET] }),
+		})
+
+		expect(result).toEqual({ ok: true, mintUrl: 'https://chain.example', keysetId: CHAIN_KEYSET })
+	})
+
+	test('an advertised origin whose keysets do not contain the chain’s falls through to the next candidate', async () => {
+		const result = await resolveChainMintFrom({
+			terms: { mintUrl: DEMO_MINT, keysetId: CHAIN_KEYSET, advertisedOrigin: 'https://chain.example' },
+			configuredMints: [LOCAL_ORIGIN],
+			pageOrigin: PUBLIC_PAGE,
+			readKeysetIds: keysetsFrom({ 'https://chain.example': [OTHER_KEYSET], [LOCAL_ORIGIN]: [CHAIN_KEYSET] }),
+		})
+
+		expect(result).toEqual({ ok: true, mintUrl: LOCAL_ORIGIN, keysetId: CHAIN_KEYSET })
+	})
+
+	test('an advertised origin with no reachable page names itself in the origin-gap refusal', async () => {
+		const result = await resolveChainMintFrom({
+			terms: { mintUrl: DEMO_MINT, keysetId: CHAIN_KEYSET, advertisedOrigin: 'http://127.0.0.1:3339' },
+			configuredMints: [],
+			pageOrigin: PUBLIC_PAGE,
+			readKeysetIds: keysetsFrom({}),
+		})
+
+		expect(result.ok).toBe(false)
+		if (result.ok) throw new Error('unreachable')
+		expect(result.refusal).toBe('chain.mint.no-reachable-origin')
+		expect(result.message).toContain('http://127.0.0.1:3339')
+	})
+
+	test('no advertised origin and nothing configured still refuses the origin gap', async () => {
+		const result = await resolveChainMintFrom({
+			terms: { mintUrl: DEMO_MINT, keysetId: CHAIN_KEYSET, advertisedOrigin: null },
+			configuredMints: [],
+			pageOrigin: PUBLIC_PAGE,
+			readKeysetIds: keysetsFrom({}),
+		})
+
+		expect(result.ok).toBe(false)
+		if (result.ok) throw new Error('unreachable')
+		expect(result.refusal).toBe('chain.mint.no-reachable-origin')
+	})
+
+	test('a keyset mismatch on the only candidate still refuses by name', async () => {
+		const result = await resolveChainMintFrom({
+			terms: { mintUrl: DEMO_MINT, keysetId: CHAIN_KEYSET, advertisedOrigin: 'https://chain.example' },
+			configuredMints: [],
+			pageOrigin: PUBLIC_PAGE,
+			readKeysetIds: keysetsFrom({ 'https://chain.example': [OTHER_KEYSET] }),
+		})
+
+		expect(result.ok).toBe(false)
+		if (result.ok) throw new Error('unreachable')
+		expect(result.refusal).toBe('chain.mint.keyset-mismatch')
+	})
+})
+
 describe('isBrowserReachableMintUrl', () => {
 	test.each([
 		[DEMO_MINT, PUBLIC_PAGE, false],

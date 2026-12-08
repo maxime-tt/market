@@ -39,6 +39,7 @@ import type { ArenaCreatePublisher, ArenaCreatePublishResult, ArenaCreateSigner 
 import { republishArenaCreate, selectArenaRepublishRoot, type StoredArenaCreate } from '@sdk/commerce/auctions/arena/arenaRepublish'
 import type { ArenaCreateRules } from '@sdk/commerce/auctions/auctionPublishValidation'
 import { createWebArenaParamsRead } from '@platform/web/auctions/relay/arenaParamsRead'
+import { resolveEscrowMintUrl } from '@platform/web/chainMint'
 import { getArenaParamsHeldVersion, getArenaParamsVersion } from '@sdk/config/app-config'
 import { arenaCreateRulesFromParams } from '@sdk/commerce/auctions/arena'
 import { publishArenaCreate } from '@sdk/commerce/auctions/arena'
@@ -129,11 +130,29 @@ export const publishAuctionCreate = async (formData: AuctionFormData): Promise<A
 		heldVersion: getArenaParamsHeldVersion(),
 	})
 	const { params } = await paramsRead()
-	const mintUrl = params?.terms.mint_url ?? null
-	if (mintUrl === null) {
+	if (params === null || params.terms.mint_url === null) {
 		throw new ArenaCreateRefusalError(
 			'create.no-chain-mint',
 			"The chain's auction terms (kind 1448) could not be read, so this lot would not name a mint and the chain would drop it by name. Try again in a moment.",
+		)
+	}
+	const mintUrl = params.terms.mint_url
+
+	// The mint the create NAMES stays the chain's committed `mint_url` — the chain
+	// refuses a create that names anything else. But a committed mint the browser
+	// cannot reach would make every bid unfundable, so refuse the publish here when
+	// no browser-reachable, keyset-verified mint exists for this generation: the
+	// chain's own advertised `mint_origin`, else a configured substitute that
+	// serves the chain's keyset. The substitute is NOT passed down — only checked.
+	const resolution = await resolveEscrowMintUrl({
+		mintUrl,
+		keysetId: params.terms.keyset_id,
+		advertisedOrigin: params.terms.mint_origin,
+	})
+	if (!resolution.ok) {
+		throw new ArenaCreateRefusalError(
+			'create.mint-unreachable',
+			`This lot cannot be published: ${resolution.message} A lot naming a mint no bidder can reach would be dropped or unfundable. Ask the operator to pin a chain generation whose mint is reachable, or set -mint-origin on the validators.`,
 		)
 	}
 

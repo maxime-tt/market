@@ -44,10 +44,12 @@ import { finalizeEvent, getPublicKey } from 'nostr-tools'
 import { AppSettingsSchema } from '@sdk/config/schemas/app'
 import { ARENA_PARAMS_KIND } from '@sdk/commerce/auctions/constants'
 import {
+	ARENA_PARAMS_REFUSAL_BAD_SIGNATURE,
 	ARENA_PARAMS_REFUSAL_PREV_ABSENT,
 	ARENA_PARAMS_REFUSAL_PREV_MISMATCH,
 	ARENA_PARAMS_REFUSAL_UNSEEDED,
 	parseArenaParamsEvent,
+	parseArenaParamsReadings,
 	selectNewestArenaParams,
 	type ArenaParamsEventLike,
 } from '@sdk/commerce/auctions/arena'
@@ -81,6 +83,10 @@ interface GenerationSpec {
 	height?: number
 	createdAt?: number
 	groupKey?: string
+	/** The committed mint URL (`mint_url`). Omitted = the field is absent. */
+	mintUrl?: string | null
+	/** The advertised dial-able origin (`mint_origin`). `unknown` so a bad type can be modelled. */
+	mintOrigin?: unknown
 }
 
 function paramsEvent(spec: GenerationSpec): ArenaParamsEventLike {
@@ -94,6 +100,8 @@ function paramsEvent(spec: GenerationSpec): ArenaParamsEventLike {
 		validators: [{ pubkey: PUB, name: 'Validator 1', index: 1 }],
 	}
 	if (spec.prev !== undefined && spec.prev !== null) content.prev_params_version = spec.prev
+	if (spec.mintUrl !== undefined) content.mint_url = spec.mintUrl
+	if (spec.mintOrigin !== undefined) content.mint_origin = spec.mintOrigin
 	return finalizeEvent(
 		{
 			kind: ARENA_PARAMS_KIND,
@@ -273,7 +281,55 @@ describe('selectNewestArenaParams — the pin stays an operator override', () =>
 })
 
 // =========================================================================
-// 5. Where "held" is persisted
+// 5. The chain's advertised dial-able origin — `mint_origin`
+// =========================================================================
+
+describe('mint_origin — the chain’s advertised dial-able origin', () => {
+	test('an http(s) origin is kept, trimmed', () => {
+		const parsed = parseArenaParamsEvent(paramsEvent({ version: V1, mintOrigin: '  https://mint.example  ' }))
+		expect(parsed.terms.mint_origin).toBe('https://mint.example')
+	})
+
+	test('a non-http(s) origin is refused, never guessed at', () => {
+		expect(parseArenaParamsEvent(paramsEvent({ version: V1, mintOrigin: 'ftp://x' })).terms.mint_origin).toBeNull()
+		expect(parseArenaParamsEvent(paramsEvent({ version: V1, mintOrigin: 'not a url' })).terms.mint_origin).toBeNull()
+	})
+
+	test('a non-string origin is null', () => {
+		expect(parseArenaParamsEvent(paramsEvent({ version: V1, mintOrigin: 3338 })).terms.mint_origin).toBeNull()
+	})
+
+	test('an absent origin is null (an older chain)', () => {
+		expect(parseArenaParamsEvent(paramsEvent({ version: V1 })).terms.mint_origin).toBeNull()
+	})
+})
+
+describe('parseArenaParamsReadings — the list without the selection', () => {
+	test('returns one reading per valid event and one named refusal per invalid one', () => {
+		const good = paramsEvent({ version: V1, height: 200 })
+		// A real event with its signature overwritten: the parse refuses it by name,
+		// it is not silently dropped.
+		const bad = { ...paramsEvent({ version: V2, height: 210 }), sig: '00'.repeat(64) }
+
+		const { readings, refusals } = parseArenaParamsReadings([good, bad])
+
+		expect(readings).toHaveLength(1)
+		expect(readings[0].eventId).toBe(good.id)
+		expect(refusals).toHaveLength(1)
+		expect(refusals[0].eventId).toBe(bad.id)
+		expect(refusals[0].refusal).toBe(ARENA_PARAMS_REFUSAL_BAD_SIGNATURE)
+	})
+
+	test('dedupes by event id, because two relays can only agree on an id', () => {
+		const event = paramsEvent({ version: V1 })
+		const { readings, refusals } = parseArenaParamsReadings([event, event])
+		expect(readings).toHaveLength(1)
+		expect(refusals).toHaveLength(0)
+	})
+})
+
+// =========================================================================
+// 6. Where "held" is persisted
 //
 // The held generation lives in the SAME app-settings document as the pin, as
 // `arenaParamsHeldVersion` — the app's own record of the generation it last

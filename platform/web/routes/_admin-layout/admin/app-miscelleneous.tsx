@@ -11,8 +11,19 @@ import { AppSettingsSchema } from '@sdk/config/schemas/app'
 import { useUserRole } from '@platform/web/app-settings/appSettingsQuery'
 import { useConfigQuery } from '@platform/web/config/publicConfigQuery'
 import { configKeys } from '@sdk/core/query/queryKeyFactory'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDashboardTitle } from '@platform/web/app/dashboardTitle'
+import { useEffect, useState } from 'react'
+import type { EventStorePort } from '@sdk/core'
+import type { Event } from '@sdk/core/nostr-io'
+import { getArenaParamsHeldVersion } from '@sdk/config/app-config'
+import { fetchMintKeysets } from '@sdk/commerce/auctions/validation'
+import type { ChainMintResolution } from '@sdk/commerce/payments/chainMint'
+import { resolveChainMintFrom } from '@sdk/commerce/payments/chainMint'
+import { getReadContext } from '@platform/web/readContext'
+import { webArenaRelays } from '@platform/web/auctions/relay/arenaRelays'
+import { createWebArenaParamsReadings } from '@platform/web/auctions/relay/arenaParamsRead'
+import { pageOrigin } from '@platform/web/chainMint'
 import { createHandlerInfoEventData } from '@platform/web/nip89'
 import { signNostrEvent } from '@platform/web/ndkPublishContext'
 import { useForm, useStore } from '@tanstack/react-form'
@@ -519,6 +530,10 @@ function AppMiscelleneousComponent() {
 									rows={3}
 								/>
 								<p className="mt-1 text-muted-foreground text-xs">Enter one HTTPS mint URL per line.</p>
+								<ChainGenerationMintStatus
+									pinnedVersion={appSettings?.arenaParamsVersion ?? null}
+									configuredMints={appSettings?.trustedMints ?? []}
+								/>
 							</div>
 						)}
 					</form.Field>
@@ -824,5 +839,81 @@ function OwnerField({ ownerPk }: { ownerPk?: string }) {
 			</div>
 			<p className="mt-1 text-muted-foreground text-xs">Owner public key cannot be changed.</p>
 		</div>
+	)
+}
+
+/** The query key both admin pages read the chain generations through — one cache entry, two surfaces. */
+const GENERATIONS_QUERY_KEY = ['arena', 'params-generations'] as const
+
+/**
+ * The selected chain generation's mint, read-only, under the trusted-mints field.
+ *
+ * The chain commits its escrow mint in the anchored kind-1448 terms, and a
+ * genesis-bound `mint_url` (`http://127.0.0.1:3338`) is unreachable from a
+ * public-origin page — which is why the chain advertises a dial-able
+ * `mint_origin` beside it and the instance configures browser-reachable
+ * substitutes. This line shows the terms the chain committed for the generation
+ * the operator pinned, and whether `resolveChainMintFrom` can reach a
+ * keyset-verified mint for it, so the field above can be read against the chain's
+ * own answer instead of guessed. Shares the `['arena','params-generations']` cache
+ * entry with `/admin/chain`, so opening either page fills the other's read.
+ */
+function ChainGenerationMintStatus({
+	pinnedVersion,
+	configuredMints,
+}: {
+	pinnedVersion: string | null
+	configuredMints: readonly string[]
+}) {
+	const generationQuery = useQuery({
+		queryKey: GENERATIONS_QUERY_KEY,
+		staleTime: 30_000,
+		queryFn: () =>
+			createWebArenaParamsReadings({
+				relays: webArenaRelays(),
+				store: getReadContext().store as unknown as EventStorePort<Event>,
+				heldVersion: getArenaParamsHeldVersion(),
+			})(),
+	})
+	const terms = generationQuery.data?.readings.find((reading) => reading.paramsVersion === pinnedVersion)?.terms ?? null
+	const [verdict, setVerdict] = useState<ChainMintResolution | 'checking' | null>(null)
+	const configuredKey = configuredMints.join('\n')
+	useEffect(() => {
+		if (!terms) {
+			setVerdict(null)
+			return
+		}
+		let cancelled = false
+		setVerdict('checking')
+		void resolveChainMintFrom({
+			terms: { mintUrl: terms.mint_url, keysetId: terms.keyset_id, advertisedOrigin: terms.mint_origin },
+			configuredMints,
+			pageOrigin: pageOrigin(),
+			readKeysetIds: async (mintUrl) => (await fetchMintKeysets(mintUrl)).map((keyset) => keyset.id),
+		}).then((resolution) => {
+			if (!cancelled) setVerdict(resolution)
+		})
+		return () => {
+			cancelled = true
+		}
+	}, [terms?.mint_url, terms?.keyset_id, terms?.mint_origin, configuredKey])
+
+	const resolution =
+		verdict === null
+			? null
+			: verdict === 'checking'
+				? 'resolution checking…'
+				: verdict.ok
+					? `resolved: ${verdict.mintUrl}`
+					: `resolution refused: ${verdict.refusal}`
+
+	return (
+		<p className="mt-1 text-muted-foreground text-xs">
+			{pinnedVersion === null
+				? 'No chain generation is pinned, so no committed mint is selected'
+				: terms
+					? `Selected generation mints at ${terms.mint_url ?? '—'} (dial ${terms.mint_origin ?? '—'})${resolution ? ` · ${resolution}` : ''}`
+					: 'The pinned chain generation is not readable from the relay'}
+		</p>
 	)
 }
