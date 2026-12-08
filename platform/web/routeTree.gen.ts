@@ -41,6 +41,7 @@ import { Route as TipSplatRouteImport } from './routes/tip.$'
 import { Route as AdminLayoutAdminIndexRouteImport } from './routes/_admin-layout/admin/index'
 import { Route as AdminLayoutAdminAppMiscelleneousRouteImport } from './routes/_admin-layout/admin/app-miscelleneous'
 import { Route as AdminLayoutAdminBlacklistsRouteImport } from './routes/_admin-layout/admin/blacklists'
+import { Route as AdminLayoutAdminChainRouteImport } from './routes/_admin-layout/admin/chain'
 import { Route as AdminLayoutAdminFakeAuctionsRouteImport } from './routes/_admin-layout/admin/fake-auctions'
 import { Route as AdminLayoutAdminFeaturedItemsRouteImport } from './routes/_admin-layout/admin/featured-items'
 import { Route as AdminLayoutAdminListsRouteImport } from './routes/_admin-layout/admin/lists'
@@ -264,6 +265,11 @@ const AdminLayoutAdminAppMiscelleneousRoute = AdminLayoutAdminAppMiscelleneousRo
 const AdminLayoutAdminBlacklistsRoute = AdminLayoutAdminBlacklistsRouteImport.update({
 	id: '/admin/blacklists',
 	path: '/admin/blacklists',
+	getParentRoute: () => AdminLayoutRoute,
+} as any)
+const AdminLayoutAdminChainRoute = AdminLayoutAdminChainRouteImport.update({
+	id: '/admin/chain',
+	path: '/admin/chain',
 	getParentRoute: () => AdminLayoutRoute,
 } as any)
 const AdminLayoutAdminFakeAuctionsRoute = AdminLayoutAdminFakeAuctionsRouteImport.update({
@@ -628,6 +634,7 @@ export interface FileRoutesByFullPath {
 	'/tip/': typeof TipIndexRoute
 	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
 	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/admin/chain': typeof AdminLayoutAdminChainRoute
 	'/admin/fake-auctions': typeof AdminLayoutAdminFakeAuctionsRoute
 	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
 	'/admin/lists': typeof AdminLayoutAdminListsRoute
@@ -726,6 +733,7 @@ export interface FileRoutesByTo {
 	'/tip': typeof TipIndexRoute
 	'/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
 	'/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/admin/chain': typeof AdminLayoutAdminChainRoute
 	'/admin/fake-auctions': typeof AdminLayoutAdminFakeAuctionsRoute
 	'/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
 	'/admin/lists': typeof AdminLayoutAdminListsRoute
@@ -827,6 +835,7 @@ export interface FileRoutesById {
 	'/tip/': typeof TipIndexRoute
 	'/_admin-layout/admin/app-miscelleneous': typeof AdminLayoutAdminAppMiscelleneousRoute
 	'/_admin-layout/admin/blacklists': typeof AdminLayoutAdminBlacklistsRoute
+	'/_admin-layout/admin/chain': typeof AdminLayoutAdminChainRoute
 	'/_admin-layout/admin/fake-auctions': typeof AdminLayoutAdminFakeAuctionsRoute
 	'/_admin-layout/admin/featured-items': typeof AdminLayoutAdminFeaturedItemsRoute
 	'/_admin-layout/admin/lists': typeof AdminLayoutAdminListsRoute
@@ -927,6 +936,7 @@ export interface FileRouteTypes {
 		| '/tip/'
 		| '/admin/app-miscelleneous'
 		| '/admin/blacklists'
+		| '/admin/chain'
 		| '/admin/fake-auctions'
 		| '/admin/featured-items'
 		| '/admin/lists'
@@ -1025,6 +1035,7 @@ export interface FileRouteTypes {
 		| '/tip'
 		| '/admin/app-miscelleneous'
 		| '/admin/blacklists'
+		| '/admin/chain'
 		| '/admin/fake-auctions'
 		| '/admin/featured-items'
 		| '/admin/lists'
@@ -1125,6 +1136,7 @@ export interface FileRouteTypes {
 		| '/tip/'
 		| '/_admin-layout/admin/app-miscelleneous'
 		| '/_admin-layout/admin/blacklists'
+		| '/_admin-layout/admin/chain'
 		| '/_admin-layout/admin/fake-auctions'
 		| '/_admin-layout/admin/featured-items'
 		| '/_admin-layout/admin/lists'
@@ -1451,6 +1463,13 @@ declare module '@tanstack/react-router' {
 			path: '/admin/blacklists'
 			fullPath: '/admin/blacklists'
 			preLoaderRoute: typeof AdminLayoutAdminBlacklistsRouteImport
+			parentRoute: typeof AdminLayoutRoute
+		}
+		'/_admin-layout/admin/chain': {
+			id: '/_admin-layout/admin/chain'
+			path: '/admin/chain'
+			fullPath: '/admin/chain'
+			preLoaderRoute: typeof AdminLayoutAdminChainRouteImport
 			parentRoute: typeof AdminLayoutRoute
 		}
 		'/_admin-layout/admin/fake-auctions': {
@@ -1943,6 +1962,7 @@ const AdminLayoutAdminRoutesRouteWithChildren = AdminLayoutAdminRoutesRoute._add
 interface AdminLayoutRouteChildren {
 	AdminLayoutAdminAppMiscelleneousRoute: typeof AdminLayoutAdminAppMiscelleneousRoute
 	AdminLayoutAdminBlacklistsRoute: typeof AdminLayoutAdminBlacklistsRoute
+	AdminLayoutAdminChainRoute: typeof AdminLayoutAdminChainRoute
 	AdminLayoutAdminFakeAuctionsRoute: typeof AdminLayoutAdminFakeAuctionsRoute
 	AdminLayoutAdminFeaturedItemsRoute: typeof AdminLayoutAdminFeaturedItemsRoute
 	AdminLayoutAdminListsRoute: typeof AdminLayoutAdminListsRoute
@@ -1959,6 +1979,7 @@ interface AdminLayoutRouteChildren {
 const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
 	AdminLayoutAdminAppMiscelleneousRoute: AdminLayoutAdminAppMiscelleneousRoute,
 	AdminLayoutAdminBlacklistsRoute: AdminLayoutAdminBlacklistsRoute,
+	AdminLayoutAdminChainRoute: AdminLayoutAdminChainRoute,
 	AdminLayoutAdminFakeAuctionsRoute: AdminLayoutAdminFakeAuctionsRoute,
 	AdminLayoutAdminFeaturedItemsRoute: AdminLayoutAdminFeaturedItemsRoute,
 	AdminLayoutAdminListsRoute: AdminLayoutAdminListsRoute,

@@ -270,6 +270,8 @@ export const ADMIN_NAV: readonly NavSection[] = [
 			item('/admin/team', '👥', 'Team', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			// Measured relay performance and how public read relays are picked (ADR-0035).
 			item('/admin/relays', '📡', 'Relays', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
+			// Which chain generation this site reads its arena escrow terms from.
+			item('/admin/chain', '⛓️', 'Chain', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			item('/admin/blacklists', '🚫', 'Blacklists', { adminOnly: true, fullBleed: true, hidesPageTitle: true }),
 			item('/admin/featured-items', '⭐', 'Featured Items', {
 				adminOnly: true,

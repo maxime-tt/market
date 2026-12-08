@@ -76,6 +76,7 @@ const ADMIN_EXPECTED: ReadonlyArray<ExpectedRow> = [
 	['/admin/app-miscelleneous', '⚙️', 'App Miscellaneous', true],
 	['/admin/team', '👥', 'Team', true],
 	['/admin/relays', '📡', 'Relays', true],
+	['/admin/chain', '⛓️', 'Chain', true],
 	['/admin/blacklists', '🚫', 'Blacklists', true],
 	['/admin/featured-items', '⭐', 'Featured Items', true],
 	['/admin/plugins', '🧩', 'Plugins', true],
